@@ -409,7 +409,7 @@ class ContradictoryLinter(unittest.TestCase):
     Both review lanes found this independently: accepting the code as merely
     "in range" and then trusting the totals leaves open the one combination
     where every other guard here is satisfied — a linter that exits 1 (its
-    signal for "there are ERRORs") while printing `合计: 0 ERROR`. The crash and
+    signal for "there are ERRORs") while printing `Total: 0 ERROR`. The crash and
     unparseable-output legs do not reach it: this output parses perfectly and is
     simply lying.
     """
@@ -423,17 +423,17 @@ class ContradictoryLinter(unittest.TestCase):
             return run([str(root)], cwd=str(root), scanner=scanner)
 
     def test_exit_1_with_zero_errors_is_not_read_as_clean(self):
-        proc = self._stub("合计: 0 ERROR, 0 WARN", 1)
+        proc = self._stub("Total: 0 ERROR, 0 WARN", 1)
         self.assertEqual(proc.returncode, 1)
         self.assertIn("contradicts its own summary", proc.stderr)
 
     def test_exit_0_with_errors_reported_is_not_read_as_clean(self):
-        proc = self._stub("合计: 3 ERROR, 0 WARN", 0)
+        proc = self._stub("Total: 3 ERROR, 0 WARN", 0)
         self.assertEqual(proc.returncode, 1)
         self.assertIn("contradicts its own summary", proc.stderr)
 
     def test_exit_2_with_zero_findings_is_not_read_as_clean(self):
-        proc = self._stub("合计: 0 ERROR, 0 WARN", 2)
+        proc = self._stub("Total: 0 ERROR, 0 WARN", 2)
         self.assertEqual(proc.returncode, 1)
         self.assertIn("contradicts its own summary", proc.stderr)
 
@@ -443,7 +443,7 @@ class ContradictoryLinter(unittest.TestCase):
         Without it, a cross-check that rejected everything would look identical
         to one that works.
         """
-        proc = self._stub("合计: 0 ERROR, 4 WARN", 2)
+        proc = self._stub("Total: 0 ERROR, 4 WARN", 2)
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
 

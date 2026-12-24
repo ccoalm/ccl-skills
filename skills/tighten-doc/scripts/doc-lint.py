@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
-"""doc-lint — 交付文档的表格与结构的起草期确定性检查（Markdown）。
+"""doc-lint — deterministic checks on the tables and structure of deliverable documents, run while drafting (Markdown).
 
-判据来源：
-  [外] WCAG 2.2 SC 1.3.1 (Level A) — 通过视觉呈现传达的信息与关系必须可被程序确定。
-       对表格即：真表头，不能用加粗行冒充表头。
-  [外] ICD 203 §9 — tables 属于 visual information；且「图形式比文字更能传达
-       空间/时间关系时应当出图」。据此判「该出图却压成表」。
-  [外] ICD 203 §1/§3 — 承载判断的内容要能追到来源，并区分信息与假设。
-  [工] 其余为工程判断（列数过多、占位符未填、数值列无单位、图文引用一致）。
+Where the criteria come from:
+  [外] external: WCAG 2.2 SC 1.3.1 (Level A) — information and relationships conveyed by visual presentation must be programmatically determinable.
+       For a table this means a real header row; a bold row must not pose as the header.
+  [外] external: ICD 203 §9 — tables are visual information, and a figure belongs where graphic form conveys
+       a spatial or temporal relationship better than text. This decides "should be a figure but was squeezed into a table".
+  [外] external: ICD 203 §1/§3 — content that carries a judgment must be traceable to its source, and information must be told apart from assumption.
+  [工] engineering: everything else is engineering judgment (too many columns, unfilled placeholders, numeric columns without a unit, figure references that match the figures).
 
-  已删除的谓词（勿再加回）：标题过长、单元格塞整段、段落内并列枚举、列表项多句。
-  它们都拿宽度或计数当「表达好不好」的代理，而这类阈值经查证无可靠来源；
-  全仓 392 份文档试跑时它们产生 318 条 ERROR，抽样中无一条是其声称的缺陷。
+  Removed predicates (do not add them back): title too long, whole paragraph in one cell, parallel enumeration inside a paragraph, several sentences in one list item.
+  All of them used a width or a count as a proxy for "is this well expressed", and no reliable source for such thresholds was found;
+  in a trial over the repository's 392 documents they produced 318 ERRORs, and not one in the sample was the defect it claimed to be.
 
-用法: doc-lint.py <file.md>... [--json]
+Usage: doc-lint.py <file.md>... [--json]
 """
 import sys, re, os, json, collections
 
 CJK = re.compile(r'[\u4e00-\u9fff]')
 
 def width(s):
-    """近似显示宽度：汉字 2，其余 1。"""
+    """Approximate display width: 2 for a Chinese character, 1 for anything else."""
     return sum(2 if CJK.match(c) else 1 for c in s)
 
 def parse_tables(lines):
-    """返回 [(start_line, header_cells, sep_ok, rows)]"""
+    """Return [(start_line, header_cells, sep_ok, rows)]"""
     tables = []
     i = 0
     while i < len(lines):
@@ -60,10 +60,10 @@ def _is_blank(raw):
 
 
 def strip_fences_and_count_mermaid(lines):
-    """按 CommonMark §4.5/§5.2 剥离围栏代码块（保留行号），并仅统计外层真实 mermaid 围栏。
+    """Strip fenced code blocks per CommonMark §4.5/§5.2 (keeping line numbers) and count only real outer mermaid fences.
 
-    代码块里的内容不是文档结构：ASCII 分隔线、缩进的示例标题、示例表格与外层 4 反引号
-    示例中的 ```mermaid 片段都不参与正文结构与图计数。
+    What a code block contains is not document structure: ASCII rules, indented sample headings, sample tables
+    and ```mermaid snippets inside an outer four-backtick example take no part in the structure or the figure count.
     """
     out = []
     n_mermaid = 0
@@ -161,8 +161,8 @@ def strip_fences_and_count_mermaid(lines):
             out.append(raw)
             continue
 
-        # 顶格行只有在空行之后才结束列表；紧跟正文行的顶格行是段落惰性续行（CommonMark §5.2），
-        # 仍属当前列表项，清栈会把其后的列表内围栏误判成根级缩进代码。
+        # A line at column 0 ends the list only after a blank line; right after a text line it is a lazy paragraph
+        # continuation (CommonMark §5.2) and still belongs to the current item. Clearing the stack here would misread a later fence inside the list as root-level indented code.
         if not raw[:len(raw) - len(raw.lstrip(' \t'))] and (not out or _is_blank(out[-1])):
             list_stack.clear()
         out.append(raw)
@@ -175,47 +175,47 @@ def strip_fences(lines):
 
 
 def lint(path):
-    # 非 UTF-8 文本（图片等）不是本检查器的对象：跳过而不是崩——
-    # 调用方按目录通配传入时，目录里混着图片是常态。
-    # 与 figure-lint 对齐：坏文件报 READ 并继续整批，不能静默判干净——
-    # 早先返回空发现集 + skipped=true，等于让损坏的 .md「干净通过」。
+    # Text that is not UTF-8 (an image, say) is not something this checker handles: skip it, do not crash.
+    # A caller that passes a directory wildcard normally has images in that directory.
+    # Same as figure-lint: a bad file is reported as READ and the batch goes on; it must not silently count as clean.
+    # Returning an empty set of findings with skipped=true once let a corrupt .md "pass clean".
     try:
         src = open(path, encoding='utf8').read()
     except (UnicodeDecodeError, OSError) as e:
         return ([{'level': 'ERROR', 'code': 'READ',
-                  'msg': f'无法读取: {type(e).__name__}: {e}', 'line': None}],
+                  'msg': f'cannot read: {type(e).__name__}: {e}', 'line': None}],
                 {'tables': 0, 'figures': 0, 'lines': 0})
     raw_lines = src.split('\n')
-    # mermaid 图是**图**不是代码：仅在外层真实围栏开启时计数，外层 4 反引号示例内的 ```mermaid 不计入。
+    # A mermaid diagram is a **figure**, not code: count it only when a real outer fence opens; ```mermaid inside an outer four-backtick example does not count.
     lines, n_mermaid = strip_fences_and_count_mermaid(raw_lines)
-    src = '\n'.join(lines)   # 后续按剥离围栏后的正文分析
+    src = '\n'.join(lines)   # everything below analyses the text with fences stripped
     F = []
     def add(level, code, msg, line=None):
         F.append({'level': level, 'code': code, 'msg': msg, 'line': line})
 
-    # ---- 表格 ----
+    # ---- Tables ----
     tables = parse_tables(lines)
     fake_header_rows = 0
     for (ln, header, sep_ok, rows) in tables:
         ncol = len(header)
 
-        # [外] WCAG 1.3.1：表头必须是真表头
+        # [外] WCAG 1.3.1: the header must be a real header
         if all((not h) or h in PLACEHOLDER for h in header):
-            add('ERROR', 'WCAG-131-TABLE', f'表格表头为空——表头必须可被程序确定，不能靠视觉暗示', ln)
+            add('ERROR', 'WCAG-131-TABLE', f'the table header is empty: a header must be programmatically determinable, not hinted at visually', ln)
 
-        # [工] 列数过多
+        # [工] too many columns
         if ncol > 8:
-            add('WARN', 'TABLE-WIDE', f'{ncol} 列——超出一屏可读范围，考虑拆表或转置', ln)
+            add('WARN', 'TABLE-WIDE', f'{ncol} columns: more than one screen can show readably; consider splitting or transposing the table', ln)
 
-        # [工] 占位符未填
+        # [工] placeholders left unfilled
         cells = [c for row in rows for c in row]
         if cells:
             ph = sum(1 for c in cells if c in PLACEHOLDER or not c)
             if ph / len(cells) > 0.25:
                 add('WARN', 'TABLE-UNFILLED',
-                    f'{ph}/{len(cells)} 个单元格为空或占位符（{ph/len(cells)*100:.0f}%）——表未填完', ln)
+                    f'{ph}/{len(cells)} cells are empty or placeholders ({ph/len(cells)*100:.0f}%): the table is not filled in', ln)
 
-        # [工] 数值列缺单位/口径
+        # [工] numeric column without a unit or definition
         for c_i in range(ncol):
             col = [row[c_i] for row in rows if c_i < len(row)]
             nums = [c for c in col if NUMRE.match(c)]
@@ -223,11 +223,11 @@ def lint(path):
                 head = header[c_i] if c_i < len(header) else ''
                 if not UNIT_HINT.search(head) and not any(UNIT_HINT.search(c) for c in nums):
                     add('WARN', 'TABLE-NO-UNIT',
-                        f'数值列「{head or f"第{c_i+1}列"}」表头与单元格均无单位/口径', ln)
+                        f'numeric column "{head or f"column {c_i+1}"}": neither the header nor the cells give a unit or definition', ln)
 
-        # 载体选择原则是 [外]（ICD 203 §9：图形式更能传达空间/时间关系时应出图），
-        # 但「≥6 行、数值占比 >0.8、≤3 列」这三个识别阈值是 [工]——本检查器自定的
-        # 保守下界，无外部依据。两者档位不同，不能一起挂在 [外] 名下。
+        # The principle for choosing the carrier is [外] (ICD 203 §9: use a figure where graphic form conveys a spatial
+        # or temporal relationship better), but the three detection thresholds "≥6 rows, numeric share >0.8, ≤3 columns"
+        # are [工]: conservative lower bounds this checker set itself, with no external basis. The grades differ, so do not file them all under [外].
         if len(rows) >= 6:
             numcols = 0
             for c_i in range(ncol):
@@ -236,30 +236,30 @@ def lint(path):
                     numcols += 1
             if numcols == 1 and ncol <= 3:
                 add('WARN', 'ICD203-9-SHOULD-BE-CHART',
-                    f'{len(rows)} 行 × {ncol} 列且仅一列数值——量级对比用图形式更能传达。'
-                    f'[外] 载体选择原则来自 ICD 203 §9；[工] 触发阈值（≥6 行 / 数值占比 >0.8 / ≤3 列）'
-                    f'为本检查器自定的保守下界，无外部依据', ln)
+                    f'{len(rows)} rows × {ncol} columns with only one numeric column: a figure conveys a comparison of magnitudes better. '
+                    f'[外] the principle for choosing the carrier comes from ICD 203 §9; [工] the trigger thresholds (≥6 rows / numeric share >0.8 / ≤3 columns) '
+                    f'are conservative lower bounds this checker set itself, with no external basis', ln)
 
-    # ---- 文档级：表图配比 ----
+    # ---- Whole document: balance of tables and figures ----
     n_fig = len(re.findall(r'!\[', src)) + n_mermaid + len(re.findall(r'<img', src))
     n_tab = len(tables)
-    # [工] 计数阈值是工程启发式，不是 ICD 203 的内容。ICD 203 §9 的判据是
-    # 「图形式是否比文字更能传达」——那取决于内容，不取决于表的个数。
-    # 八张查询表 / 模式表 / 证据表本来就不需要图，所以这条只报 WARN 不阻断，
-    # 且只在存在「量级对比型」表格（已由 ICD203-9-SHOULD-BE-CHART 认定）时才提示。
+    # [工] The count thresholds are engineering heuristics, not part of ICD 203. The test in ICD 203 §9 is
+    # "does graphic form convey this better than text", which depends on the content, not on the number of tables.
+    # Eight lookup, schema or evidence tables need no figure at all, so this only warns and never blocks,
+    # and it speaks up only when there is a table that compares magnitudes (as ICD203-9-SHOULD-BE-CHART found).
     chart_worthy = any(x['code'] == 'ICD203-9-SHOULD-BE-CHART' for x in F)
     if n_tab >= 8 and n_fig == 0 and chart_worthy:
         add('WARN', 'CARRIER-IMBALANCE',
-            f'{n_tab} 个表、0 张图，且其中有适合出图的量级对比表——'
-            f'信息可能整体压给了表格（计数阈值为工程启发式，非外部标准）')
+            f'{n_tab} tables, 0 figures, and at least one table compares magnitudes and suits a figure: '
+            f'tables may be carrying all the information (the count threshold is an engineering heuristic, not an external standard)')
     elif n_tab >= 10 and n_fig and n_tab / n_fig > 8 and chart_worthy:
         add('WARN', 'CARRIER-IMBALANCE',
-            f'{n_tab} 表 / {n_fig} 图，比值 {n_tab/n_fig:.1f}——偏表（工程启发式）')
+            f'{n_tab} tables / {n_fig} figures, ratio {n_tab/n_fig:.1f}: weighted towards tables (engineering heuristic)')
 
 
-    # ---- 图文一致 ----
-    # 正文引用的图号 vs 实际图数；以及有图从不被正文引用（孤图）
-    # 采集「正文引用」时必须排除图注行本身，否则图注会把自己算成引用（假阴性）
+    # ---- Text and figures agree ----
+    # Figure numbers cited in the text vs figures that exist, and figures the text never cites (orphans).
+    # When collecting citations, leave out the caption lines themselves, or a caption counts as its own citation (a false negative).
     CAPTION_LINE = re.compile(r'^\s*[*_]*图\s*\d{1,2}\s*[：:]')
     fig_refs = set()
     for _ln in lines:
@@ -267,49 +267,49 @@ def lint(path):
             continue
         for m in re.finditer(r'图\s*(\d{1,2})', _ln):
             fig_refs.add(int(m.group(1)))
-    # 图注锚（![...] 的 alt、或「图 N：」形式的说明行）
+    # Caption anchors (the alt of ![...], or a line of the form "图 N：")
     caption_nums = set()
     for m in re.finditer(r'^\s*\*?图\s*(\d{1,2})\s*[：:]', src, re.M):
         caption_nums.add(int(m.group(1)))
     n_fig_local = n_fig
-    # 采用编号图注约定时按**实际编号**比对；早先按数量比（n > max(图数, 图注数)）
-    # 两个方向都会错：引用图 2 而图注只有 1 和 3 不报，唯一图注是图 10 却误报。
+    # With numbered captions, compare the **actual numbers**. Comparing counts (n > max(figures, captions)) failed
+    # in both directions: citing figure 2 when only 1 and 3 had captions went unreported, and a sole caption numbered 10 was reported falsely.
     if fig_refs and caption_nums and not n_fig_local:
-        # 有编号图注、却没有任何真实图实例：图注在描述不存在的图。
+        # Numbered captions but no real figure at all: the captions describe figures that do not exist.
         add('ERROR', 'FIG-REF-DANGLING',
-            f'文档有编号图注 {sorted(caption_nums)} 但没有任何图片或 mermaid 图——图注指向的图不存在')
+            f'the document has numbered captions {sorted(caption_nums)} but no image or mermaid diagram: the captions point to figures that do not exist')
     elif fig_refs and caption_nums:
         missing = sorted(fig_refs - caption_nums)
         if missing:
             add('ERROR', 'FIG-REF-DANGLING',
-                f'正文引用了「图 {missing}」但文档没有对应编号的图注'
-                f'（现有图注编号 {sorted(caption_nums)}）——引用悬空')
+                f'the text cites figure {missing}, but no caption carries that number '
+                f'(existing caption numbers {sorted(caption_nums)}): dangling reference')
     elif fig_refs and not caption_nums and n_fig_local:
-        # 「引用悬空」的前提是文档确实在用图系统。一张图都没有的文档里出现「图 N」，
-        # 那是在**谈论**图（举例、引用规范条文），不是在引用本文档的图——
-        # 本检查器自己的判据文档就因此被误判过一次。
+        # A reference can dangle only if the document really uses figures. "图 N" in a document without any figure
+        # **talks about** figures (an example, a quoted clause of a standard) and does not cite one of its own.
+        # The document that defines these criteria was once misjudged for exactly this.
         missing = sorted(n for n in fig_refs if n > n_fig_local)
         if missing:
             add('ERROR', 'FIG-REF-DANGLING',
-                f'正文引用了「图 {missing}」但文档只有 {n_fig_local} 张图且无编号图注——引用悬空')
-    # 只有当文档已采用编号图注约定，或图多到需要索引（>=3）时，才要求正文引用。
-    # 单张随文插图不强制编号——否则控制组会被误报。
+                f'the text cites figure {missing}, but the document has only {n_fig_local} figure(s) and no numbered captions: dangling reference')
+    # Require citations in the text only if the document already numbers its captions or has enough figures to need an index (>=3).
+    # A single inline illustration needs no number; otherwise the control group is reported falsely.
     if n_fig_local and not fig_refs and (caption_nums or n_fig_local >= 3):
         add('WARN', 'FIG-ORPHAN',
-            f'{n_fig_local} 张图，正文一次也没引用「图 N」——图与正文各说各的，读者不知道该在哪一步看图')
+            f'{n_fig_local} figures and the text never cites one as "图 N": text and figures each tell their own story, and the reader does not know when to look at which figure')
     if caption_nums and fig_refs:
         never_ref = sorted(caption_nums - fig_refs)
         if never_ref:
-            add('WARN', 'FIG-ORPHAN', f'图注存在但正文未引用：图 {never_ref}')
+            add('WARN', 'FIG-ORPHAN', f'captioned but never cited in the text: figure {never_ref}')
 
-    # ---- 加粗行冒充小节标题 ----
+    # ---- Bold lines posing as section headings ----
     for idx, ln in enumerate(lines, 1):
         s = ln.strip()
         if re.match(r'^\*\*[^*]{2,40}\*\*[:：]?$', s):
             fake_header_rows += 1
     if fake_header_rows >= 5:
         add('WARN', 'WCAG-131-FAKE-HEADING',
-            f'{fake_header_rows} 处「独占一行的加粗短语」——若充当小节标题，结构无法被程序确定（WCAG 1.3.1），且目录不可用')
+            f'{fake_header_rows} bold phrases stand alone on a line: if they serve as section headings, the structure is not programmatically determinable (WCAG 1.3.1) and no table of contents can be built')
 
     return F, {'tables': n_tab, 'figures': n_fig, 'lines': len(lines)}
 
@@ -326,12 +326,12 @@ def main(argv):
         elif a == '--json':
             as_json = True
         elif a.startswith('--'):
-            print(f'未知选项: {a}\n用法: doc-lint.py [--json] [--] <file.md>...', file=sys.stderr)
+            print(f'unknown option: {a}\nUsage: doc-lint.py [--json] [--] <file.md>...', file=sys.stderr)
             return 2
         else:
             files.append(a)
     if not files:
-        print('用法: doc-lint.py [--json] [--] <file.md>...', file=sys.stderr)
+        print('Usage: doc-lint.py [--json] [--] <file.md>...', file=sys.stderr)
         return 2
     out = {}
     n_err = n_warn = 0
@@ -345,7 +345,7 @@ def main(argv):
     else:
         for f, r in out.items():
             st = r['stats']
-            print(f"\n{os.path.basename(f)}  [{st['lines']} 行 / {st['tables']} 表 / {st['figures']} 图]")
+            print(f"\n{os.path.basename(f)}  [{st['lines']} lines / {st['tables']} tables / {st['figures']} figures]")
             seen = collections.Counter()
             for x in r['findings']:
                 seen[x['code']] += 1
@@ -354,10 +354,10 @@ def main(argv):
                     print(f"  {x['level']:5} {x['code']:26} {loc:>6}  {x['msg']}")
             for c, n in seen.items():
                 if n > 3:
-                    print(f"  ...   {c:26}         另有 {n-3} 处")
+                    print(f"  ...   {c:26}         {n-3} more")
             if not r['findings']:
-                print('  ✓ 无发现')
-        print(f'\n合计: {n_err} ERROR, {n_warn} WARN')
+                print('  ✓ no findings')
+        print(f'\nTotal: {n_err} ERROR, {n_warn} WARN')
     return 1 if n_err else (2 if n_warn else 0)
 
 if __name__ == '__main__':

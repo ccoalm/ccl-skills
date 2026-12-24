@@ -1,46 +1,46 @@
 # skills/tighten-doc/scripts Agent Contract
 
-这里的脚本对交付文档的**图与表**做起草期确定性检查：`figure-lint.py` 查 SVG，
-`doc-lint.py` 查 Markdown 的表格与结构。判据与其依据档位定义在
-`../references/figure-and-table-craft.md`。
+The scripts here run deterministic checks on the **figures and tables** of deliverable documents while they are being drafted: `figure-lint.py` checks SVG,
+and `doc-lint.py` checks the tables and structure of Markdown. The criteria and the grades of their sources are defined in
+`../references/figure-and-table-craft.md`.
 
 Rules:
 
-- **每条谓词必须标依据档位**，并与 `figure-and-table-craft.md` §1 的分档一致：
-  `[外]` 有权威一手源、`[工]` 工程约定（不得声称行业最佳实践）、`[禁]` 查证后确认无来源。
-  新增谓词若属 `[工]`，其阈值必须在代码注释里明说是拍的下界，不得写成像有依据的样子。
-- **不引入"可读性阈值"类的无据数字**。加粗密度、图表密度、行宽字数、句长这几类已核实无可靠来源
-  （见 `figure-and-table-craft.md` §1 的 `[禁]` 档），不得以任何形式重新引入。
-- **一致性判为契约符合性，不判魔数**：偏离已声明的 `figure-contract.json` 才报，
-  "几档算多"不是判据；契约缺失单独报 `CONTRACT-MISSING`。
-- **对比度检查必须解析文本实际压着的底色**，不得假定白底——假定白底会把压在色块上的白字误报。
-- 谓词钉在**结构与实体**上，不钉在文件名或标题词表上。
-- 两个 linter 的退出码语义一致（含 `--json` 模式）：有 ERROR 返回 1、仅 WARN 返回 2、干净返回 0。
-  改其中一个必须同步另一个，否则调用方会把正常结果当执行失败。
+- **Every predicate must state the grade of its source**, matching the grades in `figure-and-table-craft.md` §1:
+  `[外]` (external) has an authoritative first-hand source, `[工]` (engineering) is an engineering convention (never call it an industry best practice), `[禁]` (banned) was checked and confirmed to have no source.
+  If a new predicate is `[工]`, a comment in the code must say openly that its threshold is a guessed lower bound. Never write it as if it had a basis.
+- **Introduce no numbers without a source, such as a "readability threshold".** Bold density, chart density, characters per line and sentence length were checked and have no reliable source
+  (see grade `[禁]` in `figure-and-table-craft.md` §1). They must not come back in any form.
+- **Judge consistency as conformance to the contract, never by a magic number**: report only a deviation from the declared `figure-contract.json`.
+  "How many steps are too many" is not a criterion. A missing contract is reported separately as `CONTRACT-MISSING`.
+- **A contrast check must resolve the background the text actually lies on** and must not assume white: that would report white text on a colored block falsely.
+- Tie predicates to **structure and entities**, not to file names or a word list of titles.
+- The exit codes of the two linters mean the same (also with `--json`): any ERROR returns 1, only WARN returns 2, clean returns 0.
+  A change to one must be made to the other, or callers will take a normal result for a failed run.
 
-Validation（缺一不可）:
+Validation (all of it is required):
 
-- `bash skills/tighten-doc/scripts/test_figure_and_doc_lint.sh` —— 逐谓词差分 + 契约三态正负例。
-  **改判据必须同步改 fixture**：本目录踩过"修完误报后 fixture 当场失效却仍通过"。
-- **新增或修改谓词后必须做突变实测**：跑 `bash skills/tighten-doc/scripts/mutation_probe.sh`——
-  它逐谓词把 code 字面量替换掉使其在结果中消失，确认套件转红；任一谓词仍绿即无覆盖，脚本退出非 0。
-  该脚本是可重跑的证据，不是一次性命令：评审方可自行执行核对。两条已踩过的坑——① 突变要作用在 oracle 实际观测的维度上
-  （改 severity 而断言比 code 集合 = 无效突变，会全绿假通过）；② 突变判据要看**退出码**，
-  只看有无 `FAIL` 行会把脚本崩溃读成绿。
-- **新增谓词前先在真实语料上量命中率**：fixture 只证明谓词**能**报，不证明它报得**对**——
-  fixture 是作者造的，天然符合作者的假设。判据是否成立要看它在**没有为它准备的**真实文档上的分布。
-  本目录实测：四条阈值型谓词在 392 份正常文档上产生 318 条 ERROR、命中 38% 的文件，
-  抽样中无一条是其声称的缺陷，已全部删除。**一条真正的缺陷判据不会在正常仓库里命中 38% 的文件。**
-  参考命令：`python3 doc-lint.py $(find docs skills -name '*.md' -not -path '*/tests/*') --json`。
-- **已删除的谓词勿再加回**：标题过长、单元格塞整段、段落内并列枚举、列表项多句——
-  理由与实测代价见 `../references/figure-and-table-craft.md` §9。
-- 断言不得写成 OR（三选一命中即过）——那会让其余维度永久失去覆盖。
-- **期望表必须全量对应**：报告里出现而期望表未列的文件、或期望表列了而报告里没有的文件，都判红。
-  只断言点名的 fixture 会让意外文件（通配到非目标文件、新增 fixture 忘记登记）的发现无人过问。
-- **改函数签名必须同步改调用点**：曾把参数加进签名却漏改调用点，第一条期望被当成参数吃掉，
-  控制组变脏仍全绿。参数个数不足现在会直接判红。
-- 该测试已注册进 `Makefile` 的 `test-repo-gates`；新增 `test_*.sh` 同样要注册，
-  本目录**不在** `skill-extraction-workflow` 那道注册闸的覆盖范围内，不注册就静默不跑。
-- shell 脚本里凡在字符串中插值一律用 `${var}`：CJK 标点紧跟 `$var` 会被 bash 吞进变量名
-  （本目录踩过两次）。
+- `bash skills/tighten-doc/scripts/test_figure_and_doc_lint.sh`: a differential test per predicate + positive and negative cases for the three states of the contract.
+  **When you change a criterion, you must change its fixture too**: in this directory, a fixture once stopped testing anything right after false reports were fixed, and still passed.
+- **After you add or change a predicate, you must run a real mutation test**: `bash skills/tighten-doc/scripts/mutation_probe.sh`.
+  For each predicate it replaces the code literal so that it disappears from the results, and confirms that the suite turns red. If it stays green for any predicate, that predicate is not covered and the script exits non-zero.
+  The script is evidence that can be rerun, not a one-off command; reviewers can run it to check for themselves. Two traps already fallen into: ① the mutation has to act on the dimension the oracle really observes
+  (changing the severity while the assertion compares the set of codes is no mutation at all and passes falsely, all green); ② judge a mutation by the **exit code**,
+  because looking only for `FAIL` lines reads a crash of the script as green.
+- **Before you add a predicate, measure its hit rate on a real corpus.** A fixture only proves that a predicate **can** report, not that it reports **correctly**:
+  the author builds the fixture, so it naturally fits the author's assumptions. Whether a criterion holds shows in its distribution over real documents that were **not prepared for it**.
+  Measured here: four threshold predicates produced 318 ERRORs on 392 normal documents and hit 38% of the files.
+  In the sample not one was the defect it claimed to be, and all four were removed. **A criterion for a real defect does not hit 38% of the files in a normal repository.**
+  Reference command: `python3 doc-lint.py $(find docs skills -name '*.md' -not -path '*/tests/*') --json`.
+- **Do not add removed predicates back**: title too long, whole paragraph in one cell, parallel enumeration inside a paragraph, several sentences in one list item.
+  For the reasons and the measured cost see `../references/figure-and-table-craft.md` §9.
+- Never write an assertion as an OR (any one of three passes): the other dimensions would lose their coverage for good.
+- **The table of expectations must match in full**: a file in the report that the table does not list, or a file in the table that the report does not have, turns the test red.
+  Asserting only the fixtures you name leaves findings on unexpected files (a wildcard that matches other files, a new fixture nobody registered) without anyone looking at them.
+- **When you change a function's signature, you must change its call sites too.** A parameter was once added to the signature and a call site forgotten; the first expectation was swallowed as that parameter,
+  and everything stayed green although the control group was no longer clean. Too few arguments now turn the test red directly.
+- This test is registered in `test-repo-gates` in the `Makefile`. Register a new `test_*.sh` as well:
+  this directory is **not** covered by the registration gate of `skill-extraction-workflow`, so an unregistered test silently never runs.
+- In shell scripts, always write `${var}` when interpolating into a string: bash swallows CJK punctuation right after `$var` into the variable name
+  (this directory fell into that trap twice).
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`
