@@ -48,8 +48,10 @@ Principles:
 ## Step 0 · Check before you start (the first step of every implementation task; do it yourself)
 
 ```bash
-bash skills/worktree-isolation/scripts/worktree-status.sh --slug <iter-or-feature>
+bash <skills root>/worktree-isolation/scripts/worktree-status.sh --slug <iter-or-feature>
 ```
+
+`<skills root>` is the installed skills directory, such as `~/.claude/skills`, or `skills/` in a checkout of ccl-skills.
 
 Edit only when it says `SAFE`. When the script is not available, check by hand:
 
@@ -123,7 +125,7 @@ Decide by **what it costs to recreate a file**, not by whether it is ignored:
 - **Costly to recreate: rsync it to the main checkout first**: intermediate data that took a long run to get, collected results, training outputs.
 - If you are not sure, treat it as costly.
 
-To remove the tree your own session runs in, use `skills/worktree-isolation/scripts/worktree-self-cleanup.sh`. For any other tree:
+To remove the tree your own session runs in, use `<skills root>/worktree-isolation/scripts/worktree-self-cleanup.sh`. For any other tree:
 
 ```bash
 # Run in the main checkout, not inside the worktree you are removing
@@ -141,7 +143,7 @@ git worktree list && git branch # check that both are gone
 
 How you delete the remote branch depends on the path. On the MR path, wait until **the user has explicitly ordered the merge** (under the merge protocol in [merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md)); the platform's remove-source-branch then deletes the branch along with the merge. Item 3 of that protocol has the recommended guarded command, and you add `--remove-source-branch` to it; this page gives no bare merge command to copy. Wanting to clean up is not an authorization to merge. On the local merge path, if you pushed the branch, use `git push origin --delete <branch>`.
 
-**Safety limits**: delete only after you confirm the integration. Use `remove` (without `--force`) and `branch -d` (not `-D`). If git refuses, that is what protects undelivered work. Never delete the main checkout or the default branch blindly. To clear a backlog in bulk, use `skills/worktree-isolation/scripts/worktree-sweep.sh` (a dry run by default; it acts only with `--apply`). The script does not check whether a tree is in use. Check every tree in the dry-run list first; if one is in use or you cannot tell, do not run `--apply` on that batch.
+**Safety limits**: delete only after you confirm the integration. Use `remove` (without `--force`) and `branch -d` (not `-D`). If git refuses, that is what protects undelivered work. Never delete the main checkout or the default branch blindly. To clear a backlog in bulk, use `<skills root>/worktree-isolation/scripts/worktree-sweep.sh` (a dry run by default; it acts only with `--apply`). The script does not check whether a tree is in use. Check every tree in the dry-run list first; if one is in use or you cannot tell, do not run `--apply` on that batch.
 
 ## Further reading
 

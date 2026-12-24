@@ -49,7 +49,7 @@ project root/
 ├── .gitlab-ci.yml                   # CI template
 └── test/
     ├── scripts/gen_report.py        # ← copied from ccl-skills
-    ├── tc.{py,go,ts,dart}           # ← copy the one for your stack
+    ├── tc.{py,ts,dart}              # ← copy the one for your stack (Go: internal/testkit/tc/tc.go)
     ├── .report-config.json          # config (commit it)
     ├── cases/all.md                 # md mirror of the cases
     ├── cases/test-matrix.md         # test matrix
@@ -255,7 +255,7 @@ You can use this setup even if you do not write test code. Do these 4 things:
 
 1. **Take a requirement → write cases**: follow §2.1, break the feature into cases and fill in the 12 Bitable fields (case ID continues the sequence / module / feature point / priority P0/P1/P2 / test layer / test type / preconditions / steps / expected result; status defaults to `未测试`, not tested; set the owner, and start the activity log with `[姓名 日期] 用例初始化`, that is, `[name date] case created`)
 2. **Reserve case IDs**: when you write cases in parallel with development, run `make inventory` first to see each module's highest ID, then continue from it, to avoid clashes
-3. **Update the status after a run**: after a manual or automated run, change the status in the Bitable UI (`通过` passed / `失败` failed / `阻塞` blocked / `跳过` skipped), and append `[name date] result` to the activity log
+3. **Update the status after a run**: after a manual run, change the status in the Bitable UI (`通过` passed / `失败` failed / `阻塞` blocked / `跳过` skipped), and append `[name date] result` to the activity log
 4. **Help development link the tests**: once QA has written the cases, tell the developers to mark `tc("TC-XX")` in the test code (they read §3)
 
 A PM mainly reads three parts of the Feishu report: the release recommendation at the bottom (`发布建议`, ✅/⚠/❌), the P0 cases that did not pass (`P0 未通过明细`), and coverage and residual risk (`📋 覆盖与残余风险`).

@@ -21,7 +21,8 @@ Two readers who had not written the text compared the other 24 pages with the Ch
 | `docs/empty-repo-init-handbook.md` | Step 0.3 is recommended in the table and required in the text | Required | The phase summary says the same as the text |
 | `docs/empty-repo-init-handbook.md` | A contract check that always exits 0 | `--enforce` makes it fail on a gap | Help text of the script |
 | `docs/project-assessment-handbook.md` | Severity P0 to P3 | P1 to P3 | Report template of `product-rd-workflow` |
-| `docs/f4-skill-effectiveness-harness.md` | T2 measurements are a choice | They are required for a routing change | `eval-routing.md` || `docs/figure-and-table-handbook.md` | A limit of 25 words per sentence has no reliable source | It has one (GOV.UK) and is a house style | `figure-and-table-craft.md` |
+| `docs/f4-skill-effectiveness-harness.md` | T2 measurements are a choice | They are required for a routing change | `eval-routing.md` |
+| `docs/figure-and-table-handbook.md` | A limit of 25 words per sentence has no reliable source | It has one (GOV.UK) and is a house style | `figure-and-table-craft.md` |
 | `docs/figure-and-table-handbook.md` | A short list of blocking findings | The list now matches the two checkers | Error codes in `figure-lint.py` and `doc-lint.py` |
 | `docs/platform-infra-handbook.md` | The log ID comes from the authenticated identity | Only lane and routing keys do; the edge checks or creates the log ID | R1 of `platform-observability` |
 | `docs/platform-infra-handbook.md` | The upstream timeout comes from the caller's deadline | The downstream call has to fit the caller's remaining time | R4 of `platform-service-connectivity` |
@@ -29,7 +30,7 @@ Two readers who had not written the text compared the other 24 pages with the Ch
 | `docs/worktree-isolation-handbook.md` | Clean up at once, with no check for other users of the tree | Check first, also before a bulk cleanup | `merge-and-teardown.md` |
 | `docs/worktree-isolation-handbook.md` | The manual check comes first and ignores submodules | The script comes first; the manual check covers submodules | Step 0 of `worktree-isolation` |
 | `docs/ARCHITECTURE.md` | OpenCode never sees the final reply; one command reproduces CI; an incomplete table of hooks | The V2 plugin passes the reply; the command is one part of CI; the table is complete | `ccl-skills.ts`, `Makefile`, `hooks/hooks.json` |
-| `docs/multi-agent-delegation-handbook.md` | Every host checks that a worker loaded its skills | Only Claude Code, in repositories that opted in | `multi-agent-delegation` |
+| `docs/multi-agent-delegation-handbook.md` | Every host checks that a worker loaded its skills | Only hosts that report the end of a worker, in repositories that opted in; the controller checks in every case | `multi-agent-delegation`, `hooks/hooks.json`, `ccl-skills.ts`, `agy-bridge.py` |
 | `docs/doc-writing-handbook.md`, `docs/SKILLS.md` | Other owners for user stories and for a technical design | `requirement-intent` and `product-rd-workflow` | `agent-context/session-start.md` |
 | `docs/backend-dev-handbook.md` | One architecture skill per language, no Node.js | One skill for all languages; Node.js has its own implementation skill | `skills/` |
 | `docs/skills-theory-foundations.md` | A test at the lowest layer; a wrong paper title; a link to another edition | The lowest layer that proves it; the real title; the 2021 edition | `testing-strategy`; the titles of both pages |
@@ -37,3 +38,7 @@ Two readers who had not written the text compared the other 24 pages with the Ch
 ## Repeats
 
 A rule that stood twice on a page now stands once, where the reader needs it. The only testing line removed is an exact repeat of another line on the same page (end-to-end tests also carry the case ID and go into the same report).
+
+## Independent review
+
+An independent model of another family reviewed commit `1638ae6d` against `b8eb6a8c`. The result is in [docs-review.json](docs-review.json): seven findings (five P2, two P3), all confirmed and fixed in the commit that follows it. Three of them were corrections above that had been carried out on one page or line but not on the others: who updates the status of automated cases, where the Go helper goes, and the Node.js owner. Two were new inaccuracies: what older OpenCode events record, and which hosts remind a worker. One was a command that works only inside this repository, and one a broken table row in this file.

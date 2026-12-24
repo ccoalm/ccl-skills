@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Split concatenated Markdown table rows",
+      "file": "specs/english-first/evidence/docs-reread.md",
+      "line": 24,
+      "body": "Line 24 joins the `docs/f4-skill-effectiveness-harness.md` row and the `docs/figure-and-table-handbook.md` row onto a single line separated by `||`. Standard GFM table renderers and parsers truncate rows to the four columns declared in the header, silently dropping the entire `docs/figure-and-table-handbook.md` 25-word-limit correction record when reviewers or tools read the evidence table."
+    },
+    {
+      "severity": "P2",
+      "title": "Fix description of when OpenCode records unverified handoffs",
+      "file": "docs/ARCHITECTURE.md",
+      "line": 55,
+      "body": "Line 55 states that older OpenCode idle events carry no reply and that the handoff is then recorded as unverified. In `packages/opencode-plugin/ccl-skills.ts`, `handoff_unverified` and its console warning are emitted only when `!final && \"idleReply\" in properties`, which occurs only on the V2 `experimental.idle` path when `idleReply(...)` returns `null`; legacy 1.x `session.idle` and `session.status` events omit `idleReply` and emit no unverified marker, so an engineer auditing 1.x sessions will never see the documented record and can misdiagnose a V2 reply-retrieval failure as a legacy event."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct host scope for subagent start and owner-dispatch stop hooks",
+      "file": "docs/multi-agent-delegation-handbook.md",
+      "line": 65,
+      "body": "Line 65 (and `specs/english-first/evidence/docs-reread.md:32`) restricts the start-time worker reminder and end-of-subagent owner-dispatch check to Claude Code only and states that other hosts rely solely on the controller. In the shipped adapters and `docs/ARCHITECTURE.md`, `hooks/hooks.json` binds `SubagentStart` (`subagent-start.sh`) and `SubagentStop` (`owner-dispatch-stop.sh`) for both Claude Code and Codex (`scripts/owner-dispatch/README.md` confirms Claude/Codex native hooks), `packages/opencode-plugin/ccl-skills.ts` invokes `subagent-start.sh` on `task`/`agent` and `owner-dispatch-stop.sh` on idle with child `agent_id` and `agent_transcript_path`, and `hooks/agy-bridge.py` invokes `subagent-start.sh` on `PreToolUse:invoke_subagent` (lacking only a subagent-end hook); an engineer on Codex, OpenCode, or Antigravity following this handbook gets a contradictory picture of which mechanical hooks run on their host."
+    },
+    {
+      "severity": "P2",
+      "title": "Align QA/PM status-update step with automated CI write-back",
+      "file": "docs/auto-test-manual.md",
+      "line": 274,
+      "body": "`specs/english-first/evidence/docs-reread.md:19` reports reconciling `docs/feishu-binding-handbook.md` and `docs/auto-test-manual.md` so that CI writes automated case statuses and testers update manual ones, and `docs/feishu-binding-handbook.md:30` reflects that split. However, `docs/auto-test-manual.md:274` still tells QA/PM to change case status in the Bitable UI \"after a manual or automated run\", causing testers following §2.5 to overwrite automated case statuses managed by CI `gen_report.py` runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Qualify the Step 0 worktree-status script path for product repositories",
+      "file": "docs/worktree-isolation-handbook.md",
+      "line": 50,
+      "body": "Directly after \"Across projects: which directory to work in\" explains that these global plugin skills are run inside product repositories, line 50 instructs engineers to run `bash skills/worktree-isolation/scripts/worktree-status.sh --slug <iter-or-feature>`. Running that command in any product repository fails immediately with `No such file or directory` because `skills/worktree-isolation/scripts/` exists only under the `ccl-skills` checkout or installed plugin root (the same unqualified path is also used for `worktree-self-cleanup.sh` at line 125 and `worktree-sweep.sh` at line 142)."
+    },
+    {
+      "severity": "P3",
+      "title": "Remove Go from test/ in the Standard layout tree to match line 66",
+      "file": "docs/auto-test-manual.md",
+      "line": 53,
+      "body": "Line 66 and `docs/auto-test-scheme.md:155` were corrected to place `tc.go` at `internal/testkit/tc/tc.go` because Go needs its own package, but the Standard layout tree at line 53 still shows `test/tc.{py,go,ts,dart}`. A Go engineer copying from the Standard layout diagram puts `tc.go` under `test/`, which breaks the `import \"yourrepo/internal/testkit/tc\"` in §3.2 and can conflict with other Go files in `test/`."
+    },
+    {
+      "severity": "P3",
+      "title": "Include Node.js in the backend producer_record requirement",
+      "file": "docs/backend-dev-handbook.md",
+      "line": 40,
+      "body": "Although this change added `nodejs-service-dev` across the title, skills table, and routing flowchart (recorded in `specs/english-first/evidence/docs-reread.md:34`), line 40 still states that \"The Go/Python owner returns its own `producer_record` and immutable binding.\" An engineer shipping a Node.js backend change that alters a client-facing value can read line 40 as exempting Node.js from returning `producer_record` and an immutable binding, violating the shared `delivery-contract.md` requirement for all changed backend producers."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "b8eb6a8c5e34d042631b4e85f615da12eff05a0e",
+  "head": "1638ae6db503c043e18e45292ffb5ee057fa066e",
+  "candidate_digest": "8ddbc0cea3841c1a873af3f372035b9456d6c0cb12c1533f3f191d1a6fc61ddb",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "42b0a3e4d6daafa4f13b5cfa3ad07e8f60c30f0db8f6a003176b201d1c57e278",
+  "elapsed_seconds": 552.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 552.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T02:40:00+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T024000Z-review-4166511.txt"
+}
