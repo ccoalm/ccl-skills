@@ -65,7 +65,8 @@ import os, signal, sys, time
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 state = sys.argv[1]
 pid_path = os.path.join(state, "hang_child_pid")  # a test may signal as soon as it exists, so it appears complete
-open(pid_path + ".tmp", "w").write(str(os.getpid()) + "\n")
+with open(pid_path + ".tmp", "w") as fh:
+    fh.write(str(os.getpid()) + "\n")
 os.replace(pid_path + ".tmp", pid_path)
 open(os.path.join(state, "opencode_hang_started"), "w").write(str(os.getppid()) + "\n")
 left = bound = int(os.environ.get("REVIEW_GATE_TEST_HANG_SECONDS") or "300")

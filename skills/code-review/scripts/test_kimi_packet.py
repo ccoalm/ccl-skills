@@ -92,7 +92,8 @@ signal.signal(signal.SIGTERM, signal.SIG_IGN)
 state = sys.argv[1]
 def publish(name, pid):  # a test may signal or read as soon as the file exists, so it appears complete
     path = os.path.join(state, name)
-    open(path + ".tmp", "w").write(str(pid) + "\n")
+    with open(path + ".tmp", "w") as fh:
+        fh.write(str(pid) + "\n")
     os.replace(path + ".tmp", path)
 publish("hang_child_pid", os.getpid())
 publish("kimi_hang_started", os.getppid())
