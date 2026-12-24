@@ -39,7 +39,7 @@ Suites in one lane may run at the same time only if none of them changes somethi
 
 ### The audit
 
-The manual audit searched every member of three parallel lanes for fixed `/tmp` paths, writes to `$HOME` or the global Git configuration, ports, and writes into the repository. Nothing shared was found:
+The manual audit searched every member of three parallel lanes. The record does not name them, although four lanes run in parallel; the automatic check below covers all four. The audit looked for fixed `/tmp` paths, writes to `$HOME` or the global Git configuration, ports, and writes into the repository. Nothing shared was found:
 
 | Hit | Why it is harmless |
 | --- | --- |
@@ -62,12 +62,12 @@ The scanner is strict on purpose, because reviewers broke every convenient short
 - **Each hit is judged on its own.** Skipping a whole line because it also contained something safe hid real problems.
 - **Setting `HOME` to the workspace excuses only the lines after it,** only as a separate assignment, and only until it is set to something else. A prefix such as `HOME=... cmd` excuses nothing, not even its own line. The new value must lie under `$WORK`, `$TMP` or a `mktemp` directory. A value under a variable with a similar name, such as `$TMPDIR`, does not count, nor does a path that leaves the workspace with `..`. The scanner cannot tell whether the assignment is ever executed, for example inside a condition or a function that nobody calls. That is a known limit: such a case is listed as a reviewed exception, and the rule is not loosened for it.
 - **`XDG_*_HOME` variables follow the same line-by-line rule, each for itself.** Three attempts to excuse a whole file could all be bypassed. Instead, 12 lines were listed one by one, and a new write fails the check. (Today no such line is left in the list.)
-- **The only `/tmp` path that passes without a reviewed exception is a `mktemp` template with the `XXXXXX` placeholder,** because `mktemp -d /tmp/shared` and `${TMPDIR:-/tmp}/shared` always name the same place.
+- **The only `/tmp` path that passes without a reviewed exception is a `mktemp` template with the `XXXXXX` placeholder,** because `mktemp -d /tmp/shared` and `${TMPDIR:-/tmp}/shared` are fixed paths that every suite would share.
 
 ## Two problems that the first CI runs exposed
 
 - **`printf ... | grep -q` can fail even though the text is there.** `grep -q` exits at the first match, the writer receives SIGPIPE, and with `set -o pipefail` a successful check is reported as a failure. The bug was there before; parallel runs changed the timing and made it visible. Affected tests now match the text in Bash itself: a plain comparison, or `=~` where the pattern is a regular expression.
-- **Merging `dev` into the branch hid this change's own declaration from the impact-chain gate.** The gate wants a row in the source register for every change to a skill on its list. `code-review` is on it, and a change to a skill's scripts counts as a change to the skill. The gate splits a branch into rounds and looks for the row within each one. A merge commit creates an extra round, and the gate then did not see the row. The branch was rebased instead of merged.
+- **Merging `dev` into the branch hid this change's own declaration from the impact-chain gate.** The gate wants a row in the source register for every change to a skill on its list. `code-review` is on it, and a change to a skill's scripts counts as a change to the skill, so this change needed a row. The gate reported that the row was missing, and it was added. The gate also splits a branch into rounds and looks for the row within each one. A merge commit creates an extra round, and the gate then did not see the row. The branch was rebased instead of merged.
 
 ## Results
 
@@ -103,7 +103,7 @@ Eleven chains by `codex`, `spec037-parallel-r1` to `spec037-parallel-r11`. Each 
 
 ### The remaining objection
 
-This plan's completion standard was that the last chain leaves no P0 or P1 open on the exact version to be merged, and that the merge waits for the user's explicit instruction.
+This plan's completion standard had five parts: the eight checks above pass; every CI job passes, and the slowest takes about 3.5 minutes; the last chain leaves no P0 or P1 open on the exact version to be merged; the required checks do not change; and the merge waits for the user's explicit instruction.
 
 The reviewer's last request, to review the text of all 43 suites first, could not be met in one package: the limit is 200,000 bytes and the 43 suites are far larger. What was left was a question of risk, so it went to the user with three options:
 

@@ -40,7 +40,7 @@ Pids and group ids are reused by the operating system, so a stored id is never t
 - **Before each case, `reset_case` drops the record of every group that has no living member,** so an outdated record lasts for one case at most.
 - **Ownership is checked again right before each signal.**
 
-**Accepted limits.** A process that leaves its group with `setsid` and has no private path in its command line cannot be recognized with portable tools. On Linux that would need cgroups or a PID namespace; macOS has no equivalent, and either would go far beyond the job of a test harness. The `escaped_hang` helper does this on purpose. Its pid and start time are recorded separately and are part of F3. Also, the shell cannot check a process and signal it in one step, so a very small gap remains between the two.
+**Accepted limits.** A process that leaves its group with `setsid` and has no private path in its command line cannot be recognized with portable tools. On Linux that would need cgroups or a PID namespace; macOS has no equivalent, and either would go far beyond the job of a test harness. The `escaped_hang` helper leaves its group in this way on purpose. Its pid and start time are recorded separately and are part of F3. Also, the shell cannot check a process and signal it in one step, so a very small gap remains between the two.
 
 ### Considered and dropped
 
@@ -67,6 +67,7 @@ The probe, too, sends a signal only to a process that it has proved to be its ow
 
 - **The controller.** Its pid must be a number above 1, it must still be the parent of the wrapper, and its command line must contain the probe's private directory. Otherwise the probe sends no signal, because in a root container it might hit PID 1.
 - **The suite.** Every signal goes through `signal_suite`, which first proves that the pid still runs this suite's script, still leads the recorded group and has the recorded start time. The private directory cannot prove this, because the only group member that carries it, the controller, has just been killed.
+- **Processes left over at the end.** The probe's cleanup finds them by the private directory in their command line and checks that again right before each signal. It signals a whole group only while a living process in that group still has the directory in its command line; every other process is signaled on its own.
 
 ## Results
 
@@ -108,7 +109,7 @@ The jobs `code-review-abort-leak-1` and `code-review-abort-leak-2` had to be add
 
 ## Reviews
 
-Twelve rounds by `codex`, with 43 findings. All the accepted ones came down to two questions: does the check test the real condition or only a sign of it, and does the suite prove that a process is its own before it sends a signal? The rules above are the outcome.
+Twelve rounds by `codex`, with 43 findings. All the accepted ones came down to two questions: does the check test the real condition or only a sign of it, and do the suite and the probe prove that a process is their own before they send it a signal? The rules above are the outcome.
 
 Rejected, with the reason:
 

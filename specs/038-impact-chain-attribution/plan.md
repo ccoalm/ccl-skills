@@ -23,7 +23,7 @@ The control matters. Twice while the tests were being written, a case failed bec
 The three forms turned out to have two causes:
 
 - **Forms 1 and 2.** The gate found a row's owner by filtering the row's paths through the list of changed owners. If the owner was not in that list, the row was neither checked nor required.
-- **Form 3.** The gate compares the first and last commit of a round. When the last commit is a merge, changes that came from upstream look like changes of this round. Their rows already exist in the base, so the author has no new row to offer. This happens only for an owner that the gate also counts as changed by the branch as a whole, and that is the case exactly when both branches changed the same owner. The note in the register that a merge always fails was too broad.
+- **Form 3.** The gate compares the first and last commit of a round. When the last commit is a merge, changes that came from upstream look like changes of this round. Their rows already exist in the base, so the author has no new row to offer. The gate refuses the round only for an owner that it also counts as changed by the branch as a whole, and that is the case exactly when both branches changed the same owner. If they did not, the gate passes, so the note in the register that a merge always fails was too broad.
 
 ## What was decided
 
@@ -57,7 +57,7 @@ The plan had set three reasons to stop:
 - The stricter check turns out to judge changes that have already landed.
 - This change can pass its own check only by exempting itself.
 
-The first one had occurred. A rule of `skill-extraction-workflow` applied as well: the same kind of finding coming back in review after review is a sign that the design is wrong. Then the check must be based on an exact property that the gate owns, or the ability must be removed, and a risk owner who is independent of the proposer has to decide.
+The first one had occurred. A rule of `skill-extraction-workflow` applied as well: the same kind of finding coming back in review after review is a sign that the design is wrong. Then the check should be based on an exact property that the gate owns, or the ability should be removed. That decision must be made by a risk owner who is independent of the proposer.
 
 The two risks are not equal. Form 3 happens only when a branch and its upstream branch both change the same owner, and it then costs the author one rebase. The exception could silently accept an undeclared change to a shared skill, which is what forms 1 and 2 are about. About 140 lines and eight tests were removed.
 
@@ -81,7 +81,7 @@ The price is small. A URL that contains an owner name is read as that owner. Suc
 
 The gate judges only what a branch changes. Rows already in the register, including those four merges, are not judged again.
 
-The comparison on real history needs the full Git history, so a job that runs this test has to check out with `fetch-depth: 0`. If a commit is missing, the test fails and names it. A review objected that a shallow clone would block every change. That was rejected: all six CI jobs of the time and `npm-publish.yml` checked out the full history. The review package had not contained the CI configuration. The rule for such a gap is to extend the package and run the review again, not to change the candidate.
+The comparison on real history needs the full Git history, so a job that runs this test has to check out with `fetch-depth: 0`. If a commit is missing, the test fails and names it. A review objected that a shallow clone would block every change. That was rejected: all six CI jobs of the time and `npm-publish.yml` checked out the full history. The review package had not contained the CI configuration. By the rules of the `code-review` skill, such a gap is a fault in the input: extend the package and run that review again, and do not change the candidate to suit it.
 
 The rule "before you implement a postponed fix, reproduce the bug" also came out of this work. It went into `references/source-to-skill-extraction.md`, because the size gate does not let the entry page of `skill-extraction-workflow` grow.
 

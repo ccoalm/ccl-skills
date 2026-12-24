@@ -22,7 +22,7 @@ Both look at a fact in the diff. Neither tries to interpret text.
 
 **B. A row with evidence needs a result class.** Every new row that contains `behavioral-evidence:` must also contain `result-class: failure|stable-success|insufficient-evidence`. If it does not, the gate refuses with `impact_chain_result_class_missing`.
 
-Both refusals use the existing form of the `impact_chain_*` messages, which name the file, the row, what is missing and how to fix it.
+Both refusals use the existing form of the `impact_chain_*` messages; no new output channel was added. Each says what is missing and how to fix it. The plan wanted each to name the file and the row as well, but the message for A names only the changed file, and the message for B only the row.
 
 ### Rules that go with them
 
@@ -31,7 +31,7 @@ Both refusals use the existing form of the `impact_chain_*` messages, which name
 - **Removing the declaration is refused** (`impact_chain_grammar_withdrawn`). To withdraw the requirement, remove the checks themselves, in a separate change with its own review; the error message names this way. There is no waiver in the data on purpose, and the message must not promise one.
 - **Every skill whose description changed needs its own evidence,** within the same round. (The gate calls such a skill the *owner* of the change.) Evidence for the bank file may be in any row of that round.
 - **The evidence may not point into the owner's own package,** however the path is written. A change is not evidence about itself.
-- **Creating a skill counts as a change to routing;** so does renaming one and rewording its description in one commit, or deleting its description. Only two things do not count: a skill whose file is gone because it was deleted or renamed, and the new name in a rename that Git can prove, if the description stays the same.
+- **Creating a skill counts as a change to routing;** so does renaming one and rewording its description in one commit, or deleting its description. When a skill is created, renamed or deleted, only two cases do not count: a skill whose file is gone because it was deleted or renamed, and the new name in a rename that Git can prove, if the description stays the same.
 
 ### Trigger or removal?
 
@@ -85,7 +85,7 @@ In this repository, some earlier checks were broken again and again because they
 - The replay of real merges stayed at **64/64** with the same verdict.
 - This change's own register row meets trigger B.
 - A new `test_*.sh` file has to be registered; `test_regression_runner_registration.sh` checks that.
-- Run before and after the change: `check-ccl-skills.sh`, `check-public-sanitization.py`, `check-markdown-links.py`, `check-spec-references.py`, and the whole regression runner with `--full` (26 fast and 7 heavy suites). All four checkers are required because 044 had run only the first one, and CI then failed on the third after 16 seconds.
+- Run before and after the change: `check-ccl-skills.sh`, `check-public-sanitization.py`, `check-markdown-links.py`, `check-spec-references.py`, and the whole regression runner with `--full` (26 fast and 7 heavy suites). All four checkers are required because 044 had run only the first one, and CI then failed after 16 seconds on the last one, `check-spec-references.py`.
 - On the pull request, all seven CI jobs, including `repository-gates`, had to turn green.
 
 **Run the whole lane.** The first CI run was red although five hand-picked suites had passed locally: `test_check_ccl_impact_chain_refscripts.sh`, with 91 fixture rows, needed the new field too.

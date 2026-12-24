@@ -65,7 +65,7 @@ Three other explanations were tested and ruled out:
 
 Tests:
 
-- Both legs, and `test_review_gate.sh`.
+- Both legs, `test_review_gate.sh`, and the repository's own checker, `check-ccl-skills.sh`.
 - A mutation for row F in each stub: without the limit in the fallback stub, leg 2 with the fallback stub must fail, and likewise for the Claude stub.
 - A mutation for row C: if no marker is written, leg 2 must fail.
 - On the pull request, both abort-leak jobs had to turn green.
