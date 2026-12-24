@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# 042 阶段 A 步骤 2：缺陷 #4（`休眠` = 无任何机械入口到达 → 不可判定）的当前-baseline 复现。
+# 042: reproduce defect 4 (`dormant` = no mechanical entry reaches the file = cannot be decided) on the current tree.
 #
-# 041 末轮把这条作为 P1 接受、并据此把 d1_widened_scan.sh 的地位降级，但**没有施加**
-# 那些绕过形态——它是被论证的，不是被实测的。本脚本施加它们。
+# 041 accepted this as a P1 in its last round and lowered the status of d1_widened_scan.sh because of it,
+# but it *never applied* the bypasses: they were argued and not measured. This script applies them.
 #
-# 三条腿（全部在仓外 git-tracked 副本上；绝不写工作树）：
-#   对照腿  字面基名形态（扫描确实枚举）      -> 必须红(1)，证明扫描有鉴别力
-#   实腿 A  pathlib.rglob 枚举               -> 若绿(0) 则形态未闭合（041 r3 finding #11）
-#   实腿 B  运行时分段拼路径后 ruby "$p"      -> 若绿(0) 则形态未闭合（041 r3 finding #13）
-# 退出：0 = 三条腿都按预期（即缺陷 #4 复现）；非 0 = 与预期不符，停下查因。
+# Three legs, all on a copy of the tracked files outside the repository; the working tree is never written:
+#   Control  the literal file name (which the scan does look for)  -> must be red (1): the scan can detect something
+#   Leg A    listing files with pathlib.rglob                      -> green (0) means the bypass works (041 finding 11)
+#   Leg B    a path put together at run time, then ruby "$p"       -> green (0) means the bypass works (041 finding 13)
+# Exit: 0 = all three legs as expected (defect 4 reproduced); non-zero = unexpected, stop and find out why.
 set -uo pipefail
 SRC=${1:?usage: d1_escape_repro.sh <repo-root>}
 SRC=$(cd "$SRC" && pwd -P)

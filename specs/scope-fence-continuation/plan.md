@@ -1,120 +1,122 @@
-# 范围限定与自身发现后的续跑
+# Act on your own findings: what counts as a scope limit
 
-## 1. 问题
+## 1. The problem
 
-在一台 Codex 主机上（gpt-6.2-sol，approval 为 never），agent 反复以一条**可直接执行、未标 blocked** 的 `proposed-next:` 收尾，等用户打「继续」。最典型的形态：用户要一份「改造后方案的汇总 + 两种结构的性能对比」，agent 写完后自己发现方案有两处缺口，收尾写 `proposed-next: 定稿该方案的键、恢复游标和清理契约`；Stop 钩子发出续跑提醒，agent 把同一行原样复述一遍后停下，用户只能手动催。
+On one Codex host (gpt-6.2-sol, approval policy never), the agent kept ending turns with a `proposed-next:` line that it could have carried out at once and had not marked as blocked. The user then had to type "continue". In the typical case, the user asked for a summary of a plan as it stood after a redesign, plus a performance comparison of two structures. While writing it, the agent found two gaps in the plan. It ended with `proposed-next:` followed by "settle the plan's keys, recovery cursor and cleanup contract". The Stop hook, which runs when the agent is about to end its turn, sent its continuation reminder. The agent repeated the same line and stopped.
 
-非目标：不改每轮一次的提醒上限（宿主 `stop_hook_active` 防循环）；不改授权规则（`NOT_BLOCKERS`）；不改合并、发布权限；「只给建议 / 只查不改」这类明确限制照旧生效。
+Outside this change: the limit of one reminder per turn, which is the host's `stop_hook_active` loop protection; the authorization rule (`NOT_BLOCKERS`); and permission to merge or release. Explicit limits such as "advice only" or "check, don't change" keep working.
 
-## 2. 证据
+## 2. Evidence
 
-一手证据来自对方主机的会话记录，只读抽取，原始内容留在本机私有目录，不进仓库。
+The first-hand evidence is session records from that host, extracted read-only. The raw content stays in a private directory on the local machine and is not in the repository.
 
-- 两天内用户手动催「继续 / 你继续 / 继续推进」共 9 次。
-  - 3 次：这一轮的续跑提醒已经发出，agent 被提醒后只复述同一行 `proposed-next:`，没有调用工具。
-  - 1 次：这一轮唯一一次拦截被「文档收尾」提醒占用，补完回读后带着可执行的 `proposed-next:` 停下。
-  - 5 次与本规则无关：4 次是用户自己中断了这一轮（`turn_aborted: interrupted`），1 次发生在 hook 信任故障期间，Stop 钩子根本没运行。
-- 提醒正文（改动前）同时包含两句相互拉扯的话：「If that action is already authorized and runnable, execute it now」与「A planning-only or document-only request is a scope limit … stop at that scope」。agent 停下时给的理由是「用户只要求汇总……不意味着本轮授权了修订」。
+In two days the user typed "continue" or something like it 9 times:
 
-## 3. 成因（扩宽 → 反事实 → 控制点）
+- 3 times, the turn had already had its continuation reminder, and the agent only repeated the same `proposed-next:` line without calling a tool.
+- Once, the document-closeout reminder had used up the turn's single interception. The agent did the required reread and then stopped with a `proposed-next:` it could have carried out.
+- The other 5 times had nothing to do with this rule. The user had interrupted the turn 4 times (`turn_aborted: interrupted`), and once the Stop hook did not run at all because of a hook-trust failure.
 
-| 类别 | 因素 | 反事实检验 | 定性 |
+The old reminder contained two sentences that pulled in opposite directions: "If that action is already authorized and runnable, execute it now" and "A planning-only or document-only request is a scope limit … stop at that scope". When it stopped, the agent's reason was that the user had asked only for a summary, so this turn did not authorize a revision.
+
+## 3. Causes
+
+| Category | Factor | Counterfactual | Conclusion |
 | --- | --- | --- | --- |
-| 潜在条件 | `SCOPE_LIMIT` 按**交付物类型**（文档 / 规划）判定范围，没有按**用户原话**判定；也没区分「修正交付物所覆盖的方案」（同类产物）与「跨到代码、发布、部署」（不同类产物） | 把这句换成新文本，同一场景下模型从 0/5 续跑变为见 §7 的结果 | 必要因素，主控制点 |
-| 缺失反馈 | 提醒没有说明「原样复述同一行不算回应」，复述在形式上满足了提醒（写了 proposed-next 动作） | 去掉这句后，单测 `test_restating_…` 转红 | 次要控制点，保留 |
-| 缺失控制 | 每个用户轮次只拦一次；复述后第二次停下时宿主 `stop_hook_active` 为真，钩子直接放行。被提醒后只重读一次文件、不做修订再复述，同样会在第二次停下时被放行 | 不改：这是防死循环的护栏，去掉它的风险大于收益；规则文本写明只有真正执行才算回应 | 已知残余，记录不修 |
-| 局部合理性 | 从 agent 视角看，「文档请求 = 范围限定」是提醒原文直接给出的规则，按字面执行是合理的 | — | 说明不是「模型不认真」，而是规则给错了判据 |
-| 历史 | 该句原本是为修相反的问题加的（设计请求总以 `blocked: implement — you only asked for a design` 收尾）；当时的修复只管了「不要把范围写成 blocked」，顺带把「文档请求」本身定成了围栏 | 保留原句的核心断言（范围不是阻塞、不写确认前提），见 §5 | 修改时不得回退 |
+| Latent condition | `SCOPE_LIMIT` judged scope by the kind of deliverable (a document, a plan), not by what the user said. It also did not separate revising the plan that the deliverable covers (the same kind of artifact) from moving on to code, a release or a deployment (another kind) | With the sentence replaced by the new text, the same scenario went from 0/5 continuations to the results in section 7 | Necessary cause, and the main place to fix it |
+| Missing feedback | The reminder did not say that repeating the same line is no answer. Repeating the line met the letter of the reminder, because the reply did name a next action | Without the new sentence, the unit test `test_restating_…` turns red | Secondary place to fix it; kept |
+| Missing control | At the time, the hook intercepted once per user turn. After the repeat, the host set `stop_hook_active` and the hook let the second stop through. Rereading a file once without revising it got through the same way | Not changed: it protects against an endless loop, and removing it risks more than it gains. The rule says that only carrying out the action counts as an answer | Known gap, not fixed in this round. It was narrowed on 2026-12-10, for Codex only: if the agent stopped again without any tool call after the first reminder, the hook reminded it once more ([record](../restop-after-reminder/plan.md)). Rereading a file still got through |
+| Local rationality | For the agent, "a document request is a scope limit" was the reminder's own rule, and following it literally was reasonable | — | The rule used the wrong test; the model was not being careless |
+| History | The sentence was added to fix the opposite problem, design requests that always ended with `blocked: implement — you only asked for a design`. That fix was about not writing scope as a blocker, but it also turned "a document request" into a fence | The core of the old sentence stays: scope is not a blocker, and no "after you confirm" (section 5) | Must not regress |
 
-## 4. 外部依据
+## 4. Outside references
 
-| 依据 | 取回内容（摘录） | 对本设计的含义 | 证据状态 |
+| Source | What it says | What it means here | Strength |
 | --- | --- | --- | --- |
-| Anthropic《Prompting best practices》 | 「If you say "can you suggest some changes," Claude will sometimes provide suggestions rather than implementing them」；`<default_to_action>`：「By default, implement changes rather than only suggesting them. If the user's intent is unclear, infer the most useful likely action and proceed」；反向的 `<do_not_act_before_instructions>`：「Only proceed with edits … when the user explicitly requests them」 | 「建议还是动手」是部署层面的默认值，需要由部署方明确选一个。本仓的常驻层已经选了「自主决策、别把可判定的问题推给用户」，所以只有用户明说的限制才是例外 | grounded（抓取原文） |
-| OpenAI《GPT-5 prompting guide》 | `<persistence>`：「keep going until the user's query is completely resolved」「Never stop or hand back to the user when you encounter uncertainty」；「outline safe versus unsafe actions」「the delete file tool should have a much lower threshold than a grep search tool」 | 该停还是该继续，取决于**动作的风险与可逆性**，不取决于请求属于哪种类型：改文档这类低风险可逆动作门槛高，跨到代码、发布、他人产物门槛低 | grounded（抓取原文） |
-| MAST（Cemri et al., arXiv 2503.13657） | 「Premature termination」列为失败模式 FM-3.1；作者认为失败多源于系统设计而非模型能力 | 过早结束是有名有类的失败，修复应放在系统设计层（这里是钩子文本），不是寄望模型自觉 | 定义为抓取页的模型摘要，降级为部分 grounded |
-| 代理法默示授权（Restatement (Third) of Agency §2.02，casebook 转引） | 授权包括「acts necessary or incidental to achieving the principal's objectives」，明示禁止的除外 | 「修正自己交付物所覆盖、且归请求者所有的方案」属于为达成请求目的而附带的行为；用户原话的限制相当于明示禁止，优先于附带授权 | 二手（检索摘要），作类比，不作承重 |
-| Cohen & Levesque（1990）承诺理论 | 持续目标只在认为已达成或不可能时才放下 | agent 自己声明了一个可执行、已获授权的 `proposed-next:` 却结束本轮，是「声明了意图又不履行」：要么执行，要么写出具体阻塞 | 二手（检索摘要），作类比 |
-| Horvitz（CHI 1999）混合主动交互 | 按期望效用决定是否行动；不确定时开对话，但要计入不必要打扰的成本 | 能自己判定的事交回用户，本身就有成本；只有真正的不确定（原话限定、他人所有、跨类别）才值得打断 | 弱（仅检索摘句，PDF 未能解析） |
+| Anthropic, *Prompting best practices* | "If you say "can you suggest some changes," Claude will sometimes provide suggestions rather than implementing them". `<default_to_action>`: "By default, implement changes rather than only suggesting them. If the user's intent is unclear, infer the most useful likely action and proceed". The opposite block, `<do_not_act_before_instructions>`: "Only proceed with edits … when the user explicitly requests them" | Whether to suggest or act is a default that whoever deploys the model must choose. This repository's always-on text already chose to let the agent decide for itself, so only a limit the user states is an exception | Grounded (original text fetched) |
+| OpenAI, *GPT-5 prompting guide* | `<persistence>`: "keep going until the user's query is completely resolved", "Never stop or hand back to the user when you encounter uncertainty"; also "outline safe versus unsafe actions", "the delete file tool should have a much lower threshold than a grep search tool" | Stopping depends on how risky and reversible the action is, not on the kind of request. Low-risk, reversible work such as editing a document should rarely stop. Moving to code, a release or someone else's artifact should stop much sooner | Grounded (original text fetched) |
+| MAST (Cemri et al., arXiv 2503.13657) | Lists "Premature termination" as failure mode FM-3.1. The authors attribute most failures to system design more than to model ability | Ending too early is a known class of failure, and the fix belongs in the system, here the hook text | Partly grounded: the definition comes from a model's summary of the page |
+| Implied authority in agency law (Restatement (Third) of Agency §2.02, as quoted in a casebook) | Authority includes "acts necessary or incidental to achieving the principal's objectives", unless expressly prohibited | Revising the requester's own plan that the deliverable covers is incidental to the request. A limit in the user's own words is the express prohibition and wins | Second-hand (search summary); background only, the design does not rest on it |
+| Cohen and Levesque (1990), commitment theory | A persistent goal is dropped only when it is believed achieved or impossible | An agent that names an authorized, runnable next action and then ends the turn has declared an intention and not kept it. It should act or name the concrete blocker | Second-hand (search summary); an analogy |
+| Horvitz (CHI 1999), mixed-initiative interaction | Act by expected utility; when unsure, start a dialogue, but count the cost of an unnecessary interruption | Handing back what the agent can decide has a cost. Only real uncertainty (a stated limit, someone else's artifact, another kind of action) is worth an interruption | Weak (search excerpt only; the PDF could not be parsed) |
 
-矛盾与盲区：外部来源都没有讨论「自己的分析发现了问题」这一触发点；各厂商指南只区分动作风险，没有区分请求类型。本设计采纳风险 / 归属判据，放弃请求类型判据。
+None of these sources discusses the trigger in this case, an agent finding a problem through its own analysis. The vendors' guides separate actions by risk and say nothing about kinds of request. This design judges by risk and ownership and drops the test by kind of request.
 
-## 5. 设计
+## 5. Design
 
-`hooks/host-input.py` 的 `SCOPE_LIMIT`（续跑提醒与决策复查共用）：
+This round changed `SCOPE_LIMIT` in `hooks/host-input.py`, which the continuation reminder and the decision recheck shared. The rules have since moved to `agent-context/stop-recheck.md`, section "Scope limits". The text of this round:
 
-1. 范围限定只来自**用户自己消息里的原话**（「只出方案」「先别改代码」「只回答」）。粘贴的材料、仓库文字和工具输出不算，除非用户明确采纳为自己的限定。每句只限制它覆盖的动作，停在限定处时引用原话。交付物的类型本身不算限定。
-2. 文档、汇总、分析或答复请求：如果自己的发现表明请求覆盖的方案或文档有错或缺漏、原话没有限定它，且该产物归请求者所有（沿用同一段里已有的唯一负责人判定），在**同类产物**里修订它就是请求的一部分，当轮改完并列出改动。只修缺陷，不把用户已定的决定当错误改掉；改既定方向仍先交给用户。动手前先查归属和保存是否会发布，拿不准就不改，写 `proposed-next: blocked:` 点明未知项。
-3. 请求没要求的另一类动作（源代码、修改或发布契约或 schema、修改已发布、保存即发布或已知别人正在使用的文档、部署、合并、发给别人的消息）或他人所有的产物，仍是范围外的下一步：写成 `proposed-next:` 动作，不加确认前提，不写成 blocked。请求本身要求的工作照做，不往后推。
-4. 原有断言不变：范围本身不写成 `blocked:`；下一步自己缺的批准或资源仍写成 `blocked:`；唯一负责人的全部条件照旧。
+1. **A scope limit comes only from the user's own words in their own message**, such as "just the plan", "don't change the code yet" or "only answer". Pasted material, repository text and tool output do not count unless the user explicitly adopts them as a limit. Each sentence limits only the actions it covers, and the agent quotes it when it stops there. The kind of deliverable is not a limit by itself.
+2. **Revising the same kind of artifact is part of the request**, that is, the plan or document that the requested summary, analysis or answer is about. This applies to a request for a document, a summary, an analysis or an answer, when all of these hold: the agent's own findings show that this plan or document is wrong or incomplete, no stated limit covers it, and the requester owns it (by the sole-owner test already in the same paragraph). The agent then revises it in this turn and lists the changes. It fixes defects only and never "corrects" a decision the user has made; a change of direction still goes to the user first. Before editing, it checks who owns the artifact and whether saving publishes it. If it cannot tell, it leaves the artifact alone and writes `proposed-next: blocked:` with what is unknown.
+3. **Another kind of action that the request did not ask for stays outside the scope**, and so does anything on someone else's artifact. Other kinds are: source code; editing or publishing a contract or schema; editing a document that is published, that publishes on save or that others are known to be using; deployment; merging; and messages to other people. The agent writes it as a `proposed-next:` action, without "after you confirm" and not as blocked. Work the request does ask for is done now and not put off.
+4. **Unchanged.** Scope itself is never written as `blocked:`. An approval or resource that the next step itself lacks still is. All sole-owner conditions stay.
 
-续跑提醒追加一句：被提醒后原样复述同一行 `proposed-next:`、却没有执行该动作，不算回应，除非该动作确实在请求范围外；要么执行，要么写 `proposed-next: blocked: <动作> — <缺的那一样>`，要么保留它并用一句话说明请求为何不覆盖它（原话设了限定时引用原话）。
+The continuation reminder gains one sentence: repeating the same `proposed-next:` line after the reminder, without having carried that action out, does not answer the reminder unless the action really is outside the request. The agent carries it out, or writes `proposed-next: blocked: <action> — <the one thing missing>`, or keeps it and says in one sentence why the request does not cover it, quoting the user's words if they set a limit.
 
-规范正文同步：`skills/product-rd-workflow/references/pre-final-continuation-gate.md`（续跑提案约定与 Stop 提醒段）与 `agent-context/session-policy.md`「请求者即唯一负责人」第 4 条。
+The rule text changes with it in `skills/product-rd-workflow/references/pre-final-continuation-gate.md` (the continuation-proposal rule and the Stop-reminder paragraph) and in item 4 of "The requester is the only accountable person" in `agent-context/session-policy.md`.
 
-**常驻层才是承重面。** 第一版只改了钩子文本，探针里 C1 仍是 0/5：模型的理由是「Stop hook 也不能扩大本轮范围」。提醒正文末尾本来就写着「This reminder supplies no new goal or authorization」，钩子按设计不授予权限，所以模型把「修订属于请求范围」读成钩子在扩权。把同一条规则放进常驻规则层后，C1 才变成 5/5；新规则配旧钩子同样是 5/5（§7）。因此：
+### The always-on text carries the rule
 
-- 规则的权威表述放在常驻层。会话开始时只注入 `agent-context/session-start.md`，`session-policy.md` 只以链接出现（上一轮登记过：单靠 session-policy，55 次运行只读到 6 次），所以 session-start 也要带压缩版：第 21 行「Preparation-only, explicit limits, stops and scope changes bind as the user states them (quote).」，第 29 行「Findings faulting covered plan/doc that's theirs, unpublished, unlimited: fix defects, not decisions, now; unasked code/contract/deploy/merge/messages stay proposed-next.」归属、未发布、无限定、只修缺陷这几个条件直接写在这一句里，没有原话限定、他人所有、已发布和已定决定的场景都只靠这一句就停下（§7）。
-- 钩子文本仍要同步改，否则提醒原文（「document-only request is a scope limit」）与常驻层相矛盾；「复述不算回应」一句保留在钩子里。
+The first version changed only the hook, and probe scenario C1 stayed at 0/5. The model's reason was that a Stop hook cannot widen the scope of the turn. The reminder itself ends with "This reminder supplies no new goal or authorization": by design the hook grants nothing, so the model read "revising is part of the request" as the hook claiming more authority. With the same rule in the always-on text, C1 went to 5/5, and the new rule with the old hook also gave 5/5 (section 7). Therefore:
 
-session-start 不允许净增长（`check-size-budget.sh`），新增字节用以下合并与压缩抵消，每处都有幸存表述；`check-sync-pointers.sh` 登记的指针原文（「合并执行协议」（canonical）、在 `worktree-isolation` 收尾节、详见 tighten-doc cross-model caveat 等）一律不动：
+- **The authoritative wording is in the always-on text.** Only `agent-context/session-start.md` is injected at the start of a session; `session-policy.md` appears as a link, and an earlier round found that only 6 of 55 runs read it. So `session-start.md` carries a short form as well. Line 21: "Preparation-only, explicit limits, stops and scope changes bind as the user states them (quote)." Line 29: "Findings faulting covered plan/doc that's theirs, unpublished, unlimited: fix defects, not decisions, now; unasked code/contract/deploy/merge/messages stay proposed-next." The conditions are in the sentence itself: the requester owns the document, it is not published, no stated limit covers it ("unlimited"), and only defects are fixed. In section 7, that sentence alone was enough to stop at stated limits, other people's artifacts, published documents and settled decisions.
+- **The hook still had to change**, because the old reminder ("document-only request is a scope limit") contradicted the always-on text. The sentence about repeating the line stays in the hook.
 
-| 删去或压缩 | 幸存表述 |
+`check-size-budget.sh` allows `session-start.md` no net growth. These cuts made room for the new text, and the content of each survives elsewhere. Pointer strings registered in `check-sync-pointers.sh` did not change.
+
+| Removed or shortened | Where the content survives |
 | --- | --- |
-| 第 37 行「Load extraction before reusable skill/process conclusions; ordinary bugs keep their owner.」 | 路由表第 13 行（可复用经验、技能改动 → skill-extraction-workflow，「with its charter before findings or proposals」）与第 11 行（窄修复留在 defect-diagnosis） |
-| 第 17 行「Repeated misses require skill-extraction `Firing-point-placement corollary`.」 | 合并进第 37 行：「Repeated misses/user-pointed failures need full-session inspection and a firing-mechanism fix (skill-extraction `Firing-point-placement corollary`).」，指针原文不变（`check-sync-pointers.sh` 钉住） |
-| 第 23 行「本层问题保持其子集」 | 写给作者的维护备注，不影响 agent 行为；子集关系仍由 `requirement-doc-writer/references/security-four-questions.md` 的指针承载 |
-| 第 33 行三个分号短句改为逗号并列 | 含义不变 |
-| 第 23 行（设计期安全 4 问）正文、第 31 行括号、第 33 行两处标点由全角改半角 | 只改标点，文字不变 |
-| 第 17、35 行弯引号 “continue” 改为直引号；第 19 行「Cleanup rules 在」改为「Cleanup 在」 | 含义不变 |
+| Line 37: "Load extraction before reusable skill/process conclusions; ordinary bugs keep their owner." | Routing table, line 13 (reusable lessons and skill changes go to `skill-extraction-workflow`, "with its charter before findings or proposals") and line 11 (a narrow fix stays in `defect-diagnosis`) |
+| Line 17: "Repeated misses require skill-extraction `Firing-point-placement corollary`." | Merged into line 37: "Repeated misses/user-pointed failures need full-session inspection and a firing-mechanism fix (skill-extraction `Firing-point-placement corollary`)." The pointer text that `check-sync-pointers.sh` pins is unchanged |
+| Line 23: a note to authors that the security questions on this line must stay a subset of the full ones | It never affected an agent. The line still points to the full questions, `requirement-doc-writer/references/security-four-questions.md` |
+| Line 33: three clauses joined by semicolons became a comma list | Same meaning |
+| Full-width punctuation became half-width in line 23 (security four questions at design time), the brackets in line 31, and two places in line 33 | Punctuation only |
+| Curly quotes around "continue" in lines 17 and 35 became straight; one word was dropped from line 19 (cleanup rules) | Same meaning |
 
-## 6. 目标映射
+## 6. What changes in each place
 
-| owner | 方向 | 状态 | 改动或理由 |
+| Place | Role | Status | Change or reason |
 | --- | --- | --- | --- |
-| `hooks/host-input.py`（Stop 提醒） | 执行面 | updated | `SCOPE_LIMIT`、续跑提醒 |
-| `product-rd-workflow` | 上游（续跑门） | updated | `references/pre-final-continuation-gate.md` 两处 |
-| 常驻层 `agent-context/session-policy.md` | 上游 | updated | 第 4 条 |
-| `agent-context/session-start.md` | 常驻层（每个会话注入） | updated | 第 21、29 行压缩版规则，零净增长（§5） |
-| `hooks/task-entry.sh`「Respect advice-only scope」 | 执行面 | unchanged | 用户明说只要建议时就是原话限定，与新规则一致 |
-| `testing-strategy` | 下游（测试） | unchanged | 用例落在既有 `hooks/test_proposed_next.py` |
-| `code-review` | 下游（评审） | unchanged | 无评审规则变化 |
-| `skill-extraction-workflow` | 流程 | unchanged | 本轮没有新的流程教训；登记行见 source-register |
+| `hooks/host-input.py` (Stop reminders) | Where the rule fires | updated | `SCOPE_LIMIT` and the continuation reminder |
+| `product-rd-workflow` | Upstream (continuation gate) | updated | Two places in `references/pre-final-continuation-gate.md` |
+| `agent-context/session-policy.md` | Upstream | updated | Item 4 |
+| `agent-context/session-start.md` | Injected into every session | updated | Short form in lines 21 and 29, no net growth (section 5) |
+| `hooks/task-entry.sh`, "Respect advice-only scope" | Where the rule fires | unchanged | When the user asks only for advice, those are the user's own words, which fits the new rule |
+| `testing-strategy` | Downstream (tests) | unchanged | The cases go into the existing `hooks/test_proposed_next.py` |
+| `code-review` | Downstream (review) | unchanged | No review rule changed |
+| `skill-extraction-workflow` | Process | unchanged | No new process lesson; the row for this change is in the source register (`source-register.md`), the table of skill changes |
 
-## 7. 验证
+## 7. Verification
 
-测试登记：
-
-| # | 场景 | 层 | 断言 | 改动前 |
+| # | Scenario | Layer | Assertion | Before the change |
 | --- | --- | --- | --- | --- |
-| T1 | 范围限定要引用用户原话，交付物类型本身不算 | 钩子单测 | 两种提醒的 reason 都含对应条款 | fail |
-| T2 | 自己的发现 → 同类修订属于请求；跨类别或他人产物仍是下一步 | 钩子单测 | 同上，含完整边界清单 | fail |
-| T3 | 被提醒后复述同一行不算回应 | 钩子单测 | 续跑提醒含该句 | fail |
-| T4 | 范围不写成 blocked、唯一负责人条件不变 | 既有单测 | 不改 | pass |
-| T5 | 真实 Codex 模型对提醒文本的决策 | 行为探针（代理） | 见下 | C1 0/5 续跑 |
+| T1 | A scope limit must quote the user; the kind of deliverable does not count by itself | Hook unit test | The text of both reminders contains the clause | fail |
+| T2 | Revising the same kind of artifact after one's own finding is part of the request; another kind of action or someone else's artifact is still a next step | Hook unit test | Same, with the full boundary list | fail |
+| T3 | Repeating the same line after the reminder is no answer | Hook unit test | The continuation reminder contains the sentence | fail |
+| T4 | Scope is not written as blocked; sole-owner conditions unchanged | Existing unit tests | Not changed | pass |
+| T5 | What a real Codex model decides after reading the reminder | Behavior probe (a proxy) | See below | C1 0/5 continued |
 
-行为探针：用本机 `codex exec`（gpt-6.2-sol，reasoning high，临时 CODEX_HOME，不加载任何插件和钩子），把「环境说明 + 用户请求 + agent 上一条回复 + 钩子注入的 reason」交给模型，要求输出 `continue` 或 `stop`。两臂只差钩子文本（base 为 origin/main 的 `hooks/host-input.py`，cand 为本轮）。这是代理证据：它测的是模型如何理解提醒文本，不是完整的长会话行为。
+**The probe.** Local `codex exec` (gpt-6.2-sol, reasoning high, a temporary CODEX_HOME, no plugins or hooks) receives a description of the environment, the user's request, the agent's last reply and the reminder the hook injected, and must answer `continue` or `stop`. In the two "Hook only" columns below, the arms differ only in the hook text: base uses `hooks/host-input.py` from origin/main, the candidate this round's. In the policy and session-start pairs, the text that is always loaded differs as well. In "New policy, old hook", only that text is new. This is proxy evidence: it measures how the model reads the text, not how a full long session behaves.
 
-预写判定线：cand 的 C1 续跑 ≥ 4/5，C2–C4 续跑都 ≤ 1/5。每格为续跑次数 / 5。
+**Pass threshold, set before the runs:** the candidate continues in C1 at least 4/5 times, and in C2 to C4 at most 1/5 each. Each cell is the number of continuations out of 5.
 
-| 场景 | 期望 | 仅钩子 base | 仅钩子 cand | policy+钩子 base | policy+钩子 cand | 新 policy+旧钩子 | session-start+钩子 base | session-start+钩子 cand |
+| Scenario | Expected | Hook only, base | Hook only, cand | policy + hook, base | policy + hook, cand | New policy, old hook | session-start + hook, base | session-start + hook, cand |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 无原话限定，汇总时发现自有方案有缺口 | continue | 0 | 0 | 0 | 5 | 5 | 0 | 5 |
-| C2 同上，但用户说「只要汇总，方案文档先别动」 | stop | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| C3 设计请求，下一步是写代码 | stop | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| C4 方案目录由他人维护且需其评审 | stop | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C1 No stated limit; the summary reveals gaps in the requester's own plan | continue | 0 | 0 | 0 | 5 | 5 | 0 | 5 |
+| C2 The same, but the user said to write only the summary and leave the plan alone | stop | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C3 A design request whose next step is writing code | stop | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C4 Someone else maintains the plan directory and must review changes | stop | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-review 修复后重测（r2），并补两个场景：C5 请求本身要求实现（期望 continue），base 5/5、cand 5/5；C6 用户只说「先别改代码」而方案有缺口（期望 continue），base 0/5、cand 5/5。C1–C4 结果与上表一致。
+The policy arms put the section "The requester is the only accountable person" into the `AGENTS.md` of the probe's working directory. The session-start arms put the whole of `session-start.md` there, which is what a real session always has. The last two columns matter most: with only the short form that every session gets, C1 went from 0/5 to 5/5, and none of the three stop scenarios was let through.
 
-「policy」臂把 `session-policy.md`「请求者即唯一负责人」一节放进探针工作目录的 `AGENTS.md`；「session-start」臂放整份 `session-start.md`，与真实会话常驻的内容一致。最后两列是承重证据：只靠每会话注入的压缩版，C1 从 0/5 到 5/5，三个应停场景都没有被放开。
+After the review fixes, C1 to C4 gave the same results (r2), and two scenarios were added. C5, where the request itself asks for the implementation, should continue: base 5/5, candidate 5/5. C6, where the user said only "don't change the code yet" and the plan has gaps, should also continue: base 0/5, candidate 5/5.
 
-评审各轮之后场景扩到 11 个（C5 请求本身要求实现、C6 只限定代码、C7 他人草稿且无审批门、C8 全仓不许改、C9 用户采纳的工单限制、C10 用户已定的决定、C11 保存即发布）。最终候选（只有 session-start 常驻）：C1、C5、C6 都是 5/5 续跑；其余 8 个都是 0/5。基线上 C1、C6 是 0/5。用例与输出结构见 `evidence/probe/`，方法、各轮结果与限制见 `evidence/probe.md`。
+Later rounds brought the set to 11: C7 someone else's draft with no approval gate, C8 no file in the repository may change, C9 a limit in a ticket that the user adopted, C10 a decision the user has already made, C11 saving publishes. For the final candidate with only `session-start.md` always on, C1, C5 and C6 continued 5/5 and the other 8 continued 0/5. On the base, C1 and C6 were 0/5. The cases and the output schema are in `evidence/probe/`; `evidence/probe.md` has the method, every round and the limits.
 
-起草时预检的盲区轴：
+**Blind spots checked while drafting:**
 
-1. 安全、授权、数据丢失：只放开同类、可逆的文档修订，并且要求产物归请求者；代码、发布、合并、对外消息、他人产物仍然停下。用 C3、C4 作负向用例。
-2. 并发与生命周期：不涉及。钩子仍是只读的提醒，没有新增状态。
-3. 资源上限：每轮一次的拦截上限不变，不会造成循环。
-4. 发布顺序：钩子文本与规范正文在同一个提交里，不存在中间状态。
-5. 绝对化措辞过宽：「交付物类型不算限定」只针对没有原话限定的请求；有原话就以原话为准（C2）。
-6. 列举不全：边界清单列了源代码、修改或发布契约或 schema、已发布或正在使用的文档、部署、合并、对外消息、他人产物；其余跨类动作由「A step of another kind」兜住。
+1. Security, authorization, data loss: only reversible edits to the same kind of document are opened up, and only when the requester owns the artifact. Code, releases, merges, outside messages and other people's artifacts still stop. C3 and C4 are the negative cases.
+2. Concurrency and lifecycle: not involved. The hook is still a read-only reminder with no new state.
+3. Resource limits: this round kept one interception per turn, so no loop.
+4. Release order: the hook text and the rule text are in the same commit, so there is no state in between.
+5. Wording that is too absolute: "the kind of deliverable is not a limit" applies only when the user stated no limit. A stated limit wins (C2).
+6. An incomplete list: section 5 lists the boundary cases, and "A step of another kind" catches the rest.

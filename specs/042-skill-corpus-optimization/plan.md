@@ -1,78 +1,66 @@
-# 042 — 技能语料优化
+# 042: optimize the skill texts
 
-Status: **执行中**。本轮不自判通过。
+Status: batches 1 and 2 are done ([batch 1](batch-1-result.md), [batch 2](batch-2-result.md)). There is no result for batch 3 in this folder, and no record of why. [`waiver-and-why.md`](waiver-and-why.md) explains how the change came to land. The round does not declare itself passed.
 
-## 1. 目标与判据
+## Goal
 
-**产品目标**：技能集保持有用，且不被自己的规则拖垮。
+The skills should stay useful and not sink under their own rules.
 
-039 量出的病：`skills/` 增删比 12.9:1，两个流程包占全仓 40.5%，29 轮里 22 轮的交付物是流程或工具自身。**从 039 钉点到本轮开轮，`skills/` 是 +1489 / −53（28:1）——收缩 program 跑了三轮，窗口内增长比开轮诊断还快一倍。**
+Spec 039 had measured the problem: 12.9 lines added to `skills/` for every line deleted, two packages about process (extraction and review) holding 40.5% of all text, and 22 of 29 rounds spent on the process itself. (A *round* is one piece of work with its own folder under `specs/`.) **Between 039's base and the start of this round, `skills/` changed by +1489 / −53, or 28:1.** During three rounds meant to shrink the texts, they grew twice as fast as before.
 
-**本轮判据（可证伪）**：每一批产出**至少一处对语料的实际改动**（合并、删除、移位），且每处改动附一条能红的验证。产不出改动就如实报「该杠杆在本仓无收益」——那也是结论。
+**What counts here:** every batch makes at least one real change to the texts (merge, delete or move), and every change comes with a check that can go red. If a batch finds nothing to change, it says that this lever does not pay off here. That is a result too.
 
-**明确不做**：不再给「一条规则该不该退役」造裁定装置。三轮的教训是那条路在盘问存量，不在测量效果。
+**What this round does not do:** build another device that rules on whether a rule should be retired. Three rounds had shown that this interrogates old rules and does not measure effects.
 
-## 2. 证据基础（外部一手源，已核）
+## What the design rests on
 
-三条机制，各有各的解法。**不是**「只有最显著的一条规则起作用」——那条已在 `skill-extraction-workflow` 就地撤回，两家官方指南都无此说法，且它推出的「追加不增加合规」被 OpenAI 直接否定。
+Each of these three mechanisms needs its own remedy. The older claim that "only the one most prominent rule takes effect" is not among them. Neither vendor guide supports it, OpenAI's guide contradicts what was derived from it ("adding a rule does not add compliance"), and this round withdrew it from `skill-extraction-workflow`.
 
-| # | 机制 | 一手源 | 解法 |
+| # | Mechanism | Source | Remedy |
 | --- | --- | --- | --- |
-| 1 | **冲突**：矛盾指令按位置解决，靠后者胜；行为不对时**第一步**就是查矛盾 | OpenAI GPT-4.1 / GPT-5.1 Prompting Guide | 找出并消除矛盾 |
-| 2 | **体量**：每个 token 消耗有限的 attention budget；context rot 在所有模型上都存在，只是程度不同 | Anthropic, *Effective context engineering for AI agents* | 取 high-signal 的最小集，放在 right altitude——脆的硬编码 if-else 与空泛指导都是被点名的失效模式 |
-| 3 | **位置**：首尾被读、中间丢失；长上下文里指令首尾各放一次最好 | OpenAI GPT-4.1 Prompting Guide | 关键规则放到触发点；埋在深层引用中段的规则结构上就不会触发 |
+| 1 | **Conflict.** Contradicting instructions tend to be settled by position, and the later one wins. The first thing to check when behavior is wrong is whether instructions contradict each other | OpenAI, GPT-4.1 and GPT-5.1 prompting guides | Find contradictions and remove them |
+| 2 | **Volume.** Every token uses up a limited attention budget. Long contexts degrade every model, only to different degrees | Anthropic, *Effective context engineering for AI agents* | Keep the smallest set that carries the signal, at the right level of detail. Brittle hard-coded if-else rules and empty generalities are both named as failures |
+| 3 | **Position.** The start and the end are read and the middle is lost. In a long context, instructions work best at both ends | OpenAI, GPT-4.1 prompting guide | Put a key rule where it has to fire. A rule in the middle of a deep reference will not |
 
-联合满足随约束数下降是独立于上述三条的事实：多约束基准上最好的模型「全部满足」不到一半（RECAST，Gemini-2.5-Pro 平均 HSR 39.75%）。它支撑的是「必须同时成立的要求不能靠共存散文承载」，仓库已有该条。
+A separate fact: the more constraints there are, the less often a model meets all of them. In the RECAST benchmark the best model met all of them less than half the time (Gemini-2.5-Pro, average HSR 39.75%). Requirements that must hold together therefore cannot rely on separate sentences in one text. The repository already had that rule.
 
-## 3. 三个杠杆与优先级
+## Levers, in order
 
-**杠杆 1 — 矛盾检测（本轮主线）**
-两家官方都把它列为调试第一步；本仓 30+ 技能、186 条台账行、三轮累积纠正，**一次语义矛盾检查都没跑过**（`eval-routing` 查的是 trigger 碰撞，不是语义矛盾）。
+1. **Contradictions (the main lever).** Both vendors put this first in debugging. This repository, with more than 30 skills, 186 register rows and three rounds of corrections, had never checked for contradictions in meaning; `eval-routing` only checks for colliding triggers. It also supplies the test for retiring a rule that 039 could not find. "These two rules contradict each other" is a relation between two rules that can be shown positively. It needs no proof of a negative, no vocabulary of firing paths and no theory of terminal states. Once it is confirmed, the only options are to merge the two or to delete one.
+2. **Volume.** The entry page of `skill-extraction-workflow` alone has 119 KB, which breaks the rule of the smallest set. `check-size-budget.sh` stops growth but does not make anything shrink.
+3. **Position.** Partly in place already, since each rule has to name a place where it fires, and cheap to complete.
 
-它同时解掉 039 找了一轮没找到的退役判据：**「两条规则相互矛盾」是两条规则之间的关系——正面可判定，无全称否定，不需要 firing-path 词汇表，也不需要终态本体论。** 矛盾一旦坐实，处置只有合并或删其一。
+The two-arm probe (`eval/body-compliance-eval.rb --arm`) is used only to confirm that behavior did not get worse after a merge or a deletion.
 
-**杠杆 2 — 体量。** 119KB 的常驻入口直接违反「smallest possible set of high-signal tokens」。`right altitude` 给出砍什么的判据。现有 `check-size-budget.sh` 只拦增长、不驱动缩减，这块是空的。
+## Batches
 
-**杠杆 3 — 位置。** 已半采纳（firing-path proof 的 reachable surface），补齐成本低，排最后。
+**Batch 1, contradictions.** Scan the `## Core Rules` of `skill-extraction-workflow`, group by group, plus known recurring themes across groups. An independent reviewer lists candidate pairs: both passages, the conflict and which one would win by position. Each pair is then judged, by someone other than the author, to be a true contradiction or an apparent one between rules with different scopes. Accepted when at least one confirmed contradiction is found and its fix has landed (the two rules merged, or one deleted). Finding none is also a result and lowers the priority of this lever. **Stop if more than half of the candidates only differ in scope**: then fix the method first.
 
-**双臂探针（`eval/body-compliance-eval.rb --arm`）降为验证仪器**：用来确认某次合并或删除之后行为没退化，不用来逐条盘问规则。
+**Batch 2, volume.** Look for brittle, hard-coded if-else rules on the largest entry page; the test is whether a rule has the right level of detail. Handle them in the same form as batch 1, which this plan does not spell out further for single rules. Scope and size are set when batch 1 closes, not in advance.
 
-## 4. 分批
+**Batch 3, position.** Move rules that are declared important but sit in the middle of deep references to where they fire.
 
-### 批 1 — 矛盾检测可行性切片（当前）
+## Measurements kept from the earlier form of this round
 
-- **范围**：`skill-extraction-workflow`（119KB，规则最多、纠正最多）的 `## Core Rules` 全部分组，逐组内扫 + 跨组扫已知复现主题。
-- **方法**：按组切片喂给独立通道，要求产出**候选矛盾对**：两处原文跨度 + 冲突点 + 按位置规则谁会胜出。起草方不自判，逐对裁定「真矛盾 / 作用域不同的表面冲突」。
-- **验收**：产出 ≥1 对**经裁定的真矛盾**，并落地其处置（合并或删其一）。零真矛盾也是结论，如实报，并据此下调杠杆 1 的优先级。
-- **停止线**：候选对里超过一半是「作用域不同」的误报 → 方法本身不合格，先修方法再继续，不硬凑。
+The round began as a redesign of 039's judgment rules, which was withdrawn. These measurements still stand:
 
-### 批 2 — 体量（批 1 之后）
-以 `right altitude` 为判据在最大入口上找「脆的硬编码 if-else 式规定」，按批 1 的同一形态处置。范围与规模在批 1 收尾时定，不预设。
-
-### 批 3 — 位置（最后）
-把埋在深层引用中段、但被声明为承重的规则挪到触发点。
-
-## 5. 已完成且保留的测量（前一形态的产出）
-
-| 结论 | 证据 |
+| Finding | Evidence |
 | --- | --- |
-| 台账 51/186 行的 firing-path 指向自身落地文本；其中 13 行 Evidence 里有可执行制品可改指、38 行只有 `.md` | `evidence/run_control_legs.sh`（对照腿齐备、fail-closed） |
-| **041 的 D2-宽探针不适格做改指的验收 oracle**——其谓词实为「目标 ∈ Evidence 文件集合」，改指后仍计数 | 同上，`m1` 分岔实测 |
-| 缺陷 #1、#4 的形态复现，但**对 v3 的实际判据不构成活缺陷**（#1 是 v1/v2 形态，#4 是 041 自选方法） | `evidence/anchor_zero_hit_probe.py`、`evidence/d1_escape_repro.sh` |
+| 51 of 186 rows of the source register (the table that records rule changes and their evidence) name as their *firing path*, the place that puts the rule into effect, the very text the rule landed in. For 13 of them the Evidence column names something executable they could point at instead; the other 38 name only Markdown | `evidence/run_control_legs.sh`, with controls, and it stops when a precondition fails |
+| **The wide D2 probe of 041 cannot check such a repair.** It really asks whether the target is among the files in the Evidence column, so a repaired row still counts as pointing at itself | The same script, control `m1` |
+| Defects 1 and 4 of 041 can be reproduced, but **neither is a defect of the rules in force** (called v3 here). Defect 1 belongs to v1 and v2, and defect 4 to a method 041 chose | `evidence/anchor_zero_hit_probe.py`, `evidence/d1_escape_repro.sh` |
 
-## 6. 撤回的范围与理由
+## What was withdrawn, and why
 
-判据终态集合重设、`休眠` 的 `delete` 裁决、v4 决策表——**整体撤回**。
+The new set of terminal states, the decision to delete `dormant` and the v4 decision table were **withdrawn as a whole**, for two reasons:
 
-两条理由，一条内生一条外来：
+1. An independent review (finding R1-2) showed that none of the four defects registered by 041 had been proved to be a defect of `dormant` in v3. The decision to delete it had no basis.
+2. More fundamentally, the redesign worked on a proxy. The firing point in a register row is something the author writes down about where the rule came from. It is no evidence of effect, and making it mechanical yields a number unrelated to what the product needs.
 
-1. 独立评审 R1-2 指出并经核验：041 登记的四条缺陷里，#1 是 v1/v2 已抛弃的形态、#4 是 041 自选的方法、#2 的登记说法本轮已自行证否——**没有一条被证明是 v3 `休眠` 的活缺陷**，`delete` 的证据基础不成立。
-2. 更根本：判据重设优化的是**代理量**。「台账行有没有 firing point」是作者写入时记的来路声明，不是效果的证据；机械化它得到的数与产品关心的东西不相关。
+[`dispositions.md`](dispositions.md) records the four P1 findings.
 
-原判据文本与四条 P1 的逐条处置保留在 `dispositions.md`，作为该形态为何被撤回的记录。
+## Limits
 
-## 7. 不做什么
-
-- 不重抽样、不动 039 的槽位名单、不追改 039/041 已落盘的处置。
-- 不给 `references/` 加字节闸（039 已判定只会再位移一次）。
-- 不为「删除一句错话」这类撤回性改动硬造 RED 基线——如遇闸要求与改动性质不匹配，停下报给用户裁决，不绕行。
+- No new sample, no change to 039's slots, and no edits to results 039 and 041 have recorded.
+- No byte gate for `references/`. 039 had concluded that it would only move the growth again, into script comments, templates and examples.
+- No made-up RED baseline for a change that deletes a false sentence. If a gate asks for something that does not fit the change, stop and let the user decide. Do not work around it.
