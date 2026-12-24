@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restore the verification scope bound cut from Phase A.5",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 109,
+      "body": "Removing `Check the claims the fix rests on, not every statement.` deletes a rule that is not restated anywhere else in `skills/defect-diagnosis/SKILL.md` (or in `references/diagnosis-playbook.md` or `references/prevention-routing.md`): `SKILL.md:27`, `63`, `102`, and `110` all state the lower bound of what must be proven, while none states the upper bound against probing incidental or tangential statements. During a diagnosis where the root cause is proven against all four points of `When The Cause Is Found` but an unrelated observation or secondary log remark appears in the context, an agent following `SKILL.md:27` and `102` has no remaining scope limit stopping open-ended verification of claims the fix does not rest on, which breaks the acceptance criterion that each sentence cut in this diff is still stated elsewhere in the entry and contradicts `specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md:157` (\"cut four added lines or phrases that repeated a rule stated nearby\"). Without shell access to run `git show 636e3c02:skills/defect-diagnosis/SKILL.md`, I could not confirm whether this sentence also appeared in the old entry."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep or point to the stack-specific bisect script ownership boundary in Phase A.2",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 85,
+      "body": "This diff cuts a fifth sentence from `skills/defect-diagnosis/SKILL.md:85` (`Stack-specific script idioms belong to the stack dev skills.`) and moves it into `skills/defect-diagnosis/references/diagnosis-playbook.md:63`, while `SKILL.md:85` points to `references/diagnosis-playbook.md` only for \"Merge regressions, slowdowns and handing off a half-finished search\" and no other line in `SKILL.md` states the Phase A.2 bisect-script ownership boundary (`Prevention Routing` at lines 173–187 covers post-Phase-C prevention rule updates). When an agent bisects a Go, Python, or Node.js regression while reading only `SKILL.md` (~95% of sessions per `specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md:19`), it sees neither the stack-dev ownership rule nor a pointer to `diagnosis-playbook.md:63` for bisect script idioms, and `s14-defect-diagnosis-purpose.md:67,157` omits this relocation from the `git bisect` mapping row and the cut count. Without shell access to run `git show 636e3c02:skills/defect-diagnosis/SKILL.md`, I could not confirm whether this sentence originated in the old entry (which would also violate the no-rule-lost criterion) or only in `diagnosis-playbook.md`, but cutting it from `SKILL.md` still fails the acceptance criterion that each sentence cut in this diff is stated elsewhere in the entry."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "5490ea42b3ab0cd133345d6d3354b35163c69324",
+  "head": "17792c0243bb19461421704c9dd5a316d318ee8a",
+  "candidate_digest": "13cb6dea418f87a586108c9d6c0401263fe13f989222daae217819e12b723265",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "bdafb0b2cee593a0124b02ac66ee1fc700300d9796dc83d520c9fda7c259d7ac",
+  "elapsed_seconds": 271.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 271.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T01:32:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T013238Z-review-3101021.txt"
+}

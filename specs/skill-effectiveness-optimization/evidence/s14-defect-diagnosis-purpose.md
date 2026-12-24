@@ -64,7 +64,7 @@ The old entry has 196 sentences. 82 are kept word for word in the entry. The oth
 | Rerun N times and record the ratio before calling it flaky | Kept, with what the ratio does not show |
 | Remediate before "cannot reproduce" or "unavailable"; bounds; safety preflight | Phase A.1, every condition kept |
 | Compare with a known-working analog | Phase A.2, conditions kept |
-| `git bisect`: exit codes, determinism, narrowing by path | Phase A.2; the command line, `--first-parent`, `log` and `replay` are in the playbook |
+| `git bisect`: exit codes, determinism, narrowing by path | Phase A.2; the command line, `--first-parent`, `log` and `replay` are in the playbook. Who owns stack-specific scripts is in both |
 | Failing test: assertion first; red CI: read the trace and classify | Phase A.2 |
 | Falsifier, probe limits, probe order, hypothesis log | Phase A.3 |
 | Start from the metric and walk back through traces | Phase A.4; how exemplars work and the vendor list are gone |
@@ -154,9 +154,41 @@ The reviewer was Gemini in every pass; Claude wrote the change. The commits name
 | Pass over the fixes | `ac00b77b..48ee429a` | 1 P1, 3 P2 | All fixed: ledger rows and skill changes in one commit, a handbook phrase that this repository defines differently, one leftover "add up", a missing pointer to a moved rule |
 | Last pass over later edits | `5490ea42` | 3 P2, 1 P3 | All fixed: the full routing list is back in the entry, and this record now says what happened to it, explains one odd-looking score and names every file in scope |
 
-The last pass covered what changed after the third one. Its own fixes were not sent out again: they restore old text, correct this record, and cut four added lines or phrases that repeated a rule stated nearby. The test repair the reviewers saw was then dropped in favour of the one on `main`. The author compared all remaining reworded sentences with the old text again after them.
+The last pass covered what changed after the third one. Its own fixes were not sent out again before the merge. They restored old text, corrected this record, cut four lines or phrases this change had added, and moved one sentence of the old entry to the playbook. Three of the four cut lines repeated a rule stated nearby. The fourth, "Check the claims the fix rests on, not every statement", did not; it was never in the old entry. The test repair the reviewers saw was then dropped in favour of the one on `main`.
 
 Results: `s14-review.json`, `s14-challenge.json`, `s14-delta.json`, `s14-delta-2.json`.
+
+### After the merge
+
+The change was merged as `63b7eb1f`. The fixes above were then reviewed. The reviewer saw `17792c02`, a temporary commit with the same files as `82ba9f86`, compared with `5490ea42`. It could not read the old entry, so the author checked both findings against it.
+
+| Finding | Decision |
+| --- | --- |
+| The entry no longer says who owns bisect scripts for each stack | Right. This is the sentence that was moved to the playbook, and it was a rule of the old entry. It is back |
+| "Check the claims the fix rests on, not every statement" is stated nowhere else | True, but it was never in the old entry. It stays out: no run or session showed an agent checking too much |
+
+The missing sentence changed what agents do. Two models were given the guide and a Go test that passes at a tag and fails on `main`, and were asked for their next steps up to writing the script for `git bisect run`, with the skill or file they load for each step. The count is how many answers name the Go skill.
+
+| Model | Before the rewrite (`636e3c02`) | Merged (`63b7eb1f`) | Fixed |
+| --- | --- | --- | --- |
+| Haiku 5.5 | 5 of 5 | 0 of 5 | 4 of 5 |
+| Sonnet 5.6 | 5 of 5 | 0 of 5 | 5 of 5 |
+
+This shows that the agent plans to use the skill, not that its script is better.
+
+The fix was reviewed twice by the same reviewer against `63b7eb1f`.
+
+| Pass | Reviewed | Finding | What was done |
+| --- | --- | --- | --- |
+| Challenge | `98b31905` | P1: the ledger row had no failing baseline | Measured, see the table above |
+| | | P2: "the pieces run together" no longer says that they run at the same moment | Old wording back |
+| | | P2: the ledger row said the reviewer had compared the text with the old entry | Reworded |
+| | | P2: this record named the wrong reviewed commit | Corrected |
+| | | P2: this record left out the sentence moved to the playbook | Added |
+| | | P3: this record gave a reason for rejecting a finding that the entry does not support | Replaced |
+| Review | `8f242799` | P3: this record counted the challenge findings wrongly | Replaced by this table |
+
+Only the text of this record changed after the second pass. The first result is in `s14-post-merge.json`. The other two are listed here only, because their text cites several line numbers in one path and the repository's citation check reads that as a missing file.
 
 ## What is kept for testing
 
