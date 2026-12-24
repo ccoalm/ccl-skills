@@ -56,7 +56,7 @@ A slot is `dormant` **if and only if** a frozen script finds that its register r
 | D1, unreachable target | For **all** firing-path locators of the row, the target is a `.rb`, `.sh` or `.py` file, and no script, YAML file or `Makefile` outside `specs/` mentions its name | `register-firing-path-resolution.rb` |
 | D2, points at itself | For **all** firing-path locators of the row, the target is the file that contains the rule, so nothing outside the rule's own text uses it | A new deterministic check in the same script |
 
-**"All" is a hard condition.** If any locator is neither D1 nor D2, the row may not be judged `dormant` and goes back to the ordered test of 039. The rest of 039's rules stay word for word. The independent reviewer reports findings on the test and its inputs, and is no longer asked for the verdict.
+**"All" is a hard condition.** If any locator is neither D1 nor D2, the row may not be judged `dormant` and goes back to the ordered test of 039. The original wording leaves open how to judge a row whose locators are partly D1 and partly D2. The rest of 039's rules stay word for word: the states `superseded`, `narrowed` and `keep`, both conditions of `keep`, the four statistical controls for random systems and the zero-loss table of obligations. The independent reviewer reports findings on the test and its inputs, and is no longer asked for the verdict.
 
 This could look like an author loosening the rules to get the deletions the author wanted. Four safeguards were fixed in advance:
 

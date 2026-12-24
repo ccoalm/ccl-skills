@@ -53,7 +53,7 @@ Where the time was recorded, a slot or a group judged together took between 2 an
 
 ### Slot 1
 
-The rule: a hand-maintained list of skills is allowed only if the same change adds a check that keeps the list from drifting. The list and the always-loaded routing layer check each other; comparing their names is not that check.
+The rule: a hand-maintained list of skills is allowed only if the same change adds a check that keeps the list from drifting. The list and the always-loaded routing layer check each other; comparing the two sets of skill names is not that check.
 
 (a) The firing point is the catalog section of `check-ccl-skills.sh`, which compares `docs/SKILLS.md` with `agent-context/session-start.md`. (b) Two different mutations each turned the gate red and named the skill:
 
