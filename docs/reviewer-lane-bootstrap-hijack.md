@@ -22,7 +22,7 @@ While it lasted, changes to shared skills landed without the independent review 
 
 The report blamed the ccl-skills plugin. Its hooks add routing instructions to every session, so a reviewer would treat "review this diff" as a task to route and would answer with a routing statement.
 
-That cannot be the mechanism. `codex_review.sh`, the script that ran Codex at the time and has since been removed, already started the reviewer with `codex exec --disable hooks`. It refused to run (`codex_hook_disable_unavailable`) when Codex did not support switching hooks off. That code was already there when the failures happened; the first commit of this repository, `206facb3`, contains it.
+That cannot be the mechanism. `codex_review.sh`, the script that ran Codex at the time and has since been removed, already started the reviewer with `codex exec --disable hooks`. It refused to run (`codex_hook_disable_unavailable`) when Codex did not support switching hooks off. That code was already there when the failures happened: the original record found it in `fb5da95`, the first snapshot of an earlier history that is not part of this repository. This repository's own first commit, `206facb3`, contains it too.
 
 One observation in the report does not depend on that explanation: at every start Codex said `Skill descriptions were shortened to fit the skills context budget`, so the list of skills alone was already crowding the reviewer's context.
 

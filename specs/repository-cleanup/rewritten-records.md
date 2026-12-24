@@ -32,9 +32,9 @@ Each group is one pull request, which shows the exact files. No file is in two g
 | Checks and CI | [#391](https://github.com/ccoalm/ccl-skills/pull/391) | npm distribution (011) and the records on CI and the repository checks between 019 and 046 |
 | Skill effectiveness | [#392](https://github.com/ccoalm/ccl-skills/pull/392) | Evidence pages of the effectiveness work and the slimming of entry files |
 | Folders kept on second look | [#393](https://github.com/ccoalm/ccl-skills/pull/393) | Eleven folders that the first half was going to remove at first, among them rounds 084, 085, 107 and 112. [Its page](old-records.md) gives the reason why each one stays |
-| Documents | the one that adds this page | `docs/skill-taxonomy-optimization-plan.md`, `docs/reviewer-lane-bootstrap-hijack.md` and this page |
+| Documents | the one that adds this page | `docs/skill-taxonomy-optimization-plan.md`, `docs/reviewer-lane-bootstrap-hijack.md`, this page, and the pointers to it in `AGENTS.md` and two plans |
 
-`specs/skill-effectiveness-optimization/plan.md` and the `s15-*` files next to its evidence belong to another pull request, [#387](https://github.com/ccoalm/ccl-skills/pull/387), and are left until that is merged.
+`specs/skill-effectiveness-optimization/plan.md` and the `s15-*` files in its `evidence/` folder belong to another pull request, [#387](https://github.com/ccoalm/ccl-skills/pull/387), and are left until that is merged.
 
 ## Test cases
 
