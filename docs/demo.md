@@ -112,9 +112,9 @@ This repository's own records are public. By the same method, 37 of 60 random se
 
 ## Small made-up tasks
 
-On 2026-12-24 we gave Claude Code four tasks, each with and without the skills. One of them showed a clear difference, and we ran that one again to confirm it. The other three showed none. This page has the counts for all of them, and [every answer](#every-answer-of-the-confirmed-task) of the confirmed one.
+On 2026-12-24 we gave Claude Code four tasks, each with and without the skills. One of them showed a clear difference, and we ran that one again to confirm it. The other three showed none. Below are the counts for all four, and [every answer](#every-answer-of-the-confirmed-task) of the confirmed one.
 
-**We don't compare time and cost.** In the confirmed task, the two sides didn't deliver the same thing: one gave an untested answer, the other a tested fix that a second model had often reviewed. Without the skills, the other three tasks took about half a minute to two minutes. On work that short, the steps that every change needs once, such as making a branch and asking for a review, weigh far more than they do in real work. The figures are in [an earlier version of this page](https://github.com/ccoalm/ccl-skills/blob/eee92f059961cfe4bf6283adc10a4db441ccc06f/docs/demo.md).
+**We don't compare time and cost.** In the confirmed task, the runs didn't deliver the same thing: without skills, the agent gave an untested answer; with them, it left a tested fix, and with the full install a second model often reviewed it too. Without the skills, the other three tasks took about half a minute to two minutes. On work that short, the steps that every change needs once, such as making a branch and asking for a review, weigh far more than they do in real work. The figures are in [an earlier version of this page](https://github.com/ccoalm/ccl-skills/blob/eee92f059961cfe4bf6283adc10a4db441ccc06f/docs/demo.md).
 
 ### The task that showed a difference
 
@@ -174,7 +174,7 @@ These are the first runs, three per side and model. They decided which task to c
 
 ### How we ran the four tasks
 
-- The tasks, the scoring and the rule for passing were written down before the runs they apply to. To be shown, the full install had to prove the cause in at least five of six new runs, and in at least three more than the other side.
+- The tasks, the scoring and the rule for passing were written down before the runs they apply to. To count as confirmed, the full install had to prove the cause in at least five of six new runs, and in at least three more than the other side.
 - Two checks of the feature task were corrected after the first runs, because they marked right answers as wrong. All runs were then scored again.
 - Every run started in a new copy of the sample, with the same prompt and model on each side, and without personal settings or other plugins. The full install was built from `main` on the same day. The version of Claude Code was 2.1.354.
 - Tests, features and fixes were checked by programs. The answers were graded by two AI models that didn't know which side they were reading. For the confirmed task they graded twice and always agreed on the counts above.
@@ -196,7 +196,7 @@ The skill's text was revised after seeing results on these tasks, so the table d
 
 ## The sample repository
 
-These are the files that matter for the question.
+These are the files that matter for the question in [the confirmed task](#the-task-that-showed-a-difference).
 
 In `ci.log`, the path of the runner's work folder is replaced by `<workdir>`.
 

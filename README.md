@@ -19,9 +19,11 @@ You can [try one skill](#try-one-skill) in a single project, or [install all of 
 **One week on a real product.** A maintainer of these skills builds a product with them, in five private repositories. From 17 to 24 December 2026, 411 changes merged there could be matched to agent sessions:
 
 - **321 were reviewed by another AI model before the merge**, mostly by Codex, and some by OpenCode, Kimi or Gemini. In 174 of these changes, the review reported at least one serious problem.
-- **Most of the problems we followed up were fixed before the merge.** We picked 60 single problems at random, and two Claude models judged from the records what became of them. The agent fixed 46 before the merge (29 in running code, 14 in plans or documents, 3 in tests), rejected 2 as wrong and left 3 open. For the other 9, the fix came later or the records are unclear.
+- **Most of the problems we followed up were fixed.** We picked 60 single problems at random, and two Claude models judged from the records what became of them. The agent accepted and fixed 46 of them before the merge (29 in running code, 14 in plans or documents, 3 in tests), rejected 2 as wrong and left 3 open. For the other 9, the fix came later or the records are unclear.
 
-The maintainer's own rules for the agent ask for these reviews too. The repositories are private, so you can't check the numbers, and nobody built the same changes without the skills. [How we counted](docs/demo.md#one-week-on-a-real-product).
+The maintainer's own rules for the agent ask for these reviews too. With the skills alone, the agent doesn't always get one. If you want one for every change, ask for it in your own `CLAUDE.md` or `AGENTS.md`.
+
+The repositories are private, so you can't check the numbers. Nobody built the same changes without the skills, so the numbers don't show how many defects the skills avoid. [How we counted](docs/demo.md#one-week-on-a-real-product).
 
 **A change you can check.** This repository is built with its own skills too. [Pull request #404](https://github.com/ccoalm/ccl-skills/pull/404) repaired a comment that never listed newly failing tests. The agent found that each test run was compared with itself, and wrote tests of which 39 fail on the old script. The review raised seven more problems, five right and two partly right, and every real one was fixed before the merge. [Its record](specs/pr-comment-new-failures/evidence/validation.md) lists them all.
 
@@ -39,7 +41,7 @@ Start a new session, name the skill and describe a real problem. When you add on
 Use the defect-diagnosis skill. CI failed once, then passed. What went wrong?
 ```
 
-Even if you only asked a question, it may fix the problem on a new branch, push it and open a pull request. If you only want an answer, say so.
+Even if you only asked a question, it may also fix the problem, push a branch and open a pull request. If you only want an answer, say so.
 
 To remove the skill:
 
@@ -74,9 +76,9 @@ It adds all 33 skills and a set of hooks to your user account, so they apply in 
 
 Other tools support fewer of these controls. Codex asks you to approve the hooks first. One optional [test report comment](docs/auto-test-manual.md) is still written in Chinese.
 
-**Tests and reviews take time and tokens.** The agent is told to test a change and get it reviewed before it calls the work done. If you only want a quick answer, say so.
+**The agent may do more than you asked.** If you only ask why something fails, it may also fix it, push a branch and open a pull request. It is told to test a change and get it reviewed before it calls the work done, which takes time and tokens. If you only want an answer, say so.
 
-**Your code may go to another AI provider.** After a code change, the agent is told to have another AI model review it without waiting for you to ask. It doesn't always do so. If you want a review every time, ask for it in your own `CLAUDE.md` or `AGENTS.md`. The reviewer can be Claude Code, Codex, Gemini (through Antigravity's `agy`), Grok, Kimi or OpenCode, if you have a supported version installed, but never the model family that wrote the change. The change goes to that reviewer's provider. Tell the agent first if your code must not leave your current provider. That is an instruction to the agent, not a technical block.
+**Your code may go to another AI provider.** After a code change, the agent is told to have another AI model review it without waiting for you to ask. The reviewer can be Claude Code, Codex, Gemini (through Antigravity's `agy`), Grok, Kimi or OpenCode, if you have a supported version installed, but never the model family that wrote the change. The change goes to that reviewer's provider. Tell the agent first if your code must not leave your current provider. That is an instruction to the agent, not a technical block.
 
 ### Uninstall
 
