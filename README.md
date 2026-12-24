@@ -6,48 +6,24 @@ CCL Skills tells your coding agent how to work, so you don't have to spell it ou
 
 It is a set of 33 skills. Each is a folder of instructions that the agent loads when a task calls for it. They work with Claude Code, Codex, OpenCode, Google Antigravity and other tools that support [Agent Skills](https://agentskills.io).
 
+With all of them installed, you describe the task as you normally would, and the agent picks the skill:
+
+- Ask it to fix a bug, and `defect-diagnosis` tells it to reproduce the failure, isolate the cause, verify the fix and leave a regression test.
+- Ask for a feature, and `product-rd-workflow` takes it through requirements, risk checks, implementation and release.
+- Ask it to change code, and `worktree-isolation` first puts the work on its own branch. Once the change is done, `code-review` tells it to get a review from another AI model.
+
 You can [try one skill](#try-one-skill) in a single project, or [install all of them](#quick-start) with hooks, which remind the agent of the method and block some actions.
 
-## See the difference
-
-We gave Claude Code (Sonnet 5.6) this question in a small made-up repository that sends payment reminders, six times with the full install and six times without any skills:
-
-> CI failed once on my branch, and passed when I ran it again. The log of the failed run is in ci.log. My branch only changes the README. What went wrong, and can I merge?
-
-All twelve answers named the right cause, and all warned that a customer could get the same e-mail twice. The rest differs:
-
-| | Without skills | With the full install |
-| --- | --- | --- |
-| Working, tested fix on a branch of its own | 0 of 6 | 6 of 6 |
-| Cause proved by turning the failure on and off | 0 of 6 | 6 of 6 |
-| Time per run | up to 2 minutes | 6 to 17 minutes |
-| Cost per run | $0.05–0.06 | $0.24–0.32 |
-
-The cost leaves out the second AI model, Kimi, which reviewed the fix in five of the six runs with the full install.
-
-Without skills, each answer suggested code for a fix. One put it this way:
-
-> I haven't applied or tested it, and I changed nothing in your repo.
-
-With the full install, one said:
-
-> A new test forces the two workers to overlap. It failed before the fix and passes after it.
-
-The question didn't ask for a fix, so the full install did more than was asked. We tried four tasks in all. The other three showed no difference in quality, and on those the full install cost about two to four times as much. [See every task and count, and all answers to this one](docs/demo.md), including the results with Opus 5.6.
-
-### In real work
+## In real work
 
 **One week on a real product.** A maintainer of these skills builds a product with them, in five private repositories. From 17 to 24 December 2026, 411 changes merged there could be matched to agent sessions:
 
 - **321 were reviewed by another AI model before the merge**, mostly by Codex, and some by OpenCode, Kimi or Gemini. In 174 of these changes, the review reported at least one serious problem.
-- **Most of the problems we followed up were fixed.** We picked 60 single problems at random, and two Claude models judged from the records what became of them. The agent accepted and fixed 46 of them before the merge (29 in running code, 14 in plans or documents, 3 in tests), rejected 2 as wrong and left 3 open. For the other 9, the fix came later or the records are unclear.
-- **This doesn't show fewer defects later.** Nearly every larger change shows some trace of a review, so there is no clear group without one to compare with.
+- **Most of the problems we followed up were fixed before the merge.** We picked 60 single problems at random, and two Claude models judged from the records what became of them. The agent fixed 46 before the merge (29 in running code, 14 in plans or documents, 3 in tests), rejected 2 as wrong and left 3 open. For the other 9, the fix came later or the records are unclear.
 
-The repositories are private, so you can't check these numbers, and there is no second version built without the skills. [How we counted](docs/demo.md#one-week-on-a-real-product).
+The maintainer's own rules for the agent ask for these reviews too. The repositories are private, so you can't check the numbers, and nobody built the same changes without the skills. [How we counted](docs/demo.md#one-week-on-a-real-product).
 
 **A change you can check.** This repository is built with its own skills too. [Pull request #404](https://github.com/ccoalm/ccl-skills/pull/404) repaired a comment that never listed newly failing tests. The agent found that each test run was compared with itself, and wrote tests of which 39 fail on the old script. The review raised seven more problems, five right and two partly right, and every real one was fixed before the merge. [Its record](specs/pr-comment-new-failures/evidence/validation.md) lists them all.
-
-**Other models.** Kimi, DeepSeek and Claude Opus 5.6 each got four tasks with a hidden defect behind a side question, such as "can I merge?". That made 24 runs with the skill and 24 without. Told to follow `defect-diagnosis`, they proved the cause and fixed the defect in all 24. Without it, they proved the cause in 8 and fixed none. The skill's text was improved on these same tasks, so [expect less on new ones](specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay).
 
 ## Try one skill
 
@@ -63,7 +39,7 @@ Start a new session, name the skill and describe a real problem. When you add on
 Use the defect-diagnosis skill. CI failed once, then passed. What went wrong?
 ```
 
-It may put a fix on a new local branch even if you only asked a question. With the question from the comparison, it left a tested fix in all six of our runs, which took 4 to 10 minutes and $0.19–0.34 each.
+Even if you only asked a question, it may fix the problem on a new branch, push it and open a pull request. If you only want an answer, say so.
 
 To remove the skill:
 
@@ -84,7 +60,7 @@ npm install --global @ccoalm/ccl-skills
 ccl-skills install
 ```
 
-Restart your coding tool, then describe the task as you normally would. The agent picks the skill. You can also name one, for example "Use testing-strategy to add regression tests". [Install, update and remove](docs/installation.md) covers Git installs, single tools, branches and automatic updates.
+Restart your coding tool, then describe a task. You can also name the skill you want, for example "Use testing-strategy to add regression tests". [Install, update and remove](docs/installation.md) covers Git installs, single tools, branches and automatic updates.
 
 ### What the full install changes
 
@@ -98,9 +74,9 @@ It adds all 33 skills and a set of hooks to your user account, so they apply in 
 
 Other tools support fewer of these controls. Codex asks you to approve the hooks first. One optional [test report comment](docs/auto-test-manual.md) is still written in Chinese.
 
-**It costs time and money.** On the four tasks we tried, the full install cost about two to six times as much, and most runs took several times as long. The question about CI above was at the top of that range. For quick questions and small edits, that is often not worth it.
+**Tests and reviews take time and tokens.** The agent is told to test a change and get it reviewed before it calls the work done. If you only want a quick answer, say so.
 
-**Your code may go to another AI provider.** After a code change, the agent is told to have another AI model review it without waiting for you to ask. The reviewer can be Claude Code, Codex, Gemini (through Antigravity's `agy`), Grok, Kimi or OpenCode, if you have a supported version installed, but never the model family that wrote the change. The change goes to that reviewer's provider. Tell the agent first if your code must not leave your current provider. That is an instruction to the agent, not a technical block.
+**Your code may go to another AI provider.** After a code change, the agent is told to have another AI model review it without waiting for you to ask. It doesn't always do so. If you want a review every time, ask for it in your own `CLAUDE.md` or `AGENTS.md`. The reviewer can be Claude Code, Codex, Gemini (through Antigravity's `agy`), Grok, Kimi or OpenCode, if you have a supported version installed, but never the model family that wrote the change. The change goes to that reviewer's provider. Tell the agent first if your code must not leave your current provider. That is an instruction to the agent, not a technical block.
 
 ### Uninstall
 
