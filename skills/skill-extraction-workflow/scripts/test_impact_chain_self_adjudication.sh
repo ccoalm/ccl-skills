@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# 045：给「被裁决方自审」的义务装机械触发器的验收用例
-# （specs/045-self-adjudicated-obligation-trigger/plan.md 的 Acceptance matrix）。
+# 045: acceptance cases for the mechanical triggers on obligations that the judged party
+# used to review itself (the Acceptance matrix in
+# specs/045-self-adjudicated-obligation-trigger/plan.md).
 #
-# 044 轮撤回过度声称时，把若干义务降成了咨询项，连续五轮 challenge 返回同一类：
-# 义务的入口条件由被约束方自己陈述，且**跳过时不产生可检测的缺席**。本套件钉的是
-# 那个缺席现在可被机械检出。
+# When round 044 withdrew overclaims, it turned several obligations into advisory items, and
+# five challenges in a row returned the same class: the party that is bound states the entry
+# condition itself, and **skipping leaves no absence that can be detected**. This suite pins
+# that the absence can now be detected mechanically.
 #
-# 两个触发器都键在 diff 的客观事实上，不是散文语义：
-#   A  改了 routing 面（SKILL.md 的 frontmatter description，或 eval/routing-tasks.jsonl）
-#      ⇒ 该 owner 的台账行必须带 bank-evidence locator，或带留痕的 downscoped token。
-#   B  带 behavioral-evidence 的新增台账行 ⇒ 必须带合法 result-class。
+# Both triggers key on objective facts of the diff, not on the meaning of prose:
+#   A  The routing surface changed (the frontmatter description of a SKILL.md, or
+#      eval/routing-tasks.jsonl) => a register row of that owner must carry a bank-evidence
+#      locator, or a downscoped token that is recorded.
+#   B  An added register row with behavioral-evidence => it must carry a valid result-class.
 #
-# 期望红的用例都必须点名 WHICH refusal：rc 单独是弱 oracle，为无关原因（fixture 缺陷、
-# 锚点断掉）红同样是 rc=1，会把「形态已关闭」读成绿。
+# Every case that expects red must name WHICH refusal. rc alone is a weak oracle: red for an
+# unrelated reason (a broken fixture, a broken anchor) is rc=1 too, and would be read as "this
+# form is closed".
 set -u
 # Ruby takes its encoding from the locale; under a POSIX/unset locale it reads the UTF-8 skill text as US-ASCII and crashes. Pin UTF-8, as CI runs.
 case " ${RUBYOPT:-} " in *" -Ku "*) ;; *) export RUBYOPT="-Ku${RUBYOPT:+ $RUBYOPT}" ;; esac
@@ -160,86 +164,88 @@ report_leg() { # <leg-name> <expected-rc> <form-summary> [expected-token ...]
 RC_MISSING="impact_chain_bank_evidence_missing"
 RC_CLASS="impact_chain_result_class_missing"
 
-# ---- B：result 分类不可省略 ------------------------------------------------
-# B1 带合法 result-class -> 通过
+# ---- B: the result class cannot be left out ---------------------------------
+# B1 a valid result-class -> passes
 new_case case-b1; add_owner_rule B1; write_plan
 append_row B1 'A fixture lesson whose row declares its result class' '; result-class: failure'
 commit_case "B1"; run_gate
-report_leg B1 0 "带合法 result-class 的行通过"
+report_leg B1 0 "a row with a valid result-class passes"
 
-# B2 缺 result-class -> 红，且必须是这条拒绝
+# B2 no result-class -> red, and it must be this refusal
 new_case case-b2; add_owner_rule B2; write_plan
 append_row B2 'A fixture lesson whose row omits its result class' ''
 commit_case "B2"; run_gate
-report_leg B2 1 "缺 result-class 被拒（关闭「整格省略」这条绕过）" "$RC_CLASS"
+report_leg B2 1 "a missing result-class is refused (closes the bypass of leaving the whole field out)" "$RC_CLASS"
 
-# B3 result-class 值不在枚举 -> 红
+# B3 a result-class value outside the list -> red
 new_case case-b3; add_owner_rule B3; write_plan
 append_row B3 'A fixture lesson whose row invents a result class' '; result-class: probably-fine'
 commit_case "B3"; run_gate
-report_leg B3 1 "非枚举 result-class 被拒" "$RC_CLASS"
+report_leg B3 1 "a result-class outside the list is refused" "$RC_CLASS"
 
-# B4 不带 behavioral-evidence 的行 + 无 owner 改动 -> 不触发
+# B4 a row without behavioral-evidence, and no owner change -> does not trigger
 new_case case-b4; write_plan
 printf '| A fixture row that declares nothing | `downstream-executor` | note only | `not-applicable` | supporting note |\n' \
   >> "$REPO/$LEDGER_REL"
 commit_case "B4"; run_gate
-report_leg B4 0 "非本闸的行不被拖进 result-class 义务（保持既有 bifurcation）"
+report_leg B4 0 "a row this gate does not own is not drawn into the result-class obligation (keeps the existing bifurcation)"
 
-# ---- A：routing 面改动必须带 bank 证据 -------------------------------------
-# A1 改 description + 带可解析 bank-evidence -> 通过
+# ---- A: a routing-surface change must carry bank evidence -------------------
+# A1 the description changed, with a bank-evidence that resolves -> passes
 new_case case-a1; add_owner_rule A1; edit_owner_description A1; write_plan
 append_row A1 'A fixture lesson whose routing-surface change carries bank evidence' \
   "; result-class: failure; bank-evidence: file:$PLAN_REL#$(anchor BANKEV)"
 commit_case "A1"; run_gate
-report_leg A1 0 "改 description 且带 bank-evidence 通过"
+report_leg A1 0 "a description change with bank-evidence passes"
 
-# A2 改 description 但无 bank-evidence -> 红
+# A2 the description changed, without bank-evidence -> red
 new_case case-a2; add_owner_rule A2; edit_owner_description A2; write_plan
 append_row A2 'A fixture lesson whose routing-surface change carries no bank evidence' '; result-class: failure'
 commit_case "A2"; run_gate
-report_leg A2 1 "改 description 却无 bank-evidence 被拒（关闭「不跑就没工件」）" "$RC_MISSING"
+report_leg A2 1 "a description change without bank-evidence is refused (closes 'no run, no artifact')" "$RC_MISSING"
 
-# A3 改 task-bank 但无 bank-evidence -> 红
+# A3 the task bank changed, without bank-evidence -> red
 new_case case-a3; add_owner_rule A3; touch_bank A3; write_plan
 append_row A3 'A fixture lesson that edits the task bank without bank evidence' '; result-class: failure'
 commit_case "A3"; run_gate
-report_leg A3 1 "改 task-bank 却无 bank-evidence 被拒" "$RC_MISSING"
+report_leg A3 1 "a task-bank change without bank-evidence is refused" "$RC_MISSING"
 
-# A4 显式降范围且 token 留痕在 plan -> 通过
+# A4 an explicit downscope whose token is recorded in the plan -> passes
 new_case case-a4; add_owner_rule A4; edit_owner_description A4; write_plan "DOWNSCOPE-A4"
 append_row A4 'A fixture lesson that downscopes the bank run on the record' \
   '; result-class: failure; bank-evidence: downscoped:DOWNSCOPE-A4'
 commit_case "A4"; run_gate
-report_leg A4 0 "降范围带留痕 token 通过（降范围仍产生工件）"
+report_leg A4 0 "a downscope with a recorded token passes (a downscope still leaves an artifact)"
 
-# A5 降范围但 token 不在任何 plan -> 红
+# A5 a downscope whose token is in no plan -> red
 new_case case-a5; add_owner_rule A5; edit_owner_description A5; write_plan
 append_row A5 'A fixture lesson that downscopes with no recorded reason' \
   '; result-class: failure; bank-evidence: downscoped:DOWNSCOPE-A5'
 commit_case "A5"; run_gate
-report_leg A5 1 "降范围 token 无留痕被拒（否则 downscoped: 就是新的自审出口）" "$RC_MISSING"
+report_leg A5 1 "a downscope token without a trace is refused (otherwise downscoped: is a new way to review yourself)" "$RC_MISSING"
 
-# A6 只改 SKILL.md 正文、未动 description -> 不触发
+# A6 only the SKILL.md body changed, not the description -> does not trigger
 new_case case-a6; add_owner_rule A6; write_plan
 append_row A6 'A fixture lesson that edits only the body' '; result-class: failure'
 commit_case "A6"; run_gate
-report_leg A6 0 "只改正文不触发 bank 义务（避免把正文编辑拖进来）"
+report_leg A6 0 "a body-only change does not trigger the bank obligation (keeps body edits out)"
 
-# A7 bank-evidence 指回 owner 自己的包 -> 红
-# 「工件存在」不等于「工件是证据」：description-only 的改动若能拿刚写下的那行当自己的
-# bank 证据，闸就只是在核对一个自指的存在性。这条是本轮唯一一次收紧谓词，也正是本轮
-# 要消灭的形态本身。
+# A7 bank-evidence that points back into the owner's own package -> red
+# "The artifact exists" does not mean "the artifact is evidence". If a description-only change
+# could use the row it just wrote as its own bank evidence, the gate would only check that
+# something self-referential exists. This is the one place where this round tightened the
+# predicate, and it is the very form the round set out to remove.
 new_case case-a7; add_owner_rule A7; edit_owner_description A7; write_plan
 append_row A7 'A fixture lesson citing its own package as bank evidence' \
   "; result-class: failure; bank-evidence: file:skills/$OWNER/SKILL.md#$(anchor A7)"
 commit_case "A7"; run_gate
-report_leg A7 1 "自指 bank-evidence 被拒（改动本身不是关于它的证据）" "$RC_MISSING"
+report_leg A7 1 "self-referential bank-evidence is refused (a change is not evidence about itself)" "$RC_MISSING"
 
-# G1 该轮 head 的台账未声明该语法 -> 不被追溯约束
-# 这是非追溯性的承重件：没有它，新增一个必填字段会在任何回放里追溯拒掉全部历史轮
-# （实测 64 个集成点里 34 个），而 verdict-differential 套件会正确地把那报成回归。
-# 判据不是日期也不是 commit id（那些是会漂的代理），是「该轮 head 自己有没有声明」。
+# G1 the register at the round's head does not declare the grammar -> not bound retroactively
+# This carries the non-retroactivity. Without it, one new required field would retroactively
+# refuse all past rounds in any replay (measured: 34 of 64 integration points), and the
+# verdict-differential suite would rightly report that as a regression. The test is neither a
+# date nor a commit id (those are proxies that drift) but whether the round's own head declared it.
 git -C "$REPO" switch -q -C case-g1 "$PRE_GRAMMAR"
 add_owner_rule G1; write_plan
 append_row G1 'A fixture lesson landing before the grammar was declared' ''
@@ -247,18 +253,19 @@ commit_case "G1"
 set +e
 out="$(env -u ALIAS_AUDIT_CMD CCL_SKILL_BASE_REF="$PRE_GRAMMAR" ruby "$GATE" "$REPO" 2>&1)"; rc=$?
 set -e
-report_leg G1 0 "head 未声明该语法的轮不被追溯约束（否则加字段=判死全部历史轮）"
+report_leg G1 0 "a round whose head did not declare the grammar is not bound retroactively (otherwise adding a field condemns every past round)"
 
-# A8 只改 task-bank、不动任何 owner -> 仍必须红
-# 第一版按 owner 迭代，bank-only 的改动根本进不了循环：路由 bank 可以随便动而无任何证据。
-# A3 之所以没抓到，是因为它顺手也改了 owner——洞就藏在那条绿用例后面。
+# A8 only the task bank changed and no owner -> must still be red
+# The first version iterated over owners, so a bank-only change never entered the loop: the
+# routing bank could be changed freely without any evidence. A3 did not catch it because it
+# happened to change an owner too; the hole hid behind that green case.
 new_case case-a8; write_plan; touch_bank A8
 printf '| A fixture lesson that moves the routing bank alone | `downstream-executor` | behavioral-evidence: RED-baseline; observed-failure: yes; result-class: failure | `updated` | supporting note only |\n' \
   >> "$REPO/$LEDGER_REL"
 commit_case "A8"; run_gate
-report_leg A8 1 "只改 task-bank 也必须带 bank 证据（洞曾藏在 A3 的绿后面）" "$RC_MISSING"
+report_leg A8 1 "a task-bank-only change also owes bank evidence (the hole once hid behind A3 being green)" "$RC_MISSING"
 
-# G2 声明过又被删掉 -> 红（不是「早于规则」，是关掉规则）
+# G2 declared and then deleted -> red (this is not "older than the rule"; it turns the rule off)
 new_case case-g2; add_owner_rule G2; write_plan
 python3 - "$REPO/$LEDGER_REL" <<'STRIP2'
 import io, sys
@@ -270,18 +277,21 @@ io.open(p, "w", encoding="utf-8").write(
 STRIP2
 append_row G2 'A fixture lesson that quietly removes the declaration' '; result-class: failure'
 commit_case "G2"; run_gate
-report_leg G2 1 "把声明删掉不等于早于规则，是静默关闭" "impact_chain_grammar_withdrawn"
+report_leg G2 1 "deleting the declaration does not make a round older than the rule; it silently turns the rule off" "impact_chain_grammar_withdrawn"
 
-# A9 只改 task-bank 且**一行台账都不加** -> 仍必须红
-# A8 仍然加了行，于是 rows 非空、scope 存在；真正无人守的是「既不动 owner、也不动台账」
-# 那条路径——外层进入条件和按行分组的循环都会放它过去。绿用例第二次挡住了它要覆盖的洞。
+# A9 only the task bank changed and **no register row added** -> must still be red
+# A8 still adds a row, so rows is not empty and the scope exists. The path nobody guarded is
+# the one that touches neither an owner nor the register: the outer entry condition and the
+# loop grouped by row both let it through. A green case hid the hole it was meant to cover for
+# the second time.
 new_case case-a9; touch_bank A9
 commit_case "A9"; run_gate
-report_leg A9 1 "只动 bank、零台账行也必须红（外层进入条件曾漏掉这条路径）" "$RC_MISSING"
+report_leg A9 1 "a bank-only change with no register row must be red too (the outer entry condition once missed this path)" "$RC_MISSING"
 
-# A10 两个 owner 各改 description，只有一个带证据 -> 必须红，且点名欠证据的那个
-# 义务由每个移动了自己路由面的 owner 各自承担；按轮求值会让一个 owner 的合法 locator
-# 把整轮标成已满足，另一个就可以完全省略。
+# A10 two owners change their descriptions and only one has evidence -> must be red, naming the
+# one that owes. Every owner that moved its own routing surface carries its own obligation.
+# Evaluating per round would let one owner's valid locator mark the whole round as satisfied,
+# and the other could leave it out entirely.
 OWNER2="testing-strategy"
 new_case case-a10; add_owner_rule A10; edit_owner_description A10; write_plan
 printf -- '- Rule %s must be recorded before the round lands.\n' "$(anchor A10B)" >> "$REPO/skills/$OWNER2/SKILL.md"
@@ -299,24 +309,25 @@ append_row A10 'A fixture lesson whose first owner carries the evidence' \
 printf '| A fixture lesson whose second owner carries none | `downstream-executor` | behavioral-evidence: RED-baseline; observed-failure: yes; result-class: failure; firing-path: file:skills/%s/SKILL.md#%s | `updated` | `%s/SKILL.md` fixture change |\n' \
   "$OWNER2" "$(anchor A10B)" "$OWNER2" >> "$REPO/$LEDGER_REL"
 commit_case "A10"; run_gate
-report_leg A10 1 "多 owner 轮里每个 owner 各自欠证据（一个的 locator 不能替另一个还）" "$OWNER2"
+report_leg A10 1 "in a round with several owners each owes its own evidence (one locator cannot pay for another)" "$OWNER2"
 
-# A11 自指的 command: 形态 -> 也必须红
-# 第一版禁令只匹配 `file:skills/<owner>/`。同轮里顺手改了自己包内的一个脚本，就能写成
-# `command:skills/<owner>/scripts/x.sh` 让改动给自己作证。两种 locator 都是在指一条路径，
-# 禁的是那条路径，不是那个前缀拼法。
+# A11 the self-referential command: form -> must be red too
+# The first ban matched only `file:skills/<owner>/`. A round that also changed a script in its
+# own package could write `command:skills/<owner>/scripts/x.sh` and let the change testify for
+# itself. Both kinds of locator name a path; the path is banned, not the spelling of the prefix.
 new_case case-a11; add_owner_rule A11; edit_owner_description A11; write_plan
 printf '#!/usr/bin/env bash\necho fixture\n' > "$REPO/skills/$OWNER/scripts/fixture_a11.sh"
 chmod +x "$REPO/skills/$OWNER/scripts/fixture_a11.sh"
 append_row A11 'A fixture lesson citing its own package executable as bank evidence' \
   "; result-class: failure; bank-evidence: command:skills/$OWNER/scripts/fixture_a11.sh"
 commit_case "A11"; run_gate
-report_leg A11 1 "自指的 command: 形态同样被拒（禁的是路径不是前缀拼法）" "$RC_MISSING"
+report_leg A11 1 "the self-referential command: form is refused too (the path is banned, not the spelling of the prefix)" "$RC_MISSING"
 
-# A12 跨轮不得串扰：轮1 只动 bank 且带证据，轮2 只动某 owner 的正文 -> 整体必须绿
-# 曾经 routing_surface_touched 在 bank 变更时对**任何** owner 返回 true，于是轮1 会去要求
-# 轮2 那个 owner 的行——把一个不相关的后续提交加进范围，就能改变对前一轮的判定。
-# bank 是它自己的 subject，不是所有人的。
+# A12 rounds must not interfere: round 1 changes only the bank and has evidence, round 2 changes
+# only an owner's body -> all green. routing_surface_touched once returned true for **any** owner
+# when the bank changed, so round 1 demanded a row from round 2's owner: adding an unrelated later
+# commit to the range could change the verdict on an earlier round. The bank is its own subject,
+# not everyone's.
 new_case case-a12; write_plan
 touch_bank A12
 printf '| A fixture round that moves the bank with evidence | `downstream-executor` | behavioral-evidence: RED-baseline; observed-failure: yes; result-class: failure; bank-evidence: file:%s#%s | `updated` | supporting note only |\n' \
@@ -326,47 +337,52 @@ add_owner_rule A12
 append_row A12 'A later unrelated round that edits only owner body text' '; result-class: failure'
 commit_case "A12 round 2: unrelated owner body"
 run_gate
-report_leg A12 0 "跨轮不串扰（bank 是自己的 subject，不是所有 owner 的）"
+report_leg A12 0 "rounds do not interfere (the bank is its own subject, not every owner's)"
 
-# A13 退化的 downscope token -> 必须红
-# `\S+` 曾接受 `-`，而 include? 会在任意 bullet 行的连字符上命中：`downscoped:-` 就能
-# 拿一条什么都没说的记录清偿义务。降范围是要被人查到的决定，偶然出现在散文里的字符不是。
+# A13 a degenerate downscope token -> must be red
+# `\S+` once accepted `-`, and include? matched the hyphen of any bullet line, so `downscoped:-`
+# could pay the obligation with a record that said nothing. A downscope is a decision people must
+# be able to find; a character that happens to be in the prose is not one.
 new_case case-a13; add_owner_rule A13; edit_owner_description A13; write_plan
 append_row A13 'A fixture lesson downscoping with a degenerate token' \
   '; result-class: failure; bank-evidence: downscoped:-'
 commit_case "A13"; run_gate
-report_leg A13 1 '退化 token 不算留痕（`-` 会命中任意 bullet 的连字符）' "$RC_MISSING"
+report_leg A13 1 'a degenerate token is not a trace (`-` matches the hyphen of any bullet)' "$RC_MISSING"
 
-# B5 只动 bank 的轮里，声明行同样欠 result-class -> 必须红
-# B 曾按变更 owner 收敛，而 bank-only 的轮没有变更 owner：那行声明行压根不被检查，
-# 带着合法 bank-evidence 就整轮放行。非追溯性由 grammar 闸独立承担，B 不该再兼这份差事。
+# B5 in a round that changes only the bank, a declaring row owes a result-class too -> must be red
+# B was once narrowed to the changed owners, and a bank-only round has none, so the declaring row
+# was never checked and valid bank-evidence let the whole round through. The grammar gate alone
+# carries the non-retroactivity; B must not do that job as well.
 new_case case-b5; write_plan; touch_bank B5
 printf '| A fixture bank-only round whose declaring row omits its class | `downstream-executor` | behavioral-evidence: RED-baseline; observed-failure: yes; bank-evidence: file:%s#%s | `updated` | supporting note only |\n' \
   "$PLAN_REL" "$(anchor BANKEV)" >> "$REPO/$LEDGER_REL"
 commit_case "B5"; run_gate
-report_leg B5 1 "bank-only 轮的声明行同样欠 result-class（owner 收敛曾把它整个跳过）" "$RC_CLASS"
+report_leg B5 1 "a declaring row in a bank-only round owes a result-class too (narrowing by owner once skipped it entirely)" "$RC_CLASS"
 
-# A14 自指的等价路径拼法 -> 也必须红
-# 禁令若拿裸 start_with? 比一种拼法，`./skills/<owner>/…` 与 `a/../` 绕路指的是同一个文件
-# 却躲过检查。禁的是位置，就得在位置的规范形上判。
+# A14 self-reference through an equivalent path -> must be red too
+# If the ban compares one spelling with a bare start_with?, `./skills/<owner>/…` and a detour
+# through `a/../` name the same file and escape. The location is banned, so it must be judged in
+# the normal form of the location.
 new_case case-a14; add_owner_rule A14; edit_owner_description A14; write_plan
 append_row A14 'A fixture lesson citing its own package by an equivalent spelling' \
   "; result-class: failure; bank-evidence: file:./skills/$OWNER/SKILL.md#$(anchor A14)"
 commit_case "A14"; run_gate
-report_leg A14 1 "等价路径拼法的自指同样被拒（在规范形上判位置）" "$RC_MISSING"
+report_leg A14 1 "self-reference through an equivalent path is refused too (the location is judged in normal form)" "$RC_MISSING"
 
-# A15 token 只是碰巧出现在别的行里 -> 必须红
-# 只搜裸 token 时，一个常见英文词就能被无关行命中（`downscoped:evidence` 撞上
-# 「Bank evidence anchor …」）。留痕要留的是那句声明本身，不是那个词。
+# A15 the token only happens to appear in another line -> must be red
+# A search for the bare token lets a common English word match an unrelated line
+# (`downscoped:evidence` hits "Bank evidence anchor …"). The trace must be the declaration itself,
+# not that word.
 new_case case-a15; add_owner_rule A15; edit_owner_description A15; write_plan
 append_row A15 'A fixture lesson downscoping with an incidentally-occurring word' \
   '; result-class: failure; bank-evidence: downscoped:evidence'
 commit_case "A15"; run_gate
-report_leg A15 1 "token 碰巧出现不算留痕（必须逐字记录 downscoped:<token>）" "$RC_MISSING"
+report_leg A15 1 "a token that appears by chance is not a trace (downscoped:<token> must be recorded verbatim)" "$RC_MISSING"
 
-# A16 新技能的第一版 description -> 必须红（创建也是路由面变更）
-# 「两侧都要存在」曾把创建一并排除，理由写作「保守」。评审点破：一个新技能的第一版
-# description 恰恰决定了哪些请求会到它那里，是最大的一次路由面变更，不是可豁免项。
+# A16 the first description of a new skill -> must be red (creation is a routing-surface change too)
+# "Must exist on both sides" once excluded creation as well, justified as "conservative". A review
+# pointed out that the first description of a new skill decides which requests reach it: it is the
+# largest routing-surface change there is, not something to exempt.
 new_case case-a16; write_plan
 mkdir -p "$REPO/skills/fixture-new-owner"
 printf -- '---\nname: fixture-new-owner\ndescription: A brand new routing surface that decides which requests reach this skill.\n---\n\n# Fixture\n\n- Rule %s must be recorded before the round lands.\n' "$(anchor A16)" \
@@ -374,20 +390,21 @@ printf -- '---\nname: fixture-new-owner\ndescription: A brand new routing surfac
 printf '| A fixture lesson introducing a new routing surface | `downstream-executor` | behavioral-evidence: RED-baseline; observed-failure: yes; result-class: failure; firing-path: file:skills/fixture-new-owner/SKILL.md#%s | `updated` | `fixture-new-owner/SKILL.md` fixture change |\n' \
   "$(anchor A16)" >> "$REPO/$LEDGER_REL"
 commit_case "A16"; run_gate
-report_leg A16 1 "新技能的第一版 description 也欠 bank 证据（创建不是豁免）" "$RC_MISSING"
+report_leg A16 1 "the first description of a new skill owes bank evidence too (creation is not an exemption)" "$RC_MISSING"
 
-# A17 降范围 token 的前缀碰撞 -> 必须红
-# `include?` 让 spec 里的 `downscoped:TOKENLONGER` 满足行里的 `downscoped:TOKEN`——
-# 别人的 token 顺手替这一行还了债。声明必须在 token 边界处结束。
+# A17 a prefix collision of downscope tokens -> must be red
+# `include?` let `downscoped:TOKENLONGER` in a spec satisfy `downscoped:TOKEN` in a row, so someone
+# else's token paid this row's debt. The declaration must end at a token boundary.
 new_case case-a17; add_owner_rule A17; edit_owner_description A17; write_plan "DOWNSCOPE-A17-LONGER"
 append_row A17 'A fixture lesson whose token is a strict prefix of the recorded one' \
   '; result-class: failure; bank-evidence: downscoped:DOWNSCOPE-A17'
 commit_case "A17"; run_gate
-report_leg A17 1 "前缀碰撞不算留痕（声明须在 token 边界结束）" "$RC_MISSING"
+report_leg A17 1 "a prefix collision is not a trace (the declaration must end at a token boundary)" "$RC_MISSING"
 
-# G3 删掉声明段、却把 marker 塞进一行台账 -> 仍必须按撤回处理
-# 在整份 blob 上 include? 时，这样两边都读作「已声明」，撤回检测哑掉，之后每一轮
-# 都继续被一个权威已不再陈述的语法判定。G2 抓不到它——它把所有含 marker 的行都删了。
+# G3 the declaring section is deleted but the marker is put into a register row -> must still be
+# handled as a withdrawal. With include? over the whole blob, both sides read as "declared", the
+# withdrawal check goes silent, and every later round is still judged by a grammar no authority
+# states any more. G2 cannot catch it, because G2 deletes every line that contains the marker.
 new_case case-g3; add_owner_rule G3; write_plan
 python3 - "$REPO/$LEDGER_REL" <<'STRIP3'
 import io, sys
@@ -400,11 +417,12 @@ io.open(p, "w", encoding="utf-8").write("".join(kept))
 STRIP3
 append_row G3 'A fixture lesson hiding the marker inside a table row' '; result-class: failure'
 commit_case "G3"; run_gate
-report_leg G3 1 "marker 藏进台账行不算声明（行会引用，不会立法）" "impact_chain_grammar_withdrawn"
+report_leg G3 1 "a marker hidden in a register row is not a declaration (a row quotes a rule, it does not make one)" "impact_chain_grammar_withdrawn"
 
-# A18 同一提交里改名 + 改 description -> 必须红
-# 目标路径以「只是改名」被豁免、源路径以「没有 head 条目」被豁免，这次编辑就从两者之间
-# 溜过去了。豁免给的是「description 没变」，不是「路径动过」。
+# A18 a rename plus a description change in one commit -> must be red
+# The target path was exempt as "only a rename" and the source path as "no head entry", so the edit
+# slipped between the two. The exemption is for "the description did not change", not for "the path
+# moved".
 new_case case-a18; write_plan
 git -C "$REPO" mv skills/fixture-rename-src skills/fixture-rename-dst
 python3 - "$REPO/skills/fixture-rename-dst/SKILL.md" "$(anchor A18)" <<'PY3'
@@ -420,12 +438,13 @@ printf -- '- Rule %s must be recorded before the round lands.\n' "$(anchor A18B)
 printf '| A fixture lesson renaming an owner and rewording its description at once | `downstream-executor` | behavioral-evidence: RED-baseline; observed-failure: yes; result-class: failure; firing-path: file:skills/fixture-rename-dst/SKILL.md#%s | `updated` | `fixture-rename-dst/SKILL.md` fixture change |\n' \
   "$(anchor A18B)" >> "$REPO/$LEDGER_REL"
 commit_case "A18"; run_gate
-report_leg A18 1 "改名同时改 description 不得从两侧豁免之间溜过去" "$RC_MISSING"
+report_leg A18 1 "a rename that also changes the description must not slip between the two exemptions" "$RC_MISSING"
 
-# G4 撤回的诊断只能点名本闸真正实现的补救
-# 上一版写着「或由具名风险 owner 承担」，而代码里没有任何解析风险 owner 的路径，exit 1
-# 是无条件的——一条落不了地的补救承诺，等于把合法的有意撤回堵死却假装有出路。
-# 这条钉的是**诊断与实现一致**：不许再出现只存在于措辞里的出口。
+# G4 the diagnostic for a withdrawal may name only the remedy this gate really implements
+# The previous version said "or carried by a named risk owner", while no code resolves a risk owner
+# and exit 1 is unconditional. A promised remedy that cannot be carried out blocks a legitimate,
+# intentional withdrawal while pretending there is a way out. This pins that **the diagnostic
+# matches the implementation**: no way out may exist in the wording alone.
 new_case case-g4; add_owner_rule G4; write_plan
 python3 - "$REPO/$LEDGER_REL" <<'STRIP4'
 import io, sys
@@ -438,15 +457,16 @@ STRIP4
 append_row G4 'A fixture lesson withdrawing the declaration on purpose' '; result-class: failure'
 commit_case "G4"; run_gate
 if printf '%s' "$out" | grep -qi "named risk owner"; then
-  echo "  G4: RED — 诊断仍在承诺一条本闸未实现的补救（named risk owner）"
+  echo "  G4: RED — the diagnostic still promises a remedy this gate does not implement (named risk owner)"
   legs_failed=$((legs_failed + 1))
 else
-  report_leg G4 1 "撤回被拒，且诊断只点名真正实现的补救" "no data-side waiver"
+  report_leg G4 1 "the withdrawal is refused, and the diagnostic names only the remedy that is really implemented" "no data-side waiver"
 fi
 
-# A19 就地删掉 description 条目（文件保留）-> 必须红
-# 「head 没有条目」曾被一律当作删除/改名走。可文件还在、只是不再声明路由面——那和改写它
-# 一样是一次路由面变更，而且是让技能整个从路由里消失的那一种。
+# A19 the description entry is deleted in place (the file stays) -> must be red
+# "No entry at head" was once always treated as a deletion or a rename. But the file is still there
+# and only stops declaring a routing surface. That is as much a routing-surface change as rewriting
+# it, and it is the kind that makes the skill vanish from routing altogether.
 new_case case-a19; add_owner_rule A19; write_plan
 python3 - "$REPO/skills/$OWNER/SKILL.md" <<'PY4'
 import io, re, sys
@@ -459,59 +479,65 @@ io.open(path, "w", encoding="utf-8").write(s[:m.start(1)] + "".join(kept).rstrip
 PY4
 append_row A19 'A fixture lesson deleting the description entry in place' '; result-class: failure'
 commit_case "A19"; run_gate
-report_leg A19 1 "就地删掉 description 也是路由面变更（文件还在，不是删除）" "$RC_MISSING"
+report_leg A19 1 "deleting the description in place is a routing-surface change too (the file is still there, so it is not a deletion)" "$RC_MISSING"
 
-# A20 非 curated owner 的 description 改动 + 唯一有效证据 -> 必须通过
-# routing bank 约束所有技能的 description，但这不等于把该技能提升为 impact-chain owner。
-# 行不声明 behavioral-evidence，专门证明 bank owner 解析与 impact-chain owner 解析彼此独立。
+# A20 a non-curated owner changes its description, with one valid piece of evidence -> must pass
+# The routing bank constrains the description of every skill, but that does not promote the skill to
+# an impact-chain owner. The row declares no behavioral-evidence, to prove that resolving the bank
+# owner and resolving the impact-chain owner are independent of each other.
 new_case case-a20; edit_description_for_owner "$NON_CURATED_OWNER" A20; write_plan
 printf '| A fixture non-curated routing surface with bank evidence | `downstream-executor` | bank-evidence: file:%s#%s | `updated` | `%s/SKILL.md` fixture change |\n' "$PLAN_REL" "$(anchor BANKEV)" "$NON_CURATED_OWNER" >> "$REPO/$LEDGER_REL"
 commit_case "A20"; run_gate
-report_leg A20 0 "非 curated owner 的唯一 bank 证据可被解析，但不进入 impact-chain"
+report_leg A20 0 "the only bank evidence of a non-curated owner resolves, but does not enter the impact chain"
 
-# A21 非 curated owner 的 description 改动 + 零台账行 -> 必须红
-# 外层入口若只看 curated owner / ledger / bank，这一轮会完全不执行而静默通过。
+# A21 a non-curated owner changes its description with no register row -> must be red
+# If the outer entry looked only at curated owners, the register and the bank, this round would never
+# run and would pass silently.
 new_case case-a21; edit_description_for_owner "$NON_CURATED_OWNER" A21
 commit_case "A21"; run_gate
-report_leg A21 1 "非 curated owner 改 description 且零台账行仍欠 bank 证据" \
+report_leg A21 1 "a non-curated owner that changes its description with no register row still owes bank evidence" \
   "$RC_MISSING" "owes bank evidence: $NON_CURATED_OWNER/SKILL.md"
 
-# A22 一行同时绑定两个非 curated owner -> 不能替任一 owner 清偿
-# owner 解析必须保持一行一 owner；否则一个 locator 会把同轮另一个 description 改动也标绿。
+# A22 one row bound to two non-curated owners -> it cannot pay for either
+# The owner must resolve one row to one owner, or one locator would turn the other description change
+# of the round green as well.
 new_case case-a22
 edit_description_for_owner "$NON_CURATED_OWNER" A22A
 edit_description_for_owner "$NON_CURATED_OWNER2" A22B
 write_plan
 printf '| A fixture ambiguous non-curated routing row | `downstream-executor` | bank-evidence: file:%s#%s | `updated` | `%s/SKILL.md` and `%s/SKILL.md` fixture changes |\n' "$PLAN_REL" "$(anchor BANKEV)" "$NON_CURATED_OWNER" "$NON_CURATED_OWNER2" >> "$REPO/$LEDGER_REL"
 commit_case "A22"; run_gate
-report_leg A22 1 "一行不能替两个非 curated owner 清偿 bank 证据" \
+report_leg A22 1 "one row cannot pay the bank evidence of two non-curated owners" \
   "$RC_MISSING" \
   "owes bank evidence: $NON_CURATED_OWNER/SKILL.md" \
   "owes bank evidence: $NON_CURATED_OWNER2/SKILL.md"
 
-# A23 未知或已删除的 owner 路径在 bank resolver 前就必须被 missing-file 闸拒绝
-# 独立 review 怀疑过滤会把双路径压成唯一 owner；实际调用路径先检查每个精确
-# `<owner>/SKILL.md` 在该轮 head 是否存在，因此拼错/过期路径不能抵达 bank 清偿。
+# A23 the missing-file gate must refuse an unknown or deleted owner path before the bank resolver
+# An independent review suspected that filtering could collapse two paths into a single owner. The
+# real call path first checks that every exact `<owner>/SKILL.md` exists at the round's head, so a
+# misspelled or stale path never reaches the bank payment.
 new_case case-a23; edit_description_for_owner "$NON_CURATED_OWNER" A23; write_plan
 printf '| A fixture routing row with a stale owner alias | `downstream-executor` | bank-evidence: file:%s#%s | `updated` | `%s/SKILL.md` and `fixture-stale-owner/SKILL.md` fixture claims |\n' "$PLAN_REL" "$(anchor BANKEV)" "$NON_CURATED_OWNER" >> "$REPO/$LEDGER_REL"
 commit_case "A23"; run_gate
-report_leg A23 1 "未知 owner 路径在 bank 解析前被 evidence missing-file 闸拒绝" \
+report_leg A23 1 "an unknown owner path is refused by the evidence missing-file gate before bank resolution" \
   "impact_chain_evidence_missing_file" "missing: fixture-stale-owner/SKILL.md"
 
-# A24 Node implementation owner 的 description + 外部 bank 证据 -> 必须绿
+# A24 the description of a Node implementation owner, with external bank evidence -> must be green
 SAVED_OWNER="$OWNER"
 OWNER="nodejs-service-dev"
 new_case case-a20; add_owner_rule A24; edit_owner_description A24; write_plan
 append_row A24 'The Node implementation owner carries external bank evidence' \
   "; result-class: failure; bank-evidence: file:$PLAN_REL#$(anchor BANKEV)"
 commit_case "A24"; run_gate
-report_leg A24 0 "Node implementation owner 的 bank 证据可被 owner-scoped gate 消费"
+report_leg A24 0 "the owner-scoped gate can consume the bank evidence of a Node implementation owner"
 OWNER="$SAVED_OWNER"
 
-# A25 存量非 curated 技能改 description：义务存在，且经 bank-only 解析可清偿 -> 必须绿
-# 前一轮曾把 created-surface pickup 限定在 base 不存在的技能，理由是「非 curated 的
-# 义务行无法绑定、红无法清偿」；bank-only resolver 合入后该前提不再成立——本腿钉的
-# 就是「可清偿」这一半：欠债的那一半由 A21 钉（零行必须红）。
+# A25 an existing non-curated skill changes its description: the obligation exists and bank-only
+# resolution can pay it -> must be green. An earlier round limited created-surface pickup to skills
+# that do not exist at base, because "the row of a non-curated owner cannot be bound, so the red can
+# never be paid". That premise no longer holds since the bank-only resolver was merged. This leg pins
+# exactly the half that the debt can be paid; A21 pins the other half, that it exists (no row must be
+# red).
 new_case case-a21; add_owner_rule A25; write_plan
 append_row A25 'A curated owner row rides along while an existing non-curated sibling edits its description' \
   '; result-class: failure'
@@ -519,7 +545,7 @@ SAVED_OWNER="$OWNER"
 OWNER="web-react-dev"; edit_owner_description A25; OWNER="$SAVED_OWNER"
 printf '| A fixture existing non-curated routing surface with bank evidence | `downstream-executor` | bank-evidence: file:%s#%s | `updated` | `web-react-dev/SKILL.md` fixture change |\n' "$PLAN_REL" "$(anchor BANKEV)" >> "$REPO/$LEDGER_REL"
 commit_case "A25"; run_gate
-report_leg A25 0 '存量非 curated owner 的 description 编辑欠 bank 证据且可被 bank-only 行清偿'
+report_leg A25 0 'an existing non-curated owner that edits its description owes bank evidence, and a bank-only row can pay it'
 
 echo "impact_chain_self_adjudication: legs_failed=$legs_failed"
 if [ "$legs_failed" -ne 0 ]; then

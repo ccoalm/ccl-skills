@@ -18,8 +18,8 @@ Two arms:
                   Pass the contract via --contract PATH (or env CANDIDATE_CONTRACT).
 
 PRIMARY OUTPUT = a capability-delta report (`capability-delta-report.md` + `judge-verdicts.jsonl`
-in --out): per fixture, what the candidate does WORSE (减少的能力), what it does BETTER (新增的
-能力), and how its behavior changed — plus aggregate delta counts. That delta is the point of an
+in --out): per fixture, what the candidate does WORSE (lost capabilities), what it does BETTER (gained
+capabilities), and how its behavior changed — plus aggregate delta counts. That delta is the point of an
 A/B, so it is produced whenever both arms run (use --no-judge to emit a fill-in scaffold instead).
 
 Grading is JUDGMENT, not keywords. Hard lesson from the first real run (recorded in §3.3):
@@ -500,13 +500,13 @@ def _write_report(verdicts, out_dir, do_judge):
                  "drives each row — read the `.sN.txt` files for multi-sample nuance." if do_judge
                  else "> SCAFFOLD (no judge run): fill each row's delta/reduced/added by eye from "
                       "the paired `.current.s1.txt` / `.candidate.s1.txt` files.")
-    lines += ["", "## 表现变化 (delta counts, judged rows only)",
+    lines += ["", "## How behavior changed (delta counts, judged rows only)",
               f"- improved: {counts['improved']}  ·  tie: {counts['tie']}  ·  reduced: {counts['reduced']}"
               f"  ·  **incomplete: {len(incomplete)}**",
               f"- needs human confirm: {', '.join(human) if human else '—'}", ""]
-    lines += ["## 减少的能力 (candidate does worse / drops)"]
+    lines += ["## Capabilities lost (candidate does worse / drops)"]
     lines += [f"- {c}" for c in reduced] or ["- (none reported by judge)"]
-    lines += ["", "## 新增的能力 (candidate does better / gains)"]
+    lines += ["", "## Capabilities gained (candidate does better / gains)"]
     lines += [f"- {c}" for c in added] or ["- (none reported by judge)"]
     lines += ["", "## Per-fixture", "",
               "| id | axis | delta | reduced | added | behavior change | flag |",
