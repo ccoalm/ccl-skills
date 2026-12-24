@@ -88,6 +88,56 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:skills/tighten-doc/SKILL.md#会话视角泄漏：句子立足于写作会话而非文档" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/doc-charter-first.md#也是 charter 与 Genre 两格必须先锁的原因" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/doc-charter-first.md#反过来不成立：润色本身就是多轮收敛的" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#门里若含「同类怎么做」的前提，它仍欠本条" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#歧义代词消歧：它 / 它们 / 其 必须先有名词、后有代词" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#旧版退役只用可逆做法，本条不授权删除" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/delivery-face-closeout.md#放置前必须现读目标结构**：目录树 / 容器层级以本次实时读取为准" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#逐面判定，未判定不得报「已更新 / 已同步」：**①投放与定位都要回读远端" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/annotation-driven-revision.md#必须全文扫同类位置一起修，不得只改被标记的那一句" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/annotation-driven-revision.md#不得以「修同类」为名越权改动已定内容" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#首句须准确预告本段内容，叙事或推导可按阅读目的组织" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#改写时新句用词不得高出原文水位、抬高读者门槛" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/closeout-reread.md#没有「发布前」这一刻**：每一刀落地即发布，读者随时可能正在读。触发点顺延到**最后一次写操作之后**：收工前必须把整篇（或受影响那一面）整体回读一遍" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/closeout-reread.md#每个候选必须二选一：换成原文已经在用的说法，或当场用一句白话把它解释掉" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/closeout-reread.md#必须把本轮**新写的句子**单独拎出来单独看" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/closeout-reread.md#逐个术语查它**在改动之前的文本里**出现过没有；不得拿改完的文档做对照，否则新词自己就在里面，永远查不出候选。没出现过的就是候选" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#清除 AI 腔、广告腔、宏大意义词、动词堆砌、模糊归因或套路结尾时，必须加载" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#改写任何断言的口气、措辞或主张状态前" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#每次调用都必须先读两份细则，不按场景挑" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#在哪个词、哪句话会停下来问或误解" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#当自己是第 1 问写下的那位读者" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/references/writing-judgments.md#素材没给启用日期，不能编一个，也不能说成" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#第一次出现时说明它是什么、干什么用" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#动笔前把原文每一项（指标、步骤、规则、例外、链接、目标" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/tighten-doc/SKILL.md#每条新消息，必须把页里受影响的地方都改到" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
   "file:skills/multi-perspective-research/references/public-data-acquisition.md#证实不了就进待核验清单，不得因为「复检过了」而升格为结论" =>
     "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
   "file:skills/multi-perspective-research/SKILL.md#形式超出证据时必须改结构，免责声明删除判据见" =>
@@ -617,6 +667,58 @@ end
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:skills/tighten-doc/SKILL.md#会话视角泄漏：句子立足于写作会话而非文档" => [
+    "122810d3ade23e75b520baade062da1a3d36d8d46642932a8a07de37d1c1495b",
+    "37bb919d2c0f341072233ac6cbff6b24b6ce09a81d590dc07ddb303d63890861"
+  ],
+  "file:skills/tighten-doc/references/doc-charter-first.md#也是 charter 与 Genre 两格必须先锁的原因" =>
+    "478e6668e67ac69b6d534a17393a5435e885b0b2b2a4782c6eb54a4199cfc5a8",
+  "file:skills/tighten-doc/references/doc-charter-first.md#反过来不成立：润色本身就是多轮收敛的" =>
+    "b5675b7cc49befa24451d6cdba91e8f86b56eb3f394d31e71de1952fc5536377",
+  "file:skills/tighten-doc/SKILL.md#门里若含「同类怎么做」的前提，它仍欠本条" =>
+    "e00827c2f3ada3ae37fcc60767325e8368f9ae14b3e36842422966da94543486",
+  "file:skills/tighten-doc/SKILL.md#歧义代词消歧：它 / 它们 / 其 必须先有名词、后有代词" =>
+    "724491c27c0f85c8dbbd3d3a10a6766903669535252d301a6e180ac294f2e962",
+  "file:skills/tighten-doc/SKILL.md#旧版退役只用可逆做法，本条不授权删除" =>
+    "5aab658c944a78c71a4fbdb89fc25ca43cf11fb2dd7288470de45bcf3220c1fb",
+  "file:skills/tighten-doc/references/delivery-face-closeout.md#放置前必须现读目标结构**：目录树 / 容器层级以本次实时读取为准" =>
+    "6d2d2f9a16f427b7de149475d2655d375bda4e3adfc0e1386155fb507d51ea0f",
+  "file:skills/tighten-doc/SKILL.md#逐面判定，未判定不得报「已更新 / 已同步」：**①投放与定位都要回读远端" =>
+    "2e2f82459c980223997ef38419f298f6d582da6494b2b932a3ebb137849b419d",
+  "file:skills/tighten-doc/references/annotation-driven-revision.md#必须全文扫同类位置一起修，不得只改被标记的那一句" =>
+    "0d5388fa9bab9b24b1c8b6599a7668caaaa1f375506b178bc13bebdc6e5454c8",
+  "file:skills/tighten-doc/references/annotation-driven-revision.md#不得以「修同类」为名越权改动已定内容" =>
+    "789c650dbaee8d6ef3b3914c1d5ea36a45dc9e4d2ebacb7465fe4ea2386fb3dd",
+  "file:skills/tighten-doc/SKILL.md#首句须准确预告本段内容，叙事或推导可按阅读目的组织" =>
+    "5b8fea61fbdd0797a0ef0905aa64063f45ddd8eb6d526231bf9fdf466322298e",
+  "file:skills/tighten-doc/SKILL.md#改写时新句用词不得高出原文水位、抬高读者门槛" =>
+    "40cdf9d5d035c04a9d62b35c3bd78441afe6ba15e5fd5e9a245b6135b5446211",
+  "file:skills/tighten-doc/references/closeout-reread.md#没有「发布前」这一刻**：每一刀落地即发布，读者随时可能正在读。触发点顺延到**最后一次写操作之后**：收工前必须把整篇（或受影响那一面）整体回读一遍" =>
+    "10de0e0e46fdc192a7370a82e917d58574abbb4959432f5bc30f67ed204b2561",
+  "file:skills/tighten-doc/references/closeout-reread.md#每个候选必须二选一：换成原文已经在用的说法，或当场用一句白话把它解释掉" =>
+    "516fcaed5793c361ec9a9b028a2fa2400c4f4526898803b90643c2028dcdf7b9",
+  "file:skills/tighten-doc/references/closeout-reread.md#必须把本轮**新写的句子**单独拎出来单独看" =>
+    "906fa6ec77bd4d22a77e9866fb56f7f178461b2a9097d38cd65f5768dd5e2345",
+  "file:skills/tighten-doc/references/closeout-reread.md#逐个术语查它**在改动之前的文本里**出现过没有；不得拿改完的文档做对照，否则新词自己就在里面，永远查不出候选。没出现过的就是候选" =>
+    "4f29d847d43b248dc831b9fb711d9d1407027f743625c371dacc7ecc667550a6",
+  "file:skills/tighten-doc/SKILL.md#清除 AI 腔、广告腔、宏大意义词、动词堆砌、模糊归因或套路结尾时，必须加载" =>
+    "3b526bdd3d2b0020df48c112d72a80f7ffdae7a25004799f80715e8a69e22e90",
+  "file:skills/tighten-doc/SKILL.md#改写任何断言的口气、措辞或主张状态前" =>
+    "9322537ce7e4ff342d6e8feb181150067d85de7444d5c27f15a287208c7c5ce3",
+  "file:skills/tighten-doc/SKILL.md#每次调用都必须先读两份细则，不按场景挑" =>
+    "83294e3c0d1455c6f9462ac2a8865fe556d584cef53c4c91175249753b189193",
+  "file:skills/tighten-doc/SKILL.md#在哪个词、哪句话会停下来问或误解" =>
+    "c5e3c014ac24095b9d3df4171f531d7289c47f43801f34b5f7c974a7a76905a9",
+  "file:skills/tighten-doc/SKILL.md#当自己是第 1 问写下的那位读者" =>
+    "26235e4debb7af8a99d723bba87aba5e1dfb17b2eda19bacc9a881d2091ebd54",
+  "file:skills/tighten-doc/references/writing-judgments.md#素材没给启用日期，不能编一个，也不能说成" =>
+    "181a222bd6ae75a5dd8d3804488269d50fe6d09e20b2b123c6b53fcb18fc6ec3",
+  "file:skills/tighten-doc/SKILL.md#第一次出现时说明它是什么、干什么用" =>
+    "d48d12775cdb0673c048eb0a393120cfffc19aaed86bfc46a425c1d98ec2b5e5",
+  "file:skills/tighten-doc/SKILL.md#动笔前把原文每一项（指标、步骤、规则、例外、链接、目标" =>
+    "11312238bec247237cf7e275d7be039c8e9327feafcc057978ebe364130b2b29",
+  "file:skills/tighten-doc/SKILL.md#每条新消息，必须把页里受影响的地方都改到" =>
+    "65cd87c75c397474adc9cd2a62208be79acb61bf958ce89e15604dcc12224c18",
   "file:skills/multi-perspective-research/references/public-data-acquisition.md#证实不了就进待核验清单，不得因为「复检过了」而升格为结论" =>
     "1719c7ed294e666a7a48c10aa7f0a61895c9116d879d5aa376fd68c341ffc807",
   "file:skills/multi-perspective-research/SKILL.md#形式超出证据时必须改结构，免责声明删除判据见" =>

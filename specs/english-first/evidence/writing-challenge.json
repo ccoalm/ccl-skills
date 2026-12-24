@@ -1,0 +1,32 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "passed",
+  "reason_code": null,
+  "findings": [],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "73603cf673e7b578ca1d48cd74c9a2a4a11490ea",
+  "head": "9ccf1360d20f98ca67e9c628613bfe0031d70402",
+  "candidate_digest": "628d837d5c2d928e2925c9740014e7567239696ac0c150d87a8316ca90b1ab5e",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "162fea197d3c1b93eb0ee06f784ef6f5e080cfccaadcb72d4cdc2401529f002f",
+  "elapsed_seconds": 398.4,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "passed",
+      "returncode": 0,
+      "elapsed_seconds": 398.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T04:12:03+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T041203Z-challenge-3777103.txt"
+}
