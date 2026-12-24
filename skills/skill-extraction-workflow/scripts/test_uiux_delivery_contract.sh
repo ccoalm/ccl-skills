@@ -728,7 +728,7 @@ check "$ROOT/docs/backend-dev-handbook.md" \
   '../skills/product-ui-ux-design/references/delivery-contract.md' \
   "backend handbook canonical delivery-contract pointer"
 check "$ROOT/docs/backend-dev-handbook.md" \
-  'The Go/Python owner returns its own `producer_record` and immutable binding' \
+  'The backend owner (Go, Python or Node.js) returns its own `producer_record` and immutable binding' \
   "backend handbook producer/client return"
 check "$ROOT/docs/backend-dev-handbook.md" \
   'record `unknown-consumers` and the owner/action for the gap; only `pending + blocked` is possible' \
@@ -816,7 +816,7 @@ check "$ROOT/docs/client-dev-handbook.md" \
   'After the real run it returns the complete canonical client member' \
   "client handbook requires the complete client return"
 check "$ROOT/docs/uiux-design-handbook.md" \
-  "the path/mode/type/content of every ignored file that affects the result" \
+  "the path/mode/type/content of every untracked file and of every ignored file that affects the result" \
   "reader handbook binds ignored result-affecting inputs"
 check "$ROOT/docs/uiux-design-handbook.md" \
   'Phase 1 is explicitly `sufficient` with no required evidence gap' \

@@ -67,4 +67,4 @@ If one of these is missing, ask for it. It is the report that falls short, not y
 ## Further reading
 
 - [`multi-agent-delegation` skill](../skills/multi-agent-delegation/SKILL.md)
-- [Isolated development and working alongside others](worktree-isolation-handbook.md) · [building a requirement, adding a feature, refactoring](feature-delivery-handbook.md)
+- [Isolated development and working alongside others](worktree-isolation-handbook.md) · [delivering features and refactors](feature-delivery-handbook.md)

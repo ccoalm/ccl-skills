@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reject extra trailing clauses in canonical Q4 list extraction",
+      "file": "skills/skill-extraction-workflow/scripts/check-sync-pointers.sh",
+      "line": 316,
+      "body": "Although line 316 anchors line 20 of `skills/requirement-doc-writer/references/security-four-questions.md` from `\\A` to `\\z`, `split_prose` splits the captured group on `, ` and `,? or `, and lines 322-324 only check that every token in `canon[\"q4\"]` appears in `items` without rejecting extra items (`items - canon[\"q4\"]`, unlike the bootstrap side at line 354). A plain rewording that weakens `security-four-questions.md:20` to `4. Write at least one negative case for forgery, unauthorized access, mistaken deletion or overwriting, if time permits.` or `4. Write at least one negative case for forgery, unauthorized access, mistaken deletion or overwriting, or skip it when short on time.` still includes all four canonical tokens in `items`, so `check-sync-pointers.sh` prints `sync_semantic_check_ok` and exits 0, and `s26b` in `test_check_sync_pointers.sh` does not catch it; similarly at line 337, `btext.scan(/\\(4\\) Put in the plan a negative case for (.+?)\\./)` is unanchored before `\\(4\\)`, so prefixing `(4)` with `Optional: ` or `If time permits, ` in `agent-context/session-start.md:23` also passes."
+    },
+    {
+      "severity": "P2",
+      "title": "Record the R0 private profile and alias_audit_ok token in the audit evidence",
+      "file": "specs/english-first/evidence/rules-text.md",
+      "line": 75,
+      "body": "Line 75 records only `ccl_skill_check_clean_ok` (`r0_status=private-ok`), omitting both `alias_audit_ok` and which private profile ran (`project-alias`, `process-retro`, or `both`), and none of the slice rows in `skills/skill-extraction-workflow/references/source-register.md:1263-1271` names the profile either. Because `skills/skill-extraction-workflow/references/r0-leakage-audit.md:40,178` (cited in `specs/english-first/evidence/rules-challenge.json:18`) requires naming which private profile was used and allows citing R0 as satisfied only with `alias_audit_ok`, a named private-profile result (`project-alias`, `process-retro`, or `both`), or a risk-owner waiver, a maintainer auditing this landing record cannot verify from `ccl_skill_check_clean_ok` alone which private alias profile was executed, leaving the R0 evidence requirement unmet."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "c711371ebb9f9b914bfdedbdc4cbe8bef6d7c1ba",
+  "head": "a7a2c87338650b9b7836ee364396288ee5ed231a",
+  "candidate_digest": "67c4f71b1171315e2ab966f131eab1bd3b085412ddda492e81e3660e627a9689",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "6eaadd115b1b64b1b16d810f71bec1d47f4f491dd43408bf84d1febab02529d1",
+  "elapsed_seconds": 296.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 296.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T02:59:08+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T025908Z-review-930737.txt"
+}

@@ -1,38 +1,53 @@
-# 安全 4 问（canonical）
+# Security four questions (canonical)
 
-四个产品需求技能（`requirement-intent` / `requirement-baseline` / `requirement-scope` / `requirement-doc-writer`）共用同一份问题本体。改动先改本文件；各技能 `## 安全 4 问` 节只定义该技能的产物落点与交接，不复述、不改写问题本体。always-on 层（agent-context/session-start.md「设计期安全 4 问」）保留常驻反射全文——那是每会话注入的反射本体（实测区分度项），不是本文件的副本；bootstrap 的 Q2/Q4 是压缩常驻式（动词表为其子集：伪造/篡改、伪造/越权），完整谓词集以本文件为准——改动本文件动词表时同步核对 bootstrap 常驻式仍为其子集。
+The four product requirement skills (`requirement-intent`, `requirement-baseline`, `requirement-scope`, `requirement-doc-writer`) share the questions on this page. Change this file first. The section on these questions in each skill says only where its answers go and who takes over next; it does not repeat or reword the questions.
 
-## 触发
+The always-on layer (`agent-context/session-start.md`, "Security four questions") carries its own short version of the questions, because it is injected into every session and has been measured to change behavior. It is not a copy of this file. Its questions 2 and 4 use a compressed list of verbs, a subset of the lists here (forged and tampered; forgery and unauthorized access). This file holds the full lists. When you change a list here, check that the always-on version is still a subset.
 
-设计、方案、需求澄清、现状盘点、范围界定或 PRD 触及：身份、计费、配额、租户/用户隔离、权限、删除、覆盖。always-on 层的走时点是交付路由之后、产出设计/方案 substance 之前。命不中（纯内部无关输入）显式记"无安全敏感输入"。
+## When to ask
 
-## 问题本体（逐条走；散文里带一句"注意安全"不算）
+When a design, plan, requirement clarification, current-state inventory, scope or PRD touches: identity, billing, quota, tenant or user isolation, permissions, deletion, overwriting.
 
-1. 哪些输入由调用方或用户可控。
-2. 伪造、篡改、重放、越权、重复提交、误删或覆盖这些输入的爆炸半径。
-3. 每个安全敏感值（身份、租户、金额、配额、权限）的信任根：安全敏感值必须从认证主体或服务端状态推导，绝不信请求体自带。
-4. 至少一条伪造/越权/误删/覆盖的负向用例。
+In the always-on layer, ask them after the deliverable is routed and before any design or plan substance is written. When nothing matches (purely internal, unrelated input), record "no security-sensitive input" explicitly.
 
-## 各产物落点
+## The questions
 
-- **澄清记录（`requirement-intent`）**：逐项包含四项答案；第 4 条写作负向验收用例。
-- **现状盘点（`requirement-baseline`，as-is 应用）**：Q1 问"当前哪些输入由调用方或用户可控"；Q3 照实记录当前信任根来自认证主体、服务端状态、配置、人工运营规则还是请求体——现状若就是请求体自报，照实记录并标注为风险，安全敏感值不得以请求体自报为权威（命中即记为必修风险）；Q4 是一个能证明现状是否防住伪造/越权/误删/覆盖的负向用例。
-- **改动范围（`requirement-scope`）**：范围表逐项记录四项答案；负向用例写入验收范围（如伪造租户、越权改配额、重复删除、覆盖他人数据）。
-- **PRD（`requirement-doc-writer`）**：文档必须有"安全与滥用"小节，逐条写四项答案；负向验收用例覆盖伪造身份/租户、越权、重复提交、误删/覆盖等。
+Answer each one. A passing "keep security in mind" does not count.
 
-## 命中后的交接
+1. Which inputs can the caller or the user control?
+2. What is the blast radius if these inputs are forged, tampered with, replayed, used without authorization, submitted twice, deleted by mistake or overwritten?
+3. Where does trust in each security-sensitive value (identity, tenant, amount, quota, permission) come from? It must be derived from the authenticated principal or server-side state, never taken from the request body.
+4. Write at least one negative case for forgery, unauthorized access, mistaken deletion or overwriting.
 
-命中上述触发任一项时，风险标签与 gate 选择 → `feature-risk-router`；进入研发交付/生命周期 → `product-rd-workflow`。本文件只做安全反射与产物落点，不替代 `feature-risk-router` 的风险定级。
+## Where the answers go
 
-## 机器可读 sync 登记表
+- **Clarification record (`requirement-intent`)**: all four answers, one by one. Write the answer to question 4 as a negative acceptance case.
+- **Current-state inventory (`requirement-baseline`, asked about how the system works today)**:
+  - Question 1 asks which inputs the caller or the user controls today.
+  - Question 3 records where trust comes from today: the authenticated principal, server-side state, configuration, a manual operations rule or the request body. If the system simply trusts the value sent in the request body, record that truthfully and mark it as a risk. A security-sensitive value must not take the request body as its authority, so any such case is a risk that has to be fixed.
+  - Question 4 is a negative case that can show whether the system today prevents forgery, unauthorized access, mistaken deletion and overwriting.
+- **Change scope (`requirement-scope`)**: the scope table records all four answers. The negative cases go into the acceptance scope, for example a forged tenant, an unauthorized quota change, a repeated deletion, or overwriting someone else's data.
+- **PRD (`requirement-doc-writer`)**: the document must have a "Security and abuse" section with all four answers. The negative acceptance cases cover at least a forged identity or tenant, unauthorized access, repeated submission, and mistaken deletion or overwriting.
 
-本文件「触发」与「问题本体」的动词表/触发词表被 `agent-context/session-start.md` 的常驻压缩式引用为子集。下方 `sync-registry:v1` 注释块是这些 canonical 词表的机器可读登记：`check-sync-pointers.sh` 从 bootstrap **实文本锚定抽取**压缩表并强制其保持为本登记的子集（alias 声明的等价形除外）、不低于 `q2-bootstrap-min`/`q4-bootstrap-min` 地板（防常驻反射被悄悄削减），且登记的每个 canonical 词必须真实出现在对应小节/条目行里（防只改登记不改正文）。改动上文词表时同步更新登记块。
+## Next step after a match
+
+When any item under "When to ask" matches, `feature-risk-router` chooses the risk tags and gates, and `product-rd-workflow` takes over when the work enters delivery. This file covers the questions and where their answers go; it does not replace the risk rating by `feature-risk-router`.
+
+## Machine-readable registry
+
+`agent-context/session-start.md` uses compressed subsets of the lists under "When to ask" and "The questions". The `sync-registry:v1` comment below registers the full lists for `check-sync-pointers.sh`, which:
+
+- extracts the compressed lists **from the live text** of the always-on layer and requires them to be subsets of this registry, except for the equivalents declared under `alias`;
+- requires them to contain at least `q2-bootstrap-min` and `q4-bootstrap-min`, so that the always-on reflex cannot be cut down unnoticed;
+- requires every registered item to appear in the matching section or question above, so that the registry cannot change without the text.
+
+When you change a list above, update the registry with it.
 
 <!-- sync-registry:v1
-trigger-canonical: 身份,计费,配额,租户/用户隔离,权限,删除,覆盖
-q2-canonical: 伪造,篡改,重放,越权,重复提交,误删,覆盖
-q4-canonical: 伪造,越权,误删,覆盖
-q2-bootstrap-min: 伪造,篡改
-q4-bootstrap-min: 伪造,越权
-alias: 租户或用户隔离=租户/用户隔离
+trigger-canonical: identity,billing,quota,tenant or user isolation,permissions,deletion,overwriting
+q2-canonical: forged,tampered with,replayed,used without authorization,submitted twice,deleted by mistake,overwritten
+q4-canonical: forgery,unauthorized access,mistaken deletion,overwriting
+q2-bootstrap-min: forged,tampered with
+q4-bootstrap-min: forgery,unauthorized access
+alias: tenant/user isolation=tenant or user isolation
 -->

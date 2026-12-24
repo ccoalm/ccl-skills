@@ -1,118 +1,118 @@
-# 排查与修复 bug 手册
+# Finding and fixing bugs
 
-> **何时找它**：bug、报错、回归、flaky、线上问题、找根因。入口是 [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md)。
+> **When to come here**: a bug, an error, a regression, a flaky test, a production problem, or a root cause to find. Start with [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md).
 >
-> 核心纪律：**先读一手失败证据再定性**——断言的 Expected/Actual、真实报错栈，不凭猜、不凭"某 AI 说"就下根因。
+> The rule that matters most: **read first-hand evidence of the failure before you say what caused it**. That means the assertion's Expected/Actual and the real stack trace. Do not name a root cause from a guess, or because an AI said so.
 
-## 什么时候用
+## When to use it
 
-- bug / 报错 / 复现 / 线上问题 / test 挂了 / flaky / "昨天还好好的"。
-- 拿到 stack trace、失败 CI、异常行为描述——即使没说"debug"。
-- 要执行某个 LLM/agent 提出的原因或修复（"Cursor 说是因为 X / AI 建议改这里"）——**LLM 给的原因是假设，不是判决**，仍要复现核实。
+- You have a bug, an error, a problem to reproduce, a production issue, a failing or flaky test, or something that "worked yesterday".
+- You have a stack trace, a red CI run or a description of odd behavior, even if nobody said "debug".
+- You are about to act on a cause or fix that an LLM or agent proposed ("Cursor says it's because of X", "the AI suggests changing this"). **A cause from an LLM is a hypothesis, not a verdict**, so you still reproduce the failure and verify it.
 
-**跳过**：用户已经**亲手核实过**根因（不只是 LLM 声称），只要你打补丁。
+**Skip it** when the user has **verified the root cause first-hand** (an LLM's claim does not count) and only wants the patch.
 
-## 流程速查
+## The steps at a glance
 
-| 阶段 | 做什么 | 硬线 |
+| Step | What you do | Hard rule |
 |---|---|---|
-| 1 复现 | 稳定复现路径 | 不能复现就不算定位 |
-| 2 一手证据 | 读断言 Expected/Actual、真实报错栈 | 不凭猜/不凭"AI 说"定性 |
-| 3 隔离 | 缩小到最小触发 | — |
-| 4 假设 | 提出或评估（含 LLM 提的）根因假设 | LLM 假设当假设，不当结论 |
-| 5 插桩验证 | 用日志/断点/最小实验确认因果 | 验证到真实因果再改 |
-| 6 最小修复 | 改最小面，不顺手镀金 | 不靠 workaround 掩盖 |
-| 7 证明闭环 | 跑测试证明修好、且没破坏别的 | 无证据不声称修复 |
-| 8 5 Why | 追到可控预防点 | 不接受"agent 不小心"当根因 |
-| 9 预防路由 | 可复用教训路由到提炼技能 / 回归用例路由 test-artifact-management | — |
+| 1 Reproduce | Find steps that trigger the failure reliably | If you cannot reproduce it, you have not located it |
+| 2 First-hand evidence | Read the assertion's Expected/Actual and the real stack trace | Do not name a cause from a guess or from "the AI said" |
+| 3 Isolate | Narrow it to the smallest trigger | — |
+| 4 Hypothesize | Propose root causes, or assess ones you were given, an LLM's included | An LLM's hypothesis is a hypothesis, not a conclusion |
+| 5 Instrument and verify | Confirm cause and effect with logs, breakpoints or a minimal experiment | Change code only after the real cause is verified |
+| 6 Minimal fix | Change as little as possible, with no extra polish | Do not hide the failure behind a workaround |
+| 7 Prove it is closed | Run tests that show it is fixed and nothing else broke | No evidence, no claim that it is fixed |
+| 8 5 Whys | Keep asking until you reach something you can prevent | "The agent was careless" is not a root cause |
+| 9 Route the prevention | Send reusable lessons to the extraction skill and regression cases to test-artifact-management | — |
 
-表是每阶段出什么，下图是它画不出的回环和止血分支：
+The table lists what each step produces. The diagram adds the loops and the mitigation branch:
 
 ```mermaid
 flowchart TD
-  BUG["bug / 报错 / flaky / 线上"] --> REP{"能稳定复现?"}
-  REP -->|"否，线上还烧着"| MIT["先止血：回滚 / flag-off / 摘流量（因未明也能做）"]
+  BUG["Bug / error / flaky test / production issue"] --> REP{"Can you reproduce it reliably?"}
+  REP -->|"No, and production is still on fire"| MIT["Mitigate first: roll back / flag off / shed traffic (allowed before the cause is known)"]
   MIT --> REP
-  REP -->|"否，时有时无"| FORCE["照失败那次重建条件，或故意放慢可疑的一步"]
+  REP -->|"No, it comes and goes"| FORCE["Rebuild the conditions of the failing run, or deliberately slow down the suspect step"]
   FORCE --> REP
-  REP -->|"能"| EV["读一手证据：断言 Expected/Actual、真实报错栈"]
-  EV --> HYP["提假设（自己的 or LLM 给的，都当假设）"]
-  HYP --> INS["插桩 / 最小实验"]
-  INS --> VER{"因果确认?"}
-  VER -->|"否"| CNT{"同一框架里已否掉约 3 个假设?"}
-  CNT -->|"没到"| HYP
-  CNT -->|"到了"| RE["停下重评估：换框架 或 升级<br/>换汤不换药的假设不算换框架"]
+  REP -->|"Yes"| EV["Read first-hand evidence: the assertion's Expected/Actual, the real stack trace"]
+  EV --> HYP["Form a hypothesis (yours or an LLM's: both are only hypotheses)"]
+  HYP --> INS["Instrument / run a minimal experiment"]
+  INS --> VER{"Cause confirmed?"}
+  VER -->|"No"| CNT{"About 3 hypotheses rejected in the same frame?"}
+  CNT -->|"Not yet"| HYP
+  CNT -->|"Yes"| RE["Stop and reassess: change the frame or escalate<br/>The same hypothesis in new words is not a new frame"]
   RE --> HYP
-  VER -->|"是"| FIX["最小修复，不顺手重构"]
-  FIX --> CLO{"复现路径转通 + 相关测试绿?"}
-  CLO -->|"否"| FIX
-  CLO -->|"是"| WHY["5 Why 到可控预防点"]
-  WHY --> RT["预防路由：回归用例 → test-artifact-management / 规则 → 提炼技能"]
+  VER -->|"Yes"| FIX["Minimal fix, no refactoring on the side"]
+  FIX --> CLO{"Reproduction now passes and related tests are green?"}
+  CLO -->|"No"| FIX
+  CLO -->|"Yes"| WHY["5 Whys, down to something you can prevent"]
+  WHY --> RT["Route the prevention: regression case → test-artifact-management / rule → extraction skill"]
 ```
 
-## 按症状选技法
+## Pick a technique by symptom
 
-流程是骨架，下面是"具体怎么查"——按症状挑最有效的：
+The steps above are the skeleton. This table says how to look, with the most effective technique for each symptom:
 
-| 症状 | 最有效的技法 |
+| Symptom | Most effective technique |
 |---|---|
-| 回归（昨天还好好的，有 good / bad commit）| `git bisect run <脚本>` 自动二分。脚本要**确定性**（flaky 会二分到错的 commit）；退出码：0=good、125=跳过(建不起来)、其余=bad |
-| 疑似 flaky | 先读断言 Expected/Actual，再**重跑 N 次量 pass/fail 比率**：100% 复现就是确定性 bug。比率只说明多久失败一次，**不说明原因**，重跑变绿也不算查完。接着列出测试或代码默认成立的事（谁先跑完、名字不重复、文件出现时已写完），逐个故意打破，直到出现同一个报错；修好后在同样条件下再跑一遍 |
-| 比以前慢 / 贵 / 差 | 好坏两个版本用同样输入各测几遍，按阶段拆开，从差得最多的一段查起。找到慢在哪只是位置，还要找出是**哪处改动**造成的：一次只撤一处，量它占多少。修完跟**原来正常的数**比，还差一截就说明还有别的原因 |
-| 线上有 telemetry | 从坏**指标 / 告警**出发，顺 trace（exemplar）往回走读 span，再跳日志——**别从代码 bottom-up 读**，那是最大时间黑洞 |
-| 用 AI 协助 | 让它出**排序假设 + 每条的取证命令**，你跑命令读真实输出；prompt+输出存证。AI 说"修好了"不算数，**失败→通过的测试**才算 |
+| A regression (it worked yesterday, and you have a good and a bad commit) | Let `git bisect run <script>` do the binary search. The script must be **deterministic**, because a flaky one leads bisect to the wrong commit. Exit codes: 0 = good, 125 = skip (cannot be built), any other code from 1 to 127 = bad |
+| It looks flaky | Read the assertion's Expected/Actual first, then **rerun N times and measure the pass/fail ratio**. A test that fails 100% of the time is a deterministic bug. The ratio says only how often it fails, **not why**, and a green rerun does not finish the investigation. Next, list what the test or the code takes for granted: which one finishes first, that names are unique, that a file is complete once it exists. Break each assumption on purpose until the same error appears. After the fix, run again under the same conditions |
+| Slower, costlier or worse than before | Measure the good and the bad version several times each with the same input, split the result by stage, and start with the largest difference. Knowing which stage is slow gives you only the location; you still have to find **which change** caused it. Undo one change at a time and measure its share. After the fix, compare with **the number from when it was healthy**. If a gap remains, there is another cause |
+| Production has telemetry | Start from the bad **metric or alert**, follow the trace (exemplar) back through its spans, then go to the logs. **Do not read the code bottom-up first**: nothing wastes more time |
+| You are working with an AI | Ask it for **ranked hypotheses, each with the command that would test it**. You run the commands and read the real output. Save the prompt and the output as evidence. "Fixed" from an AI does not count; **a test that failed before and passes now** does |
 
-> **事故级**（线上故障 / 数据损坏 / 安全 / 反复回归）：5 Why 之外再走**无责复盘 + 多层补洞**——测试 / 评审 / 告警 / runbook / on-call 哪层有洞都补，别只补离 bug 最近的那一层。
+> **For an incident** (a production outage, damaged data, a security event or a regression that keeps coming back), the 5 Whys are not enough. Add a **blameless postmortem and close the hole in every layer that had one**: tests, review, alerts, runbook, on-call. Do not fix only the layer closest to the bug.
 
-## 怎样才算找到原因
+## When the cause counts as found
 
-四条都满足才算，差一条就还是假设：
+All four must hold. If one is missing, you still have a hypothesis:
 
-1. **能开能关**：造出这个条件就失败，去掉就好。没法重跑时，那次的记录里要有只有这个原因才会留下的痕迹。
-2. **解释得全**：每个现象、差了多少、为什么从那时开始、为什么只有这些情况出问题。
-3. **说得出错在哪**：哪段代码、配置或数据违反了哪条约定，而不只是发生了什么。
-4. **查过还造成了什么**：同一个原因常常悄悄写错数据或丢记录，要告诉用户哪些已经受影响。
+1. **You can switch it on and off.** Create the condition and it fails; remove the condition and it works. If the run cannot be repeated, its records must contain a trace that only this cause would leave.
+2. **It explains everything**: every symptom, how large the difference is, why it started when it did, and why only these cases fail.
+3. **You can say what is wrong**, not only what happened: which code, config or data breaks which contract.
+4. **You have checked what else it did.** The same cause often writes wrong data or drops records without anyone noticing. Tell the user what has already been affected.
 
-四条都满足就接着修，哪怕用户只问了"能不能合""有没有影响"。只建议"以后另外修"，缺陷还在。用户设的限制照样有效：只查不改、这次整体不推送、花费上限、要先问的地方，以及合并、部署和生产操作，都按限制停。
+Once all four hold, go on and fix it, even if the user only asked "can this be merged?" or "did it affect anything?". If you only suggest a separate fix for later, the defect is still there. The user's limits still apply, so stop where they say: diagnosis only, no push at all this time, a spending cap, or a point where you must ask first. The same goes for merging, deploying and production operations.
 
-"偶发""负载高""环境问题""以前就这样"都是现象，不是原因。手上的权限还能查，就接着查；只有权限真被拒、剩下的办法不安全、用户限定了范围，或者按下面的规则试到头了，才交出去。
+"Intermittent", "high load", "environment issue" and "it has always done that" are symptoms, not causes. While your access still lets you investigate, keep going. Hand it over only when access was actually refused, the remaining options are unsafe, the user limited the scope, or you have reached the end of the rules below.
 
-## 查不下去的时候
+## When you are stuck
 
-假设-验证这个环不能无限转。三条收敛信号：
+The loop of hypothesis and verification cannot run forever. Three rules bound it:
 
-| 信号 | 判据 | 该做什么 |
+| Rule | When it applies | What to do |
 |---|---|---|
-| **三次否决就换框架** | 同一个框架（同一层、同一证据源、同一复现路径）里已经有证据地否掉约 3 个假设 | 停下重评估。换个说法的同一类假设、换个看同样信号的工具、换个 owner 名字——都不算换框架，计数不清零。想继续留在原框架，下一个假设必须有**不同的证伪方式**和更深的新证据 |
-| **升级不等于结案** | 交接、"先插桩观察"、重新划范围 | 缺陷仍然**是开的**。交接包要带：症状、复现、已否掉的假设及其证据、当前止血措施、下一个 owner、还欠的验证和回归证据 |
-| **"先观察着"要过严重性关** | 想挂起观察 | 只有在明确判定无用户影响、无数据完整性 / 安全 / 合规 / SLA 影响、且止血已生效时才允许；够不上就不能挂起 |
+| **After three rejections, change the frame** | Evidence has rejected about 3 hypotheses in the same frame: same layer, same source of evidence, same reproduction | Stop and reassess. The same kind of hypothesis in new words, another tool that reads the same signal, or a different owner's name is not a new frame and does not reset the count. To stay in the frame, the next hypothesis needs **a different way to be proven false** and new, deeper evidence |
+| **Escalating does not close it** | You hand it over, "instrument and wait", or change the scope | The defect is **still open**. The handoff packet carries the symptom, the reproduction, the rejected hypotheses with their evidence, the current mitigation, the next owner, and the verification and regression evidence still owed |
+| **"Let's watch it" must pass a severity check** | You want to park it and watch | Allowed only when you have explicitly determined that there is no impact on users, data integrity, security, compliance or SLA, and that a mitigation does not apply or would be riskier. Someone who owns the defect also has to accept that you only watch it, and an alert, a deadline and that owner have to be recorded. If the severity is unknown, mitigate or escalate |
 
-## 关键纪律
+## Rules to keep
 
-- **一手证据优先**：先看真实失败输出，再形成假设。最常见的浪费是对着猜的原因改了一通。
-- **止血不必等定因**：线上烧着时可以先回滚 / flag-off / 摘流量止损——这不违反"先定因"。禁的是**因还没确认就当它确认、去选并打修复**；止血是缓解、不是修复。
-- **最小修复**：根因清楚后改最小面；不要借机重构（那是另一个交付，走 product-rd-workflow）。
-- **证明闭环**：修复后必须有当轮验证证据——复现路径现在通过、相关测试绿。
-- **不删/弱化失败测试求绿**：修代码或用证据纠正无效测试，不是把测试跳过。
+- **First-hand evidence comes first**: read the real failure output, then form a hypothesis. The most common waste is a round of changes aimed at a guessed cause.
+- **You can mitigate before you know the cause**: while production is on fire, roll back, flag off or shed traffic to limit the damage. This does not break the rule of finding the cause first. What the rule forbids is **treating an unconfirmed cause as confirmed, then choosing and applying a fix for it**. Mitigation eases the problem; it is not the fix.
+- **Keep the fix minimal**: once the root cause is clear, change as little as possible. Do not use the fix as a chance to refactor. That is a separate delivery and goes through product-rd-workflow.
+- **Prove it is closed**: after the fix you must have verification evidence from the current round. The reproduction now passes and the related tests are green.
+- **Never delete or weaken a failing test to get green**: fix the code, or use evidence to correct a test that is invalid. Do not skip the test.
 
-## 和测试、提炼的衔接
+## Handing over to testing and extraction
 
-- bug 该有但没有的测试覆盖 → `testing-strategy` 补层。
-- 把 bug 变成回归用例（P0 [回归] TC）→ `test-artifact-management`，测试代码挂 `tc("TC-XX")`。
-- 事故/回归复盘的**可复用预防规则** → `defect-diagnosis` → `skill-extraction-workflow`（bug 修复进代码，预防规则进技能）。
+- The bug shows that test coverage is missing → `testing-strategy` adds the layer.
+- The bug becomes a regression case (a P0 `[回归]`, regression, TC) → `test-artifact-management`; the test code carries `tc("TC-XX")`.
+- The postmortem of an incident or regression yields a **reusable prevention rule** → `defect-diagnosis` → `skill-extraction-workflow`. The bug fix goes into the code and the prevention rule goes into a skill.
 
-## 走查示例：接口偶发 500
+## Worked example: an endpoint that sometimes returns 500
 
-1. 复现：压测下偶发，单请求稳定 → flaky，疑似并发。
-2. 一手证据：读报错栈，是 DB 连接池耗尽，不是业务逻辑。
-3. 隔离：并发 > 池大小时必现。
-4. 假设：某路径没释放连接。插桩确认是异常分支漏 close。
-5. 最小修复：异常分支补释放（用 defer/context manager），不动池配置。
-6. 闭环：加并发用例复现 RED → 修复后绿。
-7. 5 Why：为什么漏？→ 没有"资源获取必配释放"的检查 → 路由到栈技能/测试策略补规则。
+1. Reproduce: it fails now and then under load and never on a single request. That makes it flaky, probably a concurrency problem.
+2. First-hand evidence: the stack trace shows that the DB connection pool ran out. Business logic is not at fault.
+3. Isolate: it fails every time concurrency is higher than the pool size.
+4. Hypothesize: some path does not release its connection. Instrumentation confirms that an error branch never calls close.
+5. Minimal fix: release the connection in the error branch (with defer or a context manager). Leave the pool configuration alone.
+6. Prove it is closed: add a concurrent test that reproduces the failure (RED); after the fix it is green.
+7. 5 Whys: why was the release missed? Nothing checks that every acquired resource is released → route it to the stack skill or testing strategy to add the rule.
 
-## 延伸阅读
+## Further reading
 
-- [`defect-diagnosis` 技能](../skills/defect-diagnosis/SKILL.md)
-- [写测试与测试用例手册](testing-handbook.md)
-- [复盘与沉淀/迭代技能手册](skill-extraction-handbook.md)
+- [The `defect-diagnosis` skill](../skills/defect-diagnosis/SKILL.md)
+- [Writing tests and test cases](testing-handbook.md)
+- [Retrospectives, lasting lessons and improving skills](skill-extraction-handbook.md)

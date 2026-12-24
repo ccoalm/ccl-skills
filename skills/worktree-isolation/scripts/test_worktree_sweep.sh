@@ -2,7 +2,7 @@
 # Deterministic behavior suite for skills/worktree-isolation/scripts/worktree-sweep.sh.
 #
 # The worktree-isolation skill's cleanup rule leans on sweep's has_local_state
-# as the mechanical arm ("对任何 ignored/未跟踪/脏文件机械判 KEEP"). This suite
+# as the mechanical arm ("mechanically reports KEEP for any ignored, untracked or dirty file"). This suite
 # pins that property (and the inverse) on synthetic repos so the claim the rule
 # cites stays behavior-true. Probes pin: exit codes, KEEP/REMOVE lines, and
 # that dry-run never mutates. Requires git >= 2.32.
@@ -93,7 +93,7 @@ case "$OUT" in *"removed=0"*) : ;; *) note "p1b: expected removed=0: $OUT" ;; es
 ok
 
 # P1c: --include-ignored is the script's own bypass of the ignored-file KEEP and
-# it DOES destroy gitignored data products. Pinned so the 收尾 rule's ban on
+# it DOES destroy gitignored data products. Pinned so the cleanup rule's ban on
 # reaching for it stays behavior-grounded rather than prose-only.
 begin
 d1c="$ROOT/p1c"; mk_repo "$d1c" || exit 1
@@ -187,8 +187,8 @@ ok
 
 # P2b: an UNSCANNABLE worktree (git status fails) must be KEEP, never read as
 # clean. Empty output from a failed scan is the false negative the manual
-# pre-scan rule forbids ("必须 exit 0"); sweep's built-in check must match it,
-# because the 收尾 rule exempts sweep runs from the manual pre-scan.
+# pre-scan rule forbids ("must exit 0"); sweep's built-in check must match it,
+# because the cleanup rule exempts sweep runs from the manual pre-scan.
 begin
 d2b="$ROOT/p2b"; mk_repo "$d2b" || exit 1
 add_side "$d2b"
@@ -264,7 +264,7 @@ OUT=$(cd "$d6a" && bash "$SWEEP" main --apply 2>&1); RC=$?
 assert_keep p6a "$d6a-side" 'MR evidence' "$OUT"
 ok
 
-# P6b: removal never touches remote-tracking refs (绝不碰远端)
+# P6b: removal never touches remote-tracking refs ("never touches the remote")
 begin
 d6b="$ROOT/p6b"; mk_repo "$d6b" || exit 1
 git -C "$d6b" worktree add -q -b side "$d6b-side" "$C1"

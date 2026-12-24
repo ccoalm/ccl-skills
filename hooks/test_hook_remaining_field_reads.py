@@ -189,7 +189,7 @@ TRANSLATED = (
      "有未完成的外部副作用任务（迁移/部署等）时，等它完成再清。",
      "🧹 You ran a merge command, so the pull request's worktree and branch may need cleaning "
      "up. First confirm that the merge **has really completed**, using the criteria in the "
-     "teardown section of worktree-isolation/references/merge-and-teardown.md: the platform "
+     "Cleanup section of worktree-isolation/references/merge-and-teardown.md: the platform "
      "shows the pull request merged at the current head SHA. A merge that was only authorized, "
      "only queued for auto-merge, or that failed does not count. Once it is confirmed, handle "
      "the remote copy of a temporary branch as authorized. If another session or process still "

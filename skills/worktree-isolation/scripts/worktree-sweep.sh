@@ -14,7 +14,7 @@
 #     scan is never read as "clean" (fail closed, same rule as the manual pre-scan).
 #     `git worktree remove` without --force is a second net for tracked/untracked dirt.
 #   - Deletes the local branch with `git branch -d` (never -D). NEVER touches any remote
-#     (remote-branch deletion is a separate, explicit step in the worktree-isolation 收尾 doc).
+#     (remote-branch deletion is a separate, explicit step in the worktree-isolation cleanup section).
 #   - `git worktree prune` runs ONLY under --apply (dry-run mutates nothing).
 #
 # Usage:  worktree-sweep.sh [<integration-ref> ...] [--apply] [--include-ignored]
@@ -135,7 +135,7 @@ MAIN_ROOT="$(cd "$COMMON/.." 2>/dev/null && pwd -P)"
 # FAIL CLOSED on a non-zero `git status`: an unscannable worktree (corrupt index,
 # broken gitdir, unreadable tree) yields EMPTY output, and treating that emptiness
 # as "clean" is exactly the false-negative the manual pre-scan rule forbids
-# ("必须 exit 0；失败按没扫处理"). Unscannable -> local state present -> KEEP.
+# ("must exit 0; an error counts as no scan"). Unscannable -> local state present -> KEEP.
 # HAS_LOCAL_STATE_REASON carries which of the two it was, for the KEEP line.
 # HAS_LOCAL_STATE_SAMPLE carries a bounded sample of the actual entries, because the
 # cleanup rule asks the operator to grade what is there by RECOMPUTE COST before

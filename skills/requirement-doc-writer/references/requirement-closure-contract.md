@@ -37,7 +37,7 @@ Agent、模型、skill、workflow、工具，以及“产品团队”“需求�
 2. **`low-risk-default` 可自动确定单个非核心字段**：`decision_authority` 必须记为 `bounded-agent-policy`，表示授权来自仍有效、已批准且可引用的有界 Agent policy，而非 Agent 或模型自身。只限该 policy 和既有规则均允许的单个非核心、低风险、可逆展示或表达细节。每个字段的 `decision_evidence` 必须记录 policy ref/version/scope、该字段为何落在允许范围、默认值、影响、撤销方式和 `reopen_condition`。不得用于产品承诺、P0 范围、核心路径、验收、数值阈值、安全、权限、数据语义、整个需求点、整行状态或商业口径。没有可引用的已批准 policy 时不得使用 `low-risk-default`；字段保持 `open`，或转为 `human-decision`。
 3. **`human-decision` 必须由 accountable owner 决定字段**：产品方向、目标用户、核心路径、P0 in/out、商业模式、成功指标、多个方案的实质权衡、身份、权限、计费、隐私、合规、删除、覆盖和外部公开。Agent 只能给候选方案、推荐和代价，不能代签。
 
-4. **`requester-default` 由请求者的本次请求授权**：只在请求者即唯一负责人（判定见 `agent-context/session-policy.md`「请求者即唯一负责人」）、且请求没有要求先征询时可用；团队场景不得使用。请求者把这份产物交给 Agent 来写，就是授权未说明处按推荐默认值先行。适用于第 3 档里能给出推荐默认值的字段：`decision_authority` 记「请求者（本次请求）」，`decision_evidence` 记请求的 ref、所取默认值、理由、错了的代价和改法，`reopen_condition` 记「请求者改口」；字段据此确定，整行状态和 `PRD Ready` 仍按各自的门判定。两类字段另行处理：
+4. **`requester-default` 由请求者的本次请求授权**：只在请求者即唯一负责人（判定见 `agent-context/session-policy.md` "The requester is the only accountable person"）、且请求没有要求先征询时可用；团队场景不得使用。请求者把这份产物交给 Agent 来写，就是授权未说明处按推荐默认值先行。适用于第 3 档里能给出推荐默认值的字段：`decision_authority` 记「请求者（本次请求）」，`decision_evidence` 记请求的 ref、所取默认值、理由、错了的代价和改法，`reopen_condition` 记「请求者改口」；字段据此确定，整行状态和 `PRD Ready` 仍按各自的门判定。两类字段另行处理：
    - 证据推不出倾向、且实现之后难改的取舍：保持 `human-decision`，连同候选和倾向一次问完；其余字段不等它。
    - 身份、权限、计费、隐私、合规、删除、覆盖和外部公开：取最保守的默认值确定字段，并在该行标 `上线前复核`。这个标记必须进入人读 PRD 的风险部分，写明默认值和上线前要由请求者复核的原因；它只约束上线那一步，不阻止文档生成和局部可逆的开发，交付时也不为它向请求者要确认。
 

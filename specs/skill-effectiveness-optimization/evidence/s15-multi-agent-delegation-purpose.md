@@ -196,7 +196,7 @@ The reviewer was Gemini in every pass; Claude wrote the change.
 | Pass over the fixes | `b312d81f..89d5ac89` | 1 P1, 3 P2, 2 P3 | All fixed in `780b34c2`: a review that read outside text never counts for landing, and a required independent review never becomes the controller's own |
 | Last pass | `89d5ac89..780b34c2` | No findings | Covers the final text of the skill and the playbook |
 
-Results: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. After the last pass only this record, the plan and the review results changed.
+Results: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. After the last pass only this record, the plan and the review results changed. Merging the target branch then changed three lines: two mentions of a heading in the playbook that the target branch had renamed, and one link label in the handbook.
 
 ## Limits
 

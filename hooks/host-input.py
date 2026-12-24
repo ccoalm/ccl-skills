@@ -1663,7 +1663,7 @@ GIT_BUDGET_SECONDS = 1.5
 POST_MERGE_CLEANUP = (
     'Post-merge cleanup: a merge command succeeded in this turn, and the worktree it points to, {targets}, is '
     'still registered. If that merge integrated this worktree\'s branch, worktree-isolation '
-    '(references/merge-and-teardown.md, the teardown section) makes its cleanup part of finishing the merge. First confirm '
+    '(references/merge-and-teardown.md, the Cleanup section) makes its cleanup part of finishing the merge. First confirm '
     'that this branch is what merged and that it is integrated: for a '
     'PR/MR, the platform shows it merged from this worktree\'s origin repository and branch at that head SHA; '
     'for a '

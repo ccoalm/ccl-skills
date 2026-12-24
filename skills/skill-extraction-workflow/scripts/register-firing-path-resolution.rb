@@ -88,6 +88,18 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:skills/worktree-isolation/SKILL.md#已推送 / 挂着 MR / 别人可能在上面工作的分支" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/worktree-isolation/SKILL.md#右侧（远端独有）非" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#禁止整批执行" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#只按用途判断，不看分支名" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/worktree-isolation/references/hook-authorization.md#一次登记在会话内一直有效" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/worktree-isolation/references/pre-merge-landing-checks.md#更新后跑哪些测试也由碰撞集决定" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
   "file:skills/code-review/references/development-completion.md#the user's language unless the repository contract sets one" =>
     "the git-text-readability round drops the language requirement from development-completion step 5; the superseding register row anchors the readability rule; the fourth row is the review-agents branch's earlier sync of that rule from main",
   "file:skills/worktree-isolation/references/merge-and-teardown.md#当前宿主、后续钩子" =>
@@ -599,6 +611,23 @@ end
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:skills/worktree-isolation/SKILL.md#已推送 / 挂着 MR / 别人可能在上面工作的分支" => [
+    "c11c6a25f5eeab465dc7b5ed5db6bc20b3008fbad05eeef633dcd691f94f8386",
+    "5acc3d93b6d9089ea74502fbc6476e579a0a50b89a042349469d8c39791c82b4",
+    "5a218adadc76013f6c0fb903b10e828a955af085382868ff7da70c7dddf9e726",
+    "cf5774fda9f6c864e232e46a16bad25f7b8d9b3df1c6b4117c97b66c3c7e8d0f",
+    "eb24df57013e7cfe2f4d8c84c6a9ac7ed5c1411983ccd6bdb273d3c9a04a7213"
+  ],
+  "file:skills/worktree-isolation/SKILL.md#右侧（远端独有）非" =>
+    "3cb673b64e551f3a0fcd1266e8d632c13589461a7f8e0549fecc5cbdc9a079f0",
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#禁止整批执行" =>
+    "45c81ece35b77736e855525f9c5f94ad4afcffd5e0d8abfc0a92693419411f66",
+  "file:skills/worktree-isolation/references/merge-and-teardown.md#只按用途判断，不看分支名" =>
+    "3d99aea3fb6b8e924474a2661595fd7610ec4b8b5fa04fb39f9b3306e80e8cb7",
+  "file:skills/worktree-isolation/references/hook-authorization.md#一次登记在会话内一直有效" =>
+    "45115aac22da0cab0a5232ea073cd65c1c9a6e22580c67dbcf355a6f660c1bf9",
+  "file:skills/worktree-isolation/references/pre-merge-landing-checks.md#更新后跑哪些测试也由碰撞集决定" =>
+    "97d370771b140d5ace1d7d6da0d98c4516a86665cfd38bd826b1b81cdd804eeb",
   "file:skills/code-review/references/development-completion.md#the user's language unless the repository contract sets one" => [
     "934a9e010de1e2ba272c85661fd2874325f78d410fa5dd3d919df1ab5d48b1c0",
     "c78a6abb2dcafff2eefc61dc37340af3f1a0b5d423b04e17414e1e5aef143720",
