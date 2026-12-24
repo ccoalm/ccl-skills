@@ -1,58 +1,62 @@
 # What the full install does in a session
 
-The full install comes with hooks: small scripts that your coding tool runs at fixed points of a session. This page explains the three that you will notice most. One runs when you send a task, one before the first edit, and one when the agent stops. A skill that you add on its own with `npx skills` has no hooks, so nothing on this page applies to it.
+The full install from the [quick start](../README.md#quick-start) comes with hooks: small scripts that your coding tool runs at fixed points of a session. This page explains the three that you will notice most. One runs when you send a task, one before the first edit, and one when the agent stops. A skill that you add on its own with `npx skills` has no hooks, so nothing on this page applies to it.
 
-All three only give instructions to the agent. They cannot guarantee that the agent follows them, and they give it no permission that it did not have.
+All three tell the agent what to do. They cannot guarantee that it does so, and they never give it a new permission.
 
 ## When you send a task
 
-Before the agent looks into the task, it gets a short instruction:
+Before the agent looks into the task, a hook tells it three things:
 
-- Load the skill that fits the task, and read it to the end. A skill that is already loaded in the current context does not have to be loaded again.
-- Leave a narrow task with the one skill that owns it.
-- If the user asked for an implementation or a repair, the work is not finished while a check has not run, has failed or has no clear result. Look into it, fix it safely and test again. A report alone is not enough.
+- **Load the skill that fits the task, and read all of it.** A skill that is already loaded in the current context does not have to be loaded again.
+- **Keep a narrow task narrow.** One skill is enough for it.
+- **Finish what was asked for.** An implementation or a fix is finished only when every check has run and passed. Otherwise the agent looks into the cause, fixes it safely and tests again. A report alone is not enough.
 
 In Claude Code, Codex and Antigravity, this arrives with your message. In OpenCode, it is part of the system prompt.
 
 ## Before the first edit
 
-The agent is about to change a source file for the first time, or to hand work to another agent. If the hook sees no sign that the right skill is loaded, it sends the step back once. The agent then loads the skills it needs and tries again.
+This hook runs before the agent changes a source file for the first time, and before it hands work to another agent. If it sees no sign that the right skill is loaded, it blocks the step once. The agent then loads the skills it needs and tries again.
 
 - You do not have to approve anything.
-- The second try goes through, and so does another edit that runs at the same time. The hook does not prove that the agent chose the right skill.
-- When the tool has compacted the conversation, a new context begins, and the hook can send one step back again.
+- The second try goes through, and so does another edit that runs at the same time. So the hook cannot guarantee that the agent has loaded the right skill.
+- After your tool has compacted the conversation, a new context begins, and the hook can block one step again.
 
-This is separate from the safety checks, and from the rules that a project can set up for its own skills (owner dispatch).
+Other hooks are stricter. Some [protect your branches](../README.md#what-the-full-install-changes). With [owner dispatch](installation.md#install-the-gates-into-your-own-repository), a project can set for itself which skill the agent has to load before it changes a file.
 
 ## When the agent stops
 
-A hook reads the last message of the agent. It works in Claude Code, Codex, Antigravity and OpenCode 2. OpenCode 1 does not pass the message on. In these cases, the hook asks the agent to check once more whether it can go on:
+The agent ends its last message with a line that starts with `proposed-next:`. This line names the next step, says that there is none, or says what blocks it (`blocked:`). When the agent stops, a hook reads the message. This works in Claude Code, Codex, Antigravity and OpenCode 2, but not in OpenCode 1, which does not give the message to hooks.
+
+In three cases, the hook asks the agent to check whether it can go on:
 
 | The last message | What the hook asks for |
 | --- | --- |
-| It names a next step on a `proposed-next:` line | Take the step now if it is authorized and possible. Otherwise keep to the scope and say exactly what stands in the way |
+| It names a next step after `proposed-next:` | Take the step now if it is authorized and possible. Otherwise stay within the task and say exactly what prevents it |
 | It hands a decision back to you: with `blocked:`, by waiting for approval, or with a closing "Should I proceed?" | Check whether this is a real blocker. If not, decide, and finish the rest of the work |
-| It announces the agent's own next steps ("Next, I'll…", "接下来我会…"), or leaves one of them to a decision that nobody asked for | The same. An announced plan is no reason to stop |
+| It announces what the agent will do next ("Next, I'll…", "接下来我会…"), or makes this wait for a decision that nobody asked for | The same. An announced plan is no reason to stop |
 
 Only these are real blockers:
 
-- credentials or authority are missing
-- a fact cannot be found locally
-- the safety rules hold the action back
-- the step would overturn a direction that you have set
-- a tradeoff in the product is not settled
+- Credentials or permissions are missing.
+- The agent cannot find a fact with what it can read.
+- Its safety rules do not allow the action without you, for example because it cannot be undone, or because it touches production or customer data.
+- The step would overturn a direction that you have set.
+- There is a tradeoff in the product that only you can settle.
 
-**Reviews are the agent's work too.** The main agent first reviews its own work in depth. Then it gets an independent review from outside, which it starts itself. A person has to review or sign off only when something that touches money, permissions or data is merged or launched, when an external contract is broken, and before destructive steps.
+**Reviews are the agent's work too.** The main agent first reviews its own work in depth. Then it starts an independent review by another AI model. A person has to review or sign off only in three cases: when something that affects money, permissions or data is merged or launched, when a change breaks a contract with others, such as a public API, and before a step that destroys something.
 
 If you only asked for the status, the agent may stop.
 
-**How often this happens.** One message from you leads to at most one such reminder, and a reminder about an edited document counts as the same one. Codex can get a second and last one, if the agent stops again without having done anything, or if a test that you asked for has still not run. A check of the form in which the agent hands a decision back to you can come on top, also once. After that, the agent can stop, even if it words the blocker in another way. Your next message starts afresh.
+**How often this happens.** For each message from you, the agent gets at most one such reminder. If it has changed a document for readers without the skill for that, `tighten-doc`, the same reminder says so too. In Codex, there can be one more: if the agent stops again without having done anything, or if a test that you asked for has still not run. One other check can follow, also once: whether a message that hands a decision back to you has the [usual form](../agent-context/session-policy.md), with the progress first. After that, the agent can stop, even if it only describes the blocker in other words. When you send your next message, the count starts again.
 
-If the hook cannot tell which of your messages the agent is working on, or cannot save that it has already reminded the agent, it only shows a notice and lets the agent stop.
+If the hook cannot tell which of your messages the agent is working on, or cannot record that it has sent a reminder, it only shows a notice and lets the agent stop.
 
 ## Turn off automatic continuation
 
-By default, an agent that names a next step it is authorized to take is asked to take it instead of stopping. If you would rather decide about each step yourself, tell the agent `关闭自动推进下一步` ("turn off automatic continuation"). Or put this at the top of `~/.config/ccl-skills/handoff-style.md`. If `XDG_CONFIG_HOME` is set, the file is in `$XDG_CONFIG_HOME/ccl-skills/` instead.
+By default, an agent that names a next step it is authorized to take is asked to take it instead of stopping. If you would rather decide about each step yourself, tell the agent to turn off automatic continuation, in any language (in Chinese: 关闭自动推进下一步). It then changes the setting for you.
+
+You can also do it yourself. Put this at the top of `~/.config/ccl-skills/handoff-style.md`, or of `$XDG_CONFIG_HOME/ccl-skills/handoff-style.md` if `XDG_CONFIG_HOME` is set:
 
 ```
 ---
@@ -60,8 +64,8 @@ auto_continue: off
 ---
 ```
 
-If the file already starts with a `---` block, add the line inside this block, not in a second one. The text below the second `---` replaces the default format in which the agent hands work back to you. Leave it empty if you want to keep the default.
+If the file already starts with a `---` block, add the line inside this block, not in a second one. Any text below the second `---` tells the agent how to write its reports and its questions to you, instead of the default. Leave it empty if you want to keep the default.
 
 The agent still finishes what you asked for, with its fixes, tests and review. Then it stops, and names the next step without starting it.
 
-The setting covers all your projects and applies from your next message at the latest. To go back, set it to `on` or delete the line.
+The setting applies to all your projects, from your next message at the latest. To turn automatic continuation on again, set it to `on` or delete the line.

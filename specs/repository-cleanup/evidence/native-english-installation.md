@@ -1,0 +1,75 @@
+# Checks of the pages about installation, sessions and releases
+
+The pages are `docs/installation.md`, `docs/session-behavior.md`, `docs/long-sessions.md` and `docs/npm-release.md`, compared with commit `6a312a60`. They were correct English, but dense: rules, exceptions and program states shared one paragraph, and some steps described a state that is over. The rewrite puts them in the order in which a reader needs them. It also corrects statements that did not match the programs.
+
+## Rules
+
+Each page was compared with its old version rule by rule, twice, and with the scripts, hooks and workflows that it describes.
+
+### Installation
+
+| Topic | The old page said | What is right |
+| --- | --- | --- |
+| `make install` | It was described as an install from the checkout | It takes the latest release from the branch `stable`. The page now lists the three commands that use the files of the checkout |
+| What the hooks need | Only Node.js was named | They also need `git`, `jq` and Python 3 |
+| `ccl-skills update` without `--yes` | A preview | It lists the steps, but does not look for a newer version |
+| Warnings of `agy plugin validate` | One list for all cases | The published archive gives only the warnings about long skills. The others appear when you validate a checkout |
+| An install under another `umask` than `022` | Only OpenCode stays broken, and the page gave no repair for the other tools | With `umask 022`, both install commands repair Claude Code, Codex and Antigravity. OpenCode needs a later version |
+| `--allow-downgrade` | It uses the package that you have | It also lets an older package replace the files of a newer one, and works only with `update --yes` |
+| Removing the plugin | Only for npm, and for Claude Code from Git | Now for every tool and every install method. Automatic updates are turned off first |
+| The gates for other repositories | All of them only warn at first | Owner dispatch is turned off. The two jobs in CI warn, but they exist only for GitLab and run only when `.gitlab-ci.yml` includes them |
+
+Left out, because the condition is met or over: what to do before the package is on npm, before the catalogs use `stable`, and before the first release with plugin archives, and a note about one old version of `agy`.
+
+### Hooks in a session
+
+- The check at the end of a turn also works in OpenCode 2. OpenCode 1 does not pass the last message on.
+- One message from the user leads to at most one reminder, and the reminder about an edited document is part of it. The page now names the two exceptions: a second one in Codex, and a check of the form in which the agent hands a decision back.
+- The agent changes the setting for automatic continuation itself when the user asks for it, in any language. The old page gave only a Chinese sentence.
+
+### Long checklists
+
+The page now starts with the three cases that it covers and says that an ordinary session needs none of them. New facts, seen in a trial:
+
+- Nothing in the worktree may change until the list is done. The output of the runner, redirected into the worktree, already counts as a change. When the change is undone, `resume` works again.
+- The Claude Code process can keep running for a while after its runner was stopped.
+- The runner refuses every other Git repository inside of the worktree that Git does not ignore, even without changes. It does not notice uncommitted changes in a submodule. The old page asked only to resolve "dirty submodules and nested checkouts".
+
+New facts from the code: Codex runs the test script itself before the runner runs it again, and a Codex item that failed ends its task, because there is no `reconcile` for it.
+
+### Releases
+
+- The page follows the steps of a release. The first use of the branch `stable` is left out, because it is done.
+- Before the tag, the guide asked for `make test` and `make npm-publish-dry` on the maintainer's machine. CI has already run both on the same commit, so the guide now asks for them only if CI is not available. The repository contract says the same about `make test`.
+- After the release, three commands are enough for a normal one, because the workflow compares the package, the page and its files itself before it moves `stable`. The longer tests stay for a release that changes how something is built, published or installed.
+- The settings are described as they are now, read from GitHub and npm. GitHub refuses to delete `stable` or to force a push, but it does not stop a normal push by someone with write access. The package has one maintainer on npm. The old page asked for two, and the new one still recommends it.
+
+`test_ai_coding_implementation_gates.sh` matches one sentence of the release guide, and an error message of `packages/ccl-skills-npm/scripts/distribution.mjs` names one of its headings. Both are unchanged, and the test and the link check pass.
+
+## Tried out
+
+These steps ran in empty home directories, so no installation of the machine was involved:
+
+| Tool | Tried |
+| --- | --- |
+| Claude Code 2.1.354 | Add the marketplace, install, uninstall, remove the marketplace |
+| Codex | The same, from the branch `stable` |
+| OpenCode 2.5.1 | `opencode plugin add`, `list`, `update` and `remove` |
+| Antigravity 1.6.4 | Install from `/tree/stable` and from a checkout, `list`, `validate`, `uninstall` |
+| Version 0.27.0 under `umask 0002`, then repaired under `umask 022` | Install, `doctor` and `update` for Claude Code, Codex, OpenCode and Antigravity |
+| `long_session.py` | 22 items with Claude Code: a full run, `--one`, `resume`, an interrupted item with `reconcile`, a changed worktree, the switches. Its check of the worktree also ran against a nested repository and a submodule |
+
+`codex_session.py` was read, not started: its contract does not allow an agent to start it. Antigravity's IDE and app were not tried.
+
+## Readers who saw only the new page
+
+Gemini read each page without the old text and without other files. It quoted what sounded translated or had to be read twice, and said what it would do in six or seven situations.
+
+| Page | Passages quoted | Now worded differently |
+| --- | --- | --- |
+| Installation | 56 | 46 |
+| Hooks in a session | 29 | 24 |
+| Long checklists | 32 | 25 |
+| Releases | 42 | 34 |
+
+What stays is mostly commands, options, file names and fixed terms. All 27 answers followed the pages. Their questions led to four of the corrections above: the repair after a wrong `umask`, `--allow-downgrade`, the gates, and the nested repositories.
