@@ -253,6 +253,8 @@ The author read the whole entry and the playbook against what must not break, an
 
 The audit found four things, all fixed before the review: the brief's proof line forbade CI to workers that push; a shorter sentence no longer said that one worker may take several related items, and a coordinator then worked in waves; the rule to settle a doubt by running the case first had become optional; the feature delivery handbook still said that every agent runs its own review.
 
+A second audit, of the fixes before the challenge, found three more. A sentence about small items that build on each other could be read against step 2, which starts two dependent pieces side by side once their interface is settled. The check script was meant for code only and did not say so. Workers that run inside the host have a log and no screen.
+
 ## Reviews
 
 The reviewer was Gemini in every pass; Claude wrote the change.
