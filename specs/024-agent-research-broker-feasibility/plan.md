@@ -2,11 +2,11 @@
 
 Status: `final architecture feasibility — implementation not authorized; Phase 0 gate not satisfied`
 
-This document describes an architecture in which a host such as Codex, Claude or ChatGPT starts a research task through MCP, a CLI or a browser entry point. A broker then runs the task with Codex CLI, Claude CLI, a model API or a controlled browser worker. It does not authorize implementation, release or writes to production.
+This document describes an architecture in which a host such as Codex, Claude or ChatGPT starts a research task through a third-party MCP, a CLI or a browser entry point. A broker then runs the task with Codex CLI, Claude CLI, a model API or a controlled browser worker. It does not authorize implementation, release or writes to production.
 
 ## 1. Conclusion
 
-It is feasible, provided that one agent does not control another client directly. The roles are:
+It is feasible. No agent controls another client directly. The stable boundary is this division of roles:
 
 - MCP, the CLI and the browser plugin are only entry points.
 - The Agent Research Broker is responsible for identity, authorization, tasks, state, execution limits, evidence and recovery.
@@ -45,7 +45,7 @@ flowchart LR
     R --> E --> S
 ```
 
-A web page or browser plugin cannot call a CLI or process on the user's computer. Every local process and vendor call accepts only an execution grant that the broker issued to a separate worker identity.
+A web page or browser plugin cannot directly call a CLI or process on the user's computer. Every local process and vendor call accepts only an execution grant that the broker issued to a separate worker identity.
 
 ## 3. Where tasks start
 
@@ -280,7 +280,7 @@ Review evidence before a commit is named `arb-spec-review.json`:
 - The review prompt and result must explicitly cover how `ARB-F01` to `ARB-F08` are handled, and the completion report must cite the artifact and the candidate SHA.
 - A class counts as handled only when the same candidate has `status=passed` and no finding for it. A hand-written summary cannot replace the original result.
 
-Tests for this change are `not-applicable: docs-only`. It adds a feasibility document and changes no skill, script, plugin, runtime or release behavior.
+This change is `not-applicable: docs-only`. It adds a feasibility document and changes no skill, script, plugin, runtime or release behavior.
 
 ## 13. Official sources
 

@@ -18,7 +18,7 @@ A **locator** is the pointer in a row of the source register (the table that lis
 
 Read these before you change it.
 
-- **Never write to the caller's checkout.** The probe runs in a throwaway detached worktree of the commit under test and reads the caller's tree once, to find the repository root. The first version wrote files with fixed names next to the live checkout, deleted them unconditionally on exit, and restored the guard from a backup taken at the start. That destroys concurrent edits and makes two overlapping runs collide. A review rated it P1 and it was rewritten. **Do not go back to that form.**
+- **Never write to the caller's checkout.** The probe runs in a throwaway detached worktree of the commit under test and reads the caller's tree once, to find the repository root. The first version wrote files with fixed names next to the live checkout, deleted them unconditionally on exit, and restored the guard, also unconditionally, from a backup taken at the start. That destroys concurrent edits and makes two overlapping runs collide. A review rated it P1 and it was rewritten. **Do not go back to that form.**
 - **It asserts; it does not only print.** Each cell declares the rc it must produce, and any mismatch makes the probe exit nonzero. This was proved by inverting the expectation of one cell: the run reported `<-- MISMATCH` and `attribution_probe_failed`, with rc=1. Repeat that proof after you change how the probe judges a cell.
 - **It does not probe uncommitted changes.** The default commit-ish is HEAD, because the matrix describes the **committed candidate**.
 

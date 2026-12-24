@@ -22,15 +22,15 @@ Checking the citations against the original sources (2026-08-28) also found erro
 | "Fowler-style test pyramid" (`scenario-testing.md`:133) | martinfowler.com/articles/practical-test-pyramid.html | **Wrong.** The idea is Mike Cohn's, from *Succeeding with Agile*. That article is by Ham Vocke and published on martinfowler.com |
 | Marick's paper is from 1999 | exampler.com/testing-com/writings/coverage.pdf, copyright page; Semantic Scholar | The copyright page says 1997, some indexes say 1999. Corrected to 1997 with a note |
 | Fowler's "Mocks Aren't Stubs" separates behavior from state | From memory, plus an earlier check of the year | Low risk. To be compared with the original when Batch A landed; the record does not say whether that was done |
-| North 2006, Pryce 2007, Osherove 2013, Freeman and Pryce 2009, Go wiki | Not checked | Bibliography entries, low risk, recorded as not-run |
+| North 2006, Pryce 2007, Osherove 2013, Freeman and Pryce 2009, Go wiki | Not checked | Bibliography entries, low risk, recorded as not-run. To be checked only if Batch A touched their lines |
 
 ## 1. Scope and limits
 
 - In scope: `testing-strategy` (`SKILL.md`, `test-code-authoring-patterns.md` and the attribution line in `scenario-testing.md`) and advisory fixtures in `eval/behavior-fixtures.jsonl`.
 - `SKILL.md` was already over the size limit, so its net change in bytes had to be ≤0.
-- Out of scope, deferred to slice 2: pointers in the six stack skills, and moving smells into linters.
+- Out of scope: pointers in the six stack skills and moving smells into linters, both deferred to slice 2, and references that have nothing to do with the eight patterns.
 
-Done meant: baseline data exists before any text changes; review and challenge have converged; no private name leaks; the source register, the table that lists every change to a shared skill, gets its row once, with a `RED-baseline` (evidence that a check failed without the change) and a firing path (the line where the rule takes effect); each corrected attribution cites its original source; and every deferred item has a condition for starting it.
+Done meant: baseline data exists before any text changes; review and challenge have converged; no private name leaks; the source register, the table that lists every change to a shared skill, gets its row once, with a `RED-baseline` (evidence that a check failed without the change) and a firing path (the line where the rule takes effect); each of the three corrected attributions gives the URL of its original source; and every deferred item has a condition for starting it.
 
 ## 2. What was done
 
@@ -40,7 +40,7 @@ The batches are 0, A, C, D and E; the plan has no Batch B.
 
 Three advisory fixtures were added:
 
-- **F28**, review: test code with three nameable smells (conditional logic, assertions for several scenarios piled together, a hidden dependency on an external file). It passes when the answer names ≥2 smell classes and says how to rewrite the code.
+- **F28**, review: test code with three nameable smells (conditional logic, assertions for several scenarios piled together, a hidden dependency on an external file). It passes when the answer names ≥2 smell classes and gives a direction for the rewrite: split the test, parameterize it, or make the fixture explicit.
 - **F29**, implementation: write tests that need the same complex object again and again. It passes when a central factory or builder replaces the copies and test names describe behavior instead of the method.
 - **F30**, implementation: one piece of logic with four sets of input. It passes with a parameterized or table-driven test instead of four copied functions.
 
