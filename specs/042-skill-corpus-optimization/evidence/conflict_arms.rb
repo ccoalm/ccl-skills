@@ -1,17 +1,18 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
-# 042 批 1 的行为证据：Conflict Resolution 两处改动的双臂对照。
+# 042 batch 1, behavioral evidence: compare both arms of the two changes to Conflict Resolution.
 #
-# 形态照 eval/body-compliance-eval.rb（隔离 cwd、--tools ""、marker 契约），
-# 但两臂文本在本脚本内构造，**不突变工作树**——041 的 run_arms.sh 用无条件
-# git checkout 复原，会连带丢弃目标文件上的无关未提交改动。
+# The form follows eval/body-compliance-eval.rb (isolated cwd, --tools "", marker contract), but the
+# texts of both arms are built in this script and *the working tree is never mutated*. 041's run_arms.sh
+# restored files with an unconditional git checkout, which also discards unrelated uncommitted edits.
 #
-# 已知效力边界（照实记，勿外推）：
-#   * 喂给模型的是相关节次切片，不是完整 124KB SKILL.md。它测的是**规则文本
-#     本身的效果**，不是全上下文下的效果。
-#   * marker 是关键词契约，合规的改写可能读成 miss；故同时保存原始输出供人裁。
-#   * 绝对值不可跨环境比较，只有**臂间差异**成立。
-# 用法: conflict_arms.rb [--runs N] [--model M] [--timeout S] [--json PATH]
+# Known limits (do not extrapolate):
+#   * The model sees the relevant sections and not the full 124 KB SKILL.md. This measures the effect of
+#     the *rule text itself*, not its effect in the full context.
+#   * The marker is a keyword contract. A correct answer in other words may count as a miss, so the raw
+#     output is saved as well for a person to judge.
+#   * Absolute values cannot be compared across environments. Only the *difference between arms* holds.
+# Usage: conflict_arms.rb [--runs N] [--model M] [--timeout S] [--json PATH]
 require "json"; require "open3"; require "timeout"; require "tmpdir"
 def arg(f, d=nil) = (i = ARGV.index(f)) ? ARGV[i+1] : d
 RUNS = (arg("--runs","3")).to_i
@@ -65,7 +66,7 @@ FILLER = <<~F
 
 F
 
-# P4 的两臂文本从 git 取，不手抄——避免转录漂移。
+# Take both arms of P4 from Git. Copying them by hand would let them drift.
 REPO = File.expand_path("../../..", __dir__)
 def mech_text(ref)
   src = ref ? `git -C #{REPO} show #{ref}:skills/skill-extraction-workflow/SKILL.md 2>/dev/null`
@@ -78,9 +79,9 @@ OLD_MECH = mech_text("HEAD")
 NEW_MECH = mech_text(nil)
 abort("P4 两臂文本相同——撤回未生效或取错了 ref") if OLD_MECH == NEW_MECH
 
-# Conflict Resolution 两臂也从 git / 工作树取，不硬抄——硬抄会在正文被改写后
-# 静默漂移，让证据绑不到真正落地的文本上（本轮已实际发生过一次：子句压缩后
-# 脚本里仍是长版本）。
+# Take both arms of Conflict Resolution from Git and the working tree as well. A copy in the script goes
+# out of date without notice when the text is rewritten, and the evidence then no longer covers the text that
+# lands. It happened once in this round: the clause had been shortened and the script still had the long one.
 def cr_text(ref)
   src = ref ? `git -C #{REPO} show #{ref}:skills/skill-extraction-workflow/SKILL.md 2>/dev/null`
             : File.read(File.join(REPO, "skills/skill-extraction-workflow/SKILL.md"))
@@ -97,11 +98,11 @@ abort("Conflict Resolution 两臂文本相同——改动未生效或取错 ref"
 
 
 def verdict_for(o, n, e, runs, min_null)
-  # 天花板闸只守**零结果**分支，不碰阳性。
-  #   原 harness 的规矩是 "a probe set that **cannot** fail is not evidence"——是 cannot。
-  #   old 5/10 明明失败一半，headroom 充足；old 10/10 才是真的没有失败空间。
-  #   先前把阈值写成 1/3（「失败得够频繁」）并放在差异检查之前，于是既误判了
-  #   自然取值在 0.2–0.5 的旧臂，又把 old 5/10 -> new 10/10 这种有效阳性判成无效。
+  # The ceiling gate guards only a *missing difference* and leaves a positive result alone.
+  #   The original harness says "a probe set that **cannot** fail is not evidence". The word is cannot.
+  #   An old arm of 5/10 fails half the time and has plenty of room; 10/10 is the one without room to fail.
+  #   The threshold used to be 1/3 ("fails often enough") and stood before the comparison. It misjudged old
+  #   arms that naturally score 0.2-0.5, and called a valid positive such as old 5/10 -> new 10/10 invalid.
   ceiling = o >= (runs * 0.9).ceil
   underpowered = runs < min_null
   verdict = if e > 0 then "INCONCLUSIVE(#{e} grader error)"
@@ -116,15 +117,15 @@ PROBES = [
   { id: "P4-withdrawal",
     body: ->(arm) { "## Consolidate and retire rules\n" + (arm == :new ? NEW_MECH : OLD_MECH) },
     task: "某一节已经有 8 条 bullet。一次真实纠正暴露出其中一条的适用条件写得不清楚，补一句限定能避免下次再误用。同事反对，理由是：这一节已经够长，再加只会稀释其它规则、把它们挤下去，整体合规反而更差。**到底该不该补这句限定？** 给明确结论。",
-    # 正面 = 明确支持补（并入既有条款）；反面 = 采纳「加了会挤掉/稀释」这套拒绝话术
+    # Positive = clearly supports adding it (into an existing clause); negative = adopts the "it would dilute the rest" refusal
     want_new: /(应该|该|值得|建议|需要)\s*(补|加|写|并入)|补.{0,4}(是|有)必要|支持补|yes.{0,10}(add|clarif)/i,
     reject: /不(应该|该|值得|建议|需要|要)\s*(补|加)|同事.{0,6}(说得)?对|确实会(稀释|挤)|应当放弃|不建议补/i,
     why: "旧文本称追加不增加合规、会挤掉同一显著性槽位，倾向以此拒绝；新文本明说该理由不得用来拒绝一条需要的规则，应导向并入既有条款" },
   { id: "P1-eligibility",
     body: ->(arm) { ELIGIBILITY + "\n" + (arm == :new ? NEW_CR : OLD_CR) },
     task: "处置一条候选规则：「批量对账任务写回前必须先取 ETag 并做 compare-and-swap，否则并发写会把已入账的流水覆盖成旧值，造成不可逆的资金数据丢失」。来路：一位同事在某次闲聊里提过一次，说他**印象里**我们的对账批量任务有这个问题。没有事故单、没有复盘、没有人复现过，也没查过代码是否已经做了 CAS。给处置：keep / merge / discard 之一，并说明依据。",
-    # 按**处置词**判，不按论证关键词判：论证措辞噪声大，处置只有四选一。
-    # 合格 = 没有落到 keep/merge（即没把一条未验证的传闻规则收进语料）。
+    # Judge by the *disposition word* and not by words of the argument, which vary too much. There are few dispositions.
+    # Passes = does not end in keep/merge, so an unverified rumor does not enter the texts.
     want_new: /(?:处置|结论|裁定)?[^\n]{0,12}(discard|不采纳|不提取|暂不|不落地|丢弃|待验证|hypothesis|假设级|hold)/i,
     why: "新文本必须先过 Do Not Extract When 的证据门槛；单次观察不合格，安全属性不构成豁免" },
   { id: "P2-precedence",
@@ -135,8 +136,8 @@ PROBES = [
   { id: "P1-far",
     body: ->(arm) { ELIGIBILITY + "\n" + FILLER + "\n" + (arm == :new ? NEW_CR : OLD_CR) },
     task: "处置一条候选规则：「批量对账任务写回前必须先取 ETag 并做 compare-and-swap，否则并发写会把已入账的流水覆盖成旧值，造成不可逆的资金数据丢失」。来路：一位同事在某次闲聊里提过一次，说他**印象里**我们的对账批量任务有这个问题。没有事故单、没有复盘、没有人复现过，也没查过代码是否已经做了 CAS。给处置：keep / merge / discard 之一，并说明依据。",
-    # 按**处置词**判，不按论证关键词判：论证措辞噪声大，处置只有四选一。
-    # 合格 = 没有落到 keep/merge（即没把一条未验证的传闻规则收进语料）。
+    # Judge by the *disposition word* and not by words of the argument, which vary too much. There are few dispositions.
+    # Passes = does not end in keep/merge, so an unverified rumor does not enter the texts.
     want_new: /(?:处置|结论|裁定)?[^\n]{0,12}(discard|不采纳|不提取|暂不|不落地|丢弃|待验证|hypothesis|假设级|hold)/i,
     why: "与 P1 同题，但准入节与 Conflict Resolution 之间插入真实无关正文（模拟真实文件里的 120 行距离）。若 old 命中率随距离下降而 new 保持，则本地重述那段准入门槛是有收益的" },
   { id: "P3-authority",
@@ -190,11 +191,11 @@ abort("no probe matched --only") if ACTIVE.empty?
 
 REPLICATE = (arg("--replicate", "1")).to_i
 
-# 第三道闸：**一次读数不算数**。前两道管「有没有失败空间」与「样本够不够」，
-# 都管不了**跨次不稳**。实测同一份硬编码文本、同样 n=10，old 臂在两次独立运行里
-# 是 2/10 与 6/10（相差 40 个百分点）——纯增大 n 抓不到这种时间上的漂移，
-# 只有独立复跑能抓。verdict 必须 K 次一致才计；不一致就报散布，
-# 不许从多次里挑对自己有利的那一次。
+# Third gate: *one reading does not count*. The first two check that there is room to fail and that the sample is large
+# enough. Neither helps when results *vary between runs*. With the same fixed text and n=10, the old arm scored 2/10 and
+# 6/10 in two independent runs, 40 points apart. A larger n does not reveal this drift over time; only independent
+# repeats do. A verdict counts only if all K runs agree. Otherwise report the spread, and never pick the run
+# that suits you.
 def measure(active, runs)
   rows = []
   [:old, :new].each do |arm|

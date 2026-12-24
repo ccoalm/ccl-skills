@@ -1,41 +1,43 @@
-# 评审控制器对技能包单文件的大小上限
+# The review controller's size limit for one file of a skill package
 
-## 现象
+## Problem
 
-评审控制器给被选中的技能包算哈希时，对包里每个文件套用 1,048,576 字节的上限。`skills/skill-extraction-workflow/references/source-register.md` 是只增不减的台账，在 `main` 上已是 1,048,226 字节。任何再加一行登记的改动都会让评审以 `selected skill file exceeds 1048576 bytes` 结束，而改动上游技能必须加登记行，所以下一轮技能改动都过不了评审。
+The review controller hashes the files of each skill selected to guide a review; those files together are the skill package. It applied a limit of 1,048,576 bytes to every file. `skills/skill-extraction-workflow/references/source-register.md`, the log of skill changes, only ever grows and was already 1,048,226 bytes on `main`. Any change that added a row made the review end with `selected skill file exceeds 1048576 bytes`. A change to an upstream skill (one that other skills build on) must add a row, so the next round of skill changes could not have been reviewed.
 
-复现：在一个加了两行登记的候选上运行 `extraction_review_gate.sh --mode review`，返回 `inconclusive`，原因即上面那句。
+To reproduce: on a candidate with two new rows, `extraction_review_gate.sh --mode review` returned `inconclusive` for that reason.
 
-## 原因
+## Cause
 
-这个上限只用来限制算哈希时的读取，文件内容不进评审包。包级别另有 8,388,608 字节的总上限。单文件上限比台账的自然增长小，包上限才是真正需要的界。
+The limit only bounds how much is read for hashing; the files do not go into the review package, the material sent to the reviewer. The skill package has its own total limit of 8,388,608 bytes. The per-file limit was too small for a file that only grows, and the package limit is the one that is needed.
 
-## 改动
+## Change
 
-被选中技能包里的每个文件，读取上限改为包上限减去已读的字节数；超出时按包超限拒绝。这样一个包被接受的内容不超过包上限，读取的字节总数最多比它多 1 字节：读取函数为了发现文件在检查之后变大，会多读 1 字节再拒绝。改之前是先按单文件上限读完再累加判断，最多会比包上限多读一个文件。控制器运行时文件、wording-only 证明等其它输入的 1,048,576 字节上限不变。
+Each file of a selected package may now be read up to the package limit minus what was already read. A file that goes over makes the package be refused as oversized. An accepted package therefore holds at most the package limit. At most 1 byte more is read, because the reader takes one extra byte to notice a file that grew after the check. Before, a file was read under its own limit and added to the total afterwards, so up to one whole file more could be read.
 
-没有选的做法：给台账开豁免（多一条按路径的特例）；把旧登记行归档（台账行按路径被引用，不能移动）。
+The 1,048,576-byte limit on other inputs stays, such as the files the controller itself runs from and the proof that a change is wording only.
 
-## 验证
+Rejected: an exemption for the register, which is a special case by path; and archiving old rows in another file, which is not possible because other files cite the rows under the register's path.
 
-候选是本分支相对 `origin/main` 0feefb0 的改动。
+## Verification
 
-| 检查 | 命令 | 结果 |
+The candidate is this branch compared with `origin/main` 0feefb0.
+
+| Check | Command | Result |
 | --- | --- | --- |
-| 改前：1,048,577 字节的技能文件 | 在未改的 `review_gate.py` 上调用 `_hash_skill_package` | 抛出 `selected skill file exceeds 1048576 bytes` |
-| 改后：同一个文件，再改动第一个 MiB 之后的一个字节（长度不变） | `bash skills/code-review/scripts/test_review_gate.sh` 里的新增用例 | 两次哈希不同 |
-| 改后：单个文件超过包上限；九个文件合计超过包上限 | 同一套件里的两个既有用例 | 都被拒绝，原因码 `local_tool_failure` |
-| 改后：合计恰好等于包上限的包，其后再跟一个空文件；再把空文件改成 1 字节 | 同一套件里的新增用例，同时记录每次读取的上限 | 前者通过，三次读取的上限依次为包上限、包上限减入口文件大小、0；后者被拒绝 |
-| 控制器套件 | `bash skills/code-review/scripts/test_review_gate.sh`，macOS | 310 条通过 |
-| 结构闸 | `CCL_SKILL_BASE_REF=origin/main bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` | 通过 |
-| 整条 lane | `make test`，Linux | 见 `evidence/validation.md` |
+| Before: a skill file of 1,048,577 bytes | `_hash_skill_package` in the unchanged `review_gate.py` | Raises `selected skill file exceeds 1048576 bytes` |
+| After: the same file, then with one byte changed beyond the first MiB (same length) | New case in `bash skills/code-review/scripts/test_review_gate.sh` | Two different hashes |
+| After: one file over the package limit; nine files that together exceed it | Two existing cases of that suite | Both refused with reason `local_tool_failure` |
+| After: a package of three files, the entry file `SKILL.md`, a second one that brings the total exactly to the limit, and an empty one; then 1 byte in the empty file | New case that also records the limit of each read | The first passes. The three reads had as limits the package limit, the package limit minus the entry file, and 0. The second is refused |
+| Controller suite | `bash skills/code-review/scripts/test_review_gate.sh`, macOS | 310 passed |
+| Structure gate | `CCL_SKILL_BASE_REF=origin/main bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` | Passed |
+| Full lane | `make test`, Linux | See `evidence/validation.md` |
 
-质量检查：不涉及领域模型、可观测性、用户体验。性能上，一个包的读取总量上限从「包上限加一个文件」降到包上限加 1 字节。安全上，读取仍然先按文件描述符判断类型和大小，没有放宽链接与类型检查。
+**Quality checks.** Domain model, observability and user experience do not apply. For performance, the most that is read for one package drops from the package limit plus one file to the package limit plus 1 byte. For security, a read still checks type and size on the file descriptor first, and the checks for links and file types are not loosened.
 
-## 评审
+## Reviews
 
-| 评审 | 结果 | 处置 |
+| Pass | Result | What was done |
 | --- | --- | --- |
-| 独立评审，`evidence/review.json` | 3 条 P2 | 全部修复：读取上限改为包的剩余额度；新增用例改为同长度改字节；本节补上命令和结果 |
-| 对抗挑战，`evidence/challenge.json` | 2 条 P2 | 全部修复：新增用例记录每次读取的上限，覆盖恰好等于上限、其后的空文件和多 1 字节三种情况；方案把「被接受的内容上限」和「读取字节上限」分开写 |
-| 增量评审，只审挑战之后的修复，`evidence/delta.json` | 没有 P0/P1；2 条 P2，都是评审包里看不到的内容 | 按源码处置，不再改代码。第一条：读取函数 `read_bounded_regular_file` 本次没有改动，它从已打开的描述符判断类型和大小，读取量封顶在上限加 1 字节，文件在检查后变大时拒绝；套件里原有的「稀疏的超大文件」和读取竞争用例覆盖这条路径并通过。第二条：套件结果见上表，整条 lane 的结果记在 `evidence/validation.md` |
+| Independent review, `evidence/review.json` | 3 P2 | All fixed: the read limit became what is left of the package limit, the new case changes a byte and keeps the length, and the section above gained commands and results |
+| Challenge, a second review that tries to break the fixed version, `evidence/challenge.json` | 2 P2 | All fixed: the new case records the limit of each read and covers exactly the limit, an empty file after it, and one byte more. This plan states "accepted content" and "bytes read" separately |
+| Incremental review of the fixes after the challenge, `evidence/delta.json` | No P0 or P1; 2 P2 about content the review package did not show: the function that reads the files, and the test results | Answered from the source and the test results, without a code change. `read_bounded_regular_file` did not change: it checks type and size on the open descriptor, reads at most the limit plus 1 byte, and refuses a file that grew after the check. The suite's existing cases for a sparse oversized file and for a read race cover that path and pass. The suite results are in the table above, and those of the full lane in `evidence/validation.md` |

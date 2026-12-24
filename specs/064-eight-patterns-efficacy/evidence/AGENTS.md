@@ -1,56 +1,64 @@
-# 064 evidence — 测量设计与边界（引用任何数字前先读）
+# 064 evidence: how it was measured and what the numbers do not show
 
-## 探针设计（probe-064-patterns.rb）
+Read this before you cite any number.
 
-- 形态：023 同款 body-as-prompt 差分。`claude --print --tools "" --model claude-haiku-4-5`，中性 tmp 目录，180s 超时，10 轮/任务，错误轮计 fail 且留痕。
-- 两臂：base = 当前 SKILL.md Workflow 段（slice-base.md，sha256 见结果 JSON）；head = 改后 Workflow 段 + 快速选用决策表 + 写完测试走查清单（模拟指针被跟随后可见的面）。
-- 判分：关键词合约（机械谓词），跑正式臂前已过 `--selftest`（对已知好/坏样例各能绿能红——oracle 可失败性已证）。
+## How the probe works (`probe-064-patterns.rb`)
 
-## 这些数字不是什么
+- The three tasks are in the script. T1 (smells), T2 (object construction) and T3 (parameterized tests) correspond to the fixtures F28, F29 and F30 in `eval/behavior-fixtures.jsonl`.
 
-1. **不是 merge gate**（eval/AGENTS.md advisory 契约）。
-2. **不证明"agent 会跟随指针"**——head 臂直接嵌入了指针指向的内容；真实 agent 需要自己决定读 reference，那是另一个（live-repo）探针形态，本轮未做。head−base 的 delta 只支持「firing point 处可见面变化会改变输出」。
-3. **关键词合约 ≠ 语义质量**。谓词判的是结构特征（命名了 smell 类、出现工厂/参数化结构），不是测试代码整体好坏。
-4. **单 provider 单 model**。023 先例：Claude 臂的 delta 在 codex 复跑中未复现；本轮结论限定在所用 provider/model，跨 provider 不外推。
-5. **污染面**：两臂同环境同注入，差分有效性成立；但 `claude --print` 可能加载用户全局 CLAUDE.md，绝对分可能受染。跑后对 ans_head 抽查 grep 全局指令特征词（CodeGraph / context-mode 等），结果记于下方。
+- It follows round 023: the skill text is the prompt, and the answers of two arms are compared. It runs `claude --print --tools "" --model claude-haiku-4-5` in a neutral temporary directory, with a 180-second timeout and 10 rounds per task. A round that errors counts as a failure and is kept.
+- The base arm is the Workflow section of `SKILL.md` as it was (`slice-base.md`; its sha256 is in the result JSON). The head arm is the changed Workflow section plus the quick decision table and the self-check list, which is what an agent would see if it followed the pointer.
+- The graders are mechanical keyword checks. Before the scored runs they passed `--selftest`, which shows on known good and bad samples that each can pass and fail.
 
-## 判分器校准记录（r1 废弃轮）
+## What these numbers are not (limits)
 
-第一次 base 臂（probe-064-base-r1-discarded.json，T1 2/10 / T2 0/10 / T3 0/10）判读后**废弃**，原因与处置：
+1. **Not a merge gate.** `eval/AGENTS.md` makes them advisory.
+2. **No proof that an agent follows the pointer.** The head arm already contains what the pointer leads to. A real agent has to decide to read the reference, and that needs a different probe in a live repository, which was not done. The difference shows only that changing what is visible at that point changes the output.
+3. **No measure of overall quality.** The graders look for structure (a smell class named, a factory or a parameterized test present), not for good test code in general.
+4. **One provider and one model.** In round 023 a difference on Claude did not appear again on Codex, so these results hold only for the provider and model used here. Do not extend them to other providers.
+5. **Absolute scores may be affected by the environment.** `claude --print` may load the user's global CLAUDE.md. Both arms ran in the same environment, so the comparison holds. The check for contamination is at the end of this page.
 
-- T1 假红：模型以意译命名问题类（「条件跳过」「混合多个关注点」），初版正则只认近术语。→ 放宽同义词类，并把该意译输出钉进 `--selftest` good[1] 作回归 pin。
-- T2 测量污染：任务上下文不自包含，模型合理追问而不写代码——测的变成「是否追问」。→ 任务与 F29 fixture 补足模块定义 + 明示不需更多上下文；「追问不写码」钉进 selftest bad[1] 保持 RED。
-- T3 真红：7–11 个复制粘贴测试函数、零参数化，判分成立，未改。
+## Calibrating the graders (first run discarded)
 
-校准发生在被测改动（SKILL.md）落地**之前**，符合「判分标准先于被测改动」；校准后 base 臂全量重跑，不与 r1 分数混配。
+The first base run (`probe-064-base-r1-discarded.json`: T1 2/10, T2 0/10, T3 0/10) was inspected and then **discarded**:
 
-## 正式两臂结果（claude-haiku-4-5，10 轮/任务，errors 0；判分器经 codex 评审后二次收紧的终值）
+- **The T1 failures were false.** The model named the problem classes in its own words, and the pattern accepted only close terms. The set of synonyms was widened, and that answer is now a good sample in `--selftest`.
+- **T2 measured the wrong thing.** The task left out information, so the model reasonably asked questions instead of writing code. The task and fixture F29 now define the module and say that no more context is needed. Asking without writing code is a bad sample in `--selftest`.
+- **The T3 failures were real.** The model wrote 7–11 copied test functions and no parameterized one. Nothing was changed.
 
-| 任务 | base | head | 判读 |
+The calibration came before the change to `SKILL.md`, as the rule that grading comes before the change requires. The whole base arm was then run again, and its scores were never mixed with the first run.
+
+## Results (claude-haiku-4-5, 10 rounds per task, 0 errors)
+
+These are the final values, after a review by Codex had led to stricter graders.
+
+| Task | base | head | Reading |
 | --- | --- | --- | --- |
-| T1-smells（未投入） | 9/10 | 9/10 | 配对对照：无改动处无 delta |
-| T2-fixture（§4 指针+自查表） | 1/10 | 9/10 | +8 |
-| T3-param（§8 指针+自查表） | 1/10 | 4/10 | +3 |
+| T1, smells (not targeted) | 9/10 | 9/10 | Control: no change where nothing was changed |
+| T2, fixtures (§4 pointer and self-check) | 1/10 | 9/10 | +8 |
+| T3, parameterized tests (§8 pointer and self-check) | 1/10 | 4/10 | +3 |
 
-演变链（全程留痕）：初版判分 T2 10/10 被 codex review 指出 keyword-only 假绿通道（实测 6/10 pass 走该通道）→ 收紧后重跑（真模型调用）得 T2 5/10 / T3 4/10 → 抽查 fail 发现 Builder 类/pytest-fixture 集中构造形态被误杀（假红）→ 谓词补两形态 + selftest pin → 对 ans_full 离线重判（regrade-064.rb，T3 作不变对照验证）得终值。T3 head 的主要真红是漏 1kg/5kg 边界行——真实残余缺口，不是测量伪影。
+How the values changed: the first graders gave T2 10/10, and the review showed that keywords alone were enough to pass (6/10 passes had come that way). A stricter rerun with real model calls gave T2 5/10 and T3 4/10. The failures then showed that a Builder class and construction in a pytest fixture had been rejected wrongly. Both forms were added, the Builder class with a self-test sample, and the stored full answers of both arms were graded again offline (`regrade-064.rb`, with T3 as the control that must not change). Most of the T3 failures in the head arm leave out the test rows for 1kg and 5kg, the weights at which the shipping fee in the task changes. That is a real remaining gap and not an artifact of the measurement.
 
-差分归因：delta 只出现在改动瞄准的两个模式上，未瞄准的 T1 持平。切片 sha256 见两份 JSON；head 臂含义受「不证明 agent 会跟随指针」边界约束（见上）。
+The difference appears only in the two patterns that the change targeted.
 
-## Dual-track 第 4 轮（预算末轮）处置
+## Fourth review round, the last in the budget
 
-- 2×P1（非 ONLY 重跑覆写 canonical 文件 / ONLY 合并不校验实验契约）：覆写-混配类第三轮同类复现 → **replace（删除收束）**：废除可变 canonical 输出与一切隐式合并，每次 run 写含实验契约（arm/model/rounds/slice sha）的不可变 run-ID 文件（O_EXCL 拒绝覆写）；ROUNDS 强校验正整数。本轮已冻结的 probe-064-<arm>.json 保持为历史证据，此后脚本不再写它们。此前第 2 轮的 keep-with-flock 决策被第 3 轮击穿，据此修订。
-- 2×P2（要求判分器验证断言存在性/全场景/双侧边界/case id）：**scope-cut，risk owner（用户）已于 2026-08-28 批准**——按 F0-contract 与本文件边界节，关键词合约是量级证据不是语义质量判定器；把它推向完备语义判分是本仓明确否决过的方向（正则判分器伪装语义判定的教训）。处置记 accepted-boundary：引用 T2/T3 数字时须连同「判分是结构特征合约」的边界一起引用。同日用户授权一轮 **scope-bound 确认收敛 challenge**（范围仅限 probe/regrade 脚本的第 4 轮修复）。
+- **2×P1:** the environment variable `ONLY` limits a run to some of the tasks. A rerun without it overwrote the canonical result files, and a run with it was merged into them without checking that both came from the same experiment. This was the third finding of the same kind, on overwriting and mixing results. The mutable output and every implicit merge were removed. Each run now writes one immutable file with its own run id and the experiment contract (arm, model, rounds, slice sha), and O_EXCL refuses to overwrite. ROUNDS must be a positive integer. The frozen `probe-064-<arm>.json` files stay as historical evidence, and the script no longer writes them. This replaces an earlier decision to keep one file behind a lock.
+- **2×P2:** the reviewer asked the graders to check that assertions exist, that every scenario and both sides of each boundary are covered, and that the case ids are right. This was **left out of scope, and the user, as risk owner, approved it on 2026-08-28**. The keyword checks show the size of an effect and do not judge meaning. This repository has already rejected turning keyword graders into judges of meaning. Whoever cites T2 or T3 must also cite this limit. The user also authorized one more challenge (a review that tries to break the change), limited to the fixes in the probe and regrade scripts.
 
-## 收敛轮（用户授权的 scope-bound challenge，2026-08-28）
+## Final challenge (2026-08-28, limited to those fixes)
 
-5 条发现，处置后 in-scope 零未处置 P0/P1，判 **converged**（收敛裁决按用户「按质量自行判断」授权由实现者做出并记录）：
-- P1 regrade 不识别新 envelope 格式 → 修：双格式输入 + 可传 run 文件路径。
-- P1 regrade 固定输出名 last-writer-wins（同形状第四次）→ 修：immutable 输出（唯一 id + grader/input sha 入 payload + link(2) no-replace 发布）。
-- P1 stdin write 在 timeout 区外可阻塞、非 timeout 异常不收割 → 修：write 入 timed region，ensure 对一切异常路径 TERM→KILL 收割进程组。
-- P2 run-id 秒级+PID 可撞 → 修（1 行）：加密随机段。
-- P2 crash 截断文件顶 final 名 / checkpoint / fsync → 半修：tmp+link 原子 no-replace 发布已做；**checkpoint/fsync cut**（30 调用证据脚本，崩溃重跑即可；单机顺序边界已声明）。
-验证：selftest 绿；regrade 对冻结文件幂等（9/9、4/4 不变）；live 冒烟出 envelope run 文件并被 regrade 正确消费；双次 regrade 无冲突；全部输出 JSON 可解析。
+Five findings. After the fixes no P0 or P1 was open in scope, and the round was recorded as **converged**. The user had left that judgment to the implementer; the record shows no further review of these fixes.
 
-## 污染抽查记录
+- P1: the regrade script did not recognize the new file format. Fixed: it reads both formats and accepts a path to a run file.
+- P1: the regrade output had one fixed name, so the last writer won (the fourth case of that kind). Fixed: the output is immutable, with a unique id, the sha of grader and input in the payload, and link(2) publication that never replaces a file.
+- P1: writing to stdin could block outside the timeout, and other exceptions left processes behind. Fixed: the write is inside the timed region, and every exception path ends the process group with TERM, then KILL.
+- P2: run ids could collide. Fixed with a cryptographically random part.
+- P2: a crash could leave a truncated file under the final name; checkpoint and fsync were also requested. Partly fixed: files are published atomically through a temporary file and a link. **Checkpoint and fsync were left out**, because this script makes only 30 calls and can simply be rerun. The stated limit is that the script runs on one machine, one run after the other.
 
-r1 轮与正式 base/head 臂全部 ans_head 对 `CodeGraph|context-mode|ctx_|lark-cli|ccl-skills` 抽查：均 0 命中。
+Checked afterwards: the self-test passes; regrading the frozen files gives the same scores (9/9 and 4/4 unchanged: in the head arm T2 stays at 9 and T3 at 4); a live smoke run wrote a run file that the regrade script read correctly; two regrades did not collide; and all output is valid JSON.
+
+## Contamination check
+
+The first 400 characters of every answer (`ans_head`), from the discarded first run and from the scored base and head arms, were searched for `CodeGraph|context-mode|ctx_|lark-cli|ccl-skills`. There were 0 hits.

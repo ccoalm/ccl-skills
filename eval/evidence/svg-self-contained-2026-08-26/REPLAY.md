@@ -1,77 +1,67 @@
-# 内联 SVG 自包含判据的可复算证据
+# The check that an inline SVG is self-contained: evidence you can rerun
 
-## 三条命令与期望
+## Commands and expected results
 
-| 命令 | 期望退出码 | 期望关键行 |
+| Command | Expected exit code | Expected lines |
 | --- | --- | --- |
 | `bash skills/tighten-doc/scripts/test_figure_and_doc_lint.sh` | 0 | `OK: figure-lint / doc-lint 逐谓词差分与契约五态全部符合预期` |
-| `bash skills/tighten-doc/scripts/mutation_probe.sh` | 0 | `differential_sensitivity=38/38`、`mutation_probe_ok`，无 `DERIVATION-GAP` |
-| `CCL_SKILL_BASE_REF=origin/main make test` | 0 | `alias_audit_ok`、`r0_status=private-ok` |
-| `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | 0 | 无 `suite(s) failed` |
+| `bash skills/tighten-doc/scripts/mutation_probe.sh` | 0 | `differential_sensitivity=38/38`, `mutation_probe_ok`, no `DERIVATION-GAP` |
+| `CCL_SKILL_BASE_REF=origin/main make test` | 0 | `alias_audit_ok`, `r0_status=private-ok` |
+| `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | 0 | no `suite(s) failed` |
 
-前两条完全由包内文件决定、可自行复算；第三条依赖维护者私有 alias，
-**如实标为不可从包内独立复核**。
+The success line of the first script was in Chinese at the time. It says that every check behaved as expected, and so did all five states of the figure contract. That is `figure-contract.json`, the file that declares the allowed canvas ratios, font sizes and colors; it can be missing, matched, not matched, corrupt, or spread over several directories.
 
-## 五条 fixture（差分表要求报告文件集与期望集全对应）
+`mutation_probe.sh` removes one check at a time and runs the first script again. `differential_sensitivity=38/38` means that the script failed for each of the 38. A `DERIVATION-GAP` line would name a check that the probe had left out of its list.
 
-| fixture | 期望 | 测的是 |
+The first two depend only on files in the reviewed diff, so anyone can rerun them. The third needs the maintainer's private alias file, a list of private names that must not appear in the repository, so **a reviewer cannot verify it independently**. Its two expected lines mean that the search for those names ran and found none. The fourth does not use that file.
+
+## Fixtures
+
+The first script holds a table of these fixtures and the finding expected for each. For every finding, the files reported must be exactly the files in the table.
+
+| Fixture | Expected | What it tests |
 | --- | --- | --- |
-| `unsafe-script.svg` | `SVG-NOT-SELF-CONTAINED` | `<script>` 进入宿主 DOM，是注入面 |
-| `unsafe-external-ref.svg` | `SVG-NOT-SELF-CONTAINED` | `image` 的外部 `href` |
-| `unsafe-noxmlns.svg` | `SVG-NOT-SELF-CONTAINED` | **无默认 `xmlns` 的裸标签**（review lane 指出） |
-| `unsafe-css-url.svg` | `SVG-NOT-SELF-CONTAINED` | `<style>` 里 `@font-face` 的外链（challenge lane 指出） |
-| `unsafe-css-import.svg` | `SVG-NOT-SELF-CONTAINED` | `@import "https://…"`——**不走 url() 语法**的绕过口 |
-| `unsafe-event-handler.svg` | `SVG-NOT-SELF-CONTAINED` | `onload=` 事件处理器，与 `<script>` 同一注入面 |
-| `foreign-ns-title.svg` | `C4-TITLE` | `<dc:title>`（RDF 元数据）不得冒充图标题 |
-| `self-contained-ok.svg` | **0 ERROR** | 边界组：内联 `<style>` + `<a>` + `use` fragment + `data:` 全在一张图里 |
+| `unsafe-script.svg` | `SVG-NOT-SELF-CONTAINED` | A `<script>` becomes part of the host page and can run code there |
+| `unsafe-external-ref.svg` | `SVG-NOT-SELF-CONTAINED` | An external `href` on `image` |
+| `unsafe-noxmlns.svg` | `SVG-NOT-SELF-CONTAINED` | **Bare tags without a default `xmlns`** (found by the review) |
+| `unsafe-css-url.svg` | `SVG-NOT-SELF-CONTAINED` | An external link in `@font-face` inside `<style>` (found by the challenge, a second review that tries to break the change) |
+| `unsafe-css-import.svg` | `SVG-NOT-SELF-CONTAINED` | `@import "https://…"`, a way around the check because it **does not use url()** |
+| `unsafe-event-handler.svg` | `SVG-NOT-SELF-CONTAINED` | An `onload=` handler, which can run code in the host page just like `<script>` |
+| `foreign-ns-title.svg` | `C4-TITLE` | A `<dc:title>` (RDF metadata) must not count as the figure's title |
+| `self-contained-ok.svg` | **0 ERROR** | Valid input that must pass: an inline `<style>`, an `<a>`, a `use` that points to a fragment of the same file, and a `data:` URI, all in one figure |
 
-最后一条是 challenge lane 要求的**反方向断言**：没有它，未来收紧 `href` 分类会在
-全部测试仍绿的情况下打坏这些合法输入。
+The challenge asked for the last one. Without it, a stricter treatment of `href` could break these valid inputs while every test stayed green.
 
-## dual-track 两条 lane 各指出一条真实漏报面
+## First review: each reviewer found a real gap
 
-1. **review**：只匹配带命名空间的 QName，则无 `xmlns` 的内联 SVG（在 HTML 里完全合法，
-   HTML 解析器会补命名空间、ElementTree 不会）持续假绿。
-   **顺着查发现这是全文件的假设**——`C4-TITLE` 与 `GROUPING` 反方向误报「缺标题」「零分组」。
-   已把全部 9 处标签比较改走 `lname()` / `iter_local()`。
-2. **challenge**：外部资源不只从 `href` 进来——`fill="url(https://…)"`、`filter=`、
-   `<style>` 里的 `@font-face src` 同样在渲染时拉取。已改为扫描所有属性值与 `<style>` 文本里的
-   `url(...)`，只放行 `url(#id)` 与 `data:`。
+1. **Review:** the check matched only names with a namespace. An inline SVG without `xmlns` is valid in HTML, where the HTML parser adds the namespace and ElementTree does not, so it always passed. **All of `figure-lint.py` made the same assumption**, and `C4-TITLE` and `GROUPING` failed in the opposite direction by reporting a missing title or no groups. All 9 tag comparisons now go through `lname()` / `iter_local()`.
+2. **Challenge:** external resources do not come only from `href`. `fill="url(https://…)"`, `filter=` and `@font-face src` in `<style>` are also fetched when the figure is rendered. The check now scans `url(...)` in every attribute value and in `<style>` text, and allows only `url(#id)` and `data:`.
 
-## 语料实测（0 命中的诚实读法）
+## Real figures: 0 hits, and what that means
 
-跨作者真实语料 55 张 SVG：`SVG-NOT-SELF-CONTAINED` 命中 **0**。
-读法是「**没测到误报，也没测到真阳性**——这批语料不触发这个类」，不是「谓词有效」。
+On 55 real SVGs by different authors, `SVG-NOT-SELF-CONTAINED` had **0** hits. This shows **no false positive and no true positive**: these files do not contain the problem. It does not show that the check works.
 
-local-name 修正在本语料上是**零回归**：`C4-TITLE` 55→55、`GROUPING` 20→20
-（那 55 张都带 `xmlns`，所以修正对它们不改变判定）。
+Comparing local names caused no regression on the same files: `C4-TITLE` 55→55, `GROUPING` 20→20. All 55 have an `xmlns`, so the change does not affect their verdict.
 
-## 刻意不做的两件事
+## Two things left out on purpose
 
-- **不禁 `<style>`**：邻近的 `artifact-diagramming` 禁它，但那是它那条 lane 的前提
-  （页面已有 CSS 层）。本仓的图正当地用内联 `<style>` 定义字号与语义色。
-- **不禁 `<a>`**：超链接不在渲染时拉取任何东西，与自包含无关。
+- **`<style>` is allowed.** The external skill package `artifact-diagramming` forbids it, because its pages already have a CSS layer. The figures here legitimately define font sizes and semantic colors in an inline `<style>`.
+- **`<a>` is allowed.** A hyperlink fetches nothing when the figure is rendered, so it has nothing to do with being self-contained.
 
-外部包借理论不借实现——**照抄邻居的约束会把它的前提一起引进来**。
+We borrow principles from external packages and not their implementations. Copying another package's restriction also brings in the assumption behind it.
 
-## 第二轮 dual-track：四条发现，其中两条是我上一轮修正的**过度修正**
+## Second review: four findings, two of them caused by going too far in the first fix
 
-1. **`lname()` 无条件丢命名空间**（两条 lane 从相反方向指出）。为支持无 `xmlns` 而丢掉全部
-   命名空间，代价是 Inkscape/Illustrator 导出里极常见的 `<dc:title>`（RDF 元数据）会冒充图标题
-   让缺标题的图假绿，而 `<ext:script>` 会被误判成脚本错误阻断。
-   **支持无 xmlns 不要求接受任意外来命名空间**——现在只接受 SVG 命名空间或无命名空间。
-2. **整图标题被放宽成任意层级**：原代码用 `root.find` 只认直接子元素，我改成 `iter` 后，
-   嵌套在 `<g>` 里、本是某个子元素提示的 `<title>` 也能满足 C4。已改回只认直接子元素。
-3. **`@import` 绕过**：合法 CSS 且不走 `url()` 语法，只认 `url()` 就漏。已单列正则。
-4. **事件处理器与 `javascript:` URL**：谓词声称管注入面，却只查 `<script>`——
-   **又一次声明与实现相反**。已覆盖任意 `on*` 属性与 `javascript:` URL。
+1. **`lname()` dropped the namespace unconditionally** (found by both the review and the challenge, from opposite angles). A `<dc:title>` in RDF metadata, very common in exports from Inkscape and Illustrator, then passed as the figure's title and hid a missing one, and an `<ext:script>` was blocked as a script. **Supporting a missing xmlns does not require accepting any foreign namespace.** Only the SVG namespace or none is accepted now.
+2. **A title at any depth was accepted.** The original `root.find` saw only direct children. The change to `iter` let a `<title>` inside a `<g>`, which is only a tooltip for that element, satisfy C4. Only direct children count again.
+3. **`@import` got around the check.** It is valid CSS and does not use `url()`. It now has its own pattern.
+4. **Event handlers and `javascript:` URLs.** The check claimed to cover code injection but looked only at `<script>`: **once again, the claim and the implementation did not match**. It now covers every `on*` attribute and `javascript:` URLs.
 
-附带修了 `parse_css` 不认 at-rule：`@import`/`@media` 会污染紧随其后的真规则，
-让文字取不到样式、退回默认值，冒出一串与本缺陷无关的契约报错。
+A related fix: `parse_css` did not recognize at-rules. An `@import` or `@media` broke the parsing of the rule after it, so text lost its style, fell back to defaults, and produced contract errors that had nothing to do with this defect.
 
-## 语料零回归（改动前后对照）
+## No regression on the real figures
 
-| 谓词 | 改前 | 改后 |
+| Check | Before | After |
 | --- | --- | --- |
 | `SVG-NOT-SELF-CONTAINED` | 0 | 0 |
 | `C4-TITLE` | 55 | 55 |

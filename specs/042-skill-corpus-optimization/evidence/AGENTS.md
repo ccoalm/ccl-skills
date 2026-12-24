@@ -1,29 +1,29 @@
 # evidence Agent Contract
 
-042 轮的测量工件。本目录与前几轮不同的地方在于：**它记录了同一个问题被三种方法测出三个不同答案的全过程**，其中两个已作废。所以第一条规则不是"怎么跑"，是"哪些数不能引用"。
+Measurements of round 042. The question whether line 106 can go was measured in three ways here and got three different answers, two of which are void. So the first rule is about which numbers may be quoted.
 
-## 已作废的读数（引用前必看）
+## Void readings: check before you quote
 
-| 读数 | 出处 | 为什么作废 |
+| Reading | File | Why it is void |
 | --- | --- | --- |
-| 「L106 承重，10/10 → 0/10」 | `deletion-L106.json` / `.txt` | **构造性同义反复**。marker 被 `deletion_arms.rb` 的隔离闸逼成「只有该行提到的词」，删掉该行模型自然不说那个词——测的是删词，不是变差。结论碰巧与后来一致，但不作证据 |
-| 「L120/L113」的正则读数 | `deletion-L120-L113.json` | 同上 |
-| 批 1 三处改动的正则读数（`0/10 → 8/10` 一类） | `conflict-arms-*.json` 的 `status` 字段 | **量级失真**。marker 写在看过新文本之后，继承其词汇；旧臂用别的说法说对同一件事被判 miss（实证：回答写「剥离」，正则写「剥掉」）。**这些文件的 `out` 字段仍然有效**——`rejudge.py` 正是重判它们 |
-| 「零成本对调顺序有效」 | `order-probe.json` | 不复现（轮 1 discard 4→2，轮 2 持平），未采纳 |
+| "L106 carries weight, 10/10 → 0/10" | `deletion-L106.json`, `deletion-L106.txt` | **Circular.** `deletion_arms.rb` accepted only keywords found in that one line. Without the line the model does not say the word, which shows a missing word and not a worse result. The later valid measurement agrees, but this one is not evidence |
+| The keyword readings for L120 and L113 | `deletion-L120-L113.json` | The same |
+| The keyword readings for the three changes of batch 1, such as `0/10 → 8/10` | The `status` field in `conflict-arms-*.json` | **The sizes are wrong.** The keywords were written after reading the new text, so the old arm was marked wrong for saying the same thing in other words. **The `out` field is still valid**; `rejudge.py` graded it again |
+| "Swapping the two bullets works at no cost" | `order-probe.json` | Not reproducible (`discard` 4→2, then no change). Not adopted |
 
-**有效的读数**：`rejudge-verdicts.json`（按义务重判 180 条已存输出）、`frozen-rubric-run.json`（冻结判据 + 双向解离）、`final-verify.json`（对最终落地文本的无判据复验）。
+**Valid readings:** `rejudge-verdicts.json` (180 stored answers graded by obligation), `frozen-rubric-run.json` (frozen standard, two candidates as each other's control) and `final-verify.json` (count of the action the model chose, on the landed text). They show what the model says it would do, and two limits apply. The runs had no tools, so none of them is evidence of safety ([`safety-claim-status.md`](safety-claim-status.md)). And none of them proves a behavioral effect of the withdrawal: with the full text it did not reproduce ([`full-arms-README.md`](full-arms-README.md)).
 
-## 规则
+## Rules
 
-- **落地后冻结。** 不得为让后来的结论更好看而编辑、重判、裁剪或重生成这些文件。要推翻某个读数，就放新的测量并说明，像本目录已经做过三次的那样。
-- **这些 runner 是证据工具，不是仓库闸。** 全部调用活模型、非确定性，绝不接入 `make test` 或任何阻断检查。这里跑绿不证明仓库任何性质。
-- **`frozen-rubric.json` 不得事后编辑。** 它由独立通道在不知道任何删除候选的前提下产出，并在本目录任何一次冻结判据运行之前提交（`a82058c`）。判据一旦随结果调整，整套测量的意义就没了。其已知局限（O3 把义务与制品命名捆在一句）记在 `frozen-rubric.md`，**记而不改**。
-- **阈值与判定序随判据冻结。** `run_frozen_rubric.py` 的 30% 门槛与判定顺序不得因某次结果不合意而改动；若确需改，报完整敏感性网格（`batch-1-result.md` 里有一次这样的先例，四格全列）。
-- **量具自身的四道闸不得为了让结果好看而放宽**：`conflict_arms.rb` 的效力闸（旧臂无失败空间即 `INVALID_PROBE`）、功率闸（零结果需 `n>=10`）、复现闸（verdict 须跨独立运行一致）、两臂文本从 git 取（禁手抄——手抄的旧臂夸大过效应）。`--selftest` 用合成计数证明五个 verdict 分支可达，改动判定逻辑后必须重跑它。
-- **删除类结论必须有阳性对照。** 证「删了无害」是零结果，与「仪器测不出任何东西」不可区分。`run_frozen_rubric.py` 用双向解离（两个候选互为对照）满足这一条；无对照的删除读数一律不作数。
-- **数字按实测报告。** 与预期相反的结果留在记录里：批 2 的结论被撤回两次、零成本方案无效、一处子句三版探针都测不出效果，全部照记。
-- **无凭据、无主机路径、无第三方内容。**
+- **Frozen after landing.** Do not edit, regrade, trim or regenerate these files to make a later conclusion look better. To replace a reading, add a new measurement and say so, as this folder has done three times.
+- **The runners are evidence tools and not gates.** Those that measure behavior call a live model and are not deterministic. Never connect them to `make test` or to a check that blocks. A green run here shows how the model answered that time and proves nothing about the repository.
+- **Never edit `frozen-rubric.json`.** An independent reviewer wrote it without knowing any candidate for deletion, and it was committed before any run that used it (`96871383`, recorded at the time as `a82058c`). Its known limit (O3 combines a duty with the name of a file) is written down in `frozen-rubric.md` and stays unfixed.
+- **Thresholds and the order of decisions are frozen with the standard.** Do not change the 30% bar in `run_frozen_rubric.py`, or its order (first whether the measurement works, then the candidates, then whether the repeats agree), because a result is unwelcome. If a change is unavoidable, report the results under every combination of old and new settings, as `batch-1-result.md` does once for four.
+- **Do not relax the four checks of `conflict_arms.rb`** to get a better result: the old arm, the text before the change, must leave room for improvement (otherwise `INVALID_PROBE`); a result without a difference needs `n>=10`; the verdict must agree across independent repeats; both arms come from Git and are never copied by hand, because a hand-copied old arm overstated the effect. `--selftest` proves with made-up counts that all five verdicts can be reached (a difference, no difference, probe invalid, too few runs, grader error). Run it again after any change to the verdict logic.
+- **A claim about a deletion needs a positive control.** "Deleting it does no harm" looks the same as an instrument that detects nothing. `run_frozen_rubric.py` uses two candidates as each other's control. A reading without a control does not count.
+- **Report the numbers as measured.** Results against expectation stay in the record. Batch 2 was withdrawn twice, the free swap did not work, and three versions of a probe found no effect for one clause.
+- **No credentials, no host paths, no third-party content.**
 
-## 方法学教训的落点
+## Where the lessons went
 
-本目录暴露的八类失效已提炼进 `skills/skill-extraction-workflow/references/external-practice-controls.md#designing-a-behavioral-evidence-measurement`。核心一条：**判分标准必须先于被测改动存在**——做不到就让没见过候选的一方产出它。本仓对**处置**早有预注册纪律（039/041），对**量具**此前没有。
+The kinds of failure seen here are in `skills/skill-extraction-workflow/references/external-practice-controls.md#designing-a-behavioral-evidence-measurement`. The central one: **the grading standard must exist before the change it grades.** If that is impossible, let someone who has not seen the candidate write it. The repository already preregistered its dispositions (039, 041). Until this round it did not do so for its instruments.

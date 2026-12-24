@@ -1,144 +1,100 @@
-# 方案评审发现与处置
+# Reviews of the plan and what they changed
 
-评审方法：逐行读完 r1 全文；用脚本核对文中全部仓库路径与 `file:line` 锚点（新建文件除外均存在）；逐条打开被引用行确认语义；用 arXiv API 取回 15 篇论文的标题、作者与摘要核对引文；对照仓内已落地的同类 spec（`wp1`/`wp2a`/`wp2b`/`wp3` 瘦身、`opencode-2-plugin`、`multi-agent-delegation` 的既有决定）。
+The first draft was checked before any external review. Every line was read, and a script checked every repository path and `file:line` citation (all exist, except files the plan would create). Each cited line was opened to confirm that it says what the draft claimed. Title, authors and abstract of the 15 papers were fetched from the arXiv API. The draft was also compared with similar work already in the repository: the entry-shrinking rounds `wp1`, `wp2a`, `wp2b` and `wp3`, `opencode-2-plugin`, and earlier decisions in `multi-agent-delegation`.
 
-| # | 严重度 | 发现 | 证据 | 处置 |
-| --- | --- | --- | --- | --- |
-| F1 | P1 | OE-1.1 依赖的 `context.session.context({ sessionID })` 不在 OpenCode 2.4.4 实测接口中，方案以未验证接口为前提 | `specs/opencode-2-plugin/plan.md:52-60`；`packages/opencode-plugin/ccl-skills.ts:1258` 的 idle 回调只收 `sessionID` | 加 Spike S1 前置，给出否证时的退路 |
-| F2 | P1 | OE-5.1 第六条重提已被删除的 `required_skills` 机械检查，未回应删除理由 | `skills/multi-agent-delegation/SKILL.md:24` | 撤回，列入落选备选 |
-| F3 | P1 | Fast-Path 只跑 1 次评审、纯 Markdown 改动移走本地 `test-code-review`、英文默认提示，三者都改用户已定规则或现有默认，却记为“开放阻塞决策 0 项” | 用户全局规则的“review → challenge”双评审；仓库本地必跑契约；当前中文提示 | 改为开放决策 D1–D3，未拍板前按现状推进 |
-| F4 | P1 | OE-3.2 让评审器整类少报发现，属于放宽判定，未设漏报度量 | `skills/skill-extraction-workflow/SKILL.md` design-time operability check（放宽须最严检查） | 补历史发现回放与“漏报 > 0 只降级不压掉”规则 |
-| F5 | P2 | OE-4.1 把 `< 15,000 B` 当硬目标，未引用 4 个已落地瘦身 spec；先例显示该线无外部依据、配对评测未见收益、挪出的引用很少被读 | `specs/wp2a-client-entrypoints-slim/plan.md:12`；`specs/wp1-hazard-cards-and-slim/evidence/validation.md` | 硬目标改 `< 24,000 B`，`< 15,000 B` 以配对评测为条件 |
-| F6 | P2 | 第二节统一标注 `[来源明确陈述]`，但 SkillsBench 除 `+16.6 pp` 外的细分数字、Verification Horizon 的全部数字、IFScale/AgentIF 的 OSR 与 `<30%` 都不在摘要中；Verification Horizon 研究 RL 训练期奖励，用于研发期属外推；作者“Qwen Team”应为 Wang et al. | arXiv API 摘要 | 逐行改为 `[摘要已核]`/`[正文待核]`/`[未核]`，待核数字不作验收阈值 |
-| F7 | P2 | 内部实证数字（6,600 会话、9,506、27.7×、87.1%、1,422 等）在仓内无出处，标“有证据支持的推论” | 全仓 `specs/`、`eval/` 检索无命中 | 标 `[仓外私档]`，只作方向性依据 |
-| F8 | P2 | 工作包名 `WP-1..6` 与已落地的 `specs/wp1-hazard-cards-and-slim`、`specs/wp2a-client-entrypoints-slim`、`specs/wp2b-doc-release-entrypoints-slim`、`specs/wp3-extraction-entrypoint-slim` 撞名，且 r1 的 WP-2.1 与已落地 wp1 同改 `hazard_cards.py` | `specs/` 目录 | 改名 `OE-*` |
-| F9 | P2 | r1 的 Batch 1 把合并授权（权限类高风险）与 OpenCode、管道守卫、微卡混在一个 PR | 第七节排期 | 拆为 Batch 1a / 1b |
-| F10 | P2 | 多项机制只服务假设中的开源用户，仓内无需求信号，与“不为假设需求提前搭建”冲突 | 第一节干系人表无实际使用者证据 | 加 A/B 证据分级，B 级等需求信号 |
-| F11 | P2 | OE-1.2 固定 `350k` 阈值对 200k 窗口模型永不触发；自动开新会话属于新增自主动作；动作写成“升级”历史 spec | `specs/160-session-cost-signals/plan.md` | 阈值改按窗口比例；自动开会话默认关闭；改为新开 spec |
-| F12 | P3 | 信任模型引用 `external-practice-controls.md:48` 讲的是 source-register 行，不是评审收据 | 该行原文 | 改引 `skills/code-review/references/staged-review-contract.md:337` |
-| F13 | P3 | 缺少全局规则要求的四项质量检查适用性说明 | 用户全局规则“质量检查” | 补第六节 1b |
-| F14 | P3 | “`test-code-review` 占 ~15–18 分钟”无仓内出处 | `specs/daily-dev-review-budget/plan.md:59` 只给出 `make test` 中位 22 分钟 | 标为开工前实测项 |
+Then Codex reviewed the shortened plan and later its section 9, with a review, a challenge and an incremental review each. A challenge is a second review that tries to break the fixed version. All findings of the reviews and challenges were accepted. The findings of the first incremental review became most of "Boundaries each batch must cover"; those of the second are covered in the last section.
 
-核对无误、保持原样的事实：33 个技能、`entrypoint_size_debt_count=28`、10 个 `> 24,000 B`（7 个 `> 30,000 B`）及各技能字节数；`ccl-skills.ts:982` 的 `last_assistant_message: null`；`hazard_cards.py` 未映射 `nodejs-service-dev`；`development-completion.md:28` 的“只加强测试可免复审”条款；P0/P1 分类占比；`make test` 中位 22 分钟与 28.7%；`450k`/`820k` 上下文；`review_gate_clients.py` 的 `P0|P1|P2` 枚举与 status/findings 一致性校验；方案引用的 Makefile 目标与 CI job 名均存在。
-
-未覆盖：OpenAI 与 Anthropic 两篇工程博客未取原文；论文正文未逐项核对；仓外私档数字无法在仓内复核。
-
-评审之后 `plan.md` 又压成精简提案：上表“处置”列的修订都保留了实质，但章节号已变。引文表移到 `external-sources.md`；B 级机制移到 `plan.md` 第四节“待需求信号”。
-
-上表 F12 的引用修正随精简一并移除：精简版不再写评审收据的信任模型，B-1 落地时再按 `skills/code-review/references/staged-review-contract.md:337` 写明。
-
-## 精简版的独立评审（Codex，review 模式）
-
-候选：提交 `5ad28934`，基线 `bc158a94`。结果：20 条发现（7 P1、10 P2、3 P3），全部采纳，修订落在下一提交。
-
-| # | 严重度 | 发现 | 处置 |
+| Pass | Candidate | Baseline | Findings |
 | --- | --- | --- | --- |
-| 1 | P1 | TC-SEC-03 用裸 SHA，测不到篡改跟踪引用后按 `origin/main` 名字快进 | 信任根改为如实陈述：字面 `origin/<default>` 解析本地跟踪引用，篡改属守卫头注释声明的蓄意绕过类，本提案不改变；TC-SEC-03 降为保持性用例 |
-| 2 | P1 | 本地分支与 `HEAD` 校验证明不了平台上被删的是哪个源分支 | 删源分支放宽从 OE-1.3 移除，列入落选备选 |
-| 3 | P1 | 多编号授权须保留仓库、平台、命令语法绑定 | OE-1.3 写明沿用现有绑定；TC-SEC-01 加三种越界 |
-| 4 | P1 | 部分消耗的授权须测到期与撤销、并发同编号 | 新增 TC-SEC-02；领域模型不变量补“到期时间不随消耗刷新” |
-| 5 | P1 | 快照评审须绑定被检查的冻结候选 | OE-3.4 验收补收据、diff、检出同指冻结提交 |
-| 6 | P1 | 同家族收据须被所有正式消费方拒收 | B-1 与 TC-SEC-04 扩到所有消费方，元数据缺失按未覆盖 |
-| 7 | P1 | `P2` 封顶会降级已确认的内部高影响缺陷 | OE-3.2 只作用于“假设外部恶意输入”类发现，已确认内部缺陷保持原严重度；回放要求被降级中的真实缺陷数为 0 |
-| 8 | P2 | 授权语义与评审证据绑定的改动须过专门安全评审 | 第五节加 `security-review`，批次 1a、2 判据写入 |
-| 9 | P2 | 语法预检用例会被现有守卫顺带拦下，测不到新行为 | 负向用例改为从合法命令只改一个字段并断言授权剩余状态；短 SHA 预检移出（现有守卫已覆盖的不再列为新机制） |
-| 10 | P2 | `package.json` 可能是 FIFO；TC-SEC-05 跨两个批次 | 读法沿用 `hooks/skill-loading.py:275-278`；拆为 05a（1b）与 05b（2） |
-| 11 | P2 | 测试弱化可不删断言而让测试不运行 | OE-2.3 改为须正面证明测试仍运行且只增强才免复审 |
-| 12 | P2 | 全部参数 `realpath` 会破坏 `--paths` 与软链拒绝 | OE-3.4 限定只规范化定位参数 |
-| 13 | P2 | 其他改行为的机制也应列为决策 | 新增 D5（管道守卫是否拒绝）；其余写明不改契约 |
-| 14 | P2 | 批次判据漏掉根 `AGENTS.md` 的本地必跑项 | 第七节开头写入完整本地要求，表格只列额外判据 |
-| 15 | P2 | 只有仓外证据的机制不应直接排期 | 机制表加“仓内证据”列，“否”的须先补仓内证据 |
-| 16 | P2 | 静态义务映射证明不了挪走的规则仍在决策前加载 | OE-4.1 验收加义务台账与加载顺序检查 |
-| 17 | P2 | OpenCode 最终回复须端到端验证当轮性与截断 | OE-1.1 验收补三条端到端用例 |
-| 18 | P3 | `--help` 已在扣减前拒绝且不消耗授权 | P4 改为多编号缺口，`--help` 作保持性用例 |
-| 19 | P3 | `24,000 B` 是校验告警线，不是读取截断 | P1 与先例段改为如实陈述，瘦身确定收益降为“消除校验告警” |
-| 20 | P3 | evidence 记录与精简版不一致 | `external-sources.md` 补现行映射；本节记录处置 |
+| Check of the first draft | first draft | — | 14: 4 P1, 7 P2, 3 P3 |
+| Review of the shortened plan | `5ad28934` | `bc158a94` | 20: 7 P1, 10 P2, 3 P3 |
+| Challenge of the fixed version | `25d93b3e` | `bc158a94` | 10: 2 P1, 7 P2, 1 P3 |
+| Incremental review | `0b306c5f` | `25d93b3e` | 11: 9 P2, 2 P3 |
+| Review of section 9, [review-2.json](review-2.json) | `d3064266` | `0b2a159c` | 8: 5 P2, 3 P3 |
+| Challenge of section 9, [challenge-2.json](challenge-2.json) | `4e13dc64` | `0b2a159c` | 5: 4 P2, 1 P3 |
+| Incremental review of section 9, [delta-2.json](delta-2.json) | `9f634012` | `4e13dc64` | 8: 6 P2, 2 P3 |
 
-## 修复版的对抗挑战（Codex，challenge 模式）
+The changes made after each incremental review were not sent out again. Those after the first rest on the source and paper checks below, and those after the review of section 9 on the simpler design that came out of it. Both also rest on `check-spec-references.py`, `check-ccl-skills.sh`, `git diff --check` and a full `make test`.
 
-候选：提交 `25d93b3e`，基线 `bc158a94`。结果：10 条发现（2 P1、7 P2、1 P3），全部采纳，修订落在下一提交。
+## What the check of the first draft changed
 
-| # | 严重度 | 发现 | 处置 |
-| --- | --- | --- | --- |
-| 1 | P1 | 用例测不到“从未授权的编号”被放行 | TC-SEC-01 加未授权编号 `125` |
-| 2 | P1 | 撤销只在两次合并之间到达，测不到消耗进行中被撤销 | TC-SEC-02 改为撤销与消耗交错，沿用现有单编号回归的方式 |
-| 3 | P2 | 快照评审只核标签，测不到评审器实际读到的字节 | OE-3.4 验收加哨兵文件与 patch 比对 |
-| 4 | P2 | `--base` 用例在线性历史上区分不了分支与显式 SHA | OE-3.4 验收改用分叉历史分别断言 |
-| 5 | P2 | 同家族开关的 merge-base 未指明目标分支 | B-1 限定为实际合并目标分支；TC-SEC-04 加主题分支配置用例 |
-| 6 | P2 | 消费方只认字面标记时，缺标记或标记矛盾的收据仍会通过 | TC-SEC-04 加两种变体与跨家族对照 |
-| 7 | P2 | 检查后再按路径打开存在替换窗口；叶子软链未覆盖 | TC-SEC-05a 加叶子软链与检查后替换父目录 |
-| 8 | P2 | 弱化检测缺反向对照与“收集但不执行”夹具 | TC-SEC-05b 加两例并断言完成流程 |
-| 9 | P2 | 证据检查漏写推送前 fetch 与 merge-base 参数 | 第七节补全 |
-| 10 | P3 | Verification Horizon 的数字被归给包含沙箱外验证的组合 | 已对照 arXiv HTML v2 正文：数字来自“质量裁判 + 轨迹级行为监控”同时启用的训练期实验；`external-sources.md` 该行改为正文已核并写明边界 |
+- **An unverified interface.** OE-1.1 relied on `context.session.context({ sessionID })`, which is not among the APIs tested in OpenCode 2.4.4 (`specs/opencode-2-plugin/plan.md:52-60`); the idle callback receives only `sessionID` (`packages/opencode-plugin/ccl-skills.ts:1258`). A spike, S1, now comes first, with a fallback if no such API exists.
+- **A check that had been removed before.** One item of OE-5.1 brought back the mechanical check for `required_skills` without answering why it had been removed (`skills/multi-agent-delegation/SKILL.md:24`). It was withdrawn and is a rejected alternative.
+- **Hidden decisions.** One review instead of two in the fast lane, moving `test-code-review` out of the local checks, and English messages by default all change a settled rule or default, but the draft said that no decision was open. They became the open decisions D1 to D3, and today's behavior stays until they are made.
+- **A looser reviewer without a measure.** OE-3.2 lets a reviewer leave out a whole class of findings. That loosens the judgment, which calls for the strictest check, and there was no measure of missed defects. Two things were added: a replay of historical findings, and the rule that if any defect is missed, findings may only be downgraded and not suppressed.
+- **The size target.** `< 15,000 B` was a hard target without citing the four earlier rounds, which show that the number has no outside basis (`specs/wp2a-client-entrypoints-slim/plan.md:12`), that paired evaluation found no benefit, and that moved text is rarely read. The hard target is now `< 24,000 B`; `< 15,000 B` depends on a paired evaluation.
+- **Sources claimed too strongly.** Many numbers cited from papers are not in their abstracts, one paper is about rewards during reinforcement learning and applies to development only by extension, and one had the wrong author ("Qwen Team" is Wang et al.). Every row now has a verification label, and numbers still to be checked are not acceptance thresholds.
+- **Numbers without a source.** Internal figures such as 6,600 sessions, 9,506 messages, 27.7×, 87.1% and 1,422 files occur nowhere in the repository. They are marked `[private archive]` and only indicate a direction.
+- **Names.** `WP-1..6` collided with the landed `specs/wp1-hazard-cards-and-slim`, `specs/wp2a-client-entrypoints-slim`, `specs/wp2b-doc-release-entrypoints-slim` and `specs/wp3-extraction-entrypoint-slim`, so the items became `OE-*`.
+- **Batches.** Merge authorization, a high-risk permission change, shared a PR with OpenCode, the pipe guard and the hazard cards. It is now batch 1a, apart from 1b.
+- **Assumed users.** Mechanisms that would only serve open-source users we do not have yet were separated as B-level items, to wait until someone needs them.
+- **Long sessions.** A fixed 350k threshold in OE-1.2 never fires in a 200k window, and opening a session automatically is a new autonomous action. The threshold became a share of the window, automatic opening is off by default, and the work opens a new spec instead of "upgrading" an old one.
+- **Smaller points.** The statement of the four quality checks was added. "`test-code-review` takes 15 to 18 minutes" has no source in the repository, which gives only the 22-minute median of `make test` (`specs/daily-dev-review-budget/plan.md:59`), so it has to be measured first. The trust model of review receipts cited the wrong file; that passage was dropped later, and B-1 must state it from `skills/code-review/references/staged-review-contract.md:337` if it is built.
 
-## 增量复查（Codex，review 模式，最后一次外部评审）
+Confirmed and kept: 33 skills; `entrypoint_size_debt_count=28`; 10 entries over 24,000 B, 7 of them over 30,000 B, with their sizes; `last_assistant_message: null` in `ccl-skills.ts:982`; no mapping for `nodejs-service-dev` in `hazard_cards.py`; the no-second-review clause in `development-completion.md:28`; the shares of the P0/P1 classes; the 22 minutes and 28.7% of `make test`; the `450k`/`820k` contexts; the `P0|P1|P2` values and the consistency check of status and findings in `review_gate_clients.py`; and every Makefile target and CI job the plan names.
 
-候选：提交 `0b306c5f`，以 `25d93b3e` 为基线（只看挑战后的修复）。结果：11 条发现（9 P2、2 P3），无 P0/P1。
+Not covered: the originals of the two engineering blogs (OpenAI and Anthropic), the full text of the papers item by item, and the private-archive numbers, which cannot be checked in the repository.
 
-三轮评审反复出现同一类发现：负向用例不够精确，测不出某种错误实现。每补一层就会暴露下一层边界，说明提案在替各批次写实现级测试设计，这不该由提案承担。处置：提案只保留不变量和最低用例，下列边界转为批次开工时本轮 spec 必须覆盖的项，不再逐条写进 `plan.md` 的用例表。
+## What the reviews of the shortened plan changed
 
-批次 1a（多编号合并授权）：
+**Merge authorization (OE-1.3)**
 
-- 仓库、平台、命令三种越界用尚未消耗的 `124` 来测，越界被拒后 `124` 的合法命令仍放行一次。
-- 两个请求并发消耗不同编号（如 `124`、`125`）时，两次移除都保留，不因读改写交错把已放行的编号写回。
+- The plan now says what trusting `origin/<default>` really means: it is a local tracking ref, and rewriting it counts as deliberate bypass. TC-SEC-03 only preserves current behavior.
+- The proposal to allow deleting source branches was dropped, because a local check cannot prove which branch the platform deletes.
+- An authorization with several numbers keeps its binding to repository, platform and command, and using a number does not refresh the expiry. TC-SEC-01 gained the three out-of-bounds commands and a number that was never authorized. TC-SEC-02 was added for expiry, for a revocation that interleaves with a use, and for concurrent requests.
+- Negative cases start from a valid command and change one field. Otherwise an existing guard refuses them first and the new behavior is never tested.
+- Changes to what an authorization means, or to how review evidence is bound to a candidate (OE-3.4), need a security review of their own. Section 5 of the plan gained the label `security-review`, and batches 1a and 2 require that review.
 
-批次 2（评审运行与测试弱化）：
+**Reviews (OE-3.2, OE-3.4, B-1)**
 
-- 快照评审：断言收据记录的就是冻结提交 A，且收据消费方按 A 接受；冻结后、评审器启动前推进目标分支，断言评审仍用冻结时选定的基线。
-- 检测器无法判断测试是否仍运行时，按需复审处理，不按“未命中”给免复审。
-- 免复审还要求增强后的测试在当前候选上实际跑绿；增强后变红不适用。
+- The cap at `P2` covers only findings that assume hostile outside input. Confirmed internal defects keep their severity, and the replay must find 0 real defects among the downgraded findings.
+- A snapshot review, which reads a frozen copy of the commit, must be bound to that commit: the receipt, the diff and the checkout must all point to the same frozen commit. A label in its result does not prove what the reviewer read. So the acceptance test changes a marker file in the live tree after freezing, checks that the reviewer saw the old version, and compares the saved patch.
+- `--base` is tested on a forked history, because a linear one cannot tell a branch from an explicit SHA.
+- In the review tools, only arguments that name a location, such as `--cwd` and `--out`, go through `realpath`. Resolving all of them would break `--paths` and the refusal of symlinks.
+- Everything that relies on formal receipts (saved review results) must reject same-family ones, including those with a missing or contradictory mark. The setting that allows same-family review is read only from what is committed at the merge base with the branch the PR really targets.
 
-批次 1b（清单读取）：
+**Tests, files and evidence**
 
-- 在 `lstat` 与打开之间把 `package.json` 换成指向仓外的软链，断言仓外文件不被读取（须在打开时强制拒绝软链，不靠事前检查）。
+- OE-2.3 may skip the second review only if it is positively shown that the tests still run and only got stronger, because a test can be weakened without deleting an assertion. TC-SEC-05b gained the "collected but never reached" fixture and a control.
+- The hazard cards (hints shown while editing) read `package.json` from the worktree, where it may be a FIFO or a symlink, or be replaced between check and open. TC-SEC-05 was split by batch and extended.
+- OE-4.1 gained the obligation ledger, which lists every rule and where it is stated, and the load-order check: a static mapping does not prove that moved rules still load before the decision.
+- OE-1.1 gained three end-to-end cases.
+- Mechanisms with evidence only outside the repository need evidence in it first. D5 was added. Section 7 lists the full local requirements, with a fetch before the evidence check.
+- Two problems were overstated and now match the facts: `--help` is already refused without using up an authorization, and `24,000 B` is a warning threshold that does not truncate reading.
 
-B-1（如落地）：
+**A paper's numbers.** The numbers from The Verification Horizon had been credited first to a combination with checks outside the sandbox, then to quality judge and monitoring together. The full text (§2.3 and Table 3, arXiv HTML v2) shows that they belong to behavior monitoring alone. `external-sources.md` was corrected.
 
-- 合并目标的仓库与分支从可信来源取得（平台上 PR 的目标仓库与分支），不用本地 `origin` 推断；fork 场景下本地 `origin/main` 含开关提交时不得开启。
-- 收据缺少任一方家族、只有一方家族时按未覆盖处理。
+## Boundaries each batch must cover
 
-另两条直接修正：
+Three rounds in a row found the same kind of problem: a negative case not precise enough to catch some wrong implementation. Each gap closed showed the next one. The proposal had begun to do the test design of the batches, which is not its job. It keeps the invariants and the minimum cases, and the following boundaries **must** be covered by the spec of the batch when it starts.
 
-| # | 严重度 | 发现 | 处置 |
-| --- | --- | --- | --- |
-| 10 | P3 | 证据检查的 merge-base 可能用到过期的本地目标分支 | 第七节改为 `git fetch origin <target>` 后用 `origin/<target>` 求 merge-base |
-| 11 | P3 | 数字只对应 Table 3 的行为监控对照，不是质量裁判与监控合用 | 已对照正文 §2.3 与 Table 3 核实；`external-sources.md` 该行改正，并更正上一节第 10 条处置中的归因 |
+Batch 1a, several numbers in a merge authorization:
 
-这些修改在最后一次外部评审之后，没有再送外部评审；依据是上面的源码与论文正文核对，以及 `check-spec-references.py`、`check-ccl-skills.sh`、`git diff --check` 和完整 `make test`。
+- Test the three out-of-bounds commands (repository, platform, command) with `124` while it is still unused. After the refusals, the valid command for `124` is still allowed once.
+- When two requests use different numbers at the same time, such as `124` and `125`, both removals are kept. An interleaved read and write must not put back a number that was already allowed.
 
-## 第九节“交给执行者”的评审（Codex，review 模式）
+Batch 2, running reviews and weakened tests:
 
-候选：提交 `d3064266`，基线 `0b2a159c`；回执 [review-2.json](review-2.json)。结果：8 条发现（5 P2、3 P3），全部采纳。
+- Snapshot review: assert that the receipt records the frozen commit A and that its consumers accept it for A. Advance the target branch after freezing and before the reviewer starts, and assert that the review still uses the baseline chosen at freezing.
+- If the detector cannot tell whether a test still runs, a review is required. That case does not count as "nothing found".
+- The second review may be skipped only if nothing but tests changed and they only got stronger. The strengthened tests must also pass on the current candidate; if they fail, the review is required.
 
-| # | 严重度 | 发现 | 处置 |
-| --- | --- | --- | --- |
-| 1 | P2 | 认领不是原子的，两个执行者可能同时开工 | 认领改为先推送批次分支，分支已存在时推送被拒 |
-| 2 | P2 | 未发布的认领只在本机其他 worktree 里 | 查重加 `git worktree list` |
-| 3 | P2 | PR 查询未按批次过滤，查询失败会被当成“无人认领” | 按批次搜索；任一查询失败按已认领处理 |
-| 4 | P3 | 没写放弃或转交认领的办法 | 补放弃与接手规则 |
-| 5 | P2 | 回放数据集缺少复核降级所需的上下文 | 每条保留发现原文、diff 片段与人工判定 |
-| 6 | P2 | 受限的会话证据可能被原样入库 | 只入库脱敏且过 R0 审计的数据集与脚本，原始记录不入库 |
-| 7 | P3 | P9 的仓内证据与仓外评审记录混写 | 拆成两行 |
-| 8 | P3 | `[仓外私档]` 数字的位置指错 | 改指 `external-sources.md` |
+Batch 1b, reading the manifest:
 
-## 第九节修复版的对抗挑战（Codex，challenge 模式）
+- Between `lstat` and open, replace `package.json` with a symlink to a file outside the repository, and assert that the file is not read. The open itself has to refuse symlinks; a check beforehand is not enough.
 
-候选：提交 `4e13dc64`，基线 `0b2a159c`；回执 [challenge-2.json](challenge-2.json)。结果：5 条发现（4 P2、1 P3），全部采纳。
+B-1, if it is built:
 
-| # | 严重度 | 发现 | 处置 |
-| --- | --- | --- | --- |
-| 1 | P2 | 分支名含自选能力名，两个执行者可用不同名字同时认领同一批次 | 每批次固定一个认领分支 `oe-<批次>` |
-| 2 | P2 | fork 上的 PR 搜不到，仍可能重复认领 | 只认本仓库 `origin` 上的批次分支，其他形式不算认领 |
-| 3 | P2 | 回放数据集的 diff 片段可能含专有代码，R0 审计不扫 `specs/` | 数据集只存维护者主机受控位置，仓库只放脚本、汇总与摘要哈希 |
-| 4 | P2 | 没有会话记录访问权的执行者认领 Batch 2 后才发现做不了 OE-3.2 | OE-3.2 拆为独立批次 `2r`，认领前先确认访问权 |
-| 5 | P3 | 原执行者与维护者可能各自同意不同的接手人 | 转交须先删除远端批次分支，新执行者再按认领步骤推送 |
+- Take the repository and branch of the merge target from a trusted source, the PR's target on the platform, and do not infer them from the local `origin`. In a fork whose local `origin/main` contains the commit with the setting, it must stay off.
+- A receipt that does not name the model family of both the implementer and the reviewer does not count as a review.
 
-## 第九节的增量复查（Codex，review 模式，最后一次外部评审）
+## How section 9 lost its claiming protocol
 
-候选：提交 `9f634012`，基线 `4e13dc64`；回执 [delta-2.json](delta-2.json)。结果：8 条发现（6 P2、2 P3），无 P0/P1。
+Section 9 first let anyone claim a batch by pushing its branch. The review, the challenge and the incremental review of section 9 each found new holes: claims were not atomic, claims could be invisible in a local worktree or a fork, two people could use different branch names, and giving up, taking over and recording finished batches were undefined. Seven of the last eight findings were about this. Designing a distributed lock in a document was the mistake, so the protocol was removed. The maintainer assigns batches, whoever takes one only checks that no branch, open PR or spec folder for it exists yet, and a batch is complete when its PR is merged into `main`.
 
-前 7 条都在追问“执行者自助认领”协议的边界：放弃前保存未推送工作、释放与认领一一对应、确认原执行者已停手、已完成批次的持久记录、旧命名下的已有认领、按完整引用名核对。这是该协议连续第三轮暴露新边界，说明在文档里设计分布式加锁本身过度。处置：撤掉自助认领协议，改为维护者分派。执行者只做开工前查重；完成以 PR 合入 `main` 为准，`main` 上的本轮 spec 目录即完成记录；改派由维护者决定，原执行者先推送未完成工作。这样 7 条边界不再存在。
+The same passes shaped the rules for the OE-3.2 replay data:
 
-第 8 条（OE-3.2 回放如何由有权限的独立评审者复核）：采纳，写明在维护者主机上先核对数据集摘要哈希，再抽查被降级的条目。
-
-这些修改在最后一次外部评审之后，没有再送外部评审；处置依据是上述设计收敛，以及 `check-spec-references.py`、`check-ccl-skills.sh`、`git diff --check` 和完整 `make test`。
+- Each finding keeps its text, diff fragment and human judgment, so that a downgrade can be checked.
+- The fragments may contain proprietary code, and the R0 audit (the private leak check) does not scan `specs/`. The set therefore stays on the maintainer's host, and the repository holds only the script, the totals and a digest.
+- OE-3.2 became its own batch, `2r`, because someone without access would find out only after taking batch 2.
+- An independent reviewer with access works on that host, checks the digest first and then samples the downgraded findings.
