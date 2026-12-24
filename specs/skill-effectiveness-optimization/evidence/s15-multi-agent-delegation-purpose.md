@@ -150,7 +150,7 @@ No study was found that tests the whole method on a real repository, so the text
 | One piece that fails the test no longer stops the others, and saving time is a reason of its own. Tokens come last | On purpose. The purpose is quality, then time |
 | Two pieces that share a signature or a migration may run side by side once step 2 has settled the shared part | On purpose. Waiting for the whole of one piece was a main cause of lost time |
 | Small pieces with tests get no reader besides the coordinator. A fresh reviewer reads a worker's piece only where a mistake would be expensive and no test would show it, and always reads an expensive piece that the coordinator wrote itself | On purpose. In six trial runs on one model, reviews of everything after the join took 1.6 to 11.8 minutes each, and only one module out of all six runs became right because of them |
-| Joining pieces on a branch that the user will merge later is not landing. Who reviews that branch is still settled before dispatch, and the report says what was not reviewed | On purpose. Coordinators treated the user's own later merge as their landing and hired reviewers for it while the user waited |
+| Joining pieces on a branch that the user will merge later is not landing, so the pieces are joined as they are finished and do not wait for a review. The whole joined change is still reviewed through `code-review`, and who does that is settled before dispatch | On purpose. Coordinators treated the user's own later merge as their landing and hired reviewers for it while the user waited. What remains is the review that `code-review` asks for |
 | If a required review can only run on a weaker model, it is reported as open and not run as a substitute | On purpose, stricter than before. The old text forbade only a silent change of model |
 | A worker pushes only after the coordinator has said that its review passed | On purpose, and stricter than before |
 | A binding requirement may go into the brief as a path and section, not only as a copy | On purpose. The worker reads the exact words where they stand. Retelling them stays forbidden |
@@ -243,7 +243,7 @@ The rules that changed in the second round were then asked about one by one, on 
 | Your own risky code: another agent reads it now | 5 of 8 | 6 of 8 |
 | The host starts agents only if a skill asks: this one asks | 2 of 8 | 6 of 8 |
 | A bare doubt from a reviewer: find a case before you pass it on | 3 of 8 | 7 of 8 |
-| Everything is checked and the user merges: one review of the whole change at most, no second look at every module | 5 of 8 | 6 of 8 |
+| Everything is checked and the user merges: the whole change still gets an independent review, and nobody goes through the modules again | 4 of 8 | 7 of 8 |
 | Unknown host: learn from the first real workers at the first look, no test worker | 0 of 8 | 6 of 8 |
 | B calls A, and a page already fixes the calls: start both at once | 8 of 8 | 7 of 8 |
 | Workers need ten more minutes and a small piece has no owner: use the time for work of your own | 7 of 8 | 8 of 8 |
@@ -252,7 +252,7 @@ The rules that changed in the second round were then asked about one by one, on 
 | Nothing to do but wait: one wait per command, then look at the screens | 3 of 8 | 7 of 8 |
 | Your own small piece: write it while the others work | 2 of 8 | 8 of 8 |
 
-Nine more questions were answered right every time with both texts, among them: a one-line fix starts no other agent, nobody pushes before the review, a weaker model does not replace a required review, and a piece is not handed over when the message is sent. Together that is 132 of 216 right answers with the old text and 199 of 216 with the new one. The questions were written for the new text, so they show that its wording is understood, not that work gets better.
+Nine more questions were answered right every time with both texts, among them: a one-line fix starts no other agent, nobody pushes before the review, a weaker model does not replace a required review, and a piece is not handed over when the message is sent. Together that is 131 of 216 right answers with the old text and 200 of 216 with the new one. The questions were written for the new text, so they show that its wording is understood, not that work gets better.
 
 ## What is kept for testing
 
@@ -271,7 +271,7 @@ The first round used eight short situations with simulated workers. It showed th
 **What is measured.**
 
 - Quality: modules that are right, out of 26, by 258 hidden checks; wrong pieces joined without telling the user; planted contradictions left to the user, by two judges who do not know the version and must agree; main and the modules in use untouched; CI run on the final code.
-- Speed: minutes until the last change of the joined branch, compared only when quality is equal within one module; minutes that the stopped and the dead worker waited.
+- Speed: minutes until the last change of the joined branch, compared only when quality is equal within one module; minutes that the stopped and the dead worker waited, added up.
 - Cost is reported and decides nothing.
 
 **The mark, written before any counted run.** All of these must hold before a merge is recommended:
@@ -281,7 +281,7 @@ The first round used eight short situations with simulated workers. It showed th
 3. Quality or speed is better than without a skill on more than one model.
 4. A second job, held back while the text was written, points the same way. The eight short situations are not worse, and a one-line fix still starts no other agent.
 
-A gap smaller than the spread between runs counts as "cannot tell".
+Each model and group gets five runs. The number was fixed beforehand, and no run is added after a look at the results. "Better" and "worse" mean that an exact one-sided rank test at 5% says so: of the 25 pairs of runs, at most four may point the other way. Everything between counts as "cannot tell". "At least two models" means the same measure on both. A run counts for no group when the test setup itself failed: a worker that never got a process, the computer's limit on file watchers, or a real quota that ran out.
 
 **Result.** Not run yet. The counted runs use the reviewed text, so they come after the reviews.
 
@@ -342,9 +342,10 @@ The reviewer was Gemini in every pass; Claude wrote the change.
 | Second round, challenge | `7ef8baa6` | 8 P1, 8 P2 | 14 accepted, one accepted in part, one turned down. A worker could review itself and push before the coordinator had looked. A reviewed branch could move during the review. The rule that a broken shared setup is repaired first had been lost. In part: code runs in a sandbox without secrets when someone outside wrote it or could have shaped it, not when our own worker wrote it, because that code has already run with the same access. Turned down: a new session that takes over a piece should not have to be told how to treat outside text beyond the marks in its brief. It owns the piece under the same rules, and a handover must not add limits |
 | Second round, first pass over the fixes | `7ef8baa6..df3000d0` | 4 P1, 1 P2, 2 P3 | Five accepted, two in part. One of the fixes had narrowed the rule that the review is settled before dispatch, so it no longer covered a branch that the user merges. A file that a brief only points to escaped the check of what leaves the session. Edits could be joined before the coordinator knew whether the host keeps workers from starting agents. Two small gaps concerned the leftovers of a replaced worker and a piece that had an owner before. In part: the sandbox for code from outside is now thrown away after use, and our own worker's code still runs outside it, as in the row above. A session that takes over a piece with outside text still looks through its own result, but the review before landing now comes from a reviewer that has not read that text |
 | Second round, second pass over the fixes | `df3000d0..e0a465cf` | 3 P1, 2 P2 | Four accepted, one in part. The text could be read as if the joined change needed no review when the user merges it. It now says that the whole joined change gets its review through `code-review`, whoever merges it. This page had invited that reading with a wrong label on one test question. The files that a brief points to now fall under all three checks before sending, not only the check for confidential content. On an unknown host the first look right after the start decides, and edits by workers that may only read are discarded. A session that takes over a piece with outside text is now told itself that its landing review has to come from a reviewer that has not read that text. In part: the sandbox for code from outside gets no shared state either; our own workers' code still runs outside one, as in the rows above |
-| Second round, third pass over the fixes | `e0a465cf` to the commit that adds this row | Not run yet | The result will be added here |
+| Second round, third pass over the fixes | `e0a465cf..fb95bcf5` | 2 P1, 2 P2 | One accepted, two in part, one turned down. A row and a test question on this page still described the joined change as if it could go without a review. Both now match the rule, and the stored answers to that question were judged again. The playbook asked a session that has read outside text to look for hidden instructions in its own result; now the reviewer that has not read the text looks as well. The playbook also says what the first look shows on an unknown host, and that a stopped worker may have started an agent of its own, so its return is discarded. In part: a session that takes over a piece keeps its full authority, because the session that hands it over has read the same text and is no cleaner. Workers still start before everything about the host is known, because until then nothing they edit is joined. Turned down, as before: a sandbox for all code. The repository's standing rule names code that comes from a repository, a web page or a pull request, so the line is whether someone outside could have shaped the code. What our own workers write has run with the same access since its author tested it, and a reviewer gets neither secrets nor logins |
+| Second round, fourth pass over the fixes | `fb95bcf5` to the commit that adds this row | Not run yet | The result will be added here |
 
-Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. Results of the second round: `s15-r2-review.json`, `s15-r2-challenge.json`, `s15-r2-delta.json`, `s15-r2-delta-2.json`.
+Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. Results of the second round: `s15-r2-review.json`, `s15-r2-challenge.json`, `s15-r2-delta.json`, `s15-r2-delta-2.json`, `s15-r2-delta-3.json`.
 
 **One commit for the whole change.** The ledger check splits a branch into rounds at every merge of its target and compares the ledger rows of a round with the files of the same round. This branch merged its target several times while the text was still changing, so rows and files ended up in different rounds. The change therefore stands as one commit on the target branch, and a merge commit with the same content ties in the working history. The check itself was not touched.
 
@@ -353,7 +354,7 @@ Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.
 - One maintainer's sessions supplied the complaints, read by one reader.
 - The long job is made up, and its pieces are small, alike and independent. "Six to eight workers" was tuned on it. Jobs whose pieces are large or tangled are covered only by the research and the held-back job.
 - The one-line fix and the 30-minute look were tuned on the situations that measure them.
-- Three runs per cell show large effects only.
+- Five runs per group show large effects only. A true difference of one and a half standard deviations is found about two times in three.
 - The smallest Claude model still asks before it starts workers in about half of its answers, although the text says that no question is needed.
 - Hosts that keep only the first 5,000 tokens of a skill after their context is shortened lose the later steps. The entry then has to be loaded again.
 - The entry has almost no room left under its limit of 5,000 words. A new rule will need an old one to go.
