@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Append a new source-register row instead of editing the existing row in a follow-up commit",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1292,
+      "body": "In `skills/skill-extraction-workflow/scripts/impact-chain-gate.rb`, `round_bounds_for` splits `base..HEAD` at every commit touching `source-register.md`, `row_budget` drops any earlier round's added row whose exact line text no longer exists at `HEAD`, and the per-round `missing_paths` / `declared_in_round` check requires every round that modified an upstream owner (`skill-extraction-workflow/SKILL.md` via `skills/skill-extraction-workflow/scripts/test_body_compliance_grading.sh`) to have a surviving row declared in that round. Because this delta edits line 1292 in place while `specs/repository-cleanup/evidence/native-english-samples.md:58` states these fixes land \"in the commit after\" `2358981d`, committing this diff on top of `2358981d` removes `2358981d`'s row text from `HEAD`, causing `impact-chain-gate.rb` (and `check-ccl-skills.sh`) to fail closed with `impact_chain_gate_missing` for `2358981d`'s round and violating the round-consolidation / append-only rule in `skills/skill-extraction-workflow/references/source-register.md:110-120`; conversely, squashing this delta into `2358981d` to avoid the two-round failure contradicts \u0060specs/repository-cleanup/evidence/native-english-samples.md:51,58\u0060. (Without git command access, I could not confirm whether `2358981d` sits above the target branch or is already on it; if already on the target branch, editing line 1292 still violates the post-push append-only rule.)"
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "2358981dc7921fb1c1abc5070e81d09abcec94be",
+  "head": "b1a3b228d788a7d45f5e96ce779a65735a6b46cd",
+  "candidate_digest": "9713ca3befa3a0250c17c3d0b900637c104a8608b71c59ab57a101a61cfea2b0",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "6d2ee279cdf52669a97c3babf6c71173df05626f024c6935cfb409d3c58eb38a",
+  "elapsed_seconds": 309.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 309.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T08:36:55+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T083655Z-review-3017071.txt"
+}
