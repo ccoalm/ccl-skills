@@ -147,8 +147,8 @@ The same predicate-ownership rule has an English-side worked instance and a requ
 
 What to do:
 
-- Before you pass a long flag to an external CLI on the list, **you must first have read that CLI's help output on this machine**. Using the flag without reading it treats memory as a primary source.
-- When a command fails because of an unrecognized flag, you **must not** start by changing something other than the usage. First suspect that this version on this machine does not support the flag. The corpus shows many cases of "I thought I was using it wrongly" where this version simply had no such flag.
+- Before you pass a long flag to an external CLI on the hook's list, **you must first have read that CLI's help output on this machine**. Using the flag without reading it treats memory as a primary source.
+- When a command fails because of an unrecognized flag, you **must not** change anything else first. Suspect that this version on this machine does not support the flag. The corpus shows many cases of "I thought I was using it wrongly" where this version simply had no such flag.
 
 ### The recording half: when you pin an external contract into a control, pin how long it holds
 

@@ -118,7 +118,7 @@ The full Cartesian product has 81 combinations; pairwise usually needs only 9–
 
 **Definition**: in exploratory testing you design the test while you run it. **SBTM (Jonathan Bach & James Bach 2000)** makes that manageable with three things: a **charter, a time box and a session report**. Hendrickson's *Explore It!* and Bach / Bolton's RST supply matching heuristics.
 
-**Use it for** features that are new, high-risk or not well understood, where scripted TCs would constrain coverage too much and the tester knows the product.
+**Use it for** features that are new, high-risk or not well understood; when scripted TCs would constrain coverage too much; or when the tester knows the product well.
 
 **Do not use it for** the regression suite, which is scripted.
 
@@ -258,7 +258,7 @@ Before you write TCs for a new feature, spend 30 seconds on this table:
 | Multi-step user journey | Soap Opera |
 | REST / gRPC resource | CRUD heuristic |
 | Visible UI | Visual Regression |
-| Has gone wrong before, or gaps that experience can fill | Error Guessing |
+| A history of failures, or gaps that experience can fill | Error Guessing |
 | Compliance, A11Y, security, store review | Checklist-Based |
 | Input with a schema (API / DSL / config) | Syntax / Grammar |
 

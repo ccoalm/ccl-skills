@@ -226,7 +226,7 @@ lark-cli base +field-create --base-token "<base_token>" --table-id "<table_id>" 
 
 The difference directly affects the release advice and the CI exit code, so write the reason clearly and do not mix the two:
 
-- `阻塞` counts as not passed. A blocked P0 makes the report advise against the release, a blocked P1/P2 lowers the advice to "release with caution", and either fails CI under the default `--fail-on=any`.
+- `阻塞` counts as not passed. A blocked P0 makes the report advise against the release, and a blocked P1/P2 lowers the advice to "release with caution". A test that this run reports as blocked also fails CI under the default `--fail-on=any`.
 - `跳过` does not count as a failure. A skipped P0 still makes the report advise against the release, because nobody has tested it.
 
 ### Add 跟进人 (user field)

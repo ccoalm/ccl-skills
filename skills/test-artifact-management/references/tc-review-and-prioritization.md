@@ -2,7 +2,7 @@
 
 There are two quality gates between writing a batch of TCs and the release:
 - §1 **Review**: how to tell whether the TCs you wrote are good (the review checklist)
-- §2 **Priority**: how to turn P0 / P1 / P2 from a judgment by experience into a method anyone can carry out
+- §2 **Priority**: how to turn P0 / P1 / P2 from a gut call into a repeatable method
 
 This page does not replace `classical-test-design-techniques.md` or `source-to-case-workflows.md`. Those cover how to write TCs; this one covers what happens afterwards.
 
@@ -46,7 +46,7 @@ The items come from the test documentation fields of IEEE 829 / ISO 29119-3, the
 
 **Ideal**: PM (business), dev and tester sit around a table or join a video call and read each TC aloud. When all three nod, it goes in. This is a **lightweight review**. It is not the "full Spec Workshop" that `source-to-case-workflows.md` deliberately leaves out; that is a product process and belongs to `product-rd-workflow`.
 
-**Fallback** (when you cannot get all three together): the tester writes the TCs, then the dev reviews them ("is this TC what I would build?") and the PM reviews them asynchronously ("is this what I want?"). At least two independent roles must each go through them once.
+**Fallback** (when you cannot get all three together): the tester writes the TCs, then the dev reviews them ("is this TC what I would build?") and the PM reviews them asynchronously ("is this what I want?"). Both of these independent roles must go through the TCs at least once.
 
 ### 1.4 How a review moves along
 
@@ -143,5 +143,5 @@ TC-DOC-020 footer layout on the document preview page
 | The full ISO 29119 risk catalog (~20 dimensions, including resources, schedule and compliance) | Too heavy; three product-risk dimensions are enough |
 | FMEA RPN (Severity × Occurrence × Detection) | It comes from manufacturing, and detection is hard to quantify in software; use the two dimensions Prob × Impact |
 | Test prioritization regression algorithms (such as history-based ML ranking) | That is a question for CI automation; it belongs to `testing-strategy` and the CI tools |
-| A TestRail-style approval state machine | The Bitable's `信息流转` log, which is only ever appended to, plus the `状态` field already do the same |
+| A TestRail-style approval state machine | The Bitable's rolling `信息流转` log, where entries are appended and never overwritten, plus the `状态` field already do the same |
 | Heuristic-only review (passing by feel) | Nobody can carry it out; use the seven elements in §1.2 as the checklist |

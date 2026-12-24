@@ -109,7 +109,7 @@ target conflicts with the template's name or recipe.
 | `go.mod` | `mkdir -p test/results && go test ./... -v 2>&1 \| go-junit-report -set-exit-code > test/results/go.xml` |
 | `package.json` (jest) | `npx jest --reporters=jest-junit --outputDirectory=test/results` |
 | `package.json` (vitest) | `npx vitest run --reporter=junit --outputFile=test/results/test.xml` |
-| `pubspec.yaml` | First run only: `dart pub global activate junitreport`. Then: `mkdir -p test/results && flutter test --machine \| tojunit --output test/results/flutter.xml`. `flutter test --machine` prints a stream of JSON events, **not** JUnit XML, so `tojunit` has to convert it; redirecting it with `> flutter.xml` makes ET.parse in `gen_report.py` crash |
+| `pubspec.yaml` | First run only: `dart pub global activate junitreport`. Then: `mkdir -p test/results && flutter test --machine \| tojunit --output test/results/flutter.xml`. `flutter test --machine` prints a stream of JSON events, **not** JUnit XML, so `tojunit` has to convert it; redirecting it with `> flutter.xml` makes `gen_report.py` report the suite as damaged and exit nonzero |
 | Multiple stacks | Add one target per stack (`test-py`, `test-go`, …); `test` runs all |
 
 ## Template
@@ -118,7 +118,7 @@ target conflicts with the template's name or recipe.
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-# Defaults to the copy of the script committed in this project.
+# Defaults to the copy of the script committed in this project (docs/auto-test-manual.md §1.0 puts it there).
 # Override with GEN_REPORT=... if you keep the script elsewhere.
 GEN_REPORT    ?= test/scripts/gen_report.py
 REPORT_CONFIG ?= test/.report-config.json

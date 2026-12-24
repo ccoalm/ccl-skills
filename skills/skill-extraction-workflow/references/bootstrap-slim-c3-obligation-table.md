@@ -2,7 +2,7 @@
 
 This table is the semantic-control evidence for MR !505, kept as a record. The baseline is the merge base of MR !505. The final `bootstrap.md` is 18262B (baseline 18664B, 402B or 2.2% less).
 
-**This is a historical record; the commands below cannot be run in this repository.** Its history starts after that MR, so neither the commit `69d16032` nor the blob `ec0ba4fd3fe4` exists here, and the file is now `agent-context/session-start.md`. Do not use this table as evidence for the current file.
+**This is a historical record. The commands that read `69d16032` or `ec0ba4fd3fe4` cannot be run here, and the steps for after landing applied to that MR.** Its history starts after that MR, so neither the commit `69d16032` nor the blob `ec0ba4fd3fe4` exists here, and the file is now `agent-context/session-start.md`. Do not use this table as evidence for the current file.
 
 The file was written in Chinese then. Quoted phrases in the tables and strings in the commands are evidence and stay verbatim; the column beside them says in English what they carry.
 

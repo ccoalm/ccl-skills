@@ -13,7 +13,7 @@ Bitable ownership:
 
 ## Field names stay in Chinese
 
-The testcase table lives in users' Feishu Bitables, and `gen_report.py` matches its field names, option values and marks (such as `[回归]` and `[废弃]`) as exact strings. Keep them exactly as written here and never translate them in a table, md mirror or script; "Field Schema" below explains each one in English. What you write **into** a field follows the user's language. Examples in this skill are in English only because its pages are.
+The testcase table lives in users' Feishu Bitables, and `gen_report.py` matches its field names and status values as exact strings. People and agents search for the marks `[回归]` and `[废弃]`. Keep all of them exactly as written here and never translate them in a table, md mirror or script; "Field Schema" below explains each one in English. What you write **into** a field follows the user's language. The examples here are in English because these pages are; that is not a rule for the content of a field.
 
 ## Skill Routing
 
@@ -190,8 +190,8 @@ See `references/bitable-setup.md` for exact lark-cli commands, auth scopes, and 
 | 模块 | select | Module: one of the module names from source |
 | 功能点 | text | Feature: the specific feature being tested |
 | 优先级 | select | Priority: P0 / P1 / P2 |
-| 测试层级 | select | Test layer: primary proof layer: unit / contract / integration / e2e / manual |
-| 测试类型 | select | Test type: execution form: ui-automation / api-automation / device-automation / contract-validation / llm-eval / manual-verification |
+| 测试层级 | select | Test layer, where the main proof lives: unit / contract / integration / e2e / manual |
+| 测试类型 | select | Test type, how the scenario is exercised: ui-automation / api-automation / device-automation / contract-validation / llm-eval / manual-verification |
 | 前置条件 | text | Preconditions: setup state before test starts |
 | 操作步骤 | text | Steps: numbered steps |
 | 预期结果 | text | Expected result: observable outcome |
@@ -254,7 +254,7 @@ corresponding TC entry. The report surfaces their count under "未链接 TC 的�
   its JUnit XML is missing or damaged, or any test ended up `失败`/`阻塞`,
   linked to a TC or not
 - `--fail-on=tc-failures`: non-zero only on failed or blocked tests, linked or not
-- `--fail-on=suite-only`: non-zero only on suite command failure or missing XML
+- `--fail-on=suite-only`: non-zero only on suite command failure, or missing or damaged XML
 - `--fail-on=never`: always exit 0 (use only for testing the report itself)
 
 Without this, a red `make test` plus a successful Feishu publish would exit 0
