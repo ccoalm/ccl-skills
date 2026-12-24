@@ -21,7 +21,7 @@ Grade every figure or table rule before you write it down. The grade decides whe
 - "At most 40 Chinese characters per line", citing WCAG. The 40 for CJK in that criterion is half of the 80 for Latin script, and the original asks for "a **mechanism**" that lets users change the width, not for text set that wide. As a **community convention** it has another traceable source: Ruan Yifeng's style guide for Chinese technical documents, 《中文技术文档的写作规范》, does not accept a sentence of more than 40 characters. A personal style guide may be cited, but not as an authority on the level of a standard or vendor.
 - "White space improves comprehension by about 20%" (a chain of wrong citations; checked again in 2026-08, and still no standard, vendor or academic first-hand source gives this figure).
 
-**Moved to a different grade (checked again in 2026-08)**: "no more than 25 words per sentence" is no longer `[禁]`. The official GOV.UK writing guidance is a first-hand source
+**Not `[禁]` (checked in 2026-08)**: "no more than 25 words per sentence". The official GOV.UK writing guidance is a first-hand source
 ("Try to split up sentences that are over 25 words long", plus a GDS blog post). It is the **house style of a single organization**:
 you may cite it (naming GOV.UK), but not make it a hard rule as if it were an industry standard. Its strength is that of `[工]`.
 
@@ -117,8 +117,7 @@ Two consequences you can act on:
 
 **Grade the parts separately; do not hang the whole rule on `[外]`.** The **principle for choosing the carrier** in item 1 is `[外]`.
 But the **thresholds** by which the checker recognizes a table that compares sizes (number of rows, share of number columns, number of columns) are `[工]`:
-conservative lower bounds that the checker set for itself, with no external basis. Marking both as `[外]` is exactly the mixing of grades that §1 is meant to prevent,
-and an independent review of this round caught this page itself on this very point: a rule that claims to grade by source had graded itself wrong.
+conservative lower bounds that the checker set for itself, with no external basis. Marking both as `[外]` is exactly the mixing of grades that §1 is meant to prevent.
 
 Two more standards of the same family bear directly on this. **Standard 2** requires that uncertainty is expressed in a fixed vocabulary of seven steps
 (`almost no chance / very unlikely / unlikely / roughly even chance / likely / very likely /
@@ -130,8 +129,7 @@ The visual notation of charts and tables in reports has an international standar
 
 ## §4b Layout of a figure: the one branch with experiments behind it `[外]`
 
-§1 is right that specific numbers such as "chart density" and "N Chinese characters per line" have no reliable source (WCAG 1.4.8 itself is a source, but it asks for an adjustable mechanism, not a fixed width). **Properties of layout, however, have a literature that really ran experiments**,
-which this repository did not cover at all until now. Layout is one of the few properties that both have experimental support and can be calculated exactly in SVG.
+§1 is right that specific numbers such as "chart density" and "N Chinese characters per line" have no reliable source (WCAG 1.4.8 itself is a source, but it asks for an adjustable mechanism, not a fixed width). **Properties of layout, however, have a literature that really ran experiments**. Layout is one of the few properties that both have experimental support and can be calculated exactly in SVG.
 
 **Purchase, "Which aesthetic has the greatest effect on human understanding?" (Graph Drawing 1997)**
 measured five aesthetics by time to understand and number of errors. Its conclusions:
@@ -175,17 +173,17 @@ The standard simulation projects colors onto an invariant plane in LMS space (Br
 - **Reference points come from measurement**: the smallest pairwise dichromat distance is **38** for the eight Okabe-Ito colors and **10** for eight random colors.
   This repository's original token set had **14**, close to random.
 - **Color is not the only encoding**: meaning also needs a shape, an icon or a text as redundancy.
-- **Measure only the colors the contract explicitly declares as semantic, and report the number without a verdict** (`CVD-DISTANCE`). Reviews had to send these points back before they were right:
-  ① At first it compared **all colors rendered** in the figure (decoration, borders and backgrounds included), which assumes that any two colors encode different meanings.
+- **Measure only the colors the contract explicitly declares as semantic, and report the number without a verdict** (`CVD-DISTANCE`):
+  ① Comparing **all colors rendered** in the figure (decoration, borders and backgrounds included) would assume that any two colors encode different meanings.
   A decorative color on a confusion line is no defect, so semantic colors must be **declared** in `semantic_colors` of `figure-contract.json`.
   Without a declaration nothing is reported, instead of guessing for the author;
-  ② At first the text said "report only", but the code used 25 as a trigger, and **that is a threshold**.
-  The three reference points above (38 / 14 / 10) were measured; `25` was not. It now reports the distance and the reference points unconditionally, and people judge whether it is acceptable;
+  ② A number in the code that triggers the report, such as 25, **is a threshold** even when the text says "report only".
+  The three reference points above (38 / 14 / 10) were measured; `25` was not. So the distance and the reference points are reported unconditionally, and people judge whether it is acceptable;
   ③ If "report only" uses the `WARN` level, the exit code becomes non-zero, and **the exit code contradicts the claim on the spot**.
   So this one has a level of its own, `INFO`: printed, without affecting the exit code. Every measurement without a basis for a threshold uses this level.
 - **`semantic_colors` must be validated as part of the contract.** Written as an array or a string, it crashes `.values()` downstream.
   Written as a mapping with an invalid color, it is silently reduced to an empty set, and "no CVD report" could then mean "the distances are fine"
-  or "nothing was measured at all". The two must be distinguishable. `validate_contract` now checks the type, the `#RRGGBB` syntax and
+  or "nothing was measured at all". The two must be distinguishable. `validate_contract` checks the type, the `#RRGGBB` syntax and
   that it is a subset of `color_tokens`; a violation is `CONTRACT-INVALID`.
 
 **The anchor you verify against can be wrong too (this page fell for it)**: the implementation was once checked with "red should get darker after simulation". The luminance went up,
@@ -251,12 +249,12 @@ Before you start the first draft, fix `figure-contract.json`, in the same direct
   follows a light or dark background automatically and does not even need a token table. In hand-written inline SVG this is less work than swapping tokens.
   Only the few colors that **carry meaning** (a status, the one edge you emphasize) are worth hard-coding in `semantic_colors` and measuring by §4c.
   `THEME-CONTRAST` reports where it fails; this item is how to fix it
-- `themes.<name>.surface` must be `#RRGGBB`. `"black"` or a value that is not a string used to pass validation, which only tested whether it was truthy,
-  and was then silently skipped because it did not start with `#`: **a theme was declared, never measured once, and the report was green**. It is now rejected by its syntax
+- `themes.<name>.surface` must be `#RRGGBB`. Validation rejects anything else by its syntax. A test that only asks whether the value is truthy would let `"black"` through,
+  and the theme would then be skipped silently because the value does not start with `#`: **a theme is declared, never measured once, and the report is green**
 - **Judge text by theme only when it lies directly on the theme's background** (`THEME-CONTRAST`). For text on a local card,
   the card decides the actual background: dark text on a white card that does not change with the theme is **readable** on a dark page, and judging it by the global background reports a false error.
   The test is whether the panel covers the whole canvas: a full panel counts as the page background, and only one clearly smaller than the canvas is a card.
-  Two more conditions also came only after reviews sent it back. **An outline with `fill="none"` is not a panel**
+  Two more conditions apply. **An outline with `fill="none"` is not a panel**
   (otherwise a border around low-contrast text would exempt it). **If the background cannot be resolved reliably, the whole check is skipped and reported explicitly as
   `THEME-UNASSESSED`**: cards that are circles, paths or gradients do not enter `rects`, so "no card found" would be taken for
   "the text lies on the theme background" and give a false red. **What was not assessed must be reported as not assessed, never silently as green**
@@ -293,11 +291,11 @@ With several carriers, registering them and keeping them in sync belongs to `mul
 
 ## §8 Rules for the checkers themselves `[工]`
 
-That this section exists is itself a lesson: the first version of the contrast checker in this round judged white text on a colored block as 1.0:1 (false positive),
-and later a caption counted itself as a citation in the text (false negative).
+A checker can be wrong in both directions. One version of the contrast checker judged white text on a colored block as 1.0:1 (false positive),
+and one version of the document checker counted a caption as its own citation in the text (false negative).
 
 1. **Prove that it can report a failure before you trust its green**: one fixture per predicate + a clean control group. If the control group is reported, the checker is defective
-2. **When you change a criterion, you must change its fixture too.** After false reports were fixed in this round, the fixture of the orphan predicate no longer tested anything and still "passed".
+2. **When you change a criterion, you must change its fixture too.** After false reports were fixed once, the fixture of the orphan predicate no longer tested anything and still "passed".
    This is the step where coverage is lost silently most easily
 3. **A contrast check must resolve the background the text actually lies on**; it cannot assume white
 4. **Tie a predicate to structure and entities**, not to file names or a word list of titles. After a rename, a word-list predicate either reports falsely or passes silently
@@ -336,7 +334,7 @@ Two wrong premises were fixed along the way (also exposed by the full trial run)
   A line that really has no label counts as labeled if a section title happens to be near its midpoint.
   **So the number it reports is a lower bound, and the truth can only be worse.** Do not take it for the total.
 
-**Both have been downgraded to WARN (non-blocking).** An adversarial review measured that they **are wrong in both directions**:
+**Both are WARN (non-blocking).** Tests showed that they **are wrong in both directions**:
 `C4-LEGEND` rejects a valid legend with only two entries, while the string `legend` anywhere in a comment, a `<desc>` or a class
 lets a figure without one pass. `C4-EDGE-LABEL` misses an unlabeled line because of a section title near its midpoint,
 and rejects a valid label placed elsewhere on the line. **The C4 rule itself is `[外]`, but recognizing it by closeness and by counting color blocks is a `[工]` proxy**,

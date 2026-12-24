@@ -15,7 +15,7 @@ The two axes are **not exclusive**, and a document can sit on both. A descriptio
 | User side | Using something that **already exists** | The four Diataxis modes: **tutorial** (learning by doing) · **how-to** (recipe for one task) · **reference** (look up exact facts) · **explanation** (understand why) |
 | Delivery side | **Deciding on or carrying out something not finished yet** | The five families in §1: proposal / architecture, research, current state, review, plan |
 
-Rules on the user side (moved here from `SKILL.md`, with the same obligations):
+Rules on the user side:
 
 - **Every document keeps one leading mode.** Watch for a **muddled purpose**: a document that wants to be a complete tutorial *and* a complete reference serves neither kind of reader well. That is the failure, not a how-to with a compact table of options or environment variables.
 - The four modes are **a test for finding a mix**, not a plan for forcing a document into four from the top down.
@@ -105,7 +105,7 @@ Fix **where a figure lives and in which format** (native whiteboard / image / so
 
 ## §6 Revising and polishing are not the same thing
 
-Global revision (claims, structure, evidence, volumes) comes before local polishing (wording, format), and the order cannot be reversed. **A polishing round done before the claims or volumes are settled is thrown away whole by the next structural change.** It is booked as a polishing round but is really a revision round. This is the most common mechanism behind "almost every document needs polishing again and again". The test: does this round change what is said or how it is said? As long as you are changing what is said, do not start polishing.
+Global revision (claims, structure, evidence, volumes) comes before local polishing (wording, format), and the order cannot be reversed: as long as you are changing what is said, do not start polishing. Getting this wrong is the most common mechanism behind "almost every document needs polishing again and again". The test, and what to do when defects remain after the substance is settled, are in `doc-charter-first.md` ("Global revision precedes local polish").
 
 For the doc charter that locks readers / purpose / venue / length budget before the first draft, see `doc-charter-first.md` in this directory. This page expands the **Genre** field of that charter.
 

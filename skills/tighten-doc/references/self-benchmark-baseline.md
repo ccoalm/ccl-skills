@@ -19,7 +19,7 @@ This page expands the "judging your own draft" half of the external-baseline rul
 
 ## What a position in the distribution allows you to say
 
-- It allows a **description** ("above / below the distribution of the chosen samples"), **not a verdict**.
+- It allows a **description** ("above / below the distribution of the chosen samples"), **not a verdict**. Your own taste is not a distribution.
 - "Suitable" also needs a judgment on **the reader's task and usability**. "Better than others of its kind" **can never be derived from coarse density metrics**.
 - Without a baseline, all you may report for that property is "not benchmarked".
 - Least of all does an average density show that the draft is well written. Overall quality is still judged on separate axes: the purpose of the document, the reader's task, checked facts and this rubric. **A distribution of presentation does not vouch for correct content.**
@@ -40,4 +40,3 @@ This page expands the "judging your own draft" half of the external-baseline rul
 
 - When you cite an external benchmark, an industry threshold or a standard's default (an evaluation target, a performance budget, a reference SLO and so on), give it a column, row or label of its own with a named link to the source. Do not merge it with this system's own acceptance gate or threshold into one number.
 - **When this system has its own acceptance gate**, state explicitly that the system's gate decides and the external value is only a reference. (The anti-pattern: using an external baseline directly as the acceptance standard, so that readers take the external number for the launch gate.) **If the document is itself a standard or an evaluation report, or there is no internal gate**, state the source, scope and authority clearly; do not invent an internal gate.
-- If you have not measured, record "not benchmarked + reason" **before** using the value. **Cost or rate limits are not an exemption; they only lower the grade of the conclusion.** **Do not search externally for a name or positioning word that is unreleased or not public** (a query sends it out; treat it under the artifact-egress gate of `product-rd-workflow`). **A position in a distribution is only a description, not a verdict**, and your own taste is not a distribution.
