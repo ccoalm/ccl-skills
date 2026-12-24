@@ -148,7 +148,7 @@ A written PRD comes after this. Once the open questions are closed, `product-rd-
 
 ## One agent or several
 
-By default, one agent does the work in order. Use `multi-agent-delegation` to work in parallel only when there are **two or more slices that are truly independent**, meaning they share no state and none has to wait for another, and the skill that owns the work already has a plan and its gates. **If slices share state or depend on order, do them one after another.** Parallel work is not a goal in itself.
+By default, one agent does the work in order. Use `multi-agent-delegation` to work in parallel only when there are **two or more slices that are truly independent**, meaning they share no state and none has to wait for another once a short shared step is done, and the skill that owns the work already has a plan and its gates. **If slices share state or depend on order, do those one after another.** Parallel work is not a goal in itself.
 
 ```mermaid
 flowchart TD
@@ -157,7 +157,7 @@ flowchart TD
   Q -->|"yes"| D{"Do they share state or depend on order?"}
   D -->|"yes"| ONE
   D -->|"no, truly independent"| MUL["Hand them to multi-agent-delegation"]
-  MUL --> EA["Each agent works in isolation and runs its own gates: implement, review, test"]
+  MUL --> EA["Each agent works in isolation and runs the tests of its own piece"]
   EA --> MG["Combine the results, then verify them together"]
   ONE --> V["Go to 7 Verify"]
   MG --> V

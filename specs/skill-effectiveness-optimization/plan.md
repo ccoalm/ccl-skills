@@ -1,6 +1,6 @@
 # 技能效果优化方案
 
-状态：执行中。S1 至 S4 已合入，S4 的小题对照提前结束，结论见“S4 结果”；S5 进行中，先查清了返工的起因，见“S5 第一步”。之后的跨会话交接见 `evidence/s6-replay.md`，评审该不该质疑做法，试过但没有采用，见“S7 结果”；任务书自己加的限制，也没找到达标的通用做法，见“S8 结果”。入口改进的六个技能（`code-review`、`testing-strategy`、`product-rd-workflow`、`tighten-doc`、`defect-diagnosis`、`multi-agent-delegation`）都已改完，见“S5 入口精简进度”。各切片各自开独立工作树，按顺序做，同一时间只做一片。一片合入后，做这一片的会话直接开新会话做下一片，不等人再提，直到 S5 做完。
+状态：执行中。S1 至 S4 已合入，S4 的小题对照提前结束，结论见“S4 结果”；S5 进行中，先查清了返工的起因，见“S5 第一步”。之后的跨会话交接见 `evidence/s6-replay.md`，评审该不该质疑做法，试过但没有采用，见“S7 结果”；任务书自己加的限制，也没找到达标的通用做法，见“S8 结果”。入口改进已做完 `code-review`、`testing-strategy`、`product-rd-workflow`、`tighten-doc` 和 `defect-diagnosis`；`multi-agent-delegation` 见“S5 入口精简进度”。各切片各自开独立工作树，按顺序做，同一时间只做一片。一片合入后，做这一片的会话直接开新会话做下一片，不等人再提，直到 S5 做完。
 
 ## 目标与边界
 
@@ -483,9 +483,9 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 - **`defect-diagnosis`（已做）：** 真实会话里最常见的抱怨不是查错，而是没查完：写“偶发”“机器忙”“未确认”就停，或者只说慢在哪一步，不说为什么变慢。旧入口写了什么时候不能下结论，没写什么时候不能停。现在写明原因成立的四个条件、每种停顿的下一步、什么情况下才可以没查出来就交回；查清之后接着修，用户的限制照样有效。测试要求没有移走或缩短。三种模型回放：Kimi 明显变好，四道主要题里修好的从 8 次中的 1 次变成 8 次；DeepSeek 偏好但分不清；Opus 新旧都全对。另出的一道新题新旧都能修好，所以好处能不能带到别的题上还没验证，事先定的“至少两种模型变好”没有清楚达到。结果见 `evidence/s14-defect-diagnosis-purpose.md`。
 - **`multi-agent-delegation`（已做）：** 见 `evidence/s15-multi-agent-delegation-purpose.md`。
   - Real sessions show that the trouble comes after dispatch: the user had to ask who has the work, what it waits for, and whether it is done, and workers sat at a prompt that nobody looked at.
-  - The entry is now six steps in the order of the work. Deciding whether to delegate comes first, and two parts are new: watching the work until it ends, and telling the user where each piece stands. No test requirement was moved out or shortened.
-  - Replay on three models, against measures written beforehand: the old text started a worker for a one-line fix in 5 of 9 runs, the final one in none of 8. With the final text every run looked at its workers again within 30 minutes; with the old text half did. Working code, handovers and the three held-back situations show no difference. Opus costs about a fifth more per run.
-  - The bar set beforehand is not met, because fewer internal terms showed up on one model only and cost did not fall. A general gain is not verified.
+  - The entry is now six steps in the order of the work: decide piece by piece, split, brief, keep the work moving, check and join each piece as it comes back, finish and tell the user. No test requirement was moved out or shortened.
+  - The first round replayed eight short situations. It showed that single rules fire, not that shared work gets better, and it missed the bar set beforehand.
+  - The second round is judged on a longer job with real workers, by quality first and time second, against a mark written beforehand. The evidence page gives the result and says what it does not show.
 
 按本机真实加载的用量反推，这类文字每个 token 约合 2.9 字节，5,000 token 约等于 14,300 字节正文。之前按 17,000 字节估算偏宽，`code-review` 的 11,790 字节仍在限内。引用文件平时几乎没人读：加载 `testing-strategy` 的 834 个 Claude 会话里，830 个没有再读它的任何引用文件，所以日常要用的规则必须留在入口。
 
