@@ -481,6 +481,15 @@ def _matrix_gate_enabled(suite: dict) -> bool:
     return bool(value)
 
 
+def _delete_old_results(suites: list[dict]) -> None:
+    """Delete the files that the suites are about to write. If a suite crashes before it
+    writes them, the results of the last run must not count as the results of this one."""
+    for suite in suites:
+        for name in ("results_file", "coverage_file"):
+            if suite.get(name):
+                Path(suite[name]).unlink(missing_ok=True)
+
+
 def _clear_suite_result_files(suites: list[dict]) -> dict[str, Path]:
     seen: set[str] = set()
     candidates: list[tuple[str, Path]] = []
@@ -2622,7 +2631,7 @@ def main() -> None:
     parser.add_argument("--bitable-url", default="",
                         help="Feishu Bitable URL for --init (omit it for a report without a Bitable)")
     parser.add_argument("--run-tests", action="store_true",
-                        help="Run test_suites commands before syncing results")
+                        help="Delete the old results, then run the test_suites commands before syncing results")
     parser.add_argument("--as", dest="identity", default=None,
                         choices=["user", "bot"],
                         help="lark-cli identity (default: bot in CI env, user locally)")
@@ -2727,6 +2736,13 @@ def main() -> None:
                 except RuntimeError as exc:
                     print(f"⚠ Exiting non-zero: {exc}", file=sys.stderr)
                     sys.exit(1)
+        else:
+            try:
+                _delete_old_results(suites)
+            except OSError as exc:
+                print(f"⚠ Exiting non-zero: could not delete the results of the last run: {exc}",
+                      file=sys.stderr)
+                sys.exit(1)
         if not suites_to_run:
             print("⚠ No test_suites defined in config — skipping test run", file=sys.stderr)
         else:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run this directory's pytest-style tests without installing pytest.
 
-This is intentionally small and local to the CI fallback path. It implements
-only the pytest subset used by test_gen_report.py: parametrize, raises,
-tmp_path, monkeypatch, capsys, and skip/skipif handling.
+This is intentionally small. It implements only the pytest subset used by
+test_gen_report.py: parametrize, raises, tmp_path, monkeypatch, capsys, and
+skip/skipif handling.
 """
 
 from __future__ import annotations
@@ -196,6 +196,11 @@ class MonkeyPatch:
             raise AttributeError(name)
         setattr(target, name, value)
         self._undo.append(lambda: self._restore_attr(target, name, old))
+
+    def chdir(self, path: str | Path) -> None:
+        old = os.getcwd()
+        os.chdir(path)
+        self._undo.append(lambda: os.chdir(old))
 
     def undo(self) -> None:
         for undo in reversed(self._undo):

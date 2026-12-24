@@ -87,30 +87,36 @@ its own unit. If a service is merged into another, their Bitables merge
 ## When to Apply
 
 Inspect the existing Makefile (if any) and apply the smallest change needed.
-Never rewrite an existing Makefile — only append or surgically edit a single line.
+Several rows can apply to one Makefile.
+Never rewrite an existing Makefile — only append or surgically edit single lines.
 
 | Existing state | Action |
 |---|---|
-| No Makefile | Generate from the template below; detect stack and fill in `test` target. |
-| Makefile exists, no `# Report` section | Append the full `# Report` section + `TC_SIDECAR` var + sidecar `rm -f` in the `test` target. Do not touch other existing targets. |
-| Makefile has `# Report` section but no `TC_SIDECAR` var | Add `TC_SIDECAR ?= test/results/tc-map.jsonl` + `export TC_SIDECAR` near the top; add `rm -f $(TC_SIDECAR)` to the `test` recipe; leave other lines alone. |
+| No Makefile | Generate from the template below; detect stack and fill in the `test` and `clean-results` targets. |
+| Makefile exists, no `# Report` section | Append the full `# Report` section + `TC_SIDECAR` var + `clean-results` target, and make `clean-results` the first prerequisite of `test`. Do not touch other existing targets. |
+| Makefile has `# Report` section but no `TC_SIDECAR` var | Add `TC_SIDECAR ?= test/results/tc-map.jsonl` + `export TC_SIDECAR` near the top; leave other lines alone. |
+| Makefile has `# Report` section but no `clean-results` target | Add the target and fill in its files. Make it the first prerequisite of `test` and a prerequisite of `report-run`. Remove `rm -f $(TC_SIDECAR)` from the `test` recipe if it is there. Without this target, a run whose tests crash reports the results of the run before it. |
 | Makefile has `# Report` section but `report-init` lacks the optional-Bitable form | Update `report-init` to the `$(if $(BITABLE_URL),...)` conditional form so minimal-mode init works. |
-| Makefile has `report-run: test` (prerequisite chain) | Rewrite to `report-run:` (no prerequisite) with `-$(MAKE) test` in the body. The prerequisite form aborts on test failure and gen_report.py never runs — so red CI skips Bitable sync, Feishu update, and the PR comment. The leading `-` lets make continue past test failures; gen_report.py then decides exit code via `--fail-on`. |
+| Makefile has `report-run: test` (prerequisite chain) | Rewrite to `report-run: clean-results` with `-$(MAKE) test` in the body. With `test` as the prerequisite, make aborts on test failure and gen_report.py never runs — so red CI skips Bitable sync, Feishu update, and the PR comment. The leading `-` lets make continue past test failures; gen_report.py then decides exit code via `--fail-on`. |
 | Makefile is fully up to date | No action. |
 
 For any update, diff-and-show before writing; ask the user when an existing
 target conflicts with the template's name or recipe.
 
-## Stack Detection → `test` Target
+## Stack Detection → `test` and `clean-results` Targets
 
-| File present | `test` command |
-|---|---|
-| `pyproject.toml` / `setup.py` | `uv run pytest tests/ --junit-xml=test/results/test.xml -v` |
-| `go.mod` | `mkdir -p test/results && go test ./... -v 2>&1 \| go-junit-report -set-exit-code > test/results/go.xml` |
-| `package.json` (jest) | `npx jest --reporters=jest-junit --outputDirectory=test/results` |
-| `package.json` (vitest) | `npx vitest run --reporter=junit --outputFile=test/results/test.xml` |
-| `pubspec.yaml` | First run only: `dart pub global activate junitreport`. Then: `mkdir -p test/results && flutter test --machine \| tojunit --output test/results/flutter.xml`. `flutter test --machine` prints a stream of JSON events, **not** JUnit XML, so `tojunit` has to convert it; redirecting it with `> flutter.xml` makes `gen_report.py` report the suite as damaged and exit nonzero |
-| Multiple stacks | Add one target per stack (`test-py`, `test-go`, …); `test` runs all |
+| File present | `test` command | Files for `clean-results` |
+|---|---|---|
+| `pyproject.toml` / `setup.py` | `uv run pytest tests/ --junit-xml=test/results/test.xml -v` | `test/results/test.xml` |
+| `go.mod` | `mkdir -p test/results && go test ./... -v 2>&1 \| go-junit-report -set-exit-code > test/results/go.xml` | `test/results/go.xml` |
+| `package.json` (jest) | `JEST_JUNIT_OUTPUT_DIR=test/results npx jest --reporters=default --reporters=jest-junit` | `test/results/junit.xml` |
+| `package.json` (vitest) | `npx vitest run --reporter=junit --outputFile=test/results/test.xml` | `test/results/test.xml` |
+| `pubspec.yaml` | First run only: `dart pub global activate junitreport`. Then: `mkdir -p test/results && flutter test --machine \| tojunit --output test/results/flutter.xml`. `flutter test --machine` prints a stream of JSON events, **not** JUnit XML, so `tojunit` has to convert it; redirecting it with `> flutter.xml` makes `gen_report.py` report the suite as damaged and exit nonzero | `test/results/flutter.xml` |
+| Multiple stacks | Add one target per stack (`test-py`, `test-go`, …); the recipe of `test` runs all | The files of every stack, and the sidecar of every stack if each has its own |
+
+If the test command also writes a coverage file, add it to `clean-results`. Do not add
+the results of suites that you run with another command, or `last-run.json`: the next run
+is compared with it.
 
 ## Template
 
@@ -125,16 +131,20 @@ REPORT_CONFIG ?= test/.report-config.json
 TC_SIDECAR    ?= test/results/tc-map.jsonl
 export TC_SIDECAR
 
-.PHONY: help test ci report report-run report-init report-orphans
+.PHONY: help clean-results test ci report report-run report-init report-orphans
 
 help: ## List the available targets
 	@awk 'BEGIN {FS = ":.*## "}; /^[a-zA-Z0-9_.-]+:.*## / {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # ── Test ──────────────────────────────────────────────────────────────────────
 
-test: ## Run the tests: clear the sidecar, write JUnit XML to test/results/
+# List every file that the test command writes. This stays the first prerequisite of `test`:
+# the old files must be gone even if the tests, or a build step before them, fail.
+clean-results: ## Delete the sidecar and the results of the last run
+	rm -f $(TC_SIDECAR) <result-files>
+
+test: clean-results ## Run the tests and write JUnit XML to test/results/
 	mkdir -p test/results
-	rm -f $(TC_SIDECAR)
 	<stack-specific-test-command>
 
 ci: test ## Run CI locally in one go (lint + test; add a lint target for your stack)
@@ -144,7 +154,7 @@ ci: test ## Run CI locally in one go (lint + test; add a lint target for your st
 report: ## Read test/results/ and create or update the report (Bitable mode writes to Feishu; otherwise stdout)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG)
 
-report-run: ## Run the tests + create the report (gen_report.py decides the exit code, --fail-on)
+report-run: clean-results ## Run the tests + create the report (gen_report.py decides the exit code, --fail-on)
 	# Run tests but DON'T abort make on failure — gen_report.py reads the JUnit
 	# XML and decides exit code via --fail-on. If we let `test` failures bubble
 	# up here, gen_report.py never runs and red CI would skip Bitable sync,
@@ -185,7 +195,12 @@ pr-summary: ## Print a short PR comment (for CI)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --pr-summary
 ```
 
-**Why the test target must run `rm -f $(TC_SIDECAR)`**: the sidecar is append-only JSONL. Old entries stay there forever, and gen_report.py merges all entries for one test, so a TC ID you removed from a test would stay linked to it, and a sidecar search would still list tests you deleted. Clearing the file before every test run keeps the sidecar true to the current state.
+**Why `clean-results` must run before the tests**:
+
+- **The sidecar** is append-only JSONL. Old entries stay there forever, and gen_report.py merges all entries for one test, so a TC ID you removed from a test would stay linked to it, and a sidecar search would still list tests you deleted.
+- **The result files** of the last run stay there if the tests crash before they write new ones, or if a step before the tests fails. gen_report.py cannot tell that they are old. The run would report them as its own results, and it would pass if the last run had passed.
+
+`report-run` continues when `make test` fails. That is why `clean-results` is a prerequisite of `report-run` too: if an old file cannot be deleted, make stops before the report.
 
 ## .gitignore
 

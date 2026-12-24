@@ -94,9 +94,9 @@ pipeline {
             withCredentials([string(credentialsId: 'github-token', variable: 'GH_TOKEN')]) {
               sh '''
                 python test/scripts/gen_report.py \
-                  --config test/.report-config.json --pr-summary --fail-on=never > /tmp/pr-summary.md || true
-                if [ -s /tmp/pr-summary.md ]; then
-                  gh pr comment "${CHANGE_ID}" --body-file /tmp/pr-summary.md \
+                  --config test/.report-config.json --pr-summary --fail-on=never > pr-summary.md || true
+                if [ -s pr-summary.md ]; then
+                  gh pr comment "${CHANGE_ID}" --body-file pr-summary.md \
                     --repo "${CHANGE_URL%/pull/*}" || true
                 fi
               '''

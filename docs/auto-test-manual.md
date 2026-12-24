@@ -186,16 +186,22 @@ addopts = ["-p", "tc"]
 Add a step to the Makefile that merges the sidecars (gen_report.py reads only one file):
 
 ```makefile
-test:
-	mkdir -p test/results
+clean-results:
 	rm -f test/results/tc-map.*.jsonl test/results/tc-map.jsonl
-	$(MAKE) test-py test-go test-ts
-	cat test/results/tc-map.*.jsonl > test/results/tc-map.jsonl
+	rm -f test/results/py.xml test/results/go.xml test/results/ts.xml
+
+test: clean-results
+	mkdir -p test/results
+	rc=0; $(MAKE) -k test-py test-go test-ts || rc=$$?; \
+	cat test/results/tc-map.*.jsonl > test/results/tc-map.jsonl; \
+	exit $$rc
 
 test-py:  ; TC_SIDECAR=test/results/tc-map.py.jsonl pytest ...
 test-go:  ; TC_SIDECAR=test/results/tc-map.go.jsonl go test ...
 test-ts:  ; TC_SIDECAR=test/results/tc-map.ts.jsonl npx vitest run ...
 ```
+
+With `-k`, the other stacks still run when one of them fails. Without it, make stops at the first stack that fails, and the results of the others are missing from the report. `rc` keeps the exit code, so that the sidecars are merged after a failure too.
 
 **Several units in one repository** (a monorepo) work differently: each unit has its own config, Bitable and Feishu report. The root Makefile delegates with `$(MAKE) -C <unit> ...` and does not merge reports.
 
@@ -367,7 +373,7 @@ For **how to write e2e tests, what to assert, the smoke tests for each client, a
 make report-run
 ```
 
-It runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing).
+It deletes the results of the last run → runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing).
 
 ### 4.2 GitLab CI
 
@@ -525,7 +531,7 @@ A: `make report-init BITABLE_URL=...` only parses the URL and creates no fields.
 
 **Q: `make report-run` reports `基础设施失败` (infrastructure failure): N test suites produced no JUnit XML?**
 
-A: The XML path that the Makefile's `test` target writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
+A: The tests stopped before they wrote their results, for example because of a build error. The output of `make test` shows where. Or the XML path that the Makefile's `test` target writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
 
 **Q: Every test is reported as not linked to a TC?**
 
@@ -533,7 +539,7 @@ A: The mapping file could not be matched to the JUnit results. Check:
 - Python: does `pyproject.toml` have `addopts = ["-p", "tc"]`?
 - Go: with a wrapper, use `tc.MarkAt(t, n, ids...)`, where n = how many function layers you put between the test and `MarkAt` (one wrapper function → n=1; one more → n=2)
 - Vitest: you must use `createTcSuite(test, describe)` (pass describe), not only `createTcTest(test)`
-- All stacks: does the `test` target in the Makefile have `rm -f $(TC_SIDECAR)`? Stale entries from the last run keep this run from matching
+- All stacks: is the mapping file where the script looks for it? That is `TC_SIDECAR`, by default `test/results/tc-map.jsonl`. If you have several stacks, were their files merged (§1.4)?
 
 ### 6.3 Project structure
 

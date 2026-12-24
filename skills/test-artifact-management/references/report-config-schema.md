@@ -198,6 +198,15 @@ Defaults: `--config test/.report-config.json` (falls back to `.report-config.jso
 source auto-detected as `本地` (local), version from `git describe --tags --always --dirty`.
 First run creates the Feishu doc and saves its URL into config. Subsequent runs replace in place.
 
+`--run-tests` first deletes the `results_file` and `coverage_file` of every suite. A suite that
+crashes is then reported without results, never with those of the last run. If something else
+wrote these files, such as an earlier CI stage, leave `--run-tests` out. The matrix gate
+moves the files away instead, as described above.
+
+`--run-tests` does not delete the sidecar, because a unit with several stacks joins its
+sidecars in `make test`. A TC ID that you removed from a test stays linked until the next
+`make test`.
+
 ### CI (GitHub Actions example)
 
 ```yaml
