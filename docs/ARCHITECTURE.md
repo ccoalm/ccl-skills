@@ -23,10 +23,12 @@ This repository is the **only entry layer** for its Agent Skills. Delivery work 
 | `agent-context/session-start.md` | Routing guidance injected into every session (loaded by the SessionStart hook) |
 | `agent-context/session-policy.md` | The full rules. The startup file links to the relevant section for each action, and the path still resolves in an installed package |
 | `agent-context/subagent-start.md` | Owner routing rules for work handed to subagents (loaded by the SubagentStart hook) |
+| `.worktree-only` | Marks this repository so that the edit guard allows no exceptions in the main checkout |
 | `AGENTS.md` · `opencode.json` | The working contract for agents, and the OpenCode configuration described below |
 | `scripts/install.sh` · `Makefile` | Install, update, clear caches, run the gates and evaluations (`make help` lists every target) |
 | `scripts/control-plane/` · `scripts/owner-dispatch/` · `scripts/verify-sandbox/` | What we install into product repositories: the gate backstop, the owner dispatch gate and sandbox verification (`make install-gates` installs them in one step) |
 | `eval/` | Task banks and fixtures for F4: routing tasks, golden traces, skill effectiveness, behavior fixtures |
+| `specs/` | Plans, reviews and test records of changes to this repository |
 | `packages/` | What we distribute: the single npm package `ccl-skills-npm` (a CLI for all four hosts, offline assets and release verification) and the source of the OpenCode plugin, `opencode-plugin` |
 | `.github/workflows/ci.yml` · `.githooks/` | The GitHub Actions workflow that runs the gates, and the local git hooks |
 | `docs/` | Handbooks for people and this repository's own reviews; the gates and templates agents execute stay in each skill's `references/` |

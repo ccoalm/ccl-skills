@@ -4,19 +4,27 @@
 [![downloads](https://img.shields.io/npm/dt/@ccoalm/ccl-skills)](https://www.npmjs.com/package/@ccoalm/ccl-skills)
 [![license](https://img.shields.io/npm/l/@ccoalm/ccl-skills)](https://github.com/ccoalm/ccl-skills/blob/main/LICENSE)
 
-**A working method for coding agents: find the cause before patching a bug, question a plan before building it, test and review before calling it done.**
+CCL Skills tells your coding agent how to work, so you don't have to spell it out in every prompt: find the cause before patching a bug, question a plan before building it, test and review a change before calling it done.
 
-The package installs 33 skills, each a folder of instructions the agent loads when a task calls for it, and hooks that enforce the method. It works with Claude Code, Codex, OpenCode and Google Antigravity.
+This package installs 33 skills, each a folder of instructions that the agent loads when a task calls for it, and hooks, which remind the agent of the method and block some actions. It works with Claude Code, Codex, OpenCode and Google Antigravity.
 
 You describe the task as you normally would, and the agent picks the skill:
 
-- Ask it to fix a bug and `defect-diagnosis` has it reproduce the failure, isolate the cause, verify the fix and leave a regression test.
-- Ask for a feature and `product-rd-workflow` takes it through requirements, risk checks, implementation and release.
-- Ask it to change code and `worktree-isolation` first puts the work on its own branch.
+- Ask it to fix a bug, and `defect-diagnosis` tells it to reproduce the failure, isolate the cause, verify the fix and leave a regression test.
+- Ask for a feature, and `product-rd-workflow` takes it through requirements, risk checks, implementation and release.
+- Ask it to change code, and `worktree-isolation` first puts the work on its own branch.
+
+We gave Claude Code (Sonnet 5.6) the log of a failed CI run and asked what went wrong, six times with this package and six times without skills. With the package, six of six runs left a tested fix on a branch of its own; without skills, none did. Every run named the right cause on both sides, and the question didn't ask for a fix. The package took 6 to 17 minutes per run instead of up to 2, and cost $0.24–0.32 instead of $0.05–0.06. We tried four tasks in all; the other three showed no difference in quality, and the package cost about two to four times as much. [See the example](https://github.com/ccoalm/ccl-skills#see-the-difference), or [every run](https://github.com/ccoalm/ccl-skills/blob/main/docs/demo.md).
 
 The [skill catalog](https://github.com/ccoalm/ccl-skills/blob/main/docs/SKILLS.md) says when to use each skill, and when to use another one.
 
-See [real answers with and without a skill](https://github.com/ccoalm/ccl-skills#see-the-difference), [try one skill without installing the package](https://github.com/ccoalm/ccl-skills#try-one-skill), or read [what the full install changes](https://github.com/ccoalm/ccl-skills#what-the-full-install-changes) before you start.
+**Before you install:** the hooks apply to every project of your user account, tasks take more time and tokens, and the agent may send a code change to another AI provider for review without asking you first. Read [what the full install changes](https://github.com/ccoalm/ccl-skills#what-the-full-install-changes).
+
+To try one skill without this package, add it to a single project and name it in your first message, for example "Use the defect-diagnosis skill". [More about trying one skill](https://github.com/ccoalm/ccl-skills#try-one-skill).
+
+```bash
+npx skills add ccoalm/ccl-skills --skill defect-diagnosis --agent claude-code -y
+```
 
 ## Install
 
