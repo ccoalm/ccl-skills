@@ -1,23 +1,23 @@
-# 042 实现方自审行（先于独立评审）
+# 042: the implementer's own review of the withdrawn candidate
 
-> **本文件绑定的是已撤回形态的候选**（判据 v4 决策表）。其中「留给独立评审的已知薄弱点」五条仍有参考价值，但候选本身已不存在。当前轮次见 `plan.md` 与 `batch-1-result.md`。
+> This page is about the withdrawn redesign (the v4 decision table), a candidate that no longer exists. The five weak points below are still useful. The current round is in [`plan.md`](plan.md) and [`batch-1-result.md`](batch-1-result.md).
 
-**顺序证明**：本文件的提交先于本轮任何一次独立评审/挑战运行；顺序由分支 git 历史可核，不靠声明。本轮是共享闸的非 wording 改动，dual-track 须先于落地，故顺序证明记录取**非落地的分支提交**，不取落地提交。
+The branch history shows that it was committed before any independent review of the round. The landing commit cannot show that, because a change to a shared gate is reviewed before it lands.
 
-| 字段 | 内容 |
+| Item | Content |
 | --- | --- |
-| 候选 | `worktree-042-criteria-terminal-set`，base `origin/dev` @ `9c11837`。范围 = `origin/dev..HEAD` |
-| 变更文件集 | 仅 `specs/042-skill-corpus-optimization/`（`plan.md`、`evidence/*`、本文件）。**无技能变更、无槽位被触碰**——与 charter 约束 A 一致 |
-| 验收判据复核 | charter 第 2 节 Completion standard 的冻结阶段三项：决策表每格有 planned 输入行（7.2，空格 0）✓；dual-track 两轮**未跑**（本文件即其前置）；静态闸 `ccl_skill_check_clean_ok` ✓ |
-| 边界/失败路径 | 两个判定装置均验过失败路径：`run_control_legs.sh`（计数不符 `exit 1`、突变前置条件不成立 `exit 3`）、`d1_escape_repro.sh`（对照腿字面基名 `exit 1`）、`anchor_zero_hit_probe.py`（合成锚返回 0）。三者只读仓库，突变全部在仓外副本 |
-| 本轮自查修掉的 | ① 承重引用措辞错——把 `dual-track-review-gate.md` 的转述「re-base 或退役」当成了被引文件原文，实际该处要求的是重跑四条腿，已改；② 同页 122 与 113 两个数不同口径未说明，已就地注明；③ 序 0 是非终态却排在「第一条匹配者胜」表内，语义冲突，已显式例外；④ `m1` 对照腿未按预期下降，查因后定位到 D2-宽的谓词实为「目标 ∈ Evidence 集合」（见 5.1） |
+| Candidate | `worktree-042-criteria-terminal-set`, base `origin/dev` at `9c11837` |
+| Files | Only `specs/042-skill-corpus-optimization/`. No skill and no slot was changed |
+| Checks | Every cell of the decision table had a planned input row (a row of the source register chosen as its test case), and `check-ccl-skills.sh` passed (`ccl_skill_check_clean_ok`). The two review rounds had not run yet, since this page comes before them |
+| Failure paths | `run_control_legs.sh` returns 1 on a wrong count and 3 when a mutation's precondition fails. `d1_escape_repro.sh` first adds a runner that names the file literally and requires the scan to exit 1, which shows that the scan can detect one. If any case ends in an unexpected way, the script itself returns 1. `anchor_zero_hit_probe.py` checks that made-up anchors return 0. All three only read the repository and mutate copies outside it |
+| Fixed during this review | A quotation that was really another page's paraphrase; two counts (122 and 113) on one page that were defined differently without saying so; a non-terminal step inside a "first match wins" table, now marked as an exception; and control `m1`. It repairs a register row that named its own rule text as its firing path, by pointing it at an executable, so 041's wide D2 probe should have counted one row fewer (50 instead of 51). It did not, which showed that the probe only asks whether the target is listed in the row's Evidence column |
 
-## 留给独立评审的已知薄弱点（不自行消化）
+## Weak points left to the independent review
 
-| # | 薄弱点 | 我的判断 | 为什么仍留着 |
+| # | Weak point | Implementer's view | Why it was left open |
 | --- | --- | --- | --- |
-| 1 | 序 4 `联合承重` 绑定「两条一并保留」，等于开了一条**永不删除**的出口。对称冗余的两条里可能确实有一条纯冗余，只是当前唯一用例测不出差别 | 判据把「当前用例测不出差别」读成「两条都必要」，**可能过宽** | 收紧它需要一个「多少个用例才够」的阈值，而那个阈值我拿不出证据。倾向让评审方判该出口是否可接受 |
-| 2 | 序 2 `收窄` 的 planned 输入行用了 **`keep(a)` 自身** | 与约束 3（bootstrap 自指不得自我豁免）同源；可能构成循环论证——用判据自己的缺陷当判据的输入例 | 找不到第二个同等强度的真实候选。若评审判定循环成立，该格将无 planned 输入行 = 设计未完成 |
-| 3 | 7.2 的 planned 输入行绑在**具体行号**（`:39/:40`、`:53`、`:112`、`:140`）上；`worktree-040` 在飞且会追加台账行 | 行号会漂。`run_control_legs.sh` 对漂移 fail-closed（`exit 3`），但 `plan.md` 正文的行号引用没有这层保护 | 改成按内容锚定会让正文难读；倾向留行号 + 钉住 base SHA，但这是我的取舍，请评审方判 |
-| 4 | 序 5 的替代终态目前只有名字与命题，**没有落到台账 schema**——不知道它在 `source-register.md` 里长什么样 | 冻结阶段不产出 schema 是有意的（charter 约束 A 只冻判据），但可能导致判据冻结后才发现它写不进台账 | 若评审认为 schema 必须与判据同冻，则本轮范围要扩 |
-| 5 | 第 5.2 节把 041 缺陷 #2 判为「登记形态被证否」，依据是 `concern_results` 的存在与可注入性 | 我核到了 schema、strict JSON 约束与 `normalize_concern_results` 的校验，但**没有实跑一次**带自定 concern 的评审来证明端到端可用 | 实跑需要消耗一次评审通道；若评审方认为「未实跑 = 假设级」，该结论应降级 |
+| 1 | The new state "jointly necessary" keeps both rules, so nothing in that state is ever deleted. One of the two may be redundant without the current single case showing it | Possibly **too wide** | A stricter rule has to say how many cases are enough, and there is no evidence for any number |
+| 2 | The planned input row for `narrowed` was `keep` (a) itself | Possibly circular: the rules' own defect used as their input example | No second real candidate as strong was found. If it is circular, that cell has no input and the design is unfinished |
+| 3 | Planned input rows were tied to line numbers of the register, which another open branch was extending | The control script stops when lines have moved. The plan's text has no such protection | Anchoring by content makes the text hard to read. Line numbers with a pinned base commit were the compromise |
+| 4 | The replacement state had a name and a definition, but no form in the register's schema | Deliberate, since only the rules were to be frozen. It might turn out that the register cannot express the state | If the schema has to be frozen too, the scope of the round grows |
+| 5 | Defect 2 of 041 (no reviewer can give a verdict) was called refuted because the field `concern_results` exists and can be filled in | The schema, the strict JSON and the check in `normalize_concern_results` were read. **No review with a custom concern was run** | A run costs one review. If "not run" means "hypothesis", the conclusion must be downgraded. [`dispositions.md`](dispositions.md) kept the refutation |

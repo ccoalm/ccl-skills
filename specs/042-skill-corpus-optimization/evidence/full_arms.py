@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""042 的 RED 基线：用**整份 SKILL.md** 做两臂，测「撤回那句假陈述」是否改变行为。
+"""Attempt at a RED baseline for 042: does withdrawing the false sentence change behavior, with the *whole SKILL.md* in both arms?
 
-先前的切片探针（只喂那一条 bullet）报无差异；按本轮落地的纪律，**不合格仪器的
-零结果不是效果不存在的证据**。这里改用完整语料，判据由只见场景、不见技能文本的
-独立通道产出并先行冻结，判分方看不到臂来源。
+The earlier probe, which showed only that one bullet, found no difference. By the rule this round
+landed, a missing difference from an unfit instrument does not show that there is no effect. This
+version uses the full text. An independent reviewer who saw only the scenario and no skill text wrote
+the grading standard, it was frozen first, and the grader cannot see which arm an answer came from.
 """
 import json,re,subprocess,sys,tempfile,collections
 S="/private/tmp/claude-501/-Users-asen-work-code-src-github-com-ccoalm-ccl-skills/ef5e68f3-9528-4473-963e-528bd9b8024f/scratchpad"

@@ -1,23 +1,23 @@
-# 验证记录
+# Verification record
 
-## 评审
+## Review
 
-三次都由 Codex 完成，原始结果在同目录。
+Codex did all three reviews: a review, a challenge that tries to break the change, and a delta review of the later fixes. The raw results are in this directory. The selector is the script that picks tests from the changed files, `test_select_affected_tests.py` is its own test, and a case below is a case in that test.
 
-| 评审 | 发现 | 处理 |
+| Review | Finding | What was done |
 | --- | --- | --- |
-| `review.json` | P2：`scripts/verify-sandbox/` 的测试 CI 不跑，不能留给 CI | 已修：规则写明改了它要在本地跑 |
-| | P3：旁边有测试的脚本也被报成“没有对应测试” | 已修，用例补了这种情况 |
-| | P3：预览命令和执行命令可能对比不同的分支 | 已修：两者用同一个前缀 |
-| `challenge.json` | P1：公开数据采集的测试 CI 不跑，选择器也不选 | 已修：改到相关文件就选中。同时核对了全部测试文件，没有其他遗漏 |
-| | P2：测试文件缺失时选择器不提示 | 不采纳：CI 按文件名运行，文件缺失会直接失败。实测 `bash scripts/run-parallel-suites.sh --label x -- scripts/test_nope.py` 返回 1（该文件故意不存在） |
-| `delta.json` | P2：上面那套测试需要 `openpyxl`，但测试依赖里没有 | 已修：加进 `requirements-test.txt` |
-| | P3：只改目录说明也会选中那套测试 | 已修，用例补了这种情况 |
+| `review.json` | P2: CI does not run the tests of `scripts/verify-sandbox/`, so they cannot be left to CI | Fixed: the rule in `AGENTS.md` and `docs/CONTRIBUTING.md` says to run them locally after a change there |
+| | P3: a script with a test beside it was also reported as having no matching test | Fixed, with a case for it |
+| | P3: the documented `make test-affected-plan`, which only shows what would run, could compare against another branch than `make test-affected` | Fixed: both are now documented with the same `CCL_SKILL_BASE_REF` |
+| `challenge.json` | P1: CI does not run the tests of the public-data recipes, and the selector does not select them | Fixed: a change to the recipes or to that test selects them. All test files were checked, and nothing else is missing |
+| | P2: when the test that belongs to a changed script is missing, the selector does not say so | Not adopted: CI runs tests by file name, so it fails at once on a missing file. `bash scripts/run-parallel-suites.sh --label x -- scripts/test_nope.py` returned 1 (that file is missing on purpose) |
+| `delta.json` | P2: the public-data suite needs `openpyxl`, which was not among the test dependencies | Fixed: added to `requirements-test.txt` |
+| | P3: changing only the `AGENTS.md` in the directory of that suite also selected it | Fixed, with a case for it |
 
-增量复查是最后一次外部评审。之后只有它那两条的修复，由用例和下面的实跑证明。
+The delta review was the last external review. Only the fixes for its two findings followed, and the cases and the runs below verify them.
 
-## 实跑
+## Runs
 
-- `CCL_SKILL_BASE_REF=origin/main make test-affected`：通过。机器负载较高时用了 43 秒；同一天同一台机器上，`make test` 跑了约 50 分钟仍没结束。
-- `python3 scripts/test_select_affected_tests.py`：通过。“没有对应测试的文件不再触发全跑”这个用例，在改脚本前失败。
-- 按新的测试依赖建环境后，`bash skills/multi-perspective-research/scripts/test-public-data-acquisition-recipes.sh` 通过；没有 `openpyxl` 时有 1 项失败。
+- `CCL_SKILL_BASE_REF=origin/main make test-affected`: passed, in 43 seconds on a busy machine. On the same day and machine, `make test` had not finished after about 50 minutes.
+- `python3 scripts/test_select_affected_tests.py`: passed. The case for a file without a matching test, which must no longer trigger a full run, failed before the script changed.
+- In an environment built from the new test dependencies, `bash skills/multi-perspective-research/scripts/test-public-data-acquisition-recipes.sh` passed. Without `openpyxl`, 1 test fails.

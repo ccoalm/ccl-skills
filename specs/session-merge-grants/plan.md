@@ -1,99 +1,101 @@
-# 合并授权改为会话级登记
+# Merge authorization recorded once per session
 
-Artifact classification: `gate implementation`（随插件分发的合并授权闸门、登记模块和四个宿主的适配）。风险路由：`feature-risk-router` 的 `shared-gate`，推送前完成评审和挑战，合并由仓库所有者决定。
+Artifact classification: `gate implementation` (the merge authorization gate shipped with the plugin, its grant module, and the adapters for four hosts). Risk route: `shared-gate` in `feature-risk-router`. The review and the challenge (a second review that tries to break the change) finish before the push, and the repository owner decides on the merge.
 
-## 问题
+## Problem
 
-用户已经要求合并，闸门仍会反复拦下：一次登记只放行一条命令，几小时后过期，普通聊天和后台通知会清掉它，命令写错也会用掉它。用户要为同一个目标多次重复固定口令。
+After the user had asked for a merge, the gate still blocked again and again. A grant let one command through, expired after a few hours, was cleared by ordinary chat and background notifications, and was used up even by a mistyped command. The user had to repeat a fixed phrase several times for one goal.
 
-## 提炼章程
+## Extraction charter
 
 | Field | Answer |
 | --- | --- |
-| Purpose | 用户说过一次要合并，本会话内覆盖的合并都能执行；没说过的照样拦下。 |
-| Scope | 在范围内：合并授权闸门、登记模块、用户原话与弹窗回答的记录、Claude Code、Codex、Antigravity、OpenCode 的适配、对应规则和测试。不在范围内：命令扫描（`hooks/merge-guard-scan.sh`）、直推默认分支的防护、用户目标授权范围的判断规则。 |
-| Depth | 重写登记模块，规则文字同步；有确定性测试和四个宿主的真机验证。 |
-| Result classification | failure/correction：仓库所有者指出重复授权，并定下会话级登记。 |
-| Matching analysis | 原机制用额度、期限和会话锁代替“用户同意过没有”。额度和期限都与用户意思无关，所以合法的合并会被拦，补丁又不断增加状态。改为只核对一件事：用户说过这句话，之后没有撤销。 |
-| Failure mode or success boundary | 改得不够：普通聊天、通知、命令写错仍会清掉登记。改过头：Agent 自己写的话能当授权，撤销后还能合并，硬红线被登记放开。 |
-| Lifecycle impact | 实现（钩子与适配）、测试、发布（合并步骤）、新人上手（闸门文案自带下一步）。产品意图、设计：不适用。 |
-| Evidence plan | 先看产物：现有闸门、登记模块、四个适配和它们的测试，以及本机真实会话里提示、通知、弹窗回答的格式。再看所有写了旧机制的文档，用全仓搜索列全。外部资料：宿主钩子行为以真机运行为准。 |
-| Completion standard | 新用例通过；原有硬红线用例仍通过；四个宿主真机走完拦截、登记、放行、撤销；全仓不再描述旧机制；`make test`、评审和挑战有结论。 |
+| Purpose | Once the user has said to merge, every merge that this covers can run for the rest of the session. A merge the user never mentioned is still blocked. |
+| Scope | In: the merge authorization gate, the grant module, recording the user's own words and popup answers, the adapters for Claude Code, Codex, Antigravity and OpenCode, and the matching rules and tests. Out: the command scanner (`hooks/merge-guard-scan.sh`), protection against pushing straight to the default branch, and the rules for judging what the user's goal authorizes. |
+| Depth | Rewrite the grant module and bring the rule text into line, with deterministic tests and real runs on all four hosts. |
+| Result classification | failure/correction, that is, an existing rule worked badly: the repository owner pointed out the repeated authorization and decided on grants per session. |
+| Matching analysis (root cause) | The old mechanism used a quota, a time limit and a session lock in place of the question "did the user agree?". Quota and time limit have nothing to do with what the user meant, so legitimate merges were blocked and every patch added more state. The gate now checks one thing: the user said this sentence and has not revoked it since. |
+| Failure mode or success boundary | Too little: ordinary chat, a notification or a mistyped command still clears a grant. Too much: the agent's own words count as authorization, a merge goes through after a revocation, or a grant lets a merge past a hard limit. |
+| Lifecycle impact | Implementation (hooks and adapters), tests, release (the merge step), and new users (the gate's message states the next step). Product intent and design: not applicable. |
+| Evidence plan | First the artifacts: the existing gate, grant module, four adapters and their tests, and the format of prompts, notifications and popup answers in real local sessions. Then every document that describes the old mechanism, found by searching the whole repository. For the hosts' hook behavior, real runs decide. |
+| Completion standard | The new cases pass, and so do the existing cases for the hard limits, the actions that stay blocked with any grant (G8 in the table below). On all four real hosts, block, grant, allow and revoke work end to end. Nothing in the repository describes the old mechanism. `make test`, the review and the challenge have each reached a conclusion. |
 
-## 设计
+## Design
 
-一条不变量：平台合并放行，当且仅当本会话有一条覆盖它的登记，引用的是用户说过的完整一句（或弹窗的完整回答），这句话还在记录里，并且它后面没有覆盖这条登记的撤销。
+One invariant: a platform merge is allowed if and only if this session has a grant that covers it. The grant quotes one complete sentence the user said, or a complete popup answer. That sentence is still in the record, and no later revocation covers the grant.
 
-1. **时间线**：每个会话一个只追加的文件，记录用户原话、弹窗回答、登记和撤销，每行带毫秒时间。登记用时间指向被引用的那句话；先后以行序为准，系统时钟回拨也不会判错。不需要锁、计数和有效期字段。
-2. **登记**：`ccl-merge-grant add|revoke|list` 是闸门认得的命令形状，不是程序。闸门代办后以拒绝执行的形式返回结果，所以不会弹出宿主审批。
-3. **范围**：单个 PR/MR、整个仓库、目标分支、源分支。只有按分支登记时才查一次平台，3 秒超时，查不到就拒绝；查完重新读取撤销。
-4. **合并命令**：只接受一个直接合并，必须写明编号和仓库。硬红线不因登记而放开。
-5. **失效**：用户整条消息是停止词时全部撤销；7 天没有新记录时失效，之后任何会话有新记录时删除文件；遇到读不懂的行，它之前的登记全部作废。
-6. **宿主**：只有 Claude Code 在放行时返回允许，其余宿主放行后仍走自己的审批。
+1. **Timeline.** Each session has one append-only file with the user's words, popup answers, grants and revocations, each line stamped in milliseconds. A grant uses the time only to point to the sentence it quotes. Which came first, a sentence, a grant or a revocation, is decided by the order of the lines, so a clock that jumps back does no harm. No lock, counter or expiry field is needed.
+2. **Grant.** `ccl-merge-grant add|revoke|list` is not a program. The agent submits it as a shell command, and the gate recognizes it before it runs. The gate does the work itself and refuses the command, with the result in the refusal message. As nothing is executed, the host shows no approval prompt.
+3. **Scope.** One PR/MR, a whole repository, a target branch or a source branch. Only a grant by branch queries the platform, once, with a 3-second timeout. If the query fails, the gate refuses. After the query it reads the revocations again.
+4. **Merge command.** Only a single, direct merge that names the number and the repository is accepted. A grant does not get past the hard limits.
+5. **When a grant ends.** A user message that consists entirely of a stop word revokes everything. After 7 days without a new record the grants lapse, and the file is deleted when any session next writes a record. If a line cannot be read, every grant before it is void, because that line may have been a revocation.
+6. **Hosts.** Only Claude Code gets an explicit "allow" from the gate. On the other hosts, the merge still goes through the host's own approval after the gate lets it pass.
 
-### 没有采用
+### Rejected
 
-- 给引文加否定词、疑问词、条件词判断：词表永远列不全，误拦又会逼用户背口令。
-- 每条登记单独的有效期或次数：正是这次要去掉的原因。
-- 直接读宿主的会话文件：四家格式不同，文件可达数百 MB，弹窗回答格式也不统一。
-- 精简 `merge-guard-scan.sh` 里不再使用的输出：扫描脚本经过多轮对抗验证，改动风险大于收益。
+- **Checking the quote for negations, questions or conditions.** No word list is ever complete, and false blocks would push users back to memorizing a phrase.
+- **An expiry or a count per grant.** That is what this change removes.
+- **Reading the host's own session file.** The four hosts use different formats, files can reach hundreds of MB, and popup answers are not stored uniformly.
+- **Trimming output of `merge-guard-scan.sh` that is no longer used.** The scanner has been through several adversarial rounds; changing it risks more than it gains.
 
 ## Owner map
 
-| Owner | 状态 | 内容 |
+An owner here is the skill or directory responsible for a part of the rules.
+
+| Owner | Status | Content |
 | --- | --- | --- |
-| `hooks/` | updated | 闸门入口、`merge-guard-grant.py`、提示记录、`agy-bridge.py`、`hooks.json`、`AGENTS.md` |
-| `worktree-isolation` | updated | `references/hook-authorization.md`、`references/merge-and-teardown.md` 合并执行协议 |
-| `release-coordination` | updated | `references/mr-merge-authorization.md` 的指向 |
-| `agent-context/session-policy.md` | updated | “批量合并 N”不再提额度和期限 |
-| OpenCode 插件与 npm 包 | updated | 子会话提示不记录、弹窗回答写入、打包清单 |
-| `product-rd-workflow` | unchanged | 只指向合并执行协议 |
-| `merge-guard-scan.sh` | unchanged | 见上 |
+| `hooks/` | updated | Gate entry, `merge-guard-grant.py`, prompt recording, `agy-bridge.py`, `hooks.json`, `AGENTS.md` |
+| `worktree-isolation` | updated | `references/hook-authorization.md`; the Merge protocol in `references/merge-and-teardown.md` |
+| `release-coordination` | updated | The pointer in `references/mr-merge-authorization.md` |
+| `agent-context/session-policy.md` | updated | The line on merging N in one go (「批量合并 N」) no longer mentions a quota or a time limit |
+| OpenCode plugin and npm package | updated | Prompts of child sessions are not recorded, popup answers are written, the package manifest |
+| `product-rd-workflow` | unchanged | It only points to the Merge protocol |
+| `merge-guard-scan.sh` | unchanged | See above |
 
-## 安全与数据
+## Security and data
 
-- **可控输入**：命令文本、登记参数、平台返回的分支名、宿主传来的提示。登记参数只接受固定格式，引文必须与用户原话逐句相等。
-- **伪造**：子 Agent 的提示、后台通知、其他会话来信、粘贴内容、代码块、引用行都不进入可引用的原话。同一系统用户故意手写时间线文件不在防护范围，与原来一致。
-- **信任来源**：原话只来自宿主的提交钩子和弹窗结果，不来自 Agent 的输出。
-- **负向用例**：没说过的话、半句话、别的会话的话、撤销之前的话都登记不了；分支查不到就不放行。
-- **隐私**：用户原话会多一份明文副本，目录 0700、文件 0600，停用 7 天后失效，下次任何会话有新记录时删除。
+- **Input others can control:** the command text, the grant arguments, branch names returned by the platform, and prompts passed on by the host. Grant arguments must match a fixed format, and the quote must equal the user's words sentence for sentence.
+- **Forgery:** prompts of a child agent, background notifications, messages from other sessions, pasted content, code blocks and quoted lines never become quotable words. The gate does not protect against someone who writes the timeline file by hand under the same system user; it did not before either.
+- **Source of trust:** the user's words come only from the host's submit hook and popup results, never from the agent's output.
+- **Negative cases:** no grant can be made from a sentence never said, half a sentence, words from another session or words from before a revocation. If the branch cannot be looked up, the merge is refused.
+- **Privacy:** there is one more plain-text copy of the user's words. The directory is 0700 and the file 0600. It lapses after 7 days without use and is deleted when any session next writes a record.
 
-## 已知限制
+## Known limits
 
-1. 登记只证明用户说过这句话，不证明它指的是这次合并；弹窗选项的文字也由 Agent 编写。Agent 登记后必须告诉用户登记了什么范围，用户可以随时撤销。
-2. Agent 自己安排的定时唤醒，提示文字也会经提交钩子进入记录。
-3. 登记了整个仓库后，Agent 若对长期使用的源分支带上删除参数，闸门不拦，由清理规则约束。
-4. OpenCode 取消排队中的消息，不算撤销授权。
-5. 按分支登记时，PR/MR 在查询之后、合并之前换了目标分支，闸门发现不了；平台没有按目标分支守卫的参数。
-6. 仓库要求合并队列时，命令写法上看不出来；合并执行协议要求停下来问用户。
+1. A grant proves that the user said the sentence, not that the user meant this merge. The agent also writes the text of popup options. After granting, the agent must tell the user what scope it granted, and the user can revoke it at any time.
+2. When the agent schedules its own wake-up, that prompt also reaches the record through the submit hook, as if the user had typed it.
+3. After a grant for a whole repository, the gate does not stop an agent from adding the delete flag for a long-lived source branch. The cleanup rules cover that.
+4. In OpenCode, cancelling a queued message does not revoke a grant.
+5. For a grant by branch, the gate cannot see a PR/MR that changes its target branch between the query and the merge. The platforms have no argument that guards on the target branch.
+6. The command does not show that a repository requires a merge queue. The Merge protocol tells the agent to stop and ask the user.
 
-## 验收表
+## Acceptance table
 
-| ID | 场景 | 预期 | 测试 |
+| ID | Scenario | Expected | Test |
 | --- | --- | --- | --- |
-| G1 | 没有登记就合并 | 拦下，并给出登记命令 | `hooks/test_merge_guard_grant.py` |
-| G2 | 引用用户原话登记后合并，再次合并 | 都放行 | 同上 |
-| G3 | 仓库、目标分支、源分支范围 | 只覆盖对应的 PR/MR | 同上 |
-| G3a | 跨仓任务中说“批量合并 2” | 同一句话可逐仓登记。数字 2 不限定编号，合并时只放行各仓已登记的范围 | 同上 |
-| G4 | 半句话、粘贴内容、代码块、引用行、别的会话 | 登记不了 | 同上 |
-| G4a | 列表里的引用行和相邻的正文 | 只接受正文 | 同上 |
-| G5 | 弹窗选项、自填内容、多选、带“推荐”标记的选项 | 完整回答可登记 | 同上 |
-| G6 | 普通聊天、后台通知 | 登记仍在 | 同上 |
-| G7 | 停止词、`revoke`、查询平台期间撤销 | 不放行，旧话不能再登记 | 同上 |
-| G8 | 拼接命令、API 合并、auto-merge、`--admin`、直推默认分支 | 有登记也拦 | 同上及 `hooks/test_guard_merge_authorization.sh` |
-| G9 | 记录损坏、写不进去、停用一周、没有 Python、超长命令 | 不放行，并说明原因 | `hooks/test_merge_guard_grant.py` |
-| G9a | 过期文件删除失败后又收到普通消息 | 写入前复核文件时间，拒绝追加，旧授权仍失效 | 同上 |
-| A1 | Antigravity：打字、弹窗、子 Agent 提示 | 前两种可登记，子 Agent 不行 | `hooks/test_agy_bridge.py` |
-| O1 | OpenCode：提示、弹窗、子会话 | 同上 | `opencode-hooks.test.mjs`、`opencode-v2-plugin.test.mjs` |
-| H1 | Claude Code、Codex、Antigravity、OpenCode 真机 | 拦截、登记、放行、弹窗登记、撤销都成立 | `evidence/validation.md` |
+| G1 | Merge without a grant | Blocked, with the grant command in the message | `hooks/test_merge_guard_grant.py` |
+| G2 | Grant from the user's words, merge, merge again | Both allowed | same |
+| G3 | Scope by repository, target branch, source branch | Covers only the matching PR/MR | same |
+| G3a | 「批量合并 2」 ("merge 2 in one go") in a task across repositories | The same sentence can support one grant in each repository. The gate does not take the 2 for a PR number; it allows only what was granted in each repository | same |
+| G4 | Half a sentence, pasted content, code block, quoted line, another session | No grant can be made from it | same |
+| G4a | A quoted line in a list, and the body text next to it | Only the body text is accepted | same |
+| G5 | Popup option, free text, multiple choice, an option marked as recommended | A grant can be made from a complete answer | same |
+| G6 | Ordinary chat, background notification | The grant stays | same |
+| G7 | Stop word, `revoke`, a revocation while the platform is being queried | The merge is not allowed, and the old words cannot support a new grant | same |
+| G8 | Chained commands, merge through the API, auto-merge, `--admin`, a push straight to the default branch | Blocked even with a grant | same, and `hooks/test_guard_merge_authorization.sh` |
+| G9 | Damaged record, record cannot be written, a week without use, no Python, an overlong command | Not allowed, with the reason | `hooks/test_merge_guard_grant.py` |
+| G9a | Deleting an expired file fails, then an ordinary message arrives | The file's modification time is checked before writing, nothing is appended, and the old grant stays lapsed | same |
+| A1 | Antigravity: typed text, popup, child-agent prompt | A grant can be made from the first two, not from the child agent's prompt | `hooks/test_agy_bridge.py` |
+| O1 | OpenCode: prompt, popup, child session | Same as A1 | `opencode-hooks.test.mjs`, `opencode-v2-plugin.test.mjs` |
+| H1 | Real Claude Code, Codex, Antigravity and OpenCode | Block, grant, allow, grant from a popup and revoke all work | `evidence/validation.md` |
 
-## 质量检查
+## Quality checks
 
-- 领域模型：唯一的状态是会话时间线；登记写入后重新读取，期间有撤销就不算登记成功；并发写入靠单次追加，有用例。
-- 可观测性：拦截、登记、放行的原因都直接返回给 Agent 和用户，不新增日志。
-- 用户体验：闸门文案写明下一步；Agent 登记后要告诉用户登记了什么范围。四个宿主真机走过。
-- 性能：普通命令不启动 Python。登记命令超过两万字符直接拒绝，避免解析超时。
+- **Domain model:** the only state is the session timeline. After writing a grant, the gate reads the file again; if a revocation arrived in between, the grant did not succeed. Concurrent writes rely on a single append and have a test case.
+- **Observability:** the reason for a block, a grant or an allow goes straight back to the agent and the user. No new log.
+- **User experience:** the gate's message states the next step, and after granting, the agent tells the user the scope. Walked through on all four real hosts.
+- **Performance:** ordinary commands do not start Python. A grant command longer than twenty thousand characters is refused at once, so that parsing cannot time out.
 
-## 评审
+## Review
 
-一次独立评审、一次对抗挑战；之后若改了可执行内容，再做一次增量复查。结果放在 `evidence/`。
+One independent review and one adversarial challenge, then a delta review, which looks only at later changes, if executable content changes. The results go in `evidence/`.
