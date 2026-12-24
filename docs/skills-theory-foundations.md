@@ -56,7 +56,7 @@ Sources about design do not all have the same weight:
 - **[Bounded context](https://martinfowler.com/bliki/BoundedContext.html) 🔗:** separate services where the language and the responsibility change, and not where one technical layer ends.
 - **[Conway's law](https://martinfowler.com/bliki/ConwaysLaw.html) 🔗:** a system comes to look like the way its builders talk to each other.
 
-The skill therefore wants the boundaries, the contracts and the owner of each kind of data to be settled before somebody writes code. A contract between two languages belongs to the side whose boundary changes. What makes a good contract or a good owner is our own rule.
+The skill therefore wants the boundaries, the contracts and the owner of each kind of data to be settled before somebody writes code. What makes a good contract or a good owner is our own rule.
 
 The skill takes only a part of each source, and says which:
 
@@ -82,7 +82,7 @@ The skill takes only a part of each source, and says which:
 
 | Skill | The idea | The rule in the skill | Source |
 |---|---|---|---|
-| `testing-strategy` | The test pyramid: for each risk, use the cheapest kind of test that would really show the problem | Every important scenario has at least one automated check, as low in the pyramid as possible. A mock does not prove that the parts work together | [The Practical Test Pyramid (Ham Vocke)](https://martinfowler.com/articles/practical-test-pyramid.html) 🔗 |
+| `testing-strategy` | The test pyramid: for each risk, use the cheapest kind of test that would really show the problem | Every important scenario has at least one automated check, at the lowest level of the pyramid that can prove it. A mock does not prove that the parts work together | [The Practical Test Pyramid (Ham Vocke)](https://martinfowler.com/articles/practical-test-pyramid.html) 🔗 |
 | `testing-strategy` | The kind of a test does not tell you how far you can trust it. Does the expected result come from somewhere else than the code? Would the test notice a mistake? | Compare a migration or a rewrite with the old version. Test open input with property tests or fuzzing, and closed sets with an independent list of what is allowed. Break the code on purpose, and see that the important tests fail for the right reason. There is no fixed limit for the mutation score | In the skill: [core rules](../skills/testing-strategy/SKILL.md#core-rules), [breaking the code on purpose](../skills/testing-strategy/references/run-killing-mutation-walk.md), [closed sets](../skills/testing-strategy/references/design-closed-contract-oracles.md), [checks of the architecture](../skills/testing-strategy/references/fitness-functions.md) |
 | `test-artifact-management` | A test case is worth keeping. It is linked to the code of its tests, and it has a status | Tests name their cases. When a case is retired, its tests go too; they are not just skipped | [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/) 🔗, level 1, is the starting point for security cases |
 | `defect-diagnosis` | A human mistake is a symptom. Look for the place where it could have been prevented | "Somebody was careless" is no root cause. An incident gets a postmortem without blame, and the repair closes the gap in more than one place | [Google SRE on postmortems](https://sre.google/sre-book/postmortem-culture/) 🔗; the 5 Whys from the Toyota Production System |
