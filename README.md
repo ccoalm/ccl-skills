@@ -38,7 +38,8 @@ The question didn't ask for a fix, so the full install did more than was asked. 
 **One week on a real product.** A maintainer of these skills builds a product with them, in five private repositories. From 17 to 24 December 2026, 411 changes merged there could be matched to agent sessions:
 
 - **321 were reviewed by another AI model before the merge**, mostly by Codex, and some by OpenCode, Kimi or Gemini. In 174 of these changes, the review reported at least one serious problem.
-- **Most of the problems we followed up were fixed.** We picked 60 single problems at random. The agent accepted and fixed 46 of them before the merge, rejected 2 as wrong and left 3 open. For the other 9, the fix came later or the records are unclear.
+- **Most of the problems we followed up were fixed.** We picked 60 single problems at random. The agent accepted and fixed 46 of them before the merge (29 in running code, 14 in plans or documents, 3 in tests), rejected 2 as wrong and left 3 open. For the other 9, the fix came later or the records are unclear.
+- **This doesn't show fewer defects later.** Nearly every larger change shows some trace of a review, so there is no clear group without one to compare with.
 
 The repositories are private, so you can't check these numbers, and there is no second version built without the skills. [How we counted](docs/demo.md#one-week-on-a-real-product).
 
@@ -97,7 +98,7 @@ Other tools support fewer of these controls. Codex asks you to approve the hooks
 
 **It costs time and money.** On the four tasks we tried, the full install cost about two to six times as much, and most runs took several times as long. The question about CI above was at the top of that range. For quick questions and small edits, that is often not worth it.
 
-**Your code may go to another AI provider.** After a code change, the agent is told to have another AI model review it without waiting for you to ask. The reviewer can be Claude Code, Codex, Gemini (through Antigravity's `agy`), Grok, Kimi or OpenCode, whichever you have installed, but never the model family that wrote the change. The change goes to that reviewer's provider. Tell the agent first if your code must not leave your current provider. That is an instruction to the agent, not a technical block.
+**Your code may go to another AI provider.** After a code change, the agent is told to have another AI model review it without waiting for you to ask. The reviewer can be Claude Code, Codex, Gemini (through Antigravity's `agy`), Grok, Kimi or OpenCode, if you have a supported version installed, but never the model family that wrote the change. The change goes to that reviewer's provider. Tell the agent first if your code must not leave your current provider. That is an instruction to the agent, not a technical block.
 
 ### Uninstall
 

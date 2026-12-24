@@ -84,6 +84,10 @@ Reviewers can be wrong, so we picked 60 of the serious findings at random. Two A
 | Rejected as wrong | 2 |
 | Not recorded, or the two models disagreed | 8 |
 
+Of the 46 fixed before the merge, 29 were in running code, 14 in plans or documents and 3 in tests.
+
+**Did reviewed changes need fewer fixes afterwards?** We can't tell, because there is no clear group without a review. A change without a result line may still have been reviewed, for example with an older script. We checked 96 larger changes without a result line, merged between 24 November and 21 December: 88 show another trace, such as a call to a reviewer or the review skill being loaded.
+
 - **97 changes are left out.** The session logs mention them, but the sessions were recorded under another branch or folder, so our rule could not tie them to the change.
 - **"Serious" is the reviewer's own rating**, P0 or P1 on a scale from P0 to P3.
 - **You can't check these numbers.** The repositories are private, so only totals are published.
