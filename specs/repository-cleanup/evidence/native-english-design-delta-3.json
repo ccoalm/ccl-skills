@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Remove the same false contract-ownership sentence from the backend handbook to settle the open item",
+      "file": "docs/backend-dev-handbook.md",
+      "line": 31,
+      "body": "This change removes `\"The side whose boundary changes owns the contract.\"` from `docs/platform-infra-handbook.md:37`, where the remaining sentence now matches `skills/software-architecture/SKILL.md`, but leaves the exact same false sentence verbatim at `docs/backend-dev-handbook.md:31`—the exact path and line cited in the previous pass's P2 finding and cross-linked from `docs/platform-infra-handbook.md:103` (without git history before `5d82b8ea`, I could not confirm whether line 31 was touched in the earlier pass or pre-existed it, only that the cited line remains unchanged). In a failing scenario where a TypeScript web or Flutter mobile client (discussed immediately below on line 33) or a cross-language consuming service in Python or Node.js modifies its adapter boundary against a Go or Python backend service, following `docs/backend-dev-handbook.md:31` literally lets the side whose boundary changed claim ownership of the shared contract and fork or redefine DTOs/wire shapes instead of deriving from the shared contract source owned by the backend or central IDL owner as required by `skills/software-architecture/SKILL.md`, `skills/platform-service-connectivity/references/protobuf-http-contract-signals.md`, and `docs/feature-delivery-handbook.md:77`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "5d82b8eaea12ac816c465330ed8cb6a2e9ca3929",
+  "head": "da97b010b54cee24163265c465a63ce28ea3a114",
+  "candidate_digest": "e33686be861058f0d0c0e4c018f88846dc4202197fe5c5d6ceca2353200a8bef",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "213f7bf834bb4d79cf08e6341ed4a231042c495f2da0464294e8a12ec29389d0",
+  "elapsed_seconds": 147.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 147.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T09:11:49+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T091149Z-review-78464.txt"
+}

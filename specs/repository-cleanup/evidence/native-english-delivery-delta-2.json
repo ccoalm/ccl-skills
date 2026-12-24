@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Qualify sole-requester sign-off with resource ownership and platform-approval checks",
+      "file": "docs/technical-review-handbook.md",
+      "line": 68,
+      "body": "The added sentence \"If nobody is named, that is the person who asked for the work.\" allows more than `skills/product-rd-workflow/references/design-review-gate-mechanics.md`, which binds sole-requester sign-off to `agent-context/session-policy.md` (\"The requester is the only accountable person\"). Under that authoritative rule, the requester is the sole signer only when no other person or team is named in the request, repository contract (`AGENTS.md`, `CODEOWNERS`, collaboration rules), or task material, no platform rule requires another person's approval, and every involved resource belongs to the requester; any counterexample (customer data, another team's production environment, a third-party account, or a platform approval rule) makes it a team setting. In a failing scenario where a requester asks for a high-risk money, permission, or data-isolation change touching customer data or a shared production environment in a repository that does not explicitly name an owner, following this handbook sentence lets the requester self-sign-off before merge or launch instead of requiring team or resource-owner approval."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "721cab1032d59a7ada51f2911f89b7d9810514be",
+  "head": "90d8de4dc501c50744b3ecadce4a24a11877ae33",
+  "candidate_digest": "e95ca0def05d08602062e45ee925e3906398e313dcc4446f1a0775352d4ddbba",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "d23eeb34e028d61feb5131488dad2361f8016369f2220b96162c5c9708881796",
+  "elapsed_seconds": 165.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 165.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T08:51:56+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T085156Z-review-3633316.txt"
+}

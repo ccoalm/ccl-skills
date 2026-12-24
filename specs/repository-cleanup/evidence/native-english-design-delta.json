@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Scope canary shares and shadow copies to the parent lane, not all traffic",
+      "file": "docs/platform-infra-handbook.md",
+      "line": 84,
+      "body": "Replacing \"a share of the parent's traffic, and a shadow lane gets copies of it\" with \"a share of all traffic, and a shadow lane gets copies\" broadens percentage canaries and shadow mirrors beyond their parent lane. Both `skills/platform-release-engineering/references/env-and-lane-matrix.md` (`traffic_weight` applies only to canary/shadow subsets within a parent, such as `parent: prod`) and `skills/platform-service-connectivity/references/multi-env-routing.md` (which scopes canary weight splits to `<lane-header>: exact: prod` and mirrors `lane-prod` traffic to `lane-shadow`) restrict canary shares and shadow copies to the parent lane's traffic. In a shared multi-lane cluster running `prod`, `staging`, per-developer (`dev-*`), and ephemeral CI test lanes, an engineer following line 84 can attach a weighted canary split or shadow mirror to all incoming requests without matching the parent lane, sending non-prod traffic into `prod-canary` or `prod-shadow`, breaking lane isolation, and contaminating canary SLI promotion checks."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "0b23fbee70bea3b57255aadc8de2a2ac9d6a6304",
+  "head": "b39dda0ee7deca8e6367d81ed92a549515dca782",
+  "candidate_digest": "9d822bb3f5ffd6622930085c68d1ed3f7d597ffb651c3e11d22d6634d556dca3",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "cb9456f5cc7eab37d4440b677030c71b5af11fa8cd8999d0411fd0f9dc2bc538",
+  "elapsed_seconds": 171.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 171.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T09:01:26+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T090126Z-review-3932866.txt"
+}

@@ -1,0 +1,166 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve all three low-risk self-acceptance categories",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 99,
+      "body": "The old handbook matched `skills/product-ui-ux-design/references/delivery-contract.md` by allowing author self-acceptance only for fully deterministic, low-risk `copy-only`, `narrow-visible`, or `current-source conformance` slices. Rewriting this to \"low-risk copy, or a narrow change that makes something match its current source\" both narrows and weakens the rule: an author is wrongly blocked from self-accepting a low-risk deterministic narrow fix that is not pure source conformance or a non-narrow deterministic current-source conformance fix, while dropping \"low-risk\" from the second branch lets a reader self-accept a high-risk narrow conformance change (such as permissions, money, or destructive actions) that `delivery-contract.md` requires a user or independent design owner to decide."
+    },
+    {
+      "severity": "P1",
+      "title": "Fix wrong explanation of release-coordination watchers",
+      "file": "docs/platform-infra-handbook.md",
+      "line": 20,
+      "body": "Changing \"handoff to the watcher\" to \"the handoff to the person who watches the release\" misdefines \"watcher\" against `skills/release-coordination/SKILL.md` and `skills/release-coordination/references/watcher-discipline.md`, where watchers are bounded, read-only automated polling processes for long CI, build, deploy, or rollout waits rather than humans, whereas human release-period duty belongs to `platform-release-engineering`. A reader following this line will route human release-duty handoffs to `release-coordination` and miss `release-coordination`'s bounded read-only polling and reconciliation rules."
+    },
+    {
+      "severity": "P2",
+      "title": "Fix added definition of a lane to match logical routing and parent fallback",
+      "file": "docs/platform-infra-handbook.md",
+      "line": 84,
+      "body": "The added sentence \"A lane is a labeled group of running instances that gets its own share of the traffic\" contradicts `skills/platform-service-connectivity/SKILL.md` (R3) and `skills/platform-release-engineering/references/env-and-lane-matrix.md`. A lane is a logical traffic-isolation label and deploy target whose per-developer or ephemeral test instances typically cover only changed services while falling back to a parent lane for unchanged services, and only canary or shadow subsets carry a traffic weight—per-developer and test lanes receive only explicitly header-tagged requests, while shadow lanes receive mirrored copies whose responses are discarded. A reader following this definition could deploy full service stacks for every dev lane or assign live percentage traffic shares to a dev or test lane, leaking production traffic."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore retry-side idempotency prohibition beyond writes",
+      "file": "docs/platform-infra-handbook.md",
+      "line": 97,
+      "body": "Rewriting \"**Retries need idempotence**: each retry of a cross-service call or write can repeat its side effects, so writes must be idempotent\" to \"**Make writes idempotent if they can be retried.**\" narrows the rule to writes and drops the requirement in `skills/platform-service-connectivity/references/retry-timeout-circuit-breaker.md` not to retry non-idempotent operations at all. When calling a downstream or third-party side-effecting RPC that is not a write or cannot be made idempotent by the caller, a reader following the new wording is no longer warned to disable retries on that call."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not narrow post-release branch resets to only dev and test",
+      "file": "docs/platform-infra-handbook.md",
+      "line": 48,
+      "body": "Replacing \"reset afterwards\" with \"reset the dev and test branches afterwards\" (here and on line 20) narrows `skills/release-coordination/SKILL.md` (\"Reset dev/test-like branches\") and `skills/release-coordination/references/post-release-env-reset.md` (\"every environment branch to reset\"). In a repository that also maintains `pre`, `staging`, or other integration environment branches, a reader following the handbook could omit those branches from the post-release `--force-with-lease` reset and SHA equality check."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct explanation of what focused producer tests check",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 42,
+      "body": "The added sentence \"The last point means that a producer uses the list of consumers and the states from the contract and does not keep its own\" misstates `skills/product-ui-ux-design/references/delivery-contract.md` and the backend producer skills (`go-microservice-dev`, `python-service-dev`). The delivery contract does not contain a project's list of consumers—it defines the canonical consumer-universe classification rules and terminal-status rules, and the focused tests verify that producer *skills* point to `delivery-contract.md` rather than defining local classification or status branches. A reader following this gloss could look in `delivery-contract.md` for a consumer list instead of proving consumers from manifests or build targets, or misunderstand what the mutation test guards against when editing a producer skill."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not narrow adaptation requirements to screen sizes",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 78,
+      "body": "Replacing `adaptation` and `state/adaptation matrix` with \"every state and how each adapts to screen sizes\" (and similarly \"a layout that adapts to screen sizes\" on line 26 and \"states and screen sizes\" on line 68) narrows `skills/product-ui-ux-design/SKILL.md` and `delivery-contract.md`'s `adaptation_matrix`, which explicitly include container/window constraints, text scaling, localization, input modes (keyboard/touch/pointer), collapse rules, safe areas, on-screen keyboards, and orientation. A designer drafting a brief from this handbook could cover only responsive screen breakpoints and omit container resizing, text scaling, localization overflow, or keyboard/safe-area adaptation."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve sibling-set scope and state geometry for render-defect sweeps",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 136,
+      "body": "Rewriting \"For render-class defects (overflow, clipping, wrong paint order, state geometry and so on), you must render the sibling set again\" to \"For defects in rendering, such as overflow, clipping, wrong paint order or states that change the layout, render the related screens again\" narrows both the defect class (`state geometry` becomes only states that change the layout) and the sweep target (`sibling set` becomes only related screens). Under `skills/product-ui-ux-design/SKILL.md`, the sibling set includes sibling consumers and sibling states; re-rendering only the default state of related screens leaves identical overflow, clipping, or state-geometry defects undetected in other states of the same screen or in sibling consumers of a shared component."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve inference producer scope and client decision-flow check",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 51,
+      "body": "Replacing \"backend/config/content/inference\" (line 21) and \"changes on the backend or inference side\" (lines 51 and 53) with \"backend or model\", and rewriting \"does not alter any client's presentation or decision flow\" (line 56) to \"does not alter what any client shows or how its users decide\", narrows the contract trigger and shifts the exemption test. Under `delivery-contract.md`, inference-layer changes to prompts, RAG pipelines, model routing, or remote config/CMS are covered even when the underlying model does not change, and the exemption requires proving no client can render or react to the change (its offered actions or branching paths, not subjective user decisions); a prompt, routing, or capability-flag change that alters client branching without changing model weights or initial copy could wrongly skip the contract."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep copy-only light-path eligibility as a necessary condition",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 121,
+      "body": "Changing \"A copy-only change may take the light path **only if** it stays within the same component, render slot or output field, and does not change conditional logic, hierarchy, states, interaction, navigation or semantics\" to \"You may take a lighter path **if** the text stays in the same component, place or output field, and the change does not touch...\" turns a necessary condition into a sufficient one. This both conflicts with line 125 (which still requires the full contract for errors, auth, amounts, destructive actions, permissions, legal compliance, and AI disclosure even when the `if` condition holds) and weakens the prohibition against taking the light path when text moves render slots or alters hierarchy, states, or semantics."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish separate client members from separate delivery records for composite hosts",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 24,
+      "body": "Rewriting \"you cannot merge them into one client member\" as \"You cannot merge them into one record\" contradicts line 48 (\"shares one delivery record\") and `delivery-contract.md`, where composite-host content and shell layers live inside one shared delivery record as separate keyed members of `client_record_set`. A reader handling a WebView or Electron change could create two disconnected delivery records instead of two keyed members in one shared record, breaking Phase 1's combined binding set and sufficiency judgment."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep dirty-bundle scope for result-affecting ignored files and base-SHA format",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 107,
+      "body": "Rewriting \"a dirty-bundle digest with the full base SHA, ...\" to \"for uncommitted work, a digest of the full base SHA, ...\" drops the `dirty-bundle` term, implies the base SHA is only hashed inside the digest rather than carried alongside it (`dirty-bundle-v1:<full-base-commit-hex>:<64-hex-bundle-digest>`), and frames the rule as only for \"uncommitted work\". Under `delivery-contract.md`, even a checkout with no uncommitted tracked edits cannot use a plain `commit` or `tree` binding if a result-affecting ignored file inside the checkout (such as a generated file, local config, or fixture) influenced the run; a reader with a clean `git status` could wrongly record a plain commit SHA."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep state_matrix and behavior_contract descriptions and author obligations complete",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 140,
+      "body": "The added explanations \"`state_matrix`, which lists the states that apply, and `behavior_contract`, which says what each action does. They add outcomes that are uncertain, recovery, and protection against submitting twice\" omit required contents from `delivery-contract.md` (`state_matrix` also requires reasons for non-applicable states; `behavior_contract` also covers routes, session/auth cleanup, destructive semantics, optimistic reconciliation, return values, and preserved behavior), turn the directive to use those fields to add uncertain-finality/recovery/duplicate-submission coverage into a passive claim that the fields add them, and narrow \"repeated submission\" to \"submitting twice\". A reader relying on this summary could omit preserved-behavior or optimistic-reconciliation rules in a high-risk flow."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not narrow scenario risk lenses to high-risk situations",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 19,
+      "body": "Replacing \"the lenses ... for scenario risk\" with \"what high-risk situations need\" narrows `skills/product-ui-ux-design/references/design-execution-checklist.md`'s `Risk lenses`, which cover routine product surface scenarios such as analytics, complex creation, resource management, community/social feeds, and operational workspaces as well as trust/finance/permission flows. A reader working on an analytics or creation surface could skip loading the matching scenario lens assuming it applies only to high-risk workflows."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve sequential multi-screen redesign scope",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 115,
+      "body": "Changing \"Even in a systematic redesign, or one across several screens in a row, build a complete slice for each screen\" to \"A redesign of several screens still handles **each screen completely**\" drops single-screen follow-up tasks in a sequential redesign (`delivery-contract.md`: \"a sequence that uses one redesigned screen as the direction for later screens\"). An engineer redesigning one follow-up screen in a separate PR based on an earlier reference screen could treat it as outside \"a redesign of several screens\" and reskin the old layout instead of re-deriving its full information architecture and slice."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not reduce visual conformance recording to claiming a match",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 11,
+      "body": "Replacing \"record the design source and consistency\" with \"record where the design comes from and that the result matches it\" contradicts `skills/product-ui-ux-design/SKILL.md` and `delivery-contract.md` (`visual_conformance`), which require recording whether each treatment matches the source, records a named divergence, or falls under `design-freedom` where the source is silent. A reader implementing a settled design where a detail diverges or is unspecified by the source could either misreport it as matching or omit the required divergence/design-freedom entry."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not instruct readers to passively wait for feature-risk-router tags",
+      "file": "docs/platform-infra-handbook.md",
+      "line": 98,
+      "body": "Rewriting \"once feature-risk-router has tagged them, do the scenario matrix and the drill\" as \"wait for the tags from `feature-risk-router`\" makes risk tagging sound like an external prerequisite to wait on, whereas `skills/feature-risk-router/SKILL.md` requires the agent or author to run classification proactively on objective high-risk change shapes. An agent reading this rule could stall waiting for external tags instead of invoking `feature-risk-router` itself."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve edit-guard coverage of worktrees checked out on the default branch",
+      "file": "docs/worktree-isolation-handbook.md",
+      "line": 19,
+      "body": "Replacing \"The edit guard refuses such edits\" with \"The edit guard refuses edits in a main checkout\" narrows the guard's documented scope in `skills/worktree-isolation/SKILL.md`, which refuses edits both in every main checkout (regardless of branch) and in any separate worktree that has the default branch checked out. A reader who creates a separate worktree still on `main` could wrongly expect the edit guard not to apply there."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not claim a misplaced bare git commit produces no message",
+      "file": "docs/worktree-isolation-handbook.md",
+      "line": 29,
+      "body": "Changing \"the commit silently lands in the main checkout, on the **wrong branch**\" to \"usually lands in the main checkout, on the **wrong branch**, without any message\" is inaccurate because `git commit` still prints its normal commit output—it just emits no error or warning about the reset working directory. A reader who sees normal `git commit` output could assume the warning does not apply and fail to notice the commit landed on the wrong branch."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "17170fb43d86908a0cebd976c2efd88be2c70840",
+  "head": "6568534076b044ca2d79f7dfa602f549d6f2c03b",
+  "candidate_digest": "9f05ea082be5591f8a28634c549157c142f66fd1e343f66143b835dacfbc9bb7",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "61786fea38312b1fad11d2c4bb581e624588af6f4f44891cd4be9cabc1d0931f",
+  "elapsed_seconds": 373.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 373.3,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T08:26:43+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T082643Z-review-2677508.txt"
+}

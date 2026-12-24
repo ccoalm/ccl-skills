@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Scope sole-requester preconditions to the unnamed-owner fallback instead of barring a named requester from signing",
+      "file": "docs/technical-review-handbook.md",
+      "line": 68,
+      "body": "The new sentence states that \"The person who asked for the work can be the one who signs only if nobody else is named as responsible, no platform rule requires someone else's approval, and everything the change touches belongs to them: no customer data, nobody else's production environment, no third-party account.\" Under `agent-context/session-policy.md` (\"The requester is the only accountable person\"), those conditions govern only when the automatic sole-accountable-requester default applies, and any counterexample \"makes it a team setting, and the skill text applies as written\"—it does not disqualify the requester from signing off under `skills/product-rd-workflow/references/design-review-gate-mechanics.md` (\"Human/team sign-off\") when they are explicitly designated as the responsible owner. In a failing scenario where `AGENTS.md` or `CODEOWNERS` names Alice as the accountable owner of a billing service that handles customer data or a third-party payment account (with no other named owner and no platform rule requiring a second approver) and Alice asks an agent to make a high-risk billing or permission change, following this handbook sentence literally bars Alice from signing off before merge or launch because the change touches customer data or a third-party account, adding a restriction that neither the session policy nor the design review gate defines."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "90d8de4dc501c50744b3ecadce4a24a11877ae33",
+  "head": "6bf1dc49040de081414a66ab46846624e5caf783",
+  "candidate_digest": "50a4effd55f522feb520a7585520149ec2937937eb5fb67a2cb85db8c832d674",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "b8c6a4145367d074588ab0b4492a53ee609fd8512bb84935c8f7f91d714d59b2",
+  "elapsed_seconds": 248.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 247.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T08:58:52+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T085852Z-review-3756342.txt"
+}

@@ -5,103 +5,101 @@ description: "Decide what this version changes and what it leaves out. Triggers:
 
 # Requirement Scope
 
-Once the direction is set, define the boundary of the change: what this round changes and does not change, who is affected, what it depends on, how many versions it takes, and how much you are willing to spend. Use this skill when the question is which objects are affected or what can wait.
+Use this skill once the goal is settled and the open question is how far the change should go: what it touches, what can wait, what it depends on, how to split it into versions, and how much time it is worth. The result is a scope table that someone else can review and approve.
 
-## Hard rules (read first; they apply throughout)
+## Rules
 
-1. **P0 core in/out is closed by `human-decision`.** The agent must not decide it, and must not decide the product goal, the core path, the cost level or acceptance commitments either.
-2. **As-is evidence does not settle the should-be scope.** Descriptive evidence such as code, data and architecture cannot decide by itself whether this round changes something.
-3. **The boundary must be reviewable.** Write in/out as behavior boundaries. Never use a vague label that nobody can judge, such as "improve the experience".
-4. **First decide whether appetite applies, then record the investment and tradeoffs.** [Shape Up's appetite](https://basecamp.com/shapeup/1.2-chapter-03) adjusts the scope to a fixed investment. Not every table of affected scope needs one.
-   - When the task asks for an investment decision, or an investment limit already applies, record the confirmed limit and the scope that can give way when it is exceeded. While the tradeoff is undecided, keep the known limit, mark the unknown sub-items `open`, and go on to deliver the other fields. Never cut core scope, lower existing acceptance requirements or promise a date on your own.
-   - Fill in a manual fallback only when business continuity, degradation or an approved decision really needs one. When it does not, write the reason; do not invent a manual takeover to fill the table.
-   - When the task only lists what is affected and involves no investment decision, you may record the appetite as `not-applicable`, based on the boundaries of the task. If the user asks you to leave out details, do so in what you show, and keep confirmed constraints and undecided items in the closure table. Leaving something out of view does not withdraw a constraint or close an undecided commitment.
-5. **Fill only your part of the closure table.** The only canonical text is `requirement-doc-writer/references/requirement-closure-contract.md`. This skill fills version, scope, appetite, dependencies and acceptance by the sub-items of each compound field, and records the derivation, decision authority and decision evidence for each. It may fill automatically only a single low-risk, reversible, non-core detail of display or wording, with `bounded-agent-policy` as decision_authority and an approved policy that you can cite. **While any applicable sub-item is open, the compound field and the whole row stay open/blocked.**
-6. **"Non-goal" here is at change level:** objects that this round explicitly does not change, postpones, keeps compatible or need not migrate. "Which goals this round does not pursue" is at intent level and belongs to `requirement-intent`. In the same way, "acceptance" here means the acceptance boundary of each slice and what acceptance does not cover, not the pass/fail condition of a feature.
+1. **A person decides what the core of P0 includes and leaves out.** Lay out the options and what each one costs, and say which you recommend, but do not choose. Mark this decision `human-decision` in the table. The product goal, the core path, the level of cost and any commitment about acceptance are not yours to decide either.
+2. **How the system works today does not tell you what should change.** Code, data and architecture show what exists. They cannot settle whether this version should change it.
+3. **Describe scope as behavior that a reviewer can check.** "Users can export up to 1,000 orders as CSV" is a boundary. "Improve the experience" is not.
+4. **Decide whether there is a limit on how much time or money to invest, and record it if there is.** Shape Up calls this limit an [appetite](https://basecamp.com/shapeup/1.2-chapter-03): you first fix how much to spend, then fit the scope to it.
+   - If the user asks for an investment decision, or a limit already applies, record the confirmed limit and what will be cut if the work runs over. If nobody has decided what to cut, keep the limit, mark the missing part `open`, and finish the rest of the table. Never cut core scope, lower an acceptance requirement or promise a date yourself.
+   - Add a manual fallback only when the business has to keep running without the feature, when it has to degrade gracefully, or when an approved decision calls for one. Otherwise say why none is needed; do not invent one to fill the table.
+   - If the user only wants to know what a change affects, and there is no investment to decide, you may set the appetite to `not-applicable`. Give the reason, based on what the task covers.
+   - If the user asks for a short version, leave details out of what you show them, but keep every confirmed constraint and open decision in the closure table. Hiding a constraint does not remove it, and hiding an open decision does not settle it.
+5. **Fill in only your part of the closure table.** The four requirement skills share this table. It has one row per requirement, and shows what is settled, who settled it and on what evidence. Its only definition is `requirement-doc-writer/references/requirement-closure-contract.md`.
+   - Your fields are version, scope, appetite, dependencies and acceptance. Each field has several parts. For each part, record how you arrived at the value, who had the authority to decide it, and the evidence of that decision.
+   - You may settle a part yourself only if it is a single detail of display or wording, low-risk, reversible and outside the core, and only if an approved policy that you can cite allows it. Then set its `decision_authority` to `bounded-agent-policy`.
+   - As long as any part that applies is open, the field and its whole row stay `open` or `blocked`.
+6. **Two words mean something different here than in `requirement-intent`.** Here, a *non-goal* is something that this version deliberately leaves unchanged, postpones, keeps compatible or does not migrate. A goal that this version does not pursue belongs in `requirement-intent`. Here, *acceptance* says what must be true when each version slice is accepted and what acceptance does not cover. It is not the pass/fail condition of a single feature.
 
-### Security four questions (a match blocks)
+### Security four questions
 
-When the scope touches identity, billing, quota, tenant or user isolation, permissions, deletion or overwriting, the scope table must record the answer to each of the security four questions, and **the negative cases go into the acceptance scope**. When nothing matches, record "no security-sensitive input" explicitly.
+Answer these questions whenever the scope touches identity, billing, quota, tenant or user isolation, permissions, deletion or overwriting. The scope is not finished until all four answers are in the scope table and the negative cases, which check that misuse is refused, are in the acceptance scope. If it touches none of these, write "no security-sensitive input". Never write that when it does touch one.
 
-On a match:
+1. Read `requirement-doc-writer/references/security-four-questions.md` first. It holds the exact questions and says where this skill records the answers. Do not answer from memory or from a summary.
+2. Answer each question, and name `security-four-questions.md` in the scope table as the file you worked from.
+3. Ask `feature-risk-router` to rate the risk and choose the gates. When the work enters the delivery plan, return to `product-rd-workflow`.
 
-1. You must read `requirement-doc-writer/references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where this skill's answers go.
-2. Answer the questions one by one, and name in the artifact the canonical file your answers are based on, `security-four-questions.md`.
-3. Answering from memory or from a paraphrase, not naming the source, and recording "no match" after a match are all violations.
-
-**If you cannot read the file** (no file-reading tool in this session, file missing, read failed), never claim that you read it. Do this instead:
+If you cannot open the file, do not say that you read it:
 
 - Write `basis: unavailable (<reason>)`.
-- Answer as well as you can from the always-on reflex, mark this section `interim` and write down what would lift that.
-- Hand the gap and its risk tags to `feature-risk-router`. The risk owner decides whether to accept a **postponement**. That accepts a delay, not a closure: before this section is formally closed, the canonical file must really be read and every question answered again. Neither the agent nor whoever raised the requirement may declare it closed.
+- Answer as well as you can from the short version in `agent-context/session-start.md`, mark the section `interim`, and say what would complete it.
+- Pass the gap and its risk tags to `feature-risk-router`. The risk owner may agree to a delay, but a delay does not close the section: someone still has to read the file and answer every question again. Neither you nor the person who asked for the change can declare it closed.
 
-The always-on reflex is in agent-context/session-start.md "Security four questions". This section only says where the answers go in this artifact and who takes over.
+## Steps
 
-After a match, first let `feature-risk-router` rate the risk and choose the gates. When the work enters the delivery plan, return to `product-rd-workflow`.
+1. Start from the clarified requirement or the facts in the baseline, and cite them. If a fact about the current system is missing, mark it unconfirmed, say how to find it, and carry on. Send the work back to `requirement-baseline` only when the user wants an inventory of the current system, or when too much is missing to produce a useful table. In the second case, ask the user to decide.
+2. List what the change affects. Go through the users and flows, then the ten kinds of affected object in the table below, one at a time.
+3. Write what is in and what is out (rules 2 and 3).
+4. Split the work into versions. List P0, later versions, migration, compatibility, and rollback or graceful degradation separately. Decide whether an appetite applies (rule 4).
+5. Note the dependencies and risks, including anything that triggers the security questions, work that other teams or systems must do, and risks to data.
+6. Update the closure table (rule 5).
+7. Write the acceptance scope: for each slice, a condition that can pass or fail and what acceptance does not cover. Add a negative case for each security-sensitive item.
+8. Say what comes next: a risk review, the PRD, the development plan, the test strategy or test cases.
 
-## Output
+## What the scope table contains
 
 | Part | Content |
 | --- | --- |
-| In scope | Users, objects, flows, rules and UI/API/data results that this round must change |
-| Out of scope (change-level non-goals) | What is explicitly unchanged, postponed, kept compatible or need not migrate |
-| Affected objects | Roles, pages, entry points, APIs, data, operating rules, notifications, reports, permissions, documents |
-| Version slices | MVP, later versions, migration/compatibility slices, rollback/degradation boundary |
-| Appetite / timebox | Whether it applies and why; if it does, the confirmed investment limit, what gives way when it is exceeded, and the fallback where one is needed |
-| Dependencies | Upstream decisions, external systems, data preparation, design, and actions by legal, operations or support |
-| Risks | Permissions, isolation, billing/quota, deletion/overwriting, data migration, release complexity |
-| Acceptance scope | For each slice, the observable acceptance boundary and what acceptance does not cover |
-| Requirement closure table | Version, scope, appetite, dependencies and acceptance boundary, as the shared contract says |
+| In scope | The users, objects, flows and rules that this version must change, and the results in the UI, API or data |
+| Out of scope | What this version deliberately leaves unchanged, postpones, keeps compatible or does not migrate |
+| Affected objects | Roles, pages, entry points, APIs, data, operating rules, notifications, reports, permissions and documents |
+| Version slices | The MVP, later versions, migration and compatibility work, and how far the change can be rolled back or degrade gracefully |
+| Appetite / timebox | Whether one applies and why. If so, the confirmed limit, what will be cut if the work runs over, and any fallback that is needed |
+| Dependencies | Decisions made upstream, external systems, data preparation, design, and work by legal, operations or support |
+| Risks | Permissions, isolation, billing or quota, deletion or overwriting, data migration, and release complexity |
+| Acceptance scope | For each slice, what can be observed when it is accepted, and what acceptance does not cover |
+| Requirement closure table | Version, scope, appetite, dependencies and acceptance boundary, as the shared contract defines them |
 
-## Workflow
+## Before you call it complete
 
-1. Fix the goal and the input: cite the clarified requirement or the facts from the baseline. A missing as-is fact does **not** send you back to `requirement-baseline` automatically. Mark it as unconfirmed, write down the gap and how to get the fact, and go on to deliver the scope table. Hand it back only when the user asks for a list of how things work today, or when the gap is so large that the scope table cannot stand; the second is a decision, not something for the agent to judge.
-2. List the affected objects: go through users, flows, UI/API, data, permissions, operations and documents one by one.
-3. Write the in/out scope by hard rules 2 and 3.
-4. Slice the versions: list P0, later versions, migration, compatibility and rollback/degradation separately. Judge and fill in appetite by hard rule 4.
-5. Mark dependencies and risks: pull out matches of the security four questions, dependencies on other teams and systems, and data risks.
-6. Update the closure table (hard rule 5).
-7. Write the acceptance scope: a pass/fail condition for each slice, what acceptance does not cover, and the negative cases for every security match.
-8. Route the next step: risk gate, PRD, development plan, testing strategy or TC.
+If any of these is missing, call the result `interim`:
 
-## When to use another skill
+- Everything in and out of scope is a behavior that a reviewer can check.
+- You went through all ten kinds of affected object (roles, pages, entry points, APIs, data, operating rules, notifications, reports, permissions, documents) and wrote "none" where nothing is affected.
+- Every slice says what can be observed when it is accepted **and** what acceptance does not cover.
+- You decided whether an appetite applies. Each part that applies is decided or marked undecided, and "not applicable" has a reason. Open items are still visible, and they did not stop you from finishing the rest.
+- What the core of P0 includes and leaves out is marked `human-decision`, and you did not settle it yourself.
+- Fields and rows in the closure table with an open part are still `open` or `blocked`.
+- All four security questions are answered and the file you worked from is named, or the table says "no security-sensitive input". Every security-sensitive item has a negative case in the acceptance scope.
 
-- The direction is not set or the substance is unclear → `requirement-intent`.
-- A list of how things work today and which capabilities exist → `requirement-baseline`.
-- Risk rating, gradual rollout, choice of review and gates → `feature-risk-router`.
-- Implementation plan, release plan, lifecycle across stages → `product-rd-workflow`.
-- Choice of test layer, test matrix, CI gate → `testing-strategy`; structured TC / Feishu Bitable → `test-artifact-management`.
-- Drafting the complete PRD → `requirement-doc-writer` (only once the lifecycle has issued `PRD Ready`).
+## When another skill fits better
 
-## Completion criteria
+- The goal is not settled, or it is unclear what the requirement is → `requirement-intent`.
+- You need an inventory of what the system does today → `requirement-baseline`.
+- You need a risk rating, a gradual rollout, or a choice of reviews and gates → `feature-risk-router`.
+- You need an implementation plan, a release plan or work that spans several stages → `product-rd-workflow`.
+- You need to choose test layers, a test matrix or a CI gate → `testing-strategy`. For structured test cases or a Feishu Bitable → `test-artifact-management`.
+- You need the full PRD → `requirement-doc-writer`, once `product-rd-workflow` has issued `PRD Ready`.
 
-Each item can be checked. If one is missing, the result is `interim`, not complete:
+## Template
 
-- Every in/out item is a reviewable behavior boundary without vague labels.
-- All ten kinds of affected object (roles, pages, entry points, APIs, data, operating rules, notifications, reports, permissions, documents) were gone through one by one, and "none" is written explicitly where a kind does not apply.
-- Every slice has an observable acceptance boundary **and** a list of what acceptance does not cover.
-- Whether appetite applies was judged by hard rule 4. Applicable sub-items have a decision or an explicit undecided status, and "not applicable" has a reason. Unknown items are neither erased nor allowed to block the rest of the scope material.
-- P0 core in/out is marked `human-decision` and was not closed by the agent.
-- Where any applicable sub-item in the closure table is open, the compound field and the whole row stay open/blocked.
-- Security four questions: "no match" is recorded, or all four answers are given and the canonical file they are based on is named. The negative cases of every match are in the acceptance scope.
-
-## Output template
-
-Fill it in in the user's language.
+Write it in the user's language.
 
 ```text
 Change scope
 - Goal:
 - In scope:
-- Out of scope (change-level non-goals):
+- Out of scope (unchanged, postponed, kept compatible, not migrated):
 - Affected objects:
 - Version slices:
-- Appetite / timebox (whether it applies and why; if it does, the investment, the tradeoffs and the necessary fallback):
+- Appetite / timebox (does it apply, and why; if so, the limit, what will be cut, any fallback needed):
 - Dependencies:
 - Risks:
-- Acceptance scope (with what acceptance does not cover):
+- Acceptance scope (and what acceptance does not cover):
 - Requirement closure table:
-- Security four questions: no match / <all four answers>
-- Basis: <if you read it, write `security-four-questions.md`; if not, write `unavailable (<reason>)` and mark this section interim. Never leave it empty>
+- Security four questions: no security-sensitive input / <all four answers>
+- Basis: <the file behind the four answers: `security-four-questions.md` if you read it; otherwise `unavailable (<reason>)`, and mark this section interim. Never leave this empty when you give answers>
 - Next owner:
 ```
