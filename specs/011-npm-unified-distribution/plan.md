@@ -51,7 +51,7 @@ The CLI has five commands: `install`, `update`, `uninstall`, `doctor` and `help`
 | Channel | How it updates |
 | --- | --- |
 | Marketplace (Git source) | Claude refreshes the metadata when `autoUpdate` is true, then `plugin update`. Codex needs two steps, `marketplace upgrade` and `plugin add` |
-| npm (snapshot) | `npm i -g @ccoalm/ccl-skills@latest`, or `ccl-skills update`. `update` shows a dry run by default and changes something only with `--yes` |
+| npm (snapshot) | `npm i -g @ccoalm/ccl-skills@latest`, or `ccl-skills update`. `update` only shows a dry run unless you pass `--yes` |
 
 npm registers its snapshot as a marketplace at a **local path**. Claude's `autoUpdate` refreshes only Git sources, so an npm user who never runs the npm update stays on an old version and gets no warning. The README and the output of `doctor` both have to say this.
 
@@ -63,7 +63,7 @@ Splitting the package into three would solve neither problem. Each package's `do
 
 Both channels write to the same places on a host. Reporting a double installation does not prevent one channel from overwriting the other, so these rules decide who may write and delete:
 
-1. **Before writing,** `install` refuses if the target holds something npm did not put there, such as a marketplace installation or a file the user edited. The alternative is to save the file first so that it can be restored. A failed installation leaves existing files as they were, with nothing half written.
+1. **Before writing,** `install` refuses if the target holds something npm did not put there, such as a marketplace installation or a file the user edited. The plan also allowed saving the file first so that it could be restored; the CLI refuses. A failed installation leaves existing files as they were, with nothing half written.
 2. **npm writes to a directory of its own wherever the host allows it.** Uninstalling then never touches a shared path.
 3. **On a shared path, `uninstall` never deletes.** It keeps the files and reports them for the user to clean up. OpenCode's `~/.config/opencode/skills/` is the known case.
 4. **In its own directory, `uninstall` deletes a file only if its type and hash still match what was installed.** It keeps and reports a file that has changed, refuses paths outside the allowed roots and symbolic links, and removes a directory only when it is empty.
@@ -109,7 +109,7 @@ Results are from 2026-08-15. "Smoke" is `npm run smoke:host`, which runs the rea
 | A9 | Release chain | A tag triggers the CI publish job, and `npm view @ccoalm/ccl-skills` shows the package with provenance | **blocked at P6**: the workflow passes static checks; no tag, Trusted Publisher binding or publish has run |
 | A10 | Existing files survive | With marketplace and customized files already in place, those files are byte-identical after a failed install or an `uninstall` | satisfied |
 | A11 | `CCL_SKILLS_REPO` | a) a valid override is what gets installed; b) without one, the bundled files install offline; c) an invalid one fails before any write | satisfied: all three |
-| A12 | An outdated or tampered manifest deletes nothing it should not | a) a file changed after installation is kept and reported; b) so is a file the marketplace replaced, **including when the bytes are identical**; c) a path outside the allowed root, or a symlink, is refused; d) a forged entry inside the allowed root is still not deleted | satisfied |
+| A12 | An outdated or tampered manifest deletes nothing it should not | a) a file changed after installation is kept and reported; b) on a shared path, so is a file the marketplace replaced, **even when the bytes are identical**, because nothing there is ever deleted; c) a path outside the allowed root, or a symlink, is refused; d) a forged entry inside the allowed root is still not deleted | satisfied |
 
 If A1, A2 or A3 had failed to give a usable installation in a clean `HOME`, the rule was to stop and report; "it works on my machine" would not have counted.
 
@@ -130,7 +130,7 @@ If A1, A2 or A3 had failed to give a usable installation in a clean `HOME`, the 
 - Before the OpenCode correction: `npm test` 137/137, and `npm run test:pack` 9/9 on `ccl-skills-0.1.0.tgz` with integrity `sha512-FpFVHmdWIsU5+ALZ4XW96aalFQ3kS2bp34BXFlN45oo4ya1j6TANm9B3IDBdnRxZyEabuGD8OcUv6mX2qlM9ow==` and shasum `9a72de350622bdbf03ae0023f441343f942e5c44`.
 - After it: package tests 141/141, pack tests 9/9 and the smoke test on all three hosts. `git diff -- .codex-plugin hooks` was empty.
 - The smoke test ended with `three-host-smoke-passed`. It reports Codex hook trust as `pending-unverified` and the shared OpenCode files as `retained`. It proves that the Codex plugin is registered, not that Codex ran a hook.
-- Workflow YAML, `AGENTS.md` coverage, `check-ccl-skills.sh`, public sanitization, Markdown links and diff checks passed with no blocking finding.
+- Workflow YAML, `AGENTS.md` coverage, `check-ccl-skills.sh`, the scan for private information (`check-public-sanitization.py`), Markdown links and diff checks passed with no blocking findings.
 
 ## Phases
 
@@ -143,7 +143,7 @@ If A1, A2 or A3 had failed to give a usable installation in a clean `HOME`, the 
 | P5 | Release chain: a workflow triggered only by tags, actions pinned by SHA, Node 24, npm 11.5.1, OIDC, publish of the exact tarball that was tested, release guide | local candidate complete |
 | P6 | First publish | `blocked` |
 
-The plan itself landed through PR #1 (merge commit `15a89e9`, including the documentation fix `7038b93`), before any package code existed. The skill change on the same branch landed as `6965a18`, and `3dbb275` added the register row it owed. The implementation started from `dev@673fece`.
+The plan itself landed through PR #1 (merge commit `15a89e9`, including the documentation fix `7038b93`), before any package code existed. The skill change on the same branch landed as `6965a18`, and `3dbb275` added the row that every change to a shared skill needs in the source register. The implementation started from `dev@673fece`.
 
 ### What P6 needs
 
@@ -154,9 +154,9 @@ The plan itself landed through PR #1 (merge commit `15a89e9`, including the docu
 
 ## Risks
 
-| Risk | What was done, or stays |
+| Risk | Mitigation or accepted risk |
 | --- | --- |
-| Without Git metadata, the old CI build copied every file under the asset roots, including untracked ones such as `skills/*/scripts/__pycache__/`, and could have put them in a public package | The build fails when Git metadata is missing, unless it gets a verifiable list of tracked files |
+| Without Git metadata, the old CI build copied every file under the asset roots, including untracked ones such as `skills/*/scripts/__pycache__/`, and could have put them in a public package | The build fails when Git metadata is missing. The plan allowed an exception for a verifiable list of tracked files; `build-assets.mjs` has none |
 | The package grows with `skills/` | Accepted and not addressed here. Trimming the content per host is a later option |
 | OpenCode's event API may change | Rerun the runtime harness after an OpenCode upgrade |
 
@@ -164,7 +164,7 @@ The plan itself landed through PR #1 (merge commit `15a89e9`, including the docu
 
 ### The plan
 
-Four review chains with five rounds, all by `codex`, found six P1 problems. All six were accepted, and they shaped the ownership, override and build rules above. No round came back clean.
+Four review chains, five runs in all by `codex`, found six P1 problems. A chain is a review of one fixed candidate, here followed once by a challenge, a second review that tries to break the plan. All six problems were accepted, and they shaped the ownership, override and build rules above. No run came back clean.
 
 | Chain | Candidate SHA-256 | Findings |
 | --- | --- | --- |
@@ -190,11 +190,11 @@ The OpenCode hooks correction came after these reviews. It required a review and
 
 No model reviewed the code after the last five fixes; that limit had been declared beforehand. The conclusion rests on how each finding was handled and on the deterministic tests.
 
-The fixes that still explain the code:
+Fixes that explain why the code is the way it is:
 
-- **Release.** The tarball and its metadata are verified again right before publishing, the tag must be in the history of the default branch, and `release.json` covers the compiled JavaScript as well as the assets. The rule for stable versions fails before the build starts, and the Makefile tells a package that does not exist (E404) from a registry failure.
-- **Several hosts at once.** After a partial result or an interrupt, the CLI stops writing to further hosts and keeps the stronger exit code. A cleanup failure is reported as `partial`.
+- **Release.** The tarball and its metadata are verified again right before publishing, the tag must be in the history of the default branch, and `release.json` covers the compiled JavaScript as well as the assets. A version that is not a plain `MAJOR.MINOR.PATCH` fails before the build starts, and the Makefile tells a package that does not exist (E404) from a registry failure.
+- **Several hosts at once.** After a partial result or an interrupt, the CLI stops writing to further hosts. The exit code of an interrupt outranks that of a partial result, which outranks any other failure. A cleanup failure is reported as `partial`.
 - **Old snapshots.** Claude Code and OpenCode keep only a limited number of them. If removing one fails, the result is `partial`.
 - **OpenCode.** Symlinks on a shared path are refused, an interrupted installation can be retried, and cleanup never removes the active snapshot when the version changes but the content hash does not. The smoke test found that last bug.
 - **Claude.** Ownership is kept when the Claude CLI cannot be reached, and path comparison handles macOS path aliases.
-- **`doctor`, `uninstall` and `update`.** The first two include a host whose CLI is gone but whose manifest is still there. `update` checks everything before it changes anything, does not install `@latest` before a downgrade, and says so if the global package was already updated when a later step failed.
+- **`doctor`, `uninstall` and `update`.** The first two include a host whose CLI is gone but whose manifest is still there. `update` checks everything before it changes anything, does not install `@latest` first when the user asks for a downgrade, and says so if the global package was already updated when a later step failed.

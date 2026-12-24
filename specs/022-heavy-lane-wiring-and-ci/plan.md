@@ -38,20 +38,20 @@ The first version searched the README for a suitable heading at run time. It had
 | 3 | Listed, expected and executed assertions | all 14 |
 | 4 | `--full` on the final candidate `9119e81` | passes, with all heavy suites green; the wiring test took 141 s. `make test` exited 0 |
 | 5 | First CI run (31895063645 on `19a04b6`) | `regression-heavy` failed for the reason above; the other jobs passed |
-| 6 | CI run after the fix (31896468755 on `0fd26e7`) | all four jobs passed: `repository-gates` 16m0s, `regression-heavy` 7m9s, `npm-packages` twice |
+| 6 | CI run after the fix (31896468755 on `0fd26e7`) | all four jobs passed: `repository-gates` 16m0s, `regression-heavy` 7m9s, and `npm-packages` once for each of the two npm packages of the time |
 
 A failing suite does fail the command that CI runs. While the wiring test was still broken, the runner recorded `status=1` for it and exited with 1.
 
-The new job costs one more runner of about 10 minutes on each push. It was not on the critical path.
+The new job adds about 10 minutes of runner time to each push. It was not on the critical path.
 
 ## Reviews
 
-By `codex`. The review budget of five was used up, and no P0 or P1 was left open.
+By `codex`. A challenge is a second review of the same candidate that tries to break the change. The budget of five reviews and challenges was used up, and no P0 or P1 was left open.
 
 | Chain | Candidate | Findings and what was done |
 | --- | --- | --- |
-| `heavy-lane-r1` | `26f50106…` (commit 6efaec9) | Review 3 × P2, challenge 3 × P1: the fake heading in a code fence, no test for "no heading found", an unverifiable count, missing CI evidence, unfilled results. All handled as above, except two requests. A run with one case deliberately dropped would add 144 s, and the observed 16-versus-13 failure already shows the same thing. A tool that injects faults into CI would cost more than it gives, because the wiring failure had already shown that errors get through |
+| `heavy-lane-r1` | `26f50106…` (commit 6efaec9) | Review 3 × P2, challenge 3 × P1: the fake heading in a code fence, no test for "no heading found", an unverifiable count, missing CI evidence, unfilled results. All handled as above, except two requests. Running the whole suite a second time with one case deliberately dropped would add 144 s to every run, and the observed 16-versus-13 failure already shows the same thing. A tool that injects faults into CI is not worth its cost, because the broken wiring test had already shown that a failing suite makes the whole command fail |
 | `heavy-lane-r2-probe` | commit ab3b91a | P1: the count contradicted the acceptance text; the text given to the reviewer was outdated, and the code was right. P2: mixed fence markers. P1: final results still missing. (`heavy-lane-r2` failed at startup without reaching a model) |
-| `heavy-lane-r3` | `f0503dc5…` (commit 2eb2739) | Review 2 × P1 and 1 × P2, challenge 2 × P1. Both lanes found the closing-fence problem, the third of its kind, which led to removing the parser |
+| `heavy-lane-r3` | `f0503dc5…` (commit 2eb2739) | Review 2 × P1 and 1 × P2, challenge 2 × P1. Both found the closing-fence problem, the third of its kind, which led to removing the parser. The rest repeated earlier points: final results still missing (then filled in), no run with a dropped case, and no CI run yet (rows 5 and 6 above) |
 
-**Accepted limit:** the version without the parser and the base-ref block in `ci.yml` came after the last review. All deterministic checks passed on the first and CI passed with the second. The merge decision was made with this disclosed.
+**Accepted limit:** two changes came after the last review: the removal of the parser, and the base-ref block in `ci.yml`. All deterministic checks passed on the first and CI passed with the second. The merge decision was made with this disclosed.

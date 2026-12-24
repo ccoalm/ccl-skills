@@ -1,8 +1,8 @@
-# 038: Which skill does a register row answer for?
+# 038: Which skill does a register row cover?
 
-Status: **interim**. The record closed with the change implemented, all deterministic gates green, and the review budget used up. The change landed through PR #30.
+Status: **interim**, which means that a required step was still open: the last review and challenge. The record closed with the change implemented, all deterministic gates green, and the review budget used up. The change then landed through PR #30 with all six CI jobs green; the record was not updated.
 
-The impact-chain gate (`skills/skill-extraction-workflow/scripts/impact-chain-gate.rb`) requires a source-register row for every shared skill that a branch changes. The skill is called the *owner* of the change. A register commit ends a *round*, and the gate judges each round on its own.
+The impact-chain gate (`skills/skill-extraction-workflow/scripts/impact-chain-gate.rb`) requires a row in the source register (`references/source-register.md` of the same skill) for every shared skill that a branch changes. The skill is called the *owner* of the change. A row *makes a claim* when it contains `behavioral-evidence:`, which states how the change was tested. Its *firing path* names the line or command where the changed rule takes effect. A register commit ends a *round*, and the gate judges each round on its own.
 
 **Classification:** risk tags `shared-gate`, `release-ops` (the gate is a required check, so changing it changes the merge rules for the whole repository) and `security-review` (it decides whether an undeclared change can slip through).
 
@@ -14,7 +14,7 @@ Earlier work had recorded three gaps and assumed one common cause. The first ste
 | --- | --- | --- | --- |
 | Control | One owner change with one complete row | pass | pass |
 | Form 1 | A rebase or conflict puts the owner's file back to its old content, but the row stays | fail | **pass** |
-| Form 2 | A row makes a claim, but its evidence never names the owner's `SKILL.md` | fail | **pass** |
+| Form 2 | A row makes a faulty claim, and its evidence cites another file of the owner, such as a script, instead of its `SKILL.md`. The gate skipped such rows | fail | **pass** |
 | Form 3, different owners | A branch merges its upstream branch, which changed another owner | pass | pass |
 | Form 3, same owner | The same, and both branches changed the same owner | pass | **fail** |
 
@@ -22,7 +22,7 @@ The control matters. Twice while the tests were being written, a case failed bec
 
 The three forms turned out to have two causes:
 
-- **Forms 1 and 2.** The gate found a row's owner by filtering the row's paths through the list of changed owners. If the owner was not in that list, the row was neither checked nor demanded.
+- **Forms 1 and 2.** The gate found a row's owner by filtering the row's paths through the list of changed owners. If the owner was not in that list, the row was neither checked nor required.
 - **Form 3.** The gate compares the first and last commit of a round. When the last commit is a merge, changes that came from upstream look like changes of this round. Their rows already exist in the base, so the author has no new row to offer.
 
 ## What was decided
@@ -31,7 +31,7 @@ The three forms turned out to have two causes:
 
 - **Two separate questions.** First, which owner does this row name? Then, did that owner change? If not, the gate refuses with `impact_chain_row_vouches_for_unchanged_owner`. This also catches misspelled and outdated names.
 - **An owner is recognized by name anywhere in a path.** The gate looks in the evidence cell for a known owner name followed by a slash (`(?<![\w-])<name>/`). The names are a closed list that the gate owns: the skills it covers, plus the names a renamed skill had before.
-- **The wider matching applies only to rows that contain `behavioral-evidence:`.** The register holds other tables with five columns, and rows without that marker are treated exactly as before.
+- **The wider matching applies only to rows that make a claim.** The register holds other tables with five columns, and rows without that marker are treated exactly as before.
 - **A row that names several owners is refused** if it makes such a claim. Until then it was dropped with a warning.
 - **The check also runs when only the register changed.** Without that, a restored owner left the gate with nothing to check.
 
@@ -46,8 +46,8 @@ The exception told the gate not to demand a row for changes that a merge brought
 | Review | Ways around |
 | --- | --- |
 | r1 | Delete a rule in the merge; move a rule to another file; duplicate a rule |
-| r2 | Import only part; import nothing; reject a deletion made by the parent |
-| r3 | Duplicate lines that cancel out; binary and file-mode changes, which a text comparison does not see |
+| r2 | Take over only part of the upstream change; take over none of it; undo a deletion made upstream |
+| r3 | Duplicate lines that cancel each other out when lines are counted; binary and file-mode changes, which a text comparison does not see |
 
 The two risks are not equal. Form 3 costs an author one rebase. The exception could silently accept an undeclared change to a shared skill, which is what forms 1 and 2 are about. About 140 lines and eight tests were removed.
 
@@ -55,7 +55,7 @@ The two risks are not equal. Form 3 costs an author one rebase. The exception co
 
 ### Why names and not paths
 
-An earlier version parsed the paths in the evidence cell. Four times in a row, someone found a way of writing a path that it did not recognize: `./skills/`, `/skills/`, a remainder with `@` or Unicode, and `../../<owner>/`. Every time, the row was skipped before any check could refuse it. The cell is prose written by people, so the list of spellings has no end. All of these forms contain `<name>/`, which is what the gate now looks for.
+An earlier version parsed the paths in the evidence cell. Four times in a row, someone found a way of writing a path that it did not recognize: `./skills/`, `/skills/`, a path with `@` or Unicode characters after the skill name, and `../../<owner>/`. Every time, the row was skipped before any check could refuse it. The cell is prose written by people, so the list of spellings has no end. All of these forms contain `<name>/`, which is what the gate now looks for.
 
 The price is small: a URL that happens to contain an owner name is read as that owner. That gives a visible refusal with an explanation, which is better than a row that is silently never checked. On the real register, then at 189 rows, 122 named one owner, none named several, and 67 were skipped.
 
@@ -66,35 +66,34 @@ The price is small: a URL that happens to contain an owner name is read as that 
 | Test suite, `test_impact_chain_round_attribution.sh` | all 12 cases pass; 7 of them fail on the old gate in `origin/dev`. Every case that expects a refusal also checks which refusal it is, because an exit code alone once hid a wrong reason |
 | Old and new gate on real history, `test_impact_chain_gate_verdict_differential.sh` | all 64 merges, plus two generated cases, one of which the old gate refuses. 60 merges give the same answer. **4 are refused now, on purpose:** they added missing rows for owner changes that were already in their base, and in the diff that looks exactly like form 1. They are listed by name with the expected message. A gate that accepts everything and one that refuses everything both fail this test |
 | Regression suites | 30 suites, `test_check_ccl_regressions_full_ok` |
-| The gate on this change's own rows | passes. Rewording the cited sentence, or taking back only the script, makes it fail with `impact_chain_firing_path_missing` |
+| The gate on this change's own rows | passes. Rewording the cited sentence, or reverting only the script, makes it fail with `impact_chain_firing_path_missing` |
 | `check-ccl-skills.sh`, `make eval-routing` | clean; nothing blocking |
 
 The gate judges only what a branch changes. Rows already in the register, including those four merges, are not judged again.
 
 The comparison on real history needs the full Git history. All six CI jobs of the time checked out with `fetch-depth: 0`; a job that runs this test needs it. If a commit is missing, the test fails and names it.
 
-The rule "reproduce a deferred fix before you implement it" also came out of this work. It went into `references/source-to-skill-extraction.md`, because the size gate does not let the entry page of `skill-extraction-workflow` grow.
+The rule "before you implement a postponed fix, reproduce the bug" also came out of this work. It went into `references/source-to-skill-extraction.md`, because the size gate does not let the entry page of `skill-extraction-workflow` grow.
 
 ## Known limits
 
 - **Form 2 is not fully closed.** 42 rows in the real register use paths without the owner's name, such as `scripts/x.rb`, and still match no owner. Falling back to the row's firing path was tried on five of them and named the wrong owner in two. It would also contradict the gate's own message, which says that the evidence cell decides.
-- **One fix has no test of its own.** For a rename chain X → Y → Z, a row under the intermediate name is accepted again. It can only make the gate accept a valid declaration. No fixture could be built within one round, because the rename must be an exact move while a valid row needs a real change. The only evidence is the comparison of the code.
+- **One fix has no test of its own.** For a rename chain X → Y → Z, an earlier version of this change no longer accepted a row under the intermediate name Y, which the old gate did accept. That was restored, and it can only make the gate accept a valid declaration. No fixture could be built within one round, because the rename must be an exact move while a valid row needs a real change. The only evidence is that the condition now matches the one in the old code.
 - **A local run on the tip of a branch can differ from CI,** which judged the merge result at the time. The tip of PR #25 fails on the old and the new gate alike. The comparison on real history covers only the merge results.
-- **A row about an unchanged neighbor** must give the skill's bare name, such as `testing-strategy`, without a slash. The refusal message says so.
-
+- **A row that mentions a skill the branch did not change,** for example as a control, must give its bare name, such as `testing-strategy`, without a slash. Otherwise the gate reads it as an owner and refuses the row. The refusal message says so.
 - **The last version may not have been reviewed.** Matching by name replaced the path parser after the reviews listed below, and the record names no review of it. The final review and challenge and the CI run were still open items when the record closed.
 
 ## Reviews
 
-By `codex`, on nine successive candidates, followed by one challenge. All findings were accepted and fixed.
+By `codex`, on nine successive candidates, followed by one challenge, a review that looks for ways around the change. All findings were accepted and fixed.
 
 | Round | Findings | What was done |
 | --- | --- | --- |
 | r1 | P1: three ways around the form 3 exception. P2: the wider matching pulled in rows of other tables | Stricter comparison; the `behavioral-evidence:` condition |
 | r2 | P1: partial or missing imports passed | Comparison in both directions |
 | r3 | P1 × 2: duplicate lines; binary and mode changes | **The exception was removed** |
-| r4 | P2 × 2: tests covered the forms but not the acceptance points; the comparison tool was not in the repository | Tests added; the tool became a registered suite |
-| r5 | P1: a newly accepted merge was only a notice | Both directions now fail |
+| r4 | P2 × 2: tests covered the three forms but not the other acceptance criteria; the comparison tool was not in the repository | Tests added; the tool became a registered suite |
+| r5 | P1: when the new gate accepted a merge that the old one refuses, the comparison tool only printed a notice | A change in either direction now fails |
 | r6 | P1: an old gate that fails for another reason would hide a regression | Each merge must first pass on the old gate |
 | r7 | P1: rows without a claim that name several owners were now refused | Only rows that make a claim |
 | r8 | P1 × 2: rows without a claim had lost an old refusal; `./` paths were not recognized | Rows with and without a claim are handled separately |

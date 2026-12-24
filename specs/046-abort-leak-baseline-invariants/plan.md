@@ -2,7 +2,7 @@
 
 The probe `skills/code-review/scripts/test_review_gate_abort_leak.sh` comes from `specs/040-review-suite-process-leak/plan.md`. It interrupts the code-review test suite and checks that no fake reviewer (the *wrapper*) stays behind. Its leg 2 kills everything with SIGKILL, so that no cleanup can run, and expects the wrapper to end through its own time limit.
 
-**Classification:** `gate implementation`, risk tags `shared-gate` and `release-ops`: the probe decides two CI jobs, `code-review-abort-leak-1` and `-2`. Status: done, landed through PR #43.
+**Classification:** `gate implementation`, risk tags `shared-gate` and `release-ops`: two CI jobs run the probe and pass or fail with it, `code-review-abort-leak-1` and `-2`. Status: done, landed through PR #43.
 
 ## The failure
 
@@ -34,19 +34,19 @@ Three other explanations were tested and ruled out:
 
 | Explanation | Evidence against it |
 | --- | --- |
-| The fixture's 25 s limit ran out during setup | In three local runs, setup used none of it |
+| The fixture's 25 s limit ran out during setup | The countdown starts with the wrapper. In three local runs, the wrapper had been running for 0 s when it was found, so the whole 25 s were left |
 | The SIGKILL to the suite's group also hit the wrapper | The wrapper always starts in its own session, so its group is different |
-| The controller stopped it after its own timeout of 5 to 12 s | With an extra delay of 15 s, the wrapper was still alive |
+| The controller stopped it after its own timeout of 5 to 12 s | With an extra delay of 15 s after the wrapper was found, it was still alive and the controller had not stopped it |
 
 **Not known: why the wrapper had already exited in that CI run.** The fixture did not record how it ended, so this could not be found out afterwards. The next occurrence will leave a record.
 
 ## What changed
 
 1. **The fixture records how it ends.** When its countdown finishes, it writes `<client>_hang_bound_reached`. If the file is there, the wrapper ended through its own limit; if not, something else ended it.
-2. **One function, `wrapper_state()`, answers every question about life or death:** `live`, `zombie`, `absent` or `stopped`. The setup requires a wrapper that is really running, so a zombie no longer passes.
+2. **One function, `wrapper_state()`, now makes every check of whether the wrapper is alive:** `live`, `zombie`, `absent` or `stopped`. The setup requires a wrapper that is really running, so a zombie no longer passes.
 3. **Leg 2 checks what the run leaves behind,** instead of what is true at one instant:
-   - The suite's work directory still exists after SIGKILL, so the cleanup did not run. This replaces "the suite ended within 30 s".
-   - Within the limit plus some grace, the process group and the private paths are empty.
+   - The suite's work directory still exists after SIGKILL, so the cleanup did not run. This replaces "the suite ended within 30 s", which was meant to show the same thing but did not. The probe still waits for the suite to be gone.
+   - Within the limit plus a grace period, no process is left in the wrapper's group or with the suite's private path in its command line.
    - The marker file, which must not exist when the kill is sent, exists afterwards, so the wrapper ended through its own limit. This replaces "still alive right after the kill".
 4. **The probe forces the order of events.** It freezes the wrapper's whole process group with SIGSTOP before it interrupts the suite, and wakes it with SIGCONT when the suite is gone. A frozen process cannot write the marker too early. If the marker already exists at that point, the limit has fired before the interrupt and the scenario is set up again. (This record first planned to delete the marker there. The script does not do that, because it would hide exactly this case.) It has to be the group, because in one stub the countdown runs in a child process.
 5. **If the scenario cannot be set up, the probe tries again,** at most twice, each time with a full run of the suite. **A failed assertion is never retried.**
@@ -67,21 +67,21 @@ Tests: both legs, a mutation for row F in each stub, a mutation for row C (no ma
 
 ## A gate for the same mistake elsewhere
 
-The rule already existed. `testing-strategy/references/ci-fixtures-and-flake-control.md` says that a zombie still answers `kill -0` and that a grace period is needed instead of a single look. The suite followed it; the new probe broke it in two of four places, and nothing noticed.
+The rule already existed. `testing-strategy/references/ci-fixtures-and-flake-control.md` says that a zombie still answers `kill -0` and that a check needs a grace period instead of a single look. The suite followed it; the new probe broke it in two of four places, and nothing noticed.
 
 So the rule now has a check. It is Anti-pattern 28 in `recurring-anti-patterns-checklist.md`, and `liveness_predicate_scan` in `check-ccl-skills.sh` enforces it. The check looks for a line in a test script that compares `ps -o ppid=` with the pid of init. It accepts the line if `stat=` or a `*_state` function is nearby.
 
-- **It prefers missing a case to a false alarm,** because it blocks merges. It had no false alarm on the repository. Its three known blind spots are described in the script and the checklist.
+- **It would rather miss a case than raise a false alarm,** because it blocks merges. It had no false alarm on the repository. Its three known blind spots are described in the script and the checklist.
 - **It catches the original bug.** On the old probe it fails with `liveness_predicate_scan_failed` and names line 285; on the fixed one it passes.
 - **`test_liveness_predicate_gate.sh`** tests it with 9 cases and runs in the fast lane.
 
 Writing that test turned up two bugs of its own: a message that ran into the next line, and `trap 'rm -f "${var:-/dev/null}"'`, which **deletes the device `/dev/null` in a container that runs as root** when the variable is not set. The trap is now a function that checks first.
 
-Another place in the probe that used a bare `kill -0` was fixed as well. Two loops of the form `while kill -0` were left alone. Both wait for a direct child and call `wait` right after, so the risk is much lower.
+Another place in the probe that used a bare `kill -0` was fixed as well. Two loops of the form `while kill -0` were left alone. Both wait for a direct child of the shell and call `wait` right after, so the risk that a zombie misleads them is much lower.
 
 ## Reviews
 
-Seven rounds with 9 findings. Eight had the same shape: a check could pass although the condition it claimed was not true. Two of them were in the fixes for this very problem, and one was in the new gate. When the race around the time limit was raised again in round six, the order of events was forced with SIGSTOP instead of adding another patch.
+Seven rounds with 9 findings. Eight had the same shape: a check could pass even though the condition it claimed to test did not hold. Two of them were in the fixes for this very problem, and one was in the new gate. When the race around the time limit was raised again in round six, the order of events was forced with SIGSTOP instead of adding another patch.
 
 ## Still open
 

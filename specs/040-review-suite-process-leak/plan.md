@@ -14,7 +14,7 @@ A complete run of the suite leaves nothing behind. The process leaks only when t
 
 1. The controller starts each reviewer wrapper in its own session (`start_new_session=True`), so that it can stop the whole group. That is right, but a signal sent to the suite or the terminal then never reaches the wrapper.
 2. In the `hang` case, the wrapper and its child shell ignore SIGTERM on purpose.
-3. So only the controller could stop them. If it is killed by CI, an outer timeout or a sleeping host, nobody does.
+3. So only the controller could stop them. If it dies first, because CI cancels the job, an outer timeout fires or the host goes to sleep, nothing else will.
 4. The suite's own cleanup covered one other process and ran only on EXIT, not on INT, TERM or HUP.
 5. The `hang` loop had no end. A similar helper in the same file, `escaped_hang`, stops after 300 s; this one did not, and so it could live for 39 hours.
 
@@ -22,20 +22,20 @@ A complete run of the suite leaves nothing behind. The process leaks only when t
 
 | # | Change | What it covers |
 | --- | --- | --- |
-| F1 | The `hang` loop ends after 300 s in both stubs. `REVIEW_GATE_TEST_HANG_SECONDS` overrides that | Everything, including SIGKILL, when no cleanup can run |
+| F1 | The `hang` loop ends after 300 s in both stubs, the fake Claude reviewer and the fake fallback reviewer. `REVIEW_GATE_TEST_HANG_SECONDS` overrides that | Everything, including SIGKILL, when no cleanup can run |
 | F2 | The suite finds and stops its own processes on EXIT, INT, TERM and HUP: first the group, then single processes | Ctrl-C, a TERM from the harness, a canceled CI job |
-| F3 | On exit, the suite fails if any process it started is still alive after at most 10 s. Zombies do not count. It names each process | A leak now turns the suite red |
+| F3 | On exit, the suite waits up to 10 s for its processes to end, and fails if any is still alive. Zombies do not count. It names each process | A leak now turns the suite red |
 
 F1 and F2 are both needed: F2 cleans up at once where it can run, and F1 limits the damage where it cannot. The controller itself was correct and was not changed.
 
 ### How the suite recognizes its own processes
 
-It uses two signs together: the process group recorded when a stub starts, and the suite's private work directory in the command line. Each alone misses some. A list of wrapper pids misses the child shell, which has the same command line. The path misses a bare `sleep 999`.
+It uses two signs together: the process group recorded when a stub starts, and the suite's private work directory in the command line. Each alone misses some: the group misses a process that has left it, and the path misses a bare `sleep 999`. An earlier version kept a list of wrapper pids instead of groups and missed each wrapper's child shell.
 
 Pids and group ids are reused by the operating system, so a stored id is never trusted on its own:
 
 - **A group is stopped only if its leader is alive, has the recorded start time, and has the suite's work directory in its command line.** The start time alone is not enough, because `ps` gives it in whole seconds.
-- **If the leader is gone, the group is reported but not stopped.** A false report costs one red run; stopping a stranger's process group is far worse.
+- **If the leader is gone, the group is reported but not stopped.** A false report costs one red run; killing an unrelated process group is far worse.
 - **If the start time does not match, the record is dropped.**
 - **Ownership is checked again right before each signal.**
 
@@ -57,7 +57,7 @@ The first idea was to add an assertion that the wrapper itself is dead, next to 
 
 ## The probe
 
-`skills/code-review/scripts/test_review_gate_abort_leak.sh` interrupts a real run of the suite. Both legs wait until the target wrapper is running, kill its controller, and confirm that the controller is gone and that the wrapper now belongs to ppid 1.
+`skills/code-review/scripts/test_review_gate_abort_leak.sh` interrupts a real run of the suite. Both legs wait until the target wrapper is running, kill its controller, and confirm that the controller is gone and that the wrapper has been handed over to PID 1.
 
 - **Leg 1, an interrupt that can be trapped:** SIGTERM to the suite. The cleanup must remove the wrapper's whole group.
 - **Leg 2, an interrupt that cannot be trapped:** SIGKILL to the whole tree. No cleanup runs; the wrapper must end through its own limit. This leg runs once per stub, because each stub has its own limit.
@@ -70,7 +70,7 @@ The first idea was to add an assertion that the wrapper itself is dead, next to 
 | Leg 1 on the old suite | fails: the wrapper is still alive after 30 s with ppid 1 |
 | Only the INT, TERM and HUP traps removed | only leg 1 fails |
 | Only the 300 s limit removed | only leg 2 fails. With just the fallback stub's limit removed, only the fallback run fails |
-| Controller changed so that it stops nobody | F3 fails and names three wrappers |
+| Controller changed so that it stops no process | F3 fails and names three wrappers |
 | The same, plus a bare `sleep 999` | F3 names the `sleep 999`, found through its group |
 | Both cleanups of the escaped helper removed | F3 names that helper |
 | `make test-code-review`, `make test-repo-gates` | pass |
@@ -86,22 +86,22 @@ The first idea was to add an assertion that the wrapper itself is dead, next to 
 
 Lowering the limit changed nothing, because the cost is a full run of `test_review_gate.sh` in each leg, not the wait. Two parallel jobs, `code-review-abort-leak-1` and `-2`, took the probe off the critical path. The 25 s limit stays: it is still about twice the longest timeout the controller gives a wrapper in these cases (under 12 s). `make test` runs both legs locally.
 
-If a future `hang` case needs longer than 300 s, raise that limit too. The largest budget was 50 s.
+If a future `hang` case needs longer than 300 s, raise that limit too. The longest total timeout of such a case was 50 s.
 
 ## Mistakes that looked green at first
 
 1. **Recording wrapper pids** covered only half of the group.
 2. **The process search found itself,** because `awk -v a=<path>` puts the path into its own command line. It now gets the path through the environment.
-3. **The probe chose its target by run time** and picked wrappers that would have ended anyway, so it passed on the broken suite. A choice by command line also failed under `make`, for a reason that was never found. It now reads the suite's own state file and follows the parent process.
+3. **The probe chose its target by how long it had been running** and picked wrappers that would have ended anyway, so it passed on the broken suite. A choice by command line also failed under `make`, for a reason that was never found. It now reads the suite's own state file and follows the parent process.
 4. **`2>/dev/null >&2` discards everything.** The right order is `>&2 2>/dev/null`.
 
 ## Left open at the time, done since
 
-The jobs `code-review-abort-leak-1` and `code-review-abort-leak-2` had to be added to the required checks of `main`, because other jobs cannot block a merge. Reviews raised this eight times; it is a repository setting and could not be part of the change. Both are required checks now.
+The jobs `code-review-abort-leak-1` and `code-review-abort-leak-2` had to be added to the required checks of `main`, because a job that is not required does not block a merge. Reviews raised this eight times; it is a repository setting and could not be part of the change. Both are required checks now.
 
 ## Reviews
 
-Twelve rounds by `codex`, with 43 findings. They came down to two questions: does the check test the real condition or only a sign of it, and is a process proved to be ours before it gets a signal? The rules above are the outcome.
+Twelve rounds by `codex`, with 43 findings. They came down to two questions: does the check test the real condition or only a sign of it, and does the suite prove that a process is its own before it sends a signal? The rules above are the outcome.
 
 Rejected, with the reason:
 
@@ -109,6 +109,6 @@ Rejected, with the reason:
 - **"The diff deletes files"** (three findings in round 1): `dev` had moved during the review, so another change looked like a deletion. The branch was rebased.
 - **"`find` on macOS has no `-maxdepth`":** tested with `/usr/bin/find`, and it does.
 
-The last round added two real fixes. A zombie answers `kill -0`, so a dead wrapper could count as alive. And on hosts where the temporary directory is a symlink, both spellings of the path must match.
+The last round added two real fixes. A zombie answers `kill -0`, so a dead wrapper could count as alive. And on hosts where the temporary directory is a symlink, the suite must recognize a path in either form, through the symlink or resolved.
 
 The work also changed `testing-strategy`. Its advice to give a helper a lifetime "far past any plausible run" allowed an endless loop. The rule in `references/ci-fixtures-and-flake-control.md` now says that the lifetime must have a limit and that the suite itself must stop the helper.

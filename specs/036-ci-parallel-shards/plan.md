@@ -8,10 +8,10 @@ After 035, the slowest job was `code-review-regressions` at 12m11s, with 15 suit
 
 ## What changed
 
-- **`test-code-review` is split into `test-code-review-1` and `test-code-review-2`,** each with its own CI job. The suites are divided so that both take about the same time, using measured seconds. A comment in the Makefile records the times. Use it to rebalance when a suite is added.
+- **`test-code-review` is split into `test-code-review-1` and `test-code-review-2`,** each with its own CI job. The suites are divided by their measured times, so that both jobs take about as long. A comment in the Makefile records the times. Use it to rebalance when a suite is added.
 - **The runner has a new mode, `--heavy-only`.** `regression-heavy` uses it, and a new job, `regression-fast`, runs `--fast`. CI no longer calls `--full`; it remains the local command for everything. `--fast` and `--full` behave as before.
 - **A suite that is not registered in a lane stops every lane.** It used to be only a warning, backed by a test that was itself registered in the fast lane. If that test had been removed from the list, nothing would have failed. Whoever adds a `test_*.sh` file must now register it before any lane passes.
-- **A new test, `test_regression_runner_lanes.sh`,** uses stub suites to check that each mode runs exactly its own lane, that no suite is in two lanes, that a failure is passed on, and that an unregistered suite is refused.
+- **A new test, `test_regression_runner_lanes.sh`,** uses stub suites to check that each mode runs exactly its own lane, that no suite is in two lanes, that a failing suite fails the whole run, and that an unregistered suite is refused.
 
 Three or more shards were not worth it: the longest single suite, `init_policy_matrix`, took 251 s, which seemed to limit any split to about five minutes. `specs/037-ci-intra-job-parallel/plan.md` showed that this limit was wrong, because that suite could itself run in parallel.
 
@@ -19,7 +19,7 @@ Three or more shards were not worth it: the longest single suite, `init_policy_m
 
 Splitting a job removes its old name, and branch protection lists jobs by name. The final list for `main` is `repository-gates`, `npm-packages`, `regression-heavy`, `regression-fast`, `code-review-regressions-1` and `code-review-regressions-2`; `code-review-regressions` goes away.
 
-**Replace the whole list in one PATCH request and read it back before `dev` is merged into `main`.** Adding and removing names step by step leaves a moment in which a red shard could be merged. If an old name stays in the list by mistake, the merge waits forever, which is inconvenient but safe. The change to the repository setting was left to the user, and the merge into `dev`, which was not protected, did not depend on it.
+**Replace the whole list in one PATCH request and read it back before `dev` is merged into `main`.** Adding and removing names in separate steps leaves a window in which a red shard could be merged. If an old name stays in the list by mistake, the merge waits forever, which is inconvenient but safe. The change to the repository setting was left to the user; `main` requires all six today. PR #25 went into `dev`, which was not protected, so it did not depend on the setting.
 
 A temporary job under the old name was suggested twice and rejected. A stale name can only block a merge, and the extra job would have to wait for both shards and be removed again later.
 
@@ -27,7 +27,7 @@ A temporary job under the old name was suggested twice and rejected. A stale nam
 
 | # | Check | Result |
 | --- | --- | --- |
-| 1 | The commands of `make -n test` compared with 035 | the same 38 lines |
+| 1 | The output of `make -n test` compared with 035 | the same 38 lines |
 | 2 | The two shards | no overlap; together exactly the 15 suites |
 | 3 | `--heavy-only` | before the change: usage text and exit 2. After it: 4 heavy suites, 4 timing lines, `test_check_ccl_regressions_heavy_only_ok`, exit 0 in 4m06s |
 | 3c | The new lane test on stub suites | passes and is registered in the fast lane |
@@ -40,15 +40,15 @@ The total runner time stays about the same: two more jobs cost about 80 s of set
 
 ## Reviews
 
-Eight chains by `codex`. Several were repeats, because `dev` moved twice or the review package was faulty. The last challenge, on `1d773f2`, was clean. The only open finding there was the change of the required checks. It appeared in almost every chain, because a diff cannot prove a repository setting; the PATCH procedure above answers it.
+Eight chains by `codex`. Each chain covers one fixed candidate with a review and then a challenge, a second review that tries to break the change. Several were repeats, because `dev` moved twice or the package sent to the reviewer (the diff and its context) was faulty. The last challenge, on `1d773f2`, was clean. The only finding left open by the last review was the change of the required checks. It appeared in almost every chain, because a diff cannot prove a repository setting; the PATCH procedure above deals with it.
 
 | Chain | Candidate | New findings and what was done |
 | --- | --- | --- |
-| `spec036-shards-r1` | `e34fb165…` (6f62428) | P1 from both: the order of changing the required checks → one PATCH request. P2: `--heavy-only` had no test → the lane test |
+| `spec036-shards-r1` | `e34fb165…` (6f62428) | P1 from review and challenge: the order of changing the required checks → one PATCH request. P2: `--heavy-only` had no test → the lane test |
 | `spec036-shards-r2` | `429d9138…` (b998c31) | P1: add a job under the old name → rejected, as above. P1: the check for unregistered suites could be switched off by removing its own test → it now fails every lane |
 | `spec036-shards-r3` | `d373543a…` (5f5b141) | Nothing new |
 | `spec036-shards-r4` | `e4725a0f…` (73a62ca) | P2: `make help` did not list targets with a digit → fixed. P2: a suite in two lanes was not noticed → checked now |
 | `spec036-shards-r5` | `d796363d…` (3706216) | Challenge clean |
-| `spec036-shards-r6` | `201253ab…` (merge 17db43b) | P1: the package did not show that merging `dev` had lost no register row → shown by comparing with both parents: base 190 rows, one new on each side, 192 after the merge |
+| `spec036-shards-r6` | `201253ab…` (merge 17db43b) | P1: the package did not show that merging `dev` had dropped no row from the source register, the table where both branches had added a row for their changes → shown by comparing with both parents: base 190 rows, one new on each side, 192 after the merge |
 | `spec036-shards-r7` | `8247f057…` | P1: extra lines beginning with `+` and `-` broke the patch in the package; a fault in the package, not in the change |
 | `spec036-shards-r8` | `716c5662…` (1d773f2) | Challenge clean |

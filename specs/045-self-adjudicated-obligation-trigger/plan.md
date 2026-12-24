@@ -1,33 +1,33 @@
-# 045: Two duties the gate now checks because their absence was invisible
+# 045: Two requirements the gate now checks, because skipping them left no trace
 
 **Classification:** `gate implementation`, risk tags `shared-gate` and `release-ops`. The impact-chain gate (`impact-chain-gate.rb`, run by `check-ccl-skills.sh`) gets new reasons to refuse a change. Trust, credentials and permissions are not affected. Status: done, landed through PR #44.
 
 ## The problem
 
-Change 044 (PR #42) withdrew some claims that went too far. In the same move it turned several duties into advice. Five challenges in a row then showed how to skip them:
+Change 044 (PR #42) withdrew some claims that went too far. At the same time it turned several requirements into advice. Five challenges in a row (a challenge is a review that tries to break the change) then showed how to skip them:
 
-| Duty | How to skip it |
+| Requirement | How to skip it |
 | --- | --- |
-| Measure the routing bank after changing a skill's description | Change the description, do not run the bank, and send the change to review. **Nothing shows that a step is missing** |
+| Measure the routing bank after changing a skill's description. The bank, `eval/routing-tasks.jsonl`, is a list of user requests, each with the skill that should handle it | Change the description, do not run the bank, and send the change to review. **Nothing shows that a step is missing** |
 | Record a regression in a neighboring skill as blocking | If the bank was not run, there is no finding to record |
-| Give each result a class, or leave the round `interim` | Leave the class out, and every static check still passes. Or write "stable success" for a correction; the reviewer has no field to reject. Or write `interim`, which blocks nothing |
+| Give each result a class, or leave the round `interim` | Leave the class out, and every static check still passes. Or write "stable success" for a correction; the class was not a required field, so a reviewer had nothing to reject. Or write `interim`, which blocks nothing |
 
-All three have the same shape: **the person who is bound by the duty decides whether it applies, and skipping it leaves no trace.**
+All three have the same shape: **the person who is bound by the requirement decides whether it applies, and skipping it leaves no trace.**
 
 ## The two triggers
 
 Both look at a fact in the diff. Neither tries to interpret text.
 
-**A. A change to routing needs bank evidence.** If a round changes the `description` of a `SKILL.md`, or `eval/routing-tasks.jsonl`, a register row must contain `bank-evidence: <locator>`. The locator has the same form as `firing-path:`, either `command:` or `file:` with an anchor. Someone who decides not to run the bank writes `bank-evidence: downscoped:<token>` and records exactly the same `downscoped:<token>` in the plan. Without either, the gate refuses with `impact_chain_bank_evidence_missing` and names the owner.
+**A. A change to routing needs bank evidence.** If a round changes the `description` of a `SKILL.md`, or `eval/routing-tasks.jsonl`, a row in the source register, the table that must have a row for every change to a shared skill, must contain `bank-evidence: <locator>`. The locator has the same form as `firing-path:`, either `command:` with an executable changed in the round, or `file:` with a changed Markdown file and an anchor in it. Someone who decides not to run the bank writes `bank-evidence: downscoped:<token>` and records exactly the same `downscoped:<token>` in the plan, on a line added in the same round to any `.md` file under `specs/`. Without either, the gate refuses with `impact_chain_bank_evidence_missing` and names the owner.
 
 **B. A row with evidence needs a result class.** Every new row that contains `behavioral-evidence:` must also contain `result-class: failure|stable-success|insufficient-evidence`. If it does not, the gate refuses with `impact_chain_result_class_missing`.
 
 ### Rules that go with them
 
-- **A round is judged only by the rules its own register declares.** The gate looks for the declaration of the fields in `source-register.md` at the head of the round. Without this, the new fields would have refused 34 of 64 real merges in the replay (trigger A alone: 5). A cutoff by date or commit was rejected, because it would slowly stop matching the thing it stands for.
+- **A round is judged only by the rules its own register declares.** The gate looks for the declaration of the fields in `source-register.md` at the head of the round. Without this, the new fields would have refused 34 of 64 real merges in the replay (trigger A alone: 5). A cutoff by date or commit was rejected, because it would drift away from the rule change it stands for.
 - **The declaration must be ordinary text.** A table row that quotes it does not count.
-- **Removing the declaration is refused** (`impact_chain_grammar_withdrawn`). To withdraw the duty, change the check itself in a diff that can be reviewed. There is no waiver in the data on purpose, and the error message must not promise one.
-- **Every owner that changed its description owes its own evidence,** within the same round. Evidence for the bank file may be in any row of that round.
+- **Removing the declaration is refused** (`impact_chain_grammar_withdrawn`). To withdraw the requirement, change the check itself in a diff that can be reviewed. There is no waiver in the data on purpose, and the error message must not promise one.
+- **Every skill whose description changed needs its own evidence,** within the same round. (The gate calls such a skill the *owner* of the change.) Evidence for the bank file may be in any row of that round.
 - **The evidence may not point into the owner's own package,** however the path is written. A change is not evidence about itself.
 - **Creating a skill counts as a change to routing;** so does renaming one and rewording its description in one commit, or deleting its description. A plain rename or a deleted skill does not.
 
@@ -49,23 +49,23 @@ In this repository, some earlier checks were broken again and again because they
 | --- | --- | --- |
 | A1 | A description changed; the owner's row has `bank-evidence: command:<changed executable>` | **pass** |
 | A2 | The same without `bank-evidence` | **fail**, `impact_chain_bank_evidence_missing`, naming the owner |
-| A3 | `eval/routing-tasks.jsonl` changed, no `bank-evidence` | **fail**, the same |
+| A3 | `eval/routing-tasks.jsonl` and the body of an owner changed, no `bank-evidence` | **fail**, the same |
 | A4 | As A2, with `bank-evidence: downscoped:<token>` and the token in this round's plan | **pass** |
 | A5 | As A4, but the token is in no plan | **fail** |
 | A6 | Only the body of a `SKILL.md` changed | **pass**, not triggered |
 | A7 | The evidence points into the owner's own package | **fail** |
 | A8 | Only the bank file changed, no owner, no evidence | **fail** |
 | A9 | Only the bank file changed and there is **no register row at all** | **fail** |
-| A10 | Two owners changed descriptions, one has evidence | **fail**; each owes its own |
+| A10 | Two owners changed descriptions, one has evidence | **fail**; each needs its own |
 | A11 | A pointer to its own package, written as `command:` | **fail**; the path is forbidden, not one spelling |
 | A12 | Round 1 changes only the bank, with evidence; round 2 changes only the body of an owner | **pass**; rounds do not affect each other |
 | A13 | `bank-evidence: downscoped:-` | **fail**. A token needs at least 8 characters and starts with a letter or digit; `-` would match any list item |
 | A14 | A pointer to its own package, written as `./skills/<owner>/…` | **fail**; paths are normalized first |
 | A15 | `downscoped:evidence`, matching the word "evidence" in an unrelated line | **fail**; the plan must contain `downscoped:<token>` exactly |
-| A16 | The first description of a new skill | **fail** |
+| A16 | The first description of a new skill, no `bank-evidence` | **fail** |
 | A17 | The row's token is only the beginning of the token in the plan | **fail** |
-| A18 | A rename and a new description in one commit | **fail** |
-| A19 | The description is deleted, the file stays | **fail** |
+| A18 | A rename and a new description in one commit, no `bank-evidence` | **fail** |
+| A19 | The description is deleted, the file stays, no `bank-evidence` | **fail** |
 | B1 | A new row with `behavioral-evidence:` and a valid `result-class:` | **pass** |
 | B2 | The same without `result-class:` | **fail**, `impact_chain_result_class_missing` |
 | B3 | A value that is not on the list | **fail**, naming the valid values |
@@ -79,7 +79,7 @@ In this repository, some earlier checks were broken again and again because they
 
 ## Verification
 
-- Removing the refusals one at a time turned exactly the matching cases red: 14 for the bank evidence, 3 for the result class, 2 for the declaration. The suite had 26 cases when this was measured; A19 and G4 came later.
+- Removing the refusals one at a time turned exactly the matching cases red: 14 for the bank evidence, 3 for the result class, 2 for the declaration. The suite had 26 cases when this was measured; A19 and G4 came later, and the record has no mutation run that includes them.
 - The replay of real merges stayed at **64/64** with the same verdict.
 - This change's own register row meets trigger B.
 - A new `test_*.sh` file has to be registered; `test_regression_runner_registration.sh` checks that.
@@ -93,12 +93,12 @@ In this repository, some earlier checks were broken again and again because they
 
 By `codex`, at least 14 review rounds; the matrix rows A7 to A19, B5 and G1 to G4 came out of the implementation and those reviews. All real findings were fixed. What they taught:
 
-- **A failing case must build only the one condition it tests.** Three times a fixture did something extra and so hid the path it was meant to test. For example, A3 also changed an owner, which concealed that a change to the bank alone was not checked at all.
+- **A case that expects a refusal must set up only the one condition it tests.** Three times a fixture did something extra and so hid the path it was meant to test. For example, A3 also changed an owner, which concealed that a change to the bank alone was not checked at all.
 - **Searching for a substring confuses "is recorded" with "happens to contain".** This came back four times: a token as a prefix, a token as a common word, a path spelled differently, and the declaration quoted in a row.
 - **A test that passes only before the commit is wrong.** The case for "rules not declared yet" read the clone's HEAD, and after the commit that HEAD contained the declaration. The fixture now removes it.
 - **Do not call a gap a "conservative limit".** The first description of a new skill was described that way until a review pointed out that it is the largest routing change there is.
 - **Numbers written into a record go out of date.** The mutation counts were wrong twice after new cases had been added. Measure again after every change.
 - **Ask the opposite question.** A challenge that looked only for valid changes being refused found the error message that promised a remedy that did not exist, and case A19 along the way.
-- **Split a large package so that each part can be judged alone.** The change was 213 KB and the limit is 200 KB. The first split gave the same useless answer three times; the second repeated the implementation in every part and produced two real findings.
+- **Split a large review package so that each part can be judged alone.** The package is what the reviewer gets: the diff and its context. This one was 213 KB and the limit is 200 KB. After the first split, all three reviews only said that they had been given one part of the change; the second repeated the implementation in every part and produced two real findings.
 
 Two findings were not faults in the change. One package had no test output, so it was extended. The missing waiver was reported a second time and rejected, because leaving it out is intended.
