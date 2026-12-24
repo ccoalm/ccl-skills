@@ -1,8 +1,8 @@
 # packages Agent Contract
 
 `packages/` holds everything this repository ships to other machines: the unified
-npm distribution (`ccl-skills-npm`) and the standalone
-OpenCode plugin source (`opencode-plugin`). The boundary is *distributable*, not
+npm distribution (`ccl-skills-npm`), the standalone OpenCode plugin source
+(`opencode-plugin`) and the Orca plugin source (`orca-plugin`). The boundary is *distributable*, not
 *npm package* — a subdirectory belongs here when its content is copied or
 published to a host outside this checkout.
 
