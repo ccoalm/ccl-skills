@@ -73,7 +73,7 @@ status of its case does not change. The report gives one of these reasons:
 Usual causes:
 
 - The run stopped early, or the test command selects only some of the tests. In Dart and Flutter, a
-  test that `--name` or `--exclude-tags` leaves out still has a link.
+  test that `--name`, `--exclude-tags` or `testOn` leaves out still has a link.
 - No suite in `test_suites` reads the result file.
 - Someone ran tests by hand after the last `make test`, and then only created the report.
 - Jest runs without `JEST_JUNIT_CLASSNAME="{filepath}"`, or pytest runs with `--junit-prefix`.
@@ -276,6 +276,9 @@ fails.
    running, so the helper reports the link as lost. Jest before 29.6 names another test, and then the
    link counts for that one. Use `tcTest.concurrent` instead.
 
+   Tests that call `tc()` need different full names. The helper knows a running test only by its
+   name, so two tests with the same name get one link, and the report lists it as unclear.
+
 ### Playwright
 
 Do not use `tc.ts` here. Name the case in an annotation of the test (Playwright 1.42 or later).
@@ -321,7 +324,9 @@ skipped tests register correctly by design** (no extra setup needed).
    }
    ```
 
-**Use `tcGroup`, not plain `group`.** Only then does the helper know the full name of a test.
+**Use `tcGroup`, not plain `group`.** Only then does the helper know the full name of a test. It takes
+the options of `group`: in Flutter only `skip` and `retry`, in Dart also `testOn`, `timeout`, `tags`
+and `onPlatform`.
 
 - The tests must be in files named `*_test.dart`.
 - Give a reason for `skip`. `junitreport` writes a skipped test without a reason as passed, so for

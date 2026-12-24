@@ -14,6 +14,9 @@ Rules:
   which the tests start. Change that rule in all of them, or in none.
 - Test files can run at the same time and write to the same file. A helper must append each
   line whole, without overwriting the line of another process.
+- A test must not write more links to a case than it gets results, even if it names the case twice or
+  runs again. `gen_report.py` compares the two numbers, so an extra link would hide that another test
+  with the same name has none.
 - Add focused tests for marker parsing or report-shape changes.
 - Target repos copy `tc.ts` into their own source, so it must pass a strict
   consumer type-check: `strict`, `noUncheckedIndexedAccess`,

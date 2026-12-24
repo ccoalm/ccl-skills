@@ -34,6 +34,15 @@ import (
 
 var mu sync.Mutex
 
+type link struct {
+	test *testing.T
+	id   string
+}
+
+// linked has the links of this run. A test that names a case again gets no second link:
+// gen_report.py would take it for the link of another test with the same name.
+var linked = map[link]bool{}
+
 // Mark links the currently-running test to one or more TC IDs.
 // Safe under t.Parallel(); does not fail the test on I/O error (logged via t.Logf).
 //
@@ -43,11 +52,18 @@ var mu sync.Mutex
 // A helper of your project can call Mark too: it links the test that t belongs to.
 func Mark(t *testing.T, ids ...string) {
 	t.Helper()
-	if len(ids) == 0 {
-		return
-	}
 	mu.Lock()
 	defer mu.Unlock()
+	var missing []string
+	for _, id := range ids {
+		if !linked[link{t, id}] {
+			linked[link{t, id}] = true
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
 	strict := strictMode()
 	fail := func(err error, what string) {
 		// Mark the closure as a helper too, so t.Fatalf credits the test
@@ -78,7 +94,7 @@ func Mark(t *testing.T, ids ...string) {
 		return
 	}
 	defer f.Close()
-	entry := map[string]any{"test": pkg + "::" + t.Name(), "root": root, "tc_ids": ids}
+	entry := map[string]any{"test": pkg + "::" + t.Name(), "root": root, "tc_ids": missing}
 	line, err := json.Marshal(entry)
 	if err != nil {
 		fail(err, "marshal")
@@ -93,6 +109,7 @@ func Mark(t *testing.T, ids ...string) {
 // It is read here because a test can change the working directory.
 var startFolder, _ = os.Getwd()
 
+var comment = regexp.MustCompile(`//.*`)
 var moduleLine = regexp.MustCompile(`(?m)^\s*module[\s("]+([^\s"]+)`)
 
 // packagePath returns the path of the package under test, as `go test` prints it, and the
@@ -101,7 +118,7 @@ var moduleLine = regexp.MustCompile(`(?m)^\s*module[\s("]+([^\s"]+)`)
 func packagePath() (string, string, error) {
 	for dir := startFolder; ; dir = filepath.Dir(dir) {
 		if file, err := os.ReadFile(filepath.Join(dir, "go.mod")); err == nil {
-			module := moduleLine.FindSubmatch(file)
+			module := moduleLine.FindSubmatch(comment.ReplaceAll(file, nil))
 			if module == nil {
 				return "", "", fmt.Errorf("%s has no module line", filepath.Join(dir, "go.mod"))
 			}

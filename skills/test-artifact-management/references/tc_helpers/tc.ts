@@ -110,17 +110,26 @@ function notLinked(ids: string[], reason: string): void {
   console.warn(message)
 }
 
-/** Write the link of the test with these names: those of its groups, then its own. */
-function record(names: string[] | undefined, ids: string[]): void {
+/** The links that are written, each as a test and one of its IDs. */
+const linked = new Set<string>()
+
+/** Write the link of the test with these names: those of its groups, then its own.
+ *
+ *  A test that names a case again in its body, or runs again, gets no second link: gen_report.py
+ *  would take it for the link of another test with the same name. */
+function record(names: string[] | undefined, ids: string[], inBody = false): void {
   if (ids.length === 0) return
   const running = runner()
   if (!running) return notLinked(ids, 'neither Vitest nor Jest runs this file. For Playwright, see the top of tc.ts')
   if (!names) return notLinked(ids, 'no test is running, or several at the same time')
   const test = `${running.file}::${names.join(running.separator)}`
+  const newIds = inBody ? ids.filter((id) => !linked.has(`${test} ${id}`)) : ids
+  if (newIds.length === 0) return
+  for (const id of newIds) linked.add(`${test} ${id}`)
   const path = sidecarPath()
   try {
     mkdirSync(dirname(path), { recursive: true })
-    appendFileSync(path, JSON.stringify({ test, root: running.root, tc_ids: ids }) + '\n', 'utf-8')
+    appendFileSync(path, JSON.stringify({ test, root: running.root, tc_ids: newIds }) + '\n', 'utf-8')
   } catch (err) {
     if (strict()) throw err
     // best-effort fallback (default)
@@ -136,8 +145,9 @@ function nameOf(title: unknown): string {
   return typeof title === 'function' ? title.name : String(title)
 }
 
-/** Fill in the title of a row: `%s` and the like, `$key` and `$key.key` of an object, `$0` for the
- *  first value, and the number of the row, from 0 for `%#` and `$#`, from 1 for `%$`. */
+/** Fill in the title of a row: `%s` and the like, `$key` and `$key.key` if the first value is an
+ *  object, `$0` for the first value and `$1` for the second, and the number of the row, from 0 for
+ *  `%#` and `$#`, from 1 for `%$`. */
 function fillIn(title: string, values: any[], index: number): string {
   let next = 0
   return title.replace(/%[sdifjoOp%#$]|\$#|\$\w+(?:\.\w+)*/g, (part) => {
@@ -145,8 +155,8 @@ function fillIn(title: string, values: any[], index: number): string {
     if (part === '%#' || part === '$#') return String(index)
     if (part === '%$') return String(index + 1)
     if (part.startsWith('$')) {
-      const named = typeof values[0] === 'object' ? values[0] : { ...values }
-      const value = part.slice(1).split('.').reduce((object, key) => object?.[key], named)
+      const source = /^\$\d/.test(part) ? values : typeof values[0] === 'object' ? values[0] : undefined
+      const value = part.slice(1).split('.').reduce((object, key) => object?.[key], source)
       return value === undefined ? part : typeof value === 'string' ? value : inspect(value)
     }
     if (next === values.length) return part
@@ -168,11 +178,15 @@ export function createTcSuite(testFn: RunnerTest, describeFn?: RunnerDescribe) {
     const names = [...groups, nameOf(name)]
     const inside = (): unknown => {
       const before = groups
+      const leave = () => { groups = before }
+      let result: unknown
       groups = names
-      const result: unknown = cb()
-      if (result instanceof Promise) return result.finally(() => { groups = before })
-      groups = before
-      return result
+      try {
+        result = cb()
+      } finally {
+        if (!(result instanceof Promise)) leave()
+      }
+      return result instanceof Promise ? result.finally(leave) : result
     }
     return describeFn ? describeFn(name, inside) : inside()
   }
@@ -281,7 +295,8 @@ function runningTest(): string[] | undefined {
 /** In-body form for runtime-computed TC IDs. Skipped tests are not registered
  *  via this path — use the wrapper for those. Do not call it in `test.concurrent`:
  *  Vitest does not say which of these tests is running, and Jest before 29.6 gives
- *  the name of another one. */
+ *  the name of another one. Tests that call it need different full names, because the
+ *  helper knows a running test only by its name. */
 export function tc(...ids: string[]): void {
-  record(runningTest(), ids)
+  record(runningTest(), ids, true)
 }

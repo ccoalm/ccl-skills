@@ -45,12 +45,14 @@ tcDescribe('Auth', () => {
   tcTest.skip('TC-SKIP-04', 'skipped', fails)
   tcTest.todo('TC-SKIP-05', 'planned')
   tcTest('TC-PASS-06', 'quotes \\' " & <tag> $name 100%%', passes)
+  tcTest('TC-PASS-11', 'its case again in the body', () => { tc('TC-PASS-11'); tc('TC-PASS-11') })
 })
 
 tcDescribe('Rows', () => {
   tcTest.each([['a b', 1], ['c', 2]])('TC-PASS-07', '%%s is %%i%%%%', passes)
   tcTest.each([{ name: 'x', role: { id: 1 } }])('TC-FAIL-08', '$name has $role.id and $role', fails)
   tcTest.each([1, 2])('TC-FAIL-09', 'the same title for each row', fails)
+  tcTest.each([[null, [1, 2]], [{ a: 1 }, 'b']])('TC-PASS-12', '$0 and $1', passes)
 })
 
 describe('Plain group', () => {
@@ -77,6 +79,16 @@ void main() {
   tcGroup('Skipped group', () {
     tcTest(['TC-SKIP-06'], 'login', () => fail('no'));
   }, skip: true);
+"""
+
+OPTIONS = """
+  tcGroup('Skipped by the platform', () {
+    tcTest(['TC-SKIP-10'], 'login', () => fail('no'));
+  }, onPlatform: {'vm': Skip('not here')});
+
+  tcGroup('Too slow', () {
+    tcTest(['TC-FAIL-11'], 'login', () => Future.delayed(Duration(seconds: 1)));
+  }, testOn: 'vm', timeout: Timeout(Duration(milliseconds: 50)));
 """
 
 WIDGETS = """
@@ -136,7 +148,7 @@ def files_of(tool):
     if tool == "playwright":
         return {"tests/auth.spec.ts": PLAYWRIGHT, "tests/unlinked.spec.ts": without_links(PLAYWRIGHT),
                 "package.json": '{"name": "shop", "private": true}'}
-    code, tc_dart = DART + "}\n", helper("tc.dart")
+    code, tc_dart = DART + OPTIONS + "}\n", helper("tc.dart")
     pubspec = "name: shop\nenvironment: {sdk: ^3.0.0}\ndev_dependencies: {test: any}\n"
     if tool == "flutter":
         # What the note above tcTestWidgets says: remove the `//`, and import flutter_test.

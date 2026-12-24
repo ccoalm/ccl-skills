@@ -2586,6 +2586,7 @@ import shutil  # noqa: E402
 import string  # noqa: E402
 import subprocess  # noqa: E402
 import time  # noqa: E402
+from collections import Counter, defaultdict  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 
 _REFERENCES = Path(__file__).resolve().parent
@@ -3344,6 +3345,7 @@ func smoke(t *testing.T) {
 }
 
 func TestSmoke(t *testing.T) {
+	tc.Mark(t, "TC-PASS-04")
 	smoke(t)
 }
 
@@ -3404,6 +3406,12 @@ class TestBodyAndCleanUpFail:
 @pytest.mark.tc("TC-PASS-08")
 def test_that_the_command_leaves_out():
     pass
+
+
+@pytest.mark.tc("TC-PASS-09")
+def test_that_names_its_case_again():
+    tc("TC-PASS-09")
+    tc("TC-PASS-09")
 """
 
 
@@ -3415,8 +3423,12 @@ def _without_links(code):
 
 def _assert_every_link_finds_its_own_test(results, links):
     tests, error = g._read_junit(str(results))
+    links = g.load_sidecar(links)
     assert error is None
-    assert g._link_tests(g.load_sidecar(links), tests) == []
+    assert g._link_tests(links, tests) == []
+    # A second link for the same test would look like the link of another test with this name.
+    for (_, tc), times in Counter((link["test"], tc) for link in links for tc in link["tc_ids"]).items():
+        assert times <= sum(tc in test["tc_ids"] for test in tests), tc
     unlinked = [test for test in tests if "unlinked" in test["classname"]]
     assert 0 < len(unlinked) < len(tests)
     for test in tests:
@@ -3437,14 +3449,14 @@ class _GoProject(_Project):
     """A project with a real Go test, the real helper and the Go command of the Makefile page.
     Only the tool that turns the output of Go into JUnit XML is a stand-in."""
 
-    def __init__(self, root, layout="the unit is one module", tc=A):
+    def __init__(self, root, layout="the unit is one module", tc=A, go_mod="module example.test/shop"):
         _skip_without("Go", shutil.which("go"))
         super().__init__(root)
         self.configure(["go"])
         module, start = _GO_LAYOUTS[layout]
         code, prefix = (self.unit, "web/") if module == "." else (root / module, "")
         for file, text in {
-            root / module / "go.mod": "module example.test/shop\n\ngo 1.18\n",
+            root / module / "go.mod": f"{go_mod}\n\ngo 1.18\n",
             code / "testkit/tc/tc.go": (_REFERENCES / "tc_helpers/tc.go").read_text(encoding="utf-8"),
             code / "auth/login_test.go": _GO_TEST % (prefix, tc),
         }.items():
@@ -3457,13 +3469,13 @@ class _GoProject(_Project):
         go_test = re.search(r"go test .* -v", command)[0]
         (self.unit / "run_tests.sh").write_text(command.replace(go_test, start(go_test)))
         self._tool("go-junit-report", """awk 'BEGIN { print "<testsuite>" } END { print "</testsuite>" }
-/^ *--- / { result[$3] = $2 }
+/^ *--- / { test[++count] = $3; result[count] = $2 }
 /^(ok|FAIL)[ \t]+[^ \t]/ {
-  for (test in result) {
-    tag = result[test] == "FAIL:" ? "<failure/>" : result[test] == "SKIP:" ? "<skipped/>" : ""
-    printf "<testcase classname=\\"%s\\" name=\\"%s\\">%s</testcase>\\n", $2, test, tag
+  for (i = 1; i <= count; i++) {
+    tag = result[i] == "FAIL:" ? "<failure/>" : result[i] == "SKIP:" ? "<skipped/>" : ""
+    printf "<testcase classname=\\"%s\\" name=\\"%s\\">%s</testcase>\\n", $2, test[i], tag
   }
-  delete result
+  count = 0
 }'""")
         self.env.update(GOFLAGS="", GOPROXY="off", GOTOOLCHAIN="local", GOWORK="",
                         TMPDIR=str(self.tmp), TC_SIDECAR_STRICT="1")
@@ -3495,6 +3507,18 @@ def test_go_test_is_linked_to_its_case(layout, tmp_path):
         assert project.case_updates() == run
 
 
+@pytest.mark.parametrize("go_mod", [
+    'module "example.test/shop"', "module example.test/shop//web",
+    "// module old\nmodule ( // the shop\n\t// of web\n\texample.test/shop\n)",
+], ids=["quotes", "a comment after the path", "a block with comments"])
+def test_go_link_has_the_path_of_the_module(go_mod, tmp_path):
+    project = _GoProject(tmp_path, go_mod=go_mod)
+    done = project.sh("make test")
+    assert done.returncode == 0, done.stdout + done.stderr
+    [link] = g.load_sidecar(project.results / "tc-map.jsonl")
+    assert link["test"] == "example.test/shop/auth::TestLogin"
+
+
 @pytest.mark.parametrize("language, files, code", [
     (_GoProject, ("auth.v2/login_test.go", "unlinked/login_test.go"), _GO_NAMES),
     (_PythonProject, ("api/v1.2/test_names.py", "api/unlinked/test_unlinked.py"), _PYTHON_NAMES)])
@@ -3503,6 +3527,8 @@ def test_every_link_finds_its_own_test(language, files, code, tmp_path):
     for file, text in zip(files, (code, _without_links(code))):
         (project.unit / file).parent.mkdir()
         (project.unit / file).write_text(text, encoding="utf-8")
+    command = project.unit / "run_tests.sh"
+    command.write_text(command.read_text().replace("-count=1", "-count=2"))  # Go runs each test twice
     project.sh("make test", PYTEST_ADDOPTS="-m 'not slow'")
     [results] = project.results.glob("*.xml")
     _assert_every_link_finds_its_own_test(results, project.results / "tc-map.jsonl")
@@ -3515,6 +3541,17 @@ def test_every_link_finds_its_own_test_in_the_recorded_results(tool):
     links = results.with_suffix(".jsonl")
     assert links.exists() == (tool != "playwright")  # Playwright writes the IDs into its result file
     _assert_every_link_finds_its_own_test(results, links)
+
+
+def test_rows_have_the_titles_that_vitest_gives_them():
+    """The second file has the same tests, but there Vitest itself fills in the titles."""
+    [results] = (_REFERENCES / "recorded_results").glob("vitest-*.xml")
+    titles = defaultdict(set)
+    for test in g._read_junit(str(results))[0]:
+        if "%" not in test["name"]:  # Vitest 5 writes "undefined" behind a title with %%
+            titles[test["classname"]].add(test["name"])
+    with_links, without_links = titles.values()
+    assert with_links == without_links
 
 
 @pytest.mark.parametrize("path, file", [
@@ -3586,6 +3623,27 @@ def test_go_test_says_that_it_is_not_linked_if_its_package_is_not_known(tmp_path
     lenient = project.sh(run, TC_SIDECAR_STRICT="")
     assert lenient.returncode == 0 and "go.mod" in lenient.stdout
     assert project.links() == {}
+
+
+@pytest.mark.parametrize("worker, links", [("gw0", [A, B]), ("gw1", [B])])
+def test_only_the_first_worker_of_pytest_xdist_links_the_markers(worker, links, tmp_path):
+    """Every worker collects all tests, but runs only some of them."""
+    project = _PythonProject(tmp_path)
+    (project.unit / "api/conftest.py").write_text(
+        f"def pytest_configure(config): config.workerinput = {{'workerid': '{worker}'}}\n")
+    (project.unit / "api/test_login.py").write_text(
+        f"import pytest\nfrom tc import tc\n@pytest.mark.tc('{A}')\ndef test_login(): tc('{A}', '{B}')\n")
+    done = project.sh("make test")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert project.links() == {_LINKS: links}
+
+
+def test_python_test_that_one_program_runs_twice_has_a_link_for_each_run(tmp_path):
+    project = _PythonProject(tmp_path)
+    run = "assert main(['-p', 'tc', 'api']) == 0"
+    done = project.sh(f'python -c "from pytest import main; {run}; {run}"')
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert project.links() == {_LINKS: [A, A]}
 
 
 def test_python_call_says_that_it_is_not_linked_if_no_test_is_running(tmp_path):

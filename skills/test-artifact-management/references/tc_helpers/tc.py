@@ -45,7 +45,7 @@ test in the JUnit XML by its node ID (e.g.
 
 3. In test files: `import pytest` and use `@pytest.mark.tc(...)`. For the
    rare dynamic-ID case, `from tc import tc` and call `tc(...)` in the body.
-   Markers and in-body calls compose — gen_report.py merges duplicates.
+   Markers and in-body calls compose.
 
 4. The Makefile `test` target truncates the sidecar before each run (so
    deleted tests do not leave stale entries).
@@ -69,6 +69,7 @@ _lock = threading.Lock()
 
 _START = Path.cwd()  # read here, because a test can change the working directory
 _root = _START  # the folder in which the paths of the test files start, see pytest_configure
+_linked: set[tuple[str, str]] = set()  # the node IDs of tests, each with a TC ID that it is linked to
 
 
 def _sidecar_path() -> Path:
@@ -90,21 +91,28 @@ def _strict() -> bool:
 def _append_entry(test: str, ids: list[str]) -> None:
     """Append one JSONL line for the test with this node ID. Safe under thread parallelism.
 
+    A test that names a case again, or runs again, gets no second link: gen_report.py would take
+    it for the link of another test with the same name.
+
     Best-effort by default (CI sidecar write failures don't fail the test).
     Set TC_SIDECAR_STRICT=1 (recommended in CI) to raise on write failure —
     otherwise a permissions/disk error silently turns linked tests into
     untracked tests and Bitable goes stale while CI passes.
     """
-    path = _sidecar_path()
-    line = json.dumps({"test": test, "root": str(_root), "tc_ids": ids}, ensure_ascii=False)
-    try:
-        with _lock:
+    with _lock:
+        ids = [tc_id for tc_id in ids if (test, tc_id) not in _linked]
+        if not ids:
+            return
+        _linked.update((test, tc_id) for tc_id in ids)
+        path = _sidecar_path()
+        line = json.dumps({"test": test, "root": str(_root), "tc_ids": ids}, ensure_ascii=False)
+        try:
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")
-    except OSError:
-        if _strict():
-            raise
+        except OSError:
+            if _strict():
+                raise
 
 
 def tc(*ids: str) -> None:
@@ -133,6 +141,7 @@ def tc(*ids: str) -> None:
 def pytest_configure(config):
     global _root
     _root = config.rootpath
+    _linked.clear()  # a program can start pytest several times
     config.addinivalue_line(
         "markers",
         "tc(*ids): link this test to one or more TC IDs (e.g. @pytest.mark.tc(\"TC-SY-001\")). "
@@ -145,14 +154,12 @@ def pytest_collection_finish(session):
     This catches @skip / @skipif / setup-failure cases (the test body never
     runs in those, so the in-body tc() call wouldn't be reached). Tests that
     -k or -m leaves out are gone by now, so they get no link."""
-    # With pytest-xdist, every worker collects all tests. Each test needs one link, not one per worker.
-    if getattr(session.config, "workerinput", {}).get("workerid", "gw0") != "gw0":
-        return
+    # With pytest-xdist, every worker collects all tests. Only the first one writes their links.
+    first_worker = getattr(session.config, "workerinput", {}).get("workerid", "gw0") == "gw0"
     for item in session.items:
-        ids: list[str] = []
-        for marker in item.iter_markers(name="tc"):
-            for arg in marker.args:
-                if isinstance(arg, str) and arg:
-                    ids.append(arg)
-        if ids:
+        ids = [arg for marker in item.iter_markers(name="tc") for arg in marker.args
+               if isinstance(arg, str) and arg]
+        if first_worker:
             _append_entry(item.nodeid, ids)
+        else:  # a call in the body must not link the test again
+            _linked.update((item.nodeid, tc_id) for tc_id in ids)

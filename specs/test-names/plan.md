@@ -48,7 +48,7 @@ The helper joins the names of the groups in the same way as its tool. Only blank
 - more tests have this name than links with this ID were written: one of the tests has no link, and nobody can say which one
 - links from different folders have the same path and name, but not the same IDs
 
-pytest gives one test two results if its body and its clean-up both fail. They count as one test, because pytest never gives two tests of a run the same name.
+pytest writes several results for one test if its body and its clean-up both fail, or if a plugin runs it again. So for pytest, the script counts the result files that have the name, not the results.
 
 **Playwright names the case in the result itself.** It writes the annotations of a test into its result file. The script takes the IDs from there, so no name has to match:
 
@@ -62,7 +62,7 @@ This works since Playwright 1.42, also for skipped tests, for groups, with sever
 
 - in the report, in a section of its own: the test, its case IDs, and whether no test or several have the name. The section names the usual causes
 - in the comment on the pull request, with one line
-- by the exit code: with `TC_SIDECAR_STRICT=1`, the run fails. The exceptions are `--fail-on=never`, and a run in which a suite with `matrix_gate: false` has no results. Such a suite must not make the run fail, and its links have no test
+- by the exit code: with `TC_SIDECAR_STRICT=1`, the run fails, except with `--fail-on=never`. A suite with `matrix_gate: false` that has no results must not make the run fail. So in such a run, links whose test has no result do not count
 
 A line of the links file that cannot be read is a lost link too, and so is a file that cannot be read.
 Until now, both were skipped without a word.
@@ -81,7 +81,11 @@ The blocking check of the test matrix does not report lost links. It leaves out 
 | Python | Records markers when the selection of tests is final, so tests that `-m` leaves out have no link. With pytest-xdist, only the first worker records them, so each test has one link. A call in the body keeps the whole name |
 | Go | Takes the package from its folder and `go.mod`, not from the call stack. That is right for suites, for `auth_test`, and for project functions that call `Mark`. `MarkAt` is no longer needed and goes away |
 | TypeScript | Asks Vitest or Jest for the test file instead of reading a stack trace, and says so if neither of them runs the test. `.each` fills in the title itself and registers one test for each row. A call in the body records the file too, and says so if it cannot tell which test is running |
-| Dart | `tcGroup` records the name of the group. The path of the test file is decoded |
+| Dart | `tcGroup` records the name of the group. It now takes `testOn`, `timeout`, `tags` and `onPlatform` too, as `group` does. The path of the test file is decoded |
+
+In every helper, a test that names a case in its marker and in its body, or that runs again, writes no
+second link to it. The script compares the number of links with the number of results, so an extra link
+would hide that another test with the same name has none.
 
 **Three more ways to write a wrong or no status.** The runs with the real tools showed them, and the
 helpers now prevent them:
@@ -109,22 +113,30 @@ These links are reported, not lost silently:
 
 - Vitest does not tell a test in which folder the whole run started. The helper takes the right folder if Vitest starts in the project folder, with a `root` in its config, with `--root`, or with projects. It takes the wrong one if `--root` comes together with projects in folders of their own, or with a `name` in the config. Changing the folder first, instead of using `--root`, avoids this.
 - A `tcTest` inside a plain `describe` or `group` has no name for that level. `tcDescribe` and `tcGroup` record it.
-- A test that a filter of Dart or Flutter leaves out, such as `--exclude-tags` or `--name`, has a link
+- A test that Dart or Flutter leaves out, because of `--name`, `--exclude-tags` or `testOn`, has a link
   but no result.
 - `tc()` in the body of `test.concurrent`: Vitest does not say which test is running, so the helper
   reports it.
 - `tcTest.each` takes arrays, not template strings. For those it throws an error.
 - The Dart helper needs `sh`, which most Windows machines do not have.
-- Two tests in one file with the same full name, if they do not have the same cases.
-- There is no helper for tools like Cypress and Espresso. A project can write the lines itself.
-- Nobody has tried the helpers on Windows.
+- Two tests in one file with the same full name, if they do not have the same cases. In Vitest and Jest
+  also if both call `tc()` in the body, because the helper knows a running test only by its name.
+
+There is no helper for tools like Cypress and Espresso; a project can write the lines itself. Nobody has tried the helpers on Windows.
 
 The blocking check of the test matrix keeps the links of the last run, because it leaves out some suites.
 If someone then only creates the report, two tests with the same file and name can look as if each had a
 link. The same happens after tests that were run by hand. The last complete run has reported such a pair.
 
-Two more cases are not reported. In Jest before 29.6, `tc()` in the body of `test.concurrent` gets the name
-of another test; the page and the helper forbid this use. And if two folders of a project have a test file with the same path and a test with the same name, only one of the two is linked, and exactly this one has no result, the link counts for the other test. The result file does not say in which folder its tool was started.
+Three more cases are not reported:
+
+- In Jest before 29.6, `tc()` in the body of `test.concurrent` gets the name of another test. The page
+  and the helper forbid this use.
+- Two folders of a project have a test file with the same path and a test with the same name, only one
+  of the two is linked, and exactly this one has no result. Then the link counts for the other test. The
+  result file does not say in which folder its tool was started.
+- pytest gives the tests of `tests/a/b/test_x.py` and of `tests/a.b/test_x.py` the same name, if it can
+  run both files at all. The case of one of them then gets the worse result of the two.
 
 ## Runs that end differently
 

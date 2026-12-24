@@ -4,3 +4,5 @@
 {"test":"test/sign-in/auth_test.dart::Auth skipped","root":"/mnt/shop","tc_ids":["TC-SKIP-04"]}
 {"test":"test/sign-in/auth_test.dart::Auth quotes ' \" & <tag> $name 100%","root":"/mnt/shop","tc_ids":["TC-PASS-05"]}
 {"test":"test/sign-in/auth_test.dart::Skipped group login","root":"/mnt/shop","tc_ids":["TC-SKIP-06"]}
+{"test":"test/sign-in/auth_test.dart::Skipped by the platform login","root":"/mnt/shop","tc_ids":["TC-SKIP-10"]}
+{"test":"test/sign-in/auth_test.dart::Too slow login","root":"/mnt/shop","tc_ids":["TC-FAIL-11"]}

@@ -99,21 +99,36 @@ void _record(String description, List<String> ids) {
 /// would count as passed too.
 dynamic _withReason(dynamic skip) => skip == true ? 'no reason given' : skip;
 
-/// Wrapper around `group()` that keeps its name for the tests in it.
+/// Wrapper around `group()` that keeps its name for the tests in it. In Flutter,
+/// a group takes only `skip` and `retry`.
 void tcGroup(
   String description,
   void Function() body, {
+  String? testOn,
+  Timeout? timeout,
   dynamic skip,
+  dynamic tags,
+  Map<String, dynamic>? onPlatform,
   int? retry,
 }) {
-  group(description, () {
+  void inside() {
     _groups.add(description);
     try {
       return body();
     } finally {
       _groups.removeLast();
     }
-  }, skip: _withReason(skip), retry: retry);
+  }
+
+  // Pass on only what is set, because `group` of Flutter does not know the other options.
+  Function.apply(group, [description, inside], {
+    if (testOn != null) #testOn: testOn,
+    if (timeout != null) #timeout: timeout,
+    if (skip != null) #skip: _withReason(skip),
+    if (tags != null) #tags: tags,
+    if (onPlatform != null) #onPlatform: onPlatform,
+    if (retry != null) #retry: retry,
+  });
 }
 
 /// Wrapper around `test()` that links the test to one or more TC IDs.
