@@ -87,7 +87,7 @@ A scenario says far more than "performance should be good", and it can feed acce
 | Functional suitability | `testing-strategy` + unit tests of the stack dev skill |
 | Performance efficiency | `testing-strategy` (performance tests) + `platform-observability` (runtime monitoring) |
 | Reliability / availability | `platform-release-engineering` + `platform-service-connectivity` |
-| Security | `feature-risk-router` (security review and threat model, `references/security-review-gate.md`) |
+| Security | `feature-risk-router` (security review and threat model, `feature-risk-router/references/security-review-gate.md`) |
 | Maintainability / Modifiability | code review + `testing-strategy/references/fitness-functions.md` |
 | Deployability | `platform-release-engineering` |
 | Observability | `platform-observability` |
