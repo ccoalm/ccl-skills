@@ -14,14 +14,14 @@ Then Codex reviewed the shortened plan and later its section 9, with a review, a
 | Challenge of section 9, [challenge-2.json](challenge-2.json) | `4e13dc64` | `0b2a159c` | 5: 4 P2, 1 P3 |
 | Incremental review of section 9, [delta-2.json](delta-2.json) | `9f634012` | `4e13dc64` | 8: 6 P2, 2 P3 |
 
-The changes made after each incremental review were not sent out again. They rest on the source and paper checks below, and on `check-spec-references.py`, `check-ccl-skills.sh`, `git diff --check` and a full `make test`.
+The changes made after each incremental review were not sent out again. Those after the first rest on the source and paper checks below, and those after the review of section 9 on the simpler design that came out of it. Both also rest on `check-spec-references.py`, `check-ccl-skills.sh`, `git diff --check` and a full `make test`.
 
 ## What the check of the first draft changed
 
 - **An unverified interface.** OE-1.1 relied on `context.session.context({ sessionID })`, which is not among the APIs tested in OpenCode 2.4.4 (`specs/opencode-2-plugin/plan.md:52-60`); the idle callback receives only `sessionID` (`packages/opencode-plugin/ccl-skills.ts:1258`). A spike, S1, now comes first, with a fallback if no such API exists.
 - **A check that had been removed before.** One item of OE-5.1 brought back the mechanical check for `required_skills` without answering why it had been removed (`skills/multi-agent-delegation/SKILL.md:24`). It was withdrawn and is a rejected alternative.
 - **Hidden decisions.** One review instead of two in the fast lane, moving `test-code-review` out of the local checks, and English messages by default all change a settled rule or default, but the draft said that no decision was open. They became the open decisions D1 to D3, and today's behavior stays until they are made.
-- **A looser reviewer without a measure.** OE-3.2 lets a reviewer report less and had no measure of missed defects. The replay of historical findings was added.
+- **A looser reviewer without a measure.** OE-3.2 lets a reviewer leave out a whole class of findings. That loosens the judgment, which calls for the strictest check, and there was no measure of missed defects. Two things were added: a replay of historical findings, and the rule that if any defect is missed, findings may only be downgraded and not suppressed.
 - **The size target.** `< 15,000 B` was a hard target without citing the four earlier rounds, which show that the number has no outside basis (`specs/wp2a-client-entrypoints-slim/plan.md:12`), that paired evaluation found no benefit, and that moved text is rarely read. The hard target is now `< 24,000 B`; `< 15,000 B` depends on a paired evaluation.
 - **Sources claimed too strongly.** Many numbers cited from papers are not in their abstracts, one paper is about rewards during reinforcement learning and applies to development only by extension, and one had the wrong author ("Qwen Team" is Wang et al.). Every row now has a verification label, and numbers still to be checked are not acceptance thresholds.
 - **Numbers without a source.** Internal figures such as 6,600 sessions, 9,506 messages, 27.7×, 87.1% and 1,422 files occur nowhere in the repository. They are marked `[private archive]` and only indicate a direction.
@@ -43,18 +43,19 @@ Not covered: the originals of the two engineering blogs (OpenAI and Anthropic), 
 - The proposal to allow deleting source branches was dropped, because a local check cannot prove which branch the platform deletes.
 - An authorization with several numbers keeps its binding to repository, platform and command, and using a number does not refresh the expiry. TC-SEC-01 gained the three out-of-bounds commands and a number that was never authorized. TC-SEC-02 was added for expiry, for a revocation that interleaves with a use, and for concurrent requests.
 - Negative cases start from a valid command and change one field. Otherwise an existing guard refuses them first and the new behavior is never tested.
+- Changes to what an authorization means, or to how review evidence is bound to a candidate (OE-3.4), need a security review of their own. Section 5 of the plan gained the label `security-review`, and batches 1a and 2 require that review.
 
 **Reviews (OE-3.2, OE-3.4, B-1)**
 
 - The cap at `P2` covers only findings that assume hostile outside input. Confirmed internal defects keep their severity, and the replay must find 0 real defects among the downgraded findings.
-- A snapshot review, which reads a frozen copy of the commit, must be bound to that commit. A label in its result does not prove what the reviewer read. So the acceptance test changes a marker file in the live tree after freezing, checks that the reviewer saw the old version, and compares the saved patch.
+- A snapshot review, which reads a frozen copy of the commit, must be bound to that commit: the receipt, the diff and the checkout must all point to the same frozen commit. A label in its result does not prove what the reviewer read. So the acceptance test changes a marker file in the live tree after freezing, checks that the reviewer saw the old version, and compares the saved patch.
 - `--base` is tested on a forked history, because a linear one cannot tell a branch from an explicit SHA.
 - In the review tools, only arguments that name a location, such as `--cwd` and `--out`, go through `realpath`. Resolving all of them would break `--paths` and the refusal of symlinks.
 - Everything that relies on formal receipts (saved review results) must reject same-family ones, including those with a missing or contradictory mark. The setting that allows same-family review is read only from what is committed at the merge base with the branch the PR really targets.
 
 **Tests, files and evidence**
 
-- OE-2.3 must positively show that a test still runs and only got stronger, because a test can be weakened without deleting an assertion. TC-SEC-05b gained the "collected but never reached" fixture and a control.
+- OE-2.3 may skip the second review only if it is positively shown that the tests still run and only got stronger, because a test can be weakened without deleting an assertion. TC-SEC-05b gained the "collected but never reached" fixture and a control.
 - The hazard cards (hints shown while editing) read `package.json` from the worktree, where it may be a FIFO or a symlink, or be replaced between check and open. TC-SEC-05 was split by batch and extended.
 - OE-4.1 gained the obligation ledger, which lists every rule and where it is stated, and the load-order check: a static mapping does not prove that moved rules still load before the decision.
 - OE-1.1 gained three end-to-end cases.

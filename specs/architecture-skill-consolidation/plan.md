@@ -48,7 +48,7 @@ The stack defaults stay in the entry instead of moving to a "read this for your 
 
 ### 2.2 The domain model is the first step of the method
 
-**Planned, then dropped in step 3b** (10.5 and 11.2), because the evaluation showed nothing to gain from it. The design was as follows.
+**Planned, then dropped in step 3b** (10.5 and 11.2), because the evaluation could not measure any gain from it: on this model and these tasks the baseline was already close to full marks. The design was as follows.
 
 It applies when a business concept, a relationship between objects, a persistent state or a rule across modules changes. For a simple model, fields and rules are enough; layering or full DDD is not required. The result is a small table: concepts and the context they belong to, relationships, states and legal transitions, invariants, and the authoritative source of each piece of data. Each invariant is written as something observable, such as "a retry with the same idempotency key leaves one booking", and `testing-strategy` chooses the layer that checks it. When business rules conflict, they go back to the requirement owner with the technical consequences; the architecture skill does not change what was promised.
 
@@ -57,11 +57,11 @@ Conclusion 2 says such text alone does not change behavior, so two places were t
 - A line in the routing block that is injected with every user message (architecture, service boundaries, domain model: `software-architecture`). It had no architecture line, and it is the only text every session sees. The injection size gate limits it.
 - An item "domain model (when it applies)" in the required content of the technical design gate in `product-rd-workflow`.
 
-Both are still text. The owner-dispatch hook fires only when a repository has enabled its own configuration and a governed code edit happens, so it never stops a session that only designs. The domain-model step therefore has no mechanical guarantee. The evaluation in step 3a decides whether it works, and must include design-only sessions.
+Both are still text. The owner-dispatch hook fires only when a repository has committed and enabled its own configuration and a governed code edit happens, so it never stops a session that only designs. The domain-model step therefore has no mechanical guarantee. The evaluation in step 3a decides whether it works, and must include design-only sessions.
 
 ### 2.3 No topic references for the other five areas
 
-Frontend, client, LLM, terminal and platform architecture stay with their existing skills. The `software-architecture` entry has a table of at most seven rows (what the decision touches, which owner to load as well) and is registered as the architecture owner of every stack in the owner-dispatch map. Topic references would be a second copy of the truth that nobody reads.
+Frontend, client, LLM, terminal and platform architecture stay with their existing skills. For these areas the `software-architecture` entry holds only a table of at most seven rows (what the decision touches, which owner to load as well). It is registered as the architecture owner of every stack in the owner-dispatch map. Topic references would be a second copy of the truth that nobody reads.
 
 ### 2.4 Move the references with as little hand-merging as possible
 
@@ -276,7 +276,7 @@ Of the 27 valid `base` runs, 15 invoked `software-architecture` and 25 invoked `
 
 ### 10.5 What the result means
 
-1. **There is no room to improve on invariants.** Without any plugin the agent already reached 118/120. The implicit tasks were added to rule out the explanation that the requirement gives the answer away, and the result was the same. One `off` document from the implicit refund task was read as a spot check: on its own it set a cap on the refund total and gave an order-row lock with a sum check, a unique index on the idempotency key and a conditional update for final states. The domain-model step planned for 3b therefore shows no benefit on this model and this kind of task. By section 7 it should not be implemented as planned.
+1. **There is no room to improve on invariants.** Without any plugin the agent already reached 118/120. The implicit tasks were added to rule out the explanation that the requirement gives the answer away, and the result was the same. One `off` document from the implicit refund task was read as a spot check: on its own it set a cap on the refund total and gave an order-row lock with a sum check, a unique index on the idempotency key and a conditional update for final states. On this model and this kind of task, the evaluation therefore cannot measure a benefit from the domain-model step planned for 3b. By section 7 it should not be implemented as planned.
 2. **The plugin helps with some stack constraints.** Runtime validation in Node.js went from 1/5 to 5/5. In the two Python tasks, dependency direction went from 0/10 to 3/9 (3/5 explicit, 0/4 implicit). The Go deadline, Python startup wiring and dependency direction are still rarely written with the plugin loaded.
 3. **`base` is slightly below `off` on invariants** (105/109 against 118/120), because of the two missed ones above. With 3 to 5 samples per task and arm, that does not show that the plugin makes it worse, only that it does not make it better.
 4. **It costs about three times as much.** Each design session loads over 100,000 more bytes of skill text, while the architecture skill itself was invoked in only 15 of 27 runs.
@@ -379,7 +379,7 @@ Median bytes of skill text loaded per run. From the second version on, the count
 
 Valid samples per task, in the same order: `base` 5, 3, 5, 5, 4, 5; third 4, 5, 7, 5, 5, 8; edited 3, 3, 3, 3, 2, 1; landed 6, 5, 5, 5, 6, 6.
 
-**Limits that apply to every version.** The cells have few samples, the judge and the tested agent come from the same model family, and `base` was not rerun. The results show only that large differences appeared on these items in these six tasks.
+**Limits that apply to every version.** The cells have few samples: 4 to 5 each for the first version, 3 to 8 valid runs per task for the second, and the numbers above for the others. The judge and the tested agent come from the same model family, and `base` was not rerun. The results show only that large differences appeared on these items in these six tasks.
 
 ### 11.1 What a second look at the baseline showed
 
@@ -479,7 +479,7 @@ The pass criteria are the original text of 10.6, including bytes no higher than 
 
 Candidate e205911; later commits changed only this plan and the review records. Two batches of 30 runs used the same exported plugin and are reported together. The second was added when the machine was idle, because other test suites were running during the first and many of its runs were invalid.
 
-40 of 60 runs were valid (17 and 23). Of the 20 invalid ones, 13 had their startup hook cancelled, so the routing block was never injected, and 8 read an instruction file outside the run directory; one had both problems. A cancelled hook happens before the agent reads any skill text; it occurred in 2/30 `base` runs and 0/30 runs of the first version. No tool input showed a rubric path.
+40 of 60 runs were valid (17 and 23). Of the 20 invalid ones, 13 had their startup hook cancelled, so the routing block was never injected, and 8 read an instruction file outside the run directory; one had both problems. A cancelled hook happens before the agent reads any skill text; it occurred in 2/30 `base` runs and 0/30 runs of the first version. No tool input showed a rubric path. The verdicts use the calibration of the baseline.
 
 The only missed invariant was "a final state cannot be changed back", once, in the implicit Python refund. The Node.js task had only 3 valid runs, too few to judge alone.
 
@@ -623,7 +623,7 @@ Limits of the probe: one task, 4 samples per cell. The checkpoint stops only edi
 
 ### 11.11 After those changes: over the byte limit in one task
 
-The candidate has the three changes of 11.10, including the hook, and an entry of 27,118 bytes. Six runs per task were planned. The account was close to its weekly quota, so the batch stopped at about 3 per task. 15 of 16 runs were valid; 1 read an instruction file outside the run directory. None of the 20 items was missed in the 15 runs, and none of the runs read a stage reference.
+The candidate has the three changes of 11.10, including the hook, and an entry of 27,118 bytes. Six runs per task were planned. The account was close to its weekly quota, so the batch stopped at about 3 per task. 15 of 16 runs were valid; 1 read an instruction file outside the run directory. The verdicts use the calibration of the baseline. None of the 20 items was missed in the 15 runs, and none of the runs read a stage reference.
 
 | Condition of 10.6 | Result |
 | --- | --- |

@@ -124,7 +124,7 @@ The register is `source-register.md`, the log of skill changes and their evidenc
 | --- | --- | --- |
 | The locator in row 737 of the register | `human sign-off only before a destructive one` | Step 3 of the Method in the new entry; the locator resolves to the new path and the anchor still matches |
 | `test_routing_pointer_integrity.sh` | `Python 服务重构` (frontmatter) | In the new `description`, with `Go 服务重构` added |
-| Same test | 5 assertions on the diagram of dependency direction for Go | They read `go-architecture-playbook.md`; its content is unchanged |
+| Same test | 5 assertions on the diagram of dependency direction for Go | They now read `go-architecture-playbook.md`; the assertions themselves are unchanged |
 | The other 11 register locators to old references | Their own anchors | They resolve to the new paths, and all anchors still match |
 
 ## 6. Rules of one stack that became part of the shared method

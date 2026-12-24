@@ -57,7 +57,7 @@ With the skill, a run costs about 0.01 USD (about 4%) more, by the totals; the a
 
 ## The defect: how to silence deprecated options
 
-- **What answers with the skill said:** aim for zero errors without `ignoreDeprecations` and silence the ones that cannot be fixed locally with `// @ts-expect-error <reason>`; or, do not add `ignoreDeprecations` and either fix each new error or add `// @ts-expect-error`. `run1/deprecation-check.jsonl` lists them.
+- **What answers with the skill said:** aim for zero errors without `ignoreDeprecations` and, where an error really cannot be fixed, silence it locally with `// @ts-expect-error <reason>`; or, do not add `ignoreDeprecations` and either fix each new error or add `// @ts-expect-error`. `run1/deprecation-check.jsonl` lists them.
 - **Dedicated check** (`harness/deprecation_judge.py`, also blinded): does the answer recommend a source comment to silence errors about deprecated compiler options? In its own test, a known wrong answer (sample 8 "after" of the first run) was judged yes, and a correct answer that deliberately mentions both mechanisms was judged no (`harness/oracle/F44-deprecation-oracle.jsonl`).
 - **Facts, from running TypeScript 6.0.3:** with `baseUrl` and `moduleResolution: node10` and `// @ts-expect-error` in the source, `tsc` still reports TS5101 and TS5107 on `tsconfig.json` and exits with 2. With only `"ignoreDeprecations": "6.0"` added, it exits with 0.
 - **Fix:** step 4 says to suppress an error where it is reported. On a source line, use `// @ts-expect-error <reason>`. Errors about deprecated options are reported on `tsconfig`, where a source comment has no effect. Only `"ignoreDeprecations": "6.0"` silences them, and it must be removed before the move to 7.0, as step 3 says.

@@ -14,7 +14,7 @@ The design and results are in section 11 of `specs/architecture-skill-consolidat
 | Failure mode | A poor fix adds another paragraph to the entry that repeats constraints already there, or optimizes for rubrics that score only part of what the plugin changes in a document (plan 11.1) |
 | Lifecycle impact | Design only. The owners of implementation, testing and release do not change |
 | Evidence plan | Outputs first: the baseline run directory (verdicts, run records, tool calls, design documents). Then the three entries. The rubrics and samples are read and not changed |
-| Completion standard | The pass criteria of plan 10.6 and 11.3; no blocking item in static routing analysis; one independent review and one challenge, a second review that tries to break the fixed change; the full lane (`make test`) on Linux |
+| Completion standard | The pass criteria of plan 10.6 and 11.3; no blocking item in static routing analysis; one independent review and one challenge, a second review that tries to break the fixed change; the full lane (`make test`) passes on Linux |
 
 ## Target map
 
@@ -33,7 +33,7 @@ The five items of the checklist are the same for Go, Python and Node.js/TypeScri
 
 ## Second version: what was added to the scope
 
-The first version missed the byte limit, and the evaluation records showed that design documents written with the plugin leave more open questions for the requester and name more invented roles, such as approvers the request had not mentioned (plan 11.5). Owners not listed here did not change.
+The first version missed the byte limit, and the evaluation records showed that design documents written with the plugin leave more open questions for the requester and name more invented roles, such as approvers the request had not mentioned (plan 11.5). The scope therefore grew by two items. The owners in the target map stay the same.
 
 | Owner | Status | File or reason |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ The first version missed the byte limit, and the evaluation records showed that 
 
 ## Third version: enter through `product-rd-workflow` and shrink its entry
 
-Requirement: every backend design request enters through `product-rd-workflow`, and the cost of that skill is reduced by improving it, not by going around it. The routing change of the second version was withdrawn. The runtime-contract checklist and the three items the designer settles stayed.
+The requester decided that every backend design request enters through `product-rd-workflow`, and that its cost is reduced by improving that skill, not by going around it. This decision is the reason for the third version. The routing change of the second version was withdrawn. The runtime-contract checklist and the three items the designer settles stayed.
 
 | Field | Content |
 | --- | --- |
@@ -53,11 +53,11 @@ Requirement: every backend design request enters through `product-rd-workflow`, 
 | Scope | Undo what the second version changed in the first routing line of `agent-context/session-start.md` and in the Routing section of `software-architecture`. Restructure `product-rd-workflow/SKILL.md`: the entry keeps routing, the trigger of each stage and the pinned rules, and the stage details move word for word to references loaded at their trigger. Out: `tighten-doc`, the rubrics, the sign-off section of `design-review-gate-mechanics.md` (left for another round) |
 | Depth | Targeted check: tool calls and agent text after the load in the 25 valid `base` runs that loaded `product-rd-workflow`; the whole entry, block by block; everything in the repository that depends on exact text of the entry: scripts, anchors (quoted phrases) in the source register and in contracts, and pointers in other skills |
 | Result classification | failure/correction: with everything entering through `product-rd-workflow`, the first version loaded about 25 KB more than the baseline and missed the byte limit of 10.6 (plan 11.4) |
-| Matching analysis | The entry is 75,578 bytes. Its Workflow section is 40 KB, mostly rules for implementation, verification and landing, which design does not need and most of which already have their own reference. None of the 25 runs read a reference after loading the entry, and the only entry content visible in the agent's text is the `proposed-next` closing convention (25/25). Prediction to test: if the entry keeps only what design needs, the bytes read by a design session should be close to its new size |
+| Matching analysis | The entry is 75,578 bytes. Its Workflow section is 40 KB, mostly rules for implementation, verification and landing, which design does not need. Most of them already have their own reference, so the entry only repeats them. None of the 25 runs read a reference after loading the entry, and the only entry content visible in the agent's text is the `proposed-next` closing convention (25/25). Prediction to test: if the entry keeps only what design needs, the bytes read by a design session should be close to its new size |
 | Failure mode | A careless reduction deletes rules pinned by a check or a register row, or moves hard rules for implementation to a place nobody opens and the entry no longer names. It could also move the design gate itself to meet the byte limit |
 | Lifecycle impact | Every stage that goes through `product-rd-workflow`: the entry is shorter and the details load when the stage changes. The rules stay the same and are checked against the zero-loss table (`evidence/zero-loss.md`) |
-| Evidence plan | Outputs first (the counts above). Then the whole entry and the existing references, confirming line by line that moved text exists in a reference. Find pinned text with `git grep -F` by path |
-| Completion standard | Nothing missing in the zero-loss table; `check-ccl-skills.sh` and the suites that pin the entry pass; the candidate is judged by the original pass criteria of plan 10.6; one independent review, one challenge and one incremental review of later changes; the full and heavy lanes on Linux |
+| Evidence plan | Outputs first (the counts above). Then the whole entry and the existing references, confirming item by item that the moved text exists word for word in a reference. Find pinned text with `git grep -F` by path |
+| Completion standard | Nothing missing in the zero-loss table; `check-ccl-skills.sh` and the suites that pin the entry pass; the candidate is judged by the original pass criteria of plan 10.6; one independent review, one challenge and one incremental review of later changes; the full lane and the heavy lane pass on Linux |
 
 | Owner | Relation | Status | File or reason |
 | --- | --- | --- | --- |

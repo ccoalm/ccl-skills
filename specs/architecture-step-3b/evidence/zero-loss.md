@@ -2,7 +2,7 @@
 
 An entry is a skill's `SKILL.md`. The baseline is `skills/product-rd-workflow/SKILL.md` on `origin/main` (233 lines, 75,615 bytes). The new entry is 26,994 bytes. (Plan 11.12 tested a 26,909-byte version; one trigger of the technical design gate was restored after that.) The text that moved out is in three new references: `references/stage-classify-and-route.md`, `references/stage-plan-and-design.md` and `references/stage-quality-and-landing.md`. "The plan" is `specs/architecture-skill-consolidation/plan.md`.
 
-**Method.** Take each non-empty line of the old entry, reduce runs of whitespace to one space, and look for the whole line as a substring in the new entry and the three references. Of 202 lines, 188 were found, most as a whole line and a few inside a longer one. The other 14 are in the second table.
+**Method.** Take each non-empty line of the old entry, reduce runs of whitespace to one space, and look for the whole line as a substring in the new entry and the three references. Of 202 lines, 188 were found: 184 as a whole line and 4 inside a longer one (lines 79, 179, 201 and 221). The original record said 187 and 1; these numbers are from a recount on commit 84eb1496. The other 14 are in the second table.
 
 This proves that the text is still there. It does not prove that the context of each rule is the same, so two more things were checked:
 

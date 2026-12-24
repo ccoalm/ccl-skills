@@ -47,14 +47,14 @@ Codex challenged commit da1d184, after the review fixes, in 6 partitions: `chall
 | R2 | P2 | The installer could still move a personal skill with the same name and a marker file to the backup directory | Fixed: for the two architecture directories, `SKILL.md` must also be byte-identical to a version in this repository's history. Without Git history to compare, the directory stays and the user is told. The old installer moves the test directory; the new one leaves it in place |
 | R1 | P2 | The "shared" column of the rules file read as if it applied to every stack, so Node.js would inherit the RPC defaults | Fixed: it says the column holds rules common to the old Go and Python entries, and that Node.js/TypeScript inherits none of them, the RPC/gRPC defaults in particular |
 | R5 | P2 | If the start heading was renamed, the gate command scanned nothing and reported no hits | Fixed: it first checks that each boundary heading occurs exactly once and otherwise reports that the scan did not run. Checked: no hits in the three files, a forbidden word in the shared region is found, the same word in a stack part is not reported, a renamed heading is an error |
-| R3 | P2 | The gate command checked that each heading occurs once but not their order; with the headings swapped it scanned nothing | Fixed with a single awk script: missing, repeated or swapped headings report that the scan did not run and exit non-zero. All four cases checked on each of the three files |
+| R3 | P2 | The gate command checked that each heading occurs once but not their order; with the headings swapped it scanned nothing | Fixed with a single awk script: missing, repeated or swapped headings report that the scan did not run and exit non-zero. Checked on each of the three files: a clean file has no hits, a forbidden word in the shared region is found, swapped headings are an error, and so is a renamed start heading |
 | R3 | P2 | The migration check skipped the content comparison for a dangling `.md` symlink and passed | Fixed: every expected file must be a regular file. With a migrated file replaced by a dangling link, the check reports `NOT_A_REGULAR_FILE` and fails; restored, it passes |
 | R3 | P2 | The routing retest and lane results promised for the final commit were not there | Added in the last two sections of `validation.md` |
 | R1 to R6 | P2 | Evidence gaps: a partition cannot see the others | See "Findings about missing evidence" |
 
 ## Incremental reviews
 
-Codex reviewed each round of fixes against the commit the previous pass had seen. The first attempt called a tool with arguments outside the package and was void for that reason (`delta-toolviolation.json` (absent), recorded only here).
+Codex reviewed the fixes in rounds. The first round covered every fix after the challenge, against the commit that the challenge had reviewed. Its first attempt called a tool with arguments outside the package and was void for that reason (`delta-toolviolation.json` (absent), recorded only here).
 
 | File | Scope | Findings and fixes |
 | --- | --- | --- |
@@ -62,11 +62,11 @@ Codex reviewed each round of fixes against the commit the previous pass had seen
 | `delta2.json` | Those two fixes | Only a note about missing evidence |
 | `delta3.json` | The installer rewritten in pure bash (see "The installer's commands" below) | Two P2, both fixed. An empty first `name:` field was skipped in favor of a later one: the first one now decides, even if empty, and a test covers this that fails on the earlier code. `grep -q` exiting early could send SIGPIPE to `git`: the stream is now read to the end. This one is a precaution, because the installer does not set pipefail |
 | `delta4.json` | The installer after that | Only a note about missing evidence. The SIGPIPE case cannot be reached there, so it has no regression test |
-| `delta5.json` to `delta8.json` | Four versions of the `test_eval_runtime` fix | `delta5`: keeping the parent alive lost the original boundary, and a zombie counted as alive. `delta6`: nothing confirmed that the group leader had exited. `delta7`: the time the leader reports is not the time it exits. All fixed; `delta8` has only a note about missing evidence |
+| `delta5.json` to `delta8.json` | `delta5`: the first version of two test fixes, `test_eval_runtime` and the OpenCode retry suite. `delta6` to `delta8`: later versions of the `test_eval_runtime` fix | `delta5`: keeping the parent alive lost the original boundary, and a zombie counted as alive. `delta6`: nothing confirmed that the group leader had exited. `delta7`: the time the leader reports is not the time it exits. All fixed; `delta8` has only a note about missing evidence |
 | `delta9.json` | The `test_skill_paired_eval` fix | Only a note about missing evidence |
 | `delta10.json` to `delta12.json` | The Kimi timing fix | See the last section |
 
-At the end no P0 or P1 was open, and every P2 was fixed or marked as deferred.
+After `delta2.json` the record calls the review converged: no P0 or P1 was open, and every P2 was fixed or marked as deferred. The later reviews cover fixes made after that point.
 
 **The installer's commands.** On the final commit, `make test-repo-gates` failed in `scripts/test_install_status.py`. That test lets the installer use only a fixed set of external commands, and `awk` is not one of them. `frontmatter_name` and the lookup of historical fingerprints used `awk`, so an old `claude-code-review` directory was not recognized. The installer now reads frontmatter in pure bash and searches history with `grep`, and both installer tests pass.
 
@@ -80,7 +80,7 @@ Of the skills selected to guide the reviewer, only `software-architecture` had i
 
 ## Baseline test failures found in the local lanes
 
-Three tests failed in the local lanes on the final commit. Two of them, `test_eval_runtime` and the OpenCode retry suite, were confirmed to fail on the baseline tree `origin/main` 2126c9d as well. `test_skill_paired_eval` has the same kind of cause but was not rerun on the baseline. The repository's rules require baseline failures to be diagnosed and fixed too.
+Three tests failed in the local lanes on the final commit. Two of them, `test_eval_runtime` and the OpenCode retry suite, were confirmed to fail on the baseline tree `origin/main` 2126c9d as well. `test_skill_paired_eval` has the same kind of cause but was not rerun on the baseline. The repository's rules require baseline failures to be diagnosed and fixed too; they cannot be waived.
 
 All three gave a real process start-up too little time on a loaded machine. The budget belonged to the test fixture and not to the contract under test.
 
@@ -94,7 +94,7 @@ All three gave a real process start-up too little time on a loaded machine. The 
 
 `make test-code-review` on 9cc1a4a failed 3 Kimi cases in `test_cli_review_wrappers.sh`. The script under test, `kimi_review.sh`, and the test file were both identical to `origin/main` 2126c9d, so the failure came from the baseline; the last 3 CI runs of `main` were green.
 
-**Goal and limits, written before the edit.** Timing tests must not fail because of the wrapper's own start-up time on a loaded machine, and must still catch a probe without a time limit and a budget from which the probe's time is not deducted. Only the 3 failing Kimi cases in that file were in scope. `kimi_review.sh` was not changed, and the `probe_elapsed` cases of other clients did not fail and were left alone. Simply raising the fixed threshold could hide a broken limit, so the bounds subtract the start-up time measured in the same run and keep the original 2 s of slack. If the probe had still exceeded its limit without the start-up time, the limit itself would have been broken and not the fixture. The budget case had already been changed once before this was written down; the other two were edited only afterwards.
+**Goal and limits, written before the edit.** Timing tests must not fail because of the wrapper's own start-up time on a loaded machine, and must still catch a probe without a time limit and a budget from which the probe's time is not deducted. Only the 3 failing Kimi cases in that file were in scope. `kimi_review.sh` was not changed, and the `probe_elapsed` cases of other clients did not fail and were left alone. Simply raising the fixed threshold could hide a broken limit, so the bounds subtract the start-up time measured in the same run and keep the original 2 s of slack. If the probe had still exceeded its limit without the start-up time, the limit itself would have been broken and not the fixture. The budget case had already been changed once before this was written down; the other two were edited only afterwards. The fix was complete only when the unchanged version passes under high load, each mutated version goes red because of its matching assertion, Codex has done an incremental review, and the local lanes have run again on the new commit.
 
 | Test | Failure and diagnosis | Fix |
 | --- | --- | --- |
@@ -118,6 +118,8 @@ Mutation check of the third version, which breaks the wrapper on purpose to see 
 | M3: formal timeout does not deduct the time used | Only the budget case red, G=16 |
 | M4: deducts the start-up and adds the probe's time back | Only the budget case red, G=8 |
 | `m4slow`: M4 with 9 s more start-up | Only the budget case red, G=9. Its formal timeout is 16, so the assertion "at most 22" alone would have passed it |
+
+Each mutation made only its matching assertion fail; the others were not affected.
 
 That the full file passes under load is shown by the complete local lanes on the fixed commit, in `validation.md` under "Repository lanes".
 
