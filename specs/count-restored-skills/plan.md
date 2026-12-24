@@ -6,10 +6,10 @@ When a session gets too long, Claude Code replaces the conversation with a summa
 
 Counted in the main sessions of one machine, from late November to 24 December:
 
-- **First edit:** 683 stops after a compaction. In 510 of them, a coding skill had been put back in full.
+- **First edit:** 696 stops after a compaction. In 521 of them, a coding skill had been put back in full.
 - **First helper agent:** 51 stops after a compaction. In 39 of them, the skill the check asks for had been put back in full.
 
-Each needless stop costs a turn. There are many more since 22 December, because sessions with the current model compact far more often: 207 needless stops on 24 December alone.
+Each needless stop costs a turn. There are many more since 22 December, because sessions with the current model compact far more often: 215 needless stops on 24 December alone.
 
 ## Cause
 
