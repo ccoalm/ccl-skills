@@ -537,17 +537,26 @@ class HostInputTests(unittest.TestCase):
                             # A next-step reminder in a large session still takes a call, not a restored text.
                             ('owner-put-back-by-the-host', [marker, self.restored('product-rd-workflow')]),
                             ('invalid-context', [marker, None])]:
-            for hook, text in (('skill-extraction-gate-stop.sh', 'too large for the skill workflow check'),
-                               ('proposed-next-stop.sh', 'unverified: transcript scan')):
-                with self.subTest(label=label, hook=hook):
-                    result = self.run_hook('hooks/' + hook, {
-                        'session_id': label, 'turn_id': label, 'cwd': str(self.repo),
-                        'transcript_path': self.transcript([{'type': 'ignored'}] * 20001 + tail),
-                        'hook_event_name': 'Stop', 'stop_hook_active': False,
-                        'last_assistant_message': 'Checks recorded.'})
-                    # A skipped check has another text, and so has a next-step check that crashed.
+            for check, text in (('extraction-overflow', 'too large for the skill workflow check'),
+                                ('proposed-next', 'unverified: transcript scan')):
+                with self.subTest(label=label, check=check):
+                    result = self.ask(check, label, tail)
                     self.assertIn(text, result.get('systemMessage', ''))
                     self.assertNotIn('decision', result)
+
+    def ask(self, check, session, tail):
+        """The answer of an end-of-turn check in a session that is too large to read from its start.
+
+        Asks the check itself: a shell wrapper hides a crash and may show the same notice for it.
+        """
+        result = subprocess.run(['python3', str(ROOT / 'hooks/host-input.py'), check], input=json.dumps({
+            'session_id': session, 'turn_id': session, 'cwd': str(self.repo),
+            'transcript_path': self.transcript([{'type': 'ignored'}] * 20001 + tail),
+            'hook_event_name': 'Stop', 'stop_hook_active': False,
+            'last_assistant_message': 'Checks recorded.'}),
+            text=True, capture_output=True, cwd=self.root, env=self.env)
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        return json.loads(result.stdout) if result.stdout else {}
 
     def restored(self, name, ending=''):
         """The record Claude Code writes when it puts a loaded skill back after a compaction."""
@@ -560,18 +569,12 @@ class HostInputTests(unittest.TestCase):
         for name, ending, quiet in (('skill-extraction-workflow', '', True),
                                     ('skill-extraction-workflow', cut, True), ('tighten-doc', '', False)):
             with self.subTest(name=name, ending=ending):
-                # Asks the check itself: when it crashes, the wrapper shows this notice as well.
-                result = subprocess.run(['python3', str(ROOT / 'hooks/host-input.py'), 'extraction-overflow'],
-                                        input=json.dumps({
-                                            'session_id': name + ending[:4], 'cwd': str(self.repo),
-                                            'transcript_path': self.transcript([{'type': 'ignored'}] * 20001 + [
-                                                {'type': 'system', 'subtype': 'compact_boundary'},
-                                                self.restored(name, ending)]),
-                                            'hook_event_name': 'Stop', 'stop_hook_active': False}),
-                                        text=True, capture_output=True, cwd=self.root, env=self.env)
-                self.assertEqual((result.returncode, result.stderr), (0, ''))
-                self.assertEqual('too large for the skill workflow check' in result.stdout, not quiet)
-                self.assertEqual(result.stdout == '', quiet)
+                result = self.ask('extraction-overflow', name + ending[:4], [
+                    {'type': 'system', 'subtype': 'compact_boundary'}, self.restored(name, ending)])
+                if quiet:
+                    self.assertEqual(result, {})
+                else:
+                    self.assertIn('too large for the skill workflow check', result.get('systemMessage', ''))
 
     def test_large_session_is_rejected_before_parsing_records(self):
         path = self.root / 'large.jsonl'
