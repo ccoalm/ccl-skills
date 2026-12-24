@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Read restored skills from the fresh native boundary when PostCompact offset skips past them",
+      "file": "specs/count-restored-skills/plan.md",
+      "line": 45,
+      "body": "In `hooks/skill-loading.py:543-579`, `PostCompact` saves `context.json` with `offset = info.st_size`, and the next `PreToolUse` discards everything from `context_transcript(path, cwd)` except `context_id` before reading proof with `context_transcript(path, cwd, start_offset=offset)`. If Claude Code flushes `compact_boundary` and the `attachment` / `invoked_skills` record before firing `PostCompact` (the flush ordering `hooks/skill-loading.py:577` and `hooks/test_skill_loading.py:408` already expect for `compact_boundary`), `start_offset=offset` begins after `invoked_skills`, so `summary['restored_skills']` is empty and the first edit, shell write, and delegation are still stopped; the test at line 77 does not specify placing `invoked_skills` before `PostCompact` and would pass if written with `invoked_skills` appended after `PostCompact`. The plan needs `skill-loading.py` to keep the fresh native-boundary scan (checking its `context_complete` too) when `pos < offset` and test both flush orders; it could not be confirmed from this checkout whether Claude Code writes `invoked_skills` before or after `PostCompact`."
+    },
+    {
+      "severity": "P1",
+      "title": "Specify invoked_skills name format and normalization across all skill-loading checks",
+      "file": "specs/count-restored-skills/plan.md",
+      "line": 43,
+      "body": "The plan does not specify the `invoked_skills` JSON fields, case normalization (unlike `hooks/host-input.py:336` calling `skill.lower()` on `Skill` tool calls), or whether restored names are `ccl-skills:`-qualified or bare. In `hooks/skill-loading.py`, `edit_owners_loaded` (`hooks/hazard_cards.py:205`) and `ccl_skill_loaded` accept bare slugs, whereas delegation (`hooks/skill-loading.py:582`), `STAGE_NOTE` (`hooks/skill-loading.py:613,621`), and `candidate_owners` suppression (`hooks/skill-loading.py:605`) require exact lowercase `ccl-skills:<slug>`. If Claude Code records bare or mixed-case names in `invoked_skills` (unconfirmed from this checkout because no real `invoked_skills` sample is present), delegation still denies `multi-agent-delegation`, `STAGE_NOTE` is omitted for `product-rd-workflow`, and passing edits emit a bogus `Candidate stack owner(s):` hint; conversely, adding unprefixed names from unrelated personal or project skills to `loaded` would let an agent pass without the CCL skill in context."
+    },
+    {
+      "severity": "P2",
+      "title": "Require non-empty restored skill text and handle trailing whitespace around the cut marker",
+      "file": "specs/count-restored-skills/plan.md",
+      "line": 43,
+      "body": "Lines 18, 43, and 97 judge whether a restored skill is whole solely by checking the end of its text for `[... skill content truncated for compaction; ...]`. If an `invoked_skills` entry has missing, empty, or whitespace-only text (such as a stub or schema rename), or if a cut skill has trailing newlines or a footer line after the truncation notice, a negative-only end-of-string check marks it whole and lets edits, shell writes, and subagent dispatches pass without the full skill in context, while the malformed-record test at line 87 does not pin empty text or trailing whitespace/lines after the marker. It could not be confirmed from this checkout whether Claude Code ever emits empty skill text or trailing lines after the truncation marker."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for midtask_note and sections_reminder callers of stop_summary and context_transcript",
+      "file": "specs/count-restored-skills/plan.md",
+      "line": 33,
+      "body": "In `hooks/host-input.py:1353-1362`, `stop_summary` falls back to `context_transcript` on `TranscriptTruncated` (over 16 MiB, over 20,000 events, or any >1 MiB line before compaction) and feeds not only `doc_closeout_note` but also `midtask_note` (`hooks/host-input.py:1430`, checking `delivery_eligible(summary)` whenever `context_complete` is True) and `sections_reminder` via `reserved_worked` (`hooks/host-input.py:2131`, checking `summary.get('completed_skills')`). Neither caller appears in the table at lines 27-37, and Row 5's claim (\"they say that they could not check\") describes only `delivery_reminder`: after compaction in a truncated session where `product-rd-workflow` was restored and no post-compaction edit occurred, `midtask_note` silently drops an unanswered mid-turn user message and `sections_reminder` silently skips its format check on a proven reserved wait instead of emitting an overflow notice, so the plan should explicitly decide and document both callers."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "6a312a60d286773e13ded5669a34007949b84aa3",
+  "head": "6197688d4a951eed971b6032c107da99b388aa0c",
+  "candidate_digest": "bfa8b43439fac8e149d9ba479cddced30198c99c75d185486e503839527e1433",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "7576bf30a5b1ef2c5d6df225ada425adf81341ab7bde1a90c035893093aeb5dc",
+  "elapsed_seconds": 452.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 452.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T22:19:35+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T221935Z-review-3144384.txt"
+}
