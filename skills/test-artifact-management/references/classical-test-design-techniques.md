@@ -15,7 +15,7 @@ Names such as `操作步骤` (steps) and `预期结果` (expected result) are Bi
 - **James Bach & Michael Bolton**, *Rapid Software Testing*: HTSM / SFDPOT
 - **Elisabeth Hendrickson**, *Explore It!*: test heuristics cheatsheet
 - **James Whittaker**, *Exploratory Software Testing*: tours
-- **Pairwise / Combinatorial**: the **Kuhn / Wallace / Gallo 2004 NIST study**. NIST SP 800-142, Table 1, reproduces its data: across the domains tested, 2-way combinations cumulatively trigger 53–97% of failures, and 70–97% in most domains. The same NIST document warns that pairwise can still miss 10–40% of defects or more and is not enough for mission-critical software. Tools: Microsoft PICT, NIST ACTS, Hexawise
+- **Pairwise / Combinatorial**: the **Kuhn / Wallace / Gallo 2004 NIST study**. NIST SP 800-142, Table 1, reproduces its data: across the domains tested, 2-way combinations cumulatively trigger 53–97% of failures, and 70–97% in most domains. The same NIST document warns that pairwise can still miss 10–40% of defects or more and is not enough for mission-critical software
 - **Hans Buwalda 2004**: soap opera testing
 - **Lisa Crispin & Janet Gregory**, *Agile Testing*
 - **Glenford Myers**, *The Art of Software Testing* (1979): the origin of error guessing

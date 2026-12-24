@@ -141,30 +141,7 @@ status flips / no-longer-seen. The snapshot is gitignored. For CI cross-run
 persistence, use the cache action (GitHub Actions `actions/cache`, GitLab
 `cache:paths`) keyed by branch+unit so the diff survives ephemeral runners.
 
-**TC ID linking** — tests register their TC IDs via a per-stack helper, which
-appends a JSONL line to `test/results/tc-map.jsonl`. `gen_report.py` joins JUnit
-XML against the sidecar by test name. Function names stay clean — TC linking is
-metadata, not part of the test identifier.
-
-```python
-# Python
-from tc import tc
-
-def test_login_success():
-    tc("TC-SY-001")
-
-def test_bulk_import_partial_failure():
-    tc("TC-SY-001", "TC-SY-002")
-```
-```go
-// Go
-func TestLoginSuccess(t *testing.T) {
-    tc.Mark(t, "TC-SY-001")
-}
-```
-
-Helper files live in `tc_helpers/`; see `tc-marker-conventions.md` for install,
-multi-TC tests, CI integration, and `TC_SIDECAR` overrides.
+**TC ID linking**: see `tc-marker-conventions.md` for the helper files in `tc_helpers/`, their install and usage, multi-TC tests, CI integration and `TC_SIDECAR` overrides.
 
 One TC covered by multiple tests passes only if **all** tests pass; pessimistic
 merge across suites (`失败 > 阻塞 > 跳过 > 通过`).

@@ -228,13 +228,14 @@ JUnit XML against that sidecar by test name. **Function names stay clean** —
 TC linking is metadata, not coupling.
 
 **Recording happens at REGISTRATION time** (not runtime) so skipped tests,
-fixture failures, and conditional skips still register their TC IDs:
+fixture failures, and conditional skips still register their TC IDs. A common
+mistake in Go: `tc.Mark` must be the first line of the test function, before any
+`t.Skip`.
 
-For how to install and use the marker or wrapper on each of the four stacks, see `references/tc-marker-conventions.md`. A common mistake in Go: `tc.Mark` must be the first line of the test function, before any `t.Skip`. Because recording happens at registration, skipped and conditionally skipped tests still register their TC IDs.
-
-Helper files live in `references/tc_helpers/`; copy the relevant one into the
-project. See `references/tc-marker-conventions.md` for install, multi-TC tests,
-CI integration, and overriding `TC_SIDECAR`.
+Helper files for the four stacks live in `references/tc_helpers/`; copy the
+relevant one into the project. See `references/tc-marker-conventions.md` for
+install, marker and wrapper usage, multi-TC tests, CI integration, and
+overriding `TC_SIDECAR`.
 
 For TC IDs computed at runtime (rare — property-based tests, ID derived from
 input), an in-body `tc(...)` form exists. It records only when the body runs,

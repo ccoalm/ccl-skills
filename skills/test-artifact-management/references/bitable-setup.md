@@ -347,12 +347,7 @@ for r in records:
 For select fields: pass the option name as a plain string.
 For user fields: pass `{"id": "<open_id>"}` or leave empty for unassigned.
 
-Recommended defaulting rule when authors are creating rows in bulk:
-- Visible browser/admin journey → `测试层级=e2e`, `测试类型=ui-automation`
-- Service/API behavior → `测试层级=contract` or `integration`, `测试类型=api-automation`
-- Published schema / proto compatibility → `测试层级=contract`, `测试类型=contract-validation`
-- Device or host-runtime proof → `测试层级=e2e`, `测试类型=device-automation`
-- Human-only acceptance → `测试层级=manual`, `测试类型=manual-verification`
+To set `测试层级` and `测试类型` in bulk, use the defaults in `SKILL.md`, "How to assign the two fields".
 
 ## Step 6: Rename default view + create Grouped View
 
