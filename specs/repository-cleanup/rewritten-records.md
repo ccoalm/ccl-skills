@@ -21,17 +21,17 @@ Leaving the records in Chinese was rejected because the plans explain rules and 
 
 ## Pull requests
 
-Each group is one pull request, which shows the exact files. No file is in two groups, so they can be merged in any order. This page describes the result once all of them are merged.
+Each group is one pull request, which shows the exact files. No file is in two groups. This page describes the result once all of them are merged, so the pull request that adds it goes last.
 
 | Group | Pull request | Content |
 | --- | --- | --- |
 | Shrinking the skills | [#394](https://github.com/ccoalm/ccl-skills/pull/394) | `specs/` 039, 041 and 042 |
-| Sessions and authorization | [#396](https://github.com/ccoalm/ccl-skills/pull/396) | Records on when agents may stop, ask or merge, how they write commits and pull requests, and which checks run locally; also the plan for evidence on UI work (065) |
+| Sessions and authorization | [#396](https://github.com/ccoalm/ccl-skills/pull/396) | Records on when agents may stop, ask or merge, how they write commits and pull requests, how they clean up worktrees and branches, and which checks run locally; also the records on redesigning the UI/UX skill (065), on support for the Antigravity host, and on a batch of fixes to hooks and checks |
 | Evaluation | [#397](https://github.com/ccoalm/ccl-skills/pull/397) | Scripts and notes in `eval/`, and records between 023 and 125 on evaluations and on comparisons with other projects |
-| Architecture and platform | [#398](https://github.com/ccoalm/ccl-skills/pull/398) | The architecture merger, the TypeScript skill, the open-source plan with its parts, and two plans on review limits and false alarms |
+| Architecture and platform | [#398](https://github.com/ccoalm/ccl-skills/pull/398) | The architecture merger, the TypeScript skill, the plan for developing this repository further (`oss-evolution-plan`) and its batch 1a, a plan on the size limit for skill files that the review script reads, and a plan on false alarms from checks and reminders |
 | Checks and CI | [#391](https://github.com/ccoalm/ccl-skills/pull/391) | npm distribution (011) and the records on CI and the repository checks between 019 and 046 |
 | Skill effectiveness | [#392](https://github.com/ccoalm/ccl-skills/pull/392) | Evidence pages of the effectiveness work, and four plans on faster hooks and checks and a smaller npm package |
-| Folders kept on second look | [#393](https://github.com/ccoalm/ccl-skills/pull/393) | Eleven folders that the first half was going to remove at first, among them rounds 084, 085, 107 and 112. [Its page](old-records.md) gives the reason why each one stays |
+| Review limits and session handoffs | [#393](https://github.com/ccoalm/ccl-skills/pull/393) | Eleven folders that were first going to be removed: rounds 084, 085, 107 and 112, which built a check on reviews, and seven folders on handing over work and waiting for background tasks. [The record of the first half](old-records.md) says why they stay |
 | Documents | the one that adds this page | `docs/skill-taxonomy-optimization-plan.md`, `docs/reviewer-lane-bootstrap-hijack.md`, this page, and the pointers to it in `AGENTS.md` and two plans |
 
 `specs/skill-effectiveness-optimization/plan.md` is still in Chinese. Another open pull request, [#387](https://github.com/ccoalm/ccl-skills/pull/387), changes it, so it is left until that is merged.
