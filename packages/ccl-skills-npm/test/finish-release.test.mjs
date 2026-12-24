@@ -40,6 +40,11 @@ test("release writer verifies both jobs' bytes and promotes exactly once", async
   const workflow = join(repo, ".github/workflows");
   mkdirSync(workflow, { recursive: true });
   writeFileSync(join(workflow, "distribution.yml"), "name: tagged");
+  for (const path of ["packages/orca-plugin/worker.mjs", "packages/orca-plugin/README.md", "LICENSE", ".claude-plugin/plugin.json"]) {
+    mkdirSync(join(repo, path, ".."), { recursive: true });
+    writeFileSync(join(repo, path), path);
+  }
+  write(join(repo, "packages/orca-plugin/orca-plugin.json"), {});
   git("add", ".");
   writeFileSync(join(workflow, "distribution-audit.yml"), "name: audit");
   git("add", ".github");
@@ -151,6 +156,8 @@ if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("checkout", "--detach", "-q", sourceCommit);
   const expected = sourceCommit + "\trefs/heads/stable";
+  const orcaTag = () => git("ls-remote", "--tags", "origin");
+  assert.equal(orcaTag(), "", "no Orca tag before the release is confirmed");
   for (let attempt = 0; attempt < 2; attempt++) {
     const output = finish();
     assert.match(output, /already exists/);
@@ -160,5 +167,14 @@ if [[ $3 == --jq ]]; then echo "$sha"; else printf '{"sha":"%s"}' "$sha"; fi
     assert.match(summary, /partner intake/i);
     if (!attempt) assert.match(output, /stable promotion changes workflow files/);
     assert.equal(git("ls-remote", "--heads", "origin"), expected);
+    assert.match(orcaTag(), /^[0-9a-f]{40}\trefs\/tags\/v1\.1\.0$/);
   }
+  // Finishing an older release after a newer one must not publish it to Orca.
+  git("push", "-q", "origin", ":refs/tags/v1.1.0");
+  writeFileSync(stub, `globalThis.fetch = async () => Response.json({
+    name:"@ccoalm/ccl-skills","dist-tags":{latest:"1.2.0"},
+    versions:{"1.1.0":{dist:{integrity:"expected"}},"1.2.0":{dist:{integrity:"new"}}}
+  })`);
+  finish();
+  assert.equal(orcaTag(), "");
 });
