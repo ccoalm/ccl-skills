@@ -1,32 +1,32 @@
-# 算法服务上线检查表
+# Launch checklist for algorithm services
 
-配套 [算法能力上线门禁 SOP](algorithm-launch-sop.md)。
+Companion to the [launch gate SOP for algorithm capabilities](algorithm-launch-sop.md). Fill it in in the user's language.
 
-只有请求者一人负责时，本文里的各负责人都是请求者：按 [SOP](algorithm-launch-sop.md) 第 4 节末尾的说明写，不列角色、不写共同确认环节。
+When the requester is the only person accountable, every owner in this document is the requester. Write it the way the last paragraph of section 4 of the [SOP](algorithm-launch-sop.md) says: no list of roles and no joint confirmation steps.
 
-| 检查项 | 新能力算法 | 迭代算法 | 负责人 | 证据链接/结果 | 状态 |
+| Item | New capability | Iteration | Owner | Evidence link/result | Status |
 |---|---|---|---|---|---|
-| 产品定义三问 | 必须 | 必须说明是否变更 |  |  |  |
-| 业务目标清楚 | 必须 | 必须 |  |  |  |
-| 业务效果基线 | 必须 | 必须 |  |  |  |
-| 阈值设置和变更记录 | 必须 | 必须 |  |  |  |
-| 基线执行责任人 | 必须 | 必须 |  |  |  |
-| 自研与三方投入产出 | 必须 | 重大重构或供应商替换时必须 |  |  |  |
-| 行业/三方效果对比 | 必须 | 重大能力升级时建议 |  |  |  |
-| 老版本基线 | 如无老版本，使用人工/三方/行业基线 | 必须 |  |  |  |
-| 新旧版本对比 | 如有历史版本则必须 | 必须 |  |  |  |
-| 算法效果指标 | 必须 | 必须 |  |  |  |
-| 算法工程指标 | 必须 | 必须 |  |  |  |
-| 测评数据集说明 | 必须 | 必须 |  |  |  |
-| 评测集版本和回归坏例集 | 必须 | 必须 |  |  |  |
-| 模型/提示词/检索/知识库/三方版本记录 | 必须 | 必须 |  |  |  |
-| 失败样例分析 | 必须 | 必须 |  |  |  |
-| 多版本实验或灰度方案 | 必须 | 必须 |  |  |  |
-| 版本分流、版本标识和指标归因 | 必须 | 必须 |  |  |  |
-| A/B 样本量或灰度扩量规则 | 必须 | 必须 |  |  |  |
-| 连续评估和漂移监控 | 必须 | 必须 |  |  |  |
-| 告警阈值、响应时限、回滚时限 | 必须 | 必须 |  |  |  |
-| 安全/合规确认 | 涉及时必须 | 涉及时必须 |  |  |  |
-| 回滚方案 | 必须 | 必须 |  |  |  |
-| 例外与残余风险 | 如有例外必须记录范围、风险、owner 和跟进日期 | 如有例外必须记录范围、风险、owner 和跟进日期 |  |  |  |
-| 上线评审结论 | 必须 | 必须 |  |  |  |
+| Three questions of the product definition | Required | Must state whether anything changed |  |  |  |
+| Clear business goal | Required | Required |  |  |  |
+| Business baseline | Required | Required |  |  |  |
+| Threshold settings and change record | Required | Required |  |  |  |
+| Who acts on the baseline | Required | Required |  |  |  |
+| Build vs. third-party cost-benefit | Required | Required for a major rebuild or a supplier change |  |  |  |
+| Industry/third-party quality comparison | Required | Recommended for a major capability upgrade |  |  |  |
+| Old-version baseline | Use a manual/third-party/industry baseline when there is no old version | Required |  |  |  |
+| Old vs. new comparison | Required if an earlier version exists | Required |  |  |  |
+| Algorithm quality metrics | Required | Required |  |  |  |
+| Algorithm engineering metrics | Required | Required |  |  |  |
+| Evaluation dataset description | Required | Required |  |  |  |
+| Evaluation set version and regression set of failure cases | Required | Required |  |  |  |
+| Version record of the model/prompt/retrieval/knowledge base/third party | Required | Required |  |  |  |
+| Failure case analysis | Required | Required |  |  |  |
+| Experiment or rollout plan | Required | Required |  |  |  |
+| Traffic split by version, version identifiers and metric attribution | Required | Required |  |  |  |
+| A/B sample size or rollout expansion rule | Required | Required |  |  |  |
+| Continuous evaluation and drift monitoring | Required | Required |  |  |  |
+| Alert thresholds, response times, rollback time limit | Required | Required |  |  |  |
+| Security/compliance confirmation | Required where it applies | Required where it applies |  |  |  |
+| Rollback plan | Required | Required |  |  |  |
+| Exceptions and residual risk | For any exception, record the scope, risk, owner and follow-up date | For any exception, record the scope, risk, owner and follow-up date |  |  |  |
+| Launch review conclusion | Required | Required |  |  |  |

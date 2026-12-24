@@ -91,17 +91,17 @@ Reference topology and component-level rules. Stack-agnostic; specific vendors n
 - AlertManager + chat webhook + grafana alerting all running in parallel without ownership: alert duplication.
 - Per-pod log volume PVC: high cost, IO contention, fragility.
 
-## Cardinality 分层：alerting 用 bounded metrics，investigation 用 high-cardinality events
+## Cardinality: bounded metrics for alerting, high-cardinality events for investigation
 
-业内 high-cardinality observability（Honeycomb 等，Majors / Fong-Jones / Miranda *Observability Engineering* 2022）核心洞察：**metrics 与 events 各管各事，不要混**。本 stack 按下面切分：
+The core insight of high-cardinality observability (Honeycomb and others; Majors / Fong-Jones / Miranda, *Observability Engineering*, 2022) is that **metrics and events do different jobs; do not mix them**. This stack divides them like this:
 
-- **Metrics（bounded label set）— alerting + 总览仪表盘**：label cardinality 严控（参 `metrics-conventions.md`），可聚合可比较，长期 retention 友好。回答的问题：**"系统现在 / 过去 N 段时间 是否健康"**
-- **Traces + structured log events（high-cardinality）— investigation**：可带 user_id / request_id / tenant_id / 任意 business attribute；不预聚合；按 trace_id 关联。回答的问题：**"为什么这一条请求慢 / 错了 / 为什么这个用户的工作流挂了"**
-- **Exemplars 桥接两者**：metric 数据点附带代表性 trace_id，看到 latency histogram bucket 异常时，可直接跳到一条对应的 trace 看现场。OTel metrics SDK 规范已稳定支持 exemplar；实际可用性取决于 SDK / exporter / backend 三方都启用 — 落地前确认 stack 链路完整
+- **Metrics (bounded label set) for alerting and overview dashboards.** Label cardinality is strictly controlled (see `metrics-conventions.md`), so metrics can be aggregated and compared and are cheap to keep for a long time. They answer: **"Is the system healthy, now or over the last N periods?"**
+- **Traces and structured log events (high cardinality) for investigation.** They may carry user_id, request_id, tenant_id and any business attribute, are not pre-aggregated, and are joined by trace_id. They answer: **"Why was this request slow or wrong? Why did this user's workflow fail?"**
+- **Exemplars connect the two.** A metric data point carries a representative trace_id, so from an unusual latency histogram bucket you can jump straight to a matching trace. Exemplar support is stable in the OTel metrics SDK specification, but it works only when the SDK, the exporter and the backend all enable it. Confirm that the whole path in your stack does before you rely on it.
 
-**操作纪律**：
-- 高基数维度（user_id / tenant_id / request_id / order_id 等）**默认拒绝**进 metric label（一般会爆 cardinality）；按 `metrics-conventions.md` cardinality budget threshold 评估，仅 bounded / enumerated 维度（如 ≤ N 个固定 tenant tier）经 budget review 后允许；其余进 trace span attribute / structured log field
-- 报警基于 metric（bounded label + 聚合）；on-call 收到 alert 后用 trace / event 下钻
-- 不为"以备查问"在 metric 上预聚合每个业务维度 — 那是 trace / log 的职责
+**Rules:**
+- **Refuse high-cardinality dimensions** (user_id, tenant_id, request_id, order_id and so on) in metric labels by default; they usually blow up cardinality. Check against the cardinality budget threshold in `metrics-conventions.md`. Only a bounded, enumerated dimension, such as a fixed set of ≤ N tenant tiers, is allowed after a budget review. Everything else goes into a trace span attribute or a structured log field.
+- Alert on metrics (bounded labels, aggregated). After an alert, on-call drills down with traces and events.
+- Do not pre-aggregate every business dimension on a metric in case someone asks. That is what traces and logs are for.
 
-参对 SLI/SLO（`sli-slo-design.md`）：SLI 是 metric 层（bounded），SLO/error budget 也是 metric 层；event-first investigation 是 SLI 报警触发后的下一步。
+With SLI/SLO (`sli-slo-design.md`): SLIs, SLOs and error budgets all live in the metric layer (bounded). Event-first investigation is the step after an SLI alert fires.

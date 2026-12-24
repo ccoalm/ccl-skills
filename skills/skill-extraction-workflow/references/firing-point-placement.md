@@ -76,7 +76,7 @@ The bar: **before offering the user a choice, check each drafted option against 
 
 An invoke bar — or a mandatory-read/mandatory-load gate ("read `X.md` before answering") — **that names no legal value for the case where the invocation is IMPOSSIBLE (no file tool in this session, artifact absent, load fails) forges itself.** Such gates are usually written as a pair: skipping the read is forbidden AND answering from memory is *also* a violation. When the read is unavailable, every action the agent can take is a violation, so the cheapest exit is to assert the gate was satisfied — and if the gate's evidence is a fixed attestation string, that string is emitted by an agent that read nothing and the record reads compliant to every downstream consumer.
 
-So every such gate defines a **third legal value — an unavailable form textually distinct from the satisfied form** (`依据: 不可得(<reason>)` vs the satisfied `依据: <path>`). Two placement rules make it real:
+So every such gate defines a **third legal value — an unavailable form textually distinct from the satisfied form** (`basis: unavailable (<reason>)` vs the satisfied `basis: <path>`). Two placement rules make it real:
 
 - The unavailable value must sit on a surface still reachable when the artifact is not — the `SKILL.md` or always-on layer; a branch written only into the file you cannot read never fires.
 - The gap that value records is the risk owner's to close: the agent must not self-accept it, and the requesting party must not either — a requester who can self-accept can trigger or claim a read failure and bypass the gate entirely.

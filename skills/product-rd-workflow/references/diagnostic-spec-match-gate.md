@@ -9,7 +9,7 @@ Standalone "看看 / look at this" without spec-match wording is ordinary code r
 
 ## Required Checks
 
-1. **Identify the evaluation baseline source** — ask explicitly "对应的产品文档 / PRD / wiki / issue 在哪里？" unless one of these applies:
+1. **Identify the evaluation baseline source** — ask explicitly "Where is the matching product document, PRD, wiki page or issue?" in the user's language, unless one of these applies:
    - The user already provided the link in this message.
    - The user explicitly said "没有文档 / 我临时定的".
    - The request is pure technical refactor with no business rule semantics.

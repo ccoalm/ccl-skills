@@ -3,7 +3,7 @@ name: release-coordination
 description: "Run a production release: scope, merge, tag, build. Triggers: 发版, 生产发布, 确认上线范围, 提示要回归哪些面, 合并 main, 打 tag, 发布后 reset, prod release. Rollback plan → platform-release-engineering; docs → release-doc-writer."
 ---
 
-# Release Coordination（生产发版协调）
+# Release Coordination
 
 Use this as the **production release coordinator** for scope confirmation, production MR, merge authorization, tag/build gate, evidence closeout, or reset.
 
@@ -79,7 +79,7 @@ This skill coordinates gates; it does **not** itself authorize merge, tag push, 
 - [ ] Watchers are bounded and reconciled.
 - [ ] Closeout states evidence gaps and deferred items honestly.
 - [ ] Post-release reset uses remote refspec + `--force-with-lease` + SHA equality proof.
-- [ ] Post-merge closeout cleanup of merged temp feature branches done per the `worktree-isolation` cleanup section and the Authorization matrix cleanup row (or a defer/retention reason it sanctions recorded per path — e.g. 让位 pending external-side-effect task or squash non-ancestor retention, both local-path only, remote cleanup still follows the authorized merge when the matrix cleanup row's eligibility holds; never speculative keep-for-later).
+- [ ] Post-merge closeout cleanup of merged temp feature branches done per the `worktree-isolation` cleanup section and the Authorization matrix cleanup row (or a defer/retention reason it sanctions recorded per path — e.g. yielding to a pending external-side-effect task or squash non-ancestor retention, both local-path only, remote cleanup still follows the authorized merge when the matrix cleanup row's eligibility holds; never speculative keep-for-later).
 
 ## References
 

@@ -5,87 +5,103 @@ description: "Decide what this version changes and what it leaves out. Triggers:
 
 # Requirement Scope
 
-方向已定之后，把它界定成变更边界：本轮改哪些、不改哪些、影响谁、依赖什么、切几版、愿意花多少。哪些对象受影响、哪些先不做时进入本技能。
+Once the direction is set, define the boundary of the change: what this round changes and does not change, who is affected, what it depends on, how many versions it takes, and how much you are willing to spend. Use this skill when the question is which objects are affected or what can wait.
 
-## 硬约束（先读，全程适用）
+## Hard rules (read first; they apply throughout)
 
-1. **P0 核心 in/out 由 `human-decision` 关闭。** agent 不得自行决定，也不得决定产品目标、核心路径、成本级别或验收承诺。
-2. **as-is 证据不裁决 should-be 范围。** 代码、数据、架构等描述性证据不能自行决定本轮改不改。
-3. **边界要可审查。** in/out 写成行为边界，不用「优化体验」这类不可判定的模糊标签。
-4. **先判 appetite 是否适用，再记录投入与取舍。** [Shape Up 的 appetite](https://basecamp.com/shapeup/1.2-chapter-03) 用于在固定投入下调整范围；它不是每张影响范围表的必填前提。
-   - 任务要求投入决策，或已有适用的投入上限时，记录已确认上限和超出时可调整的范围。取舍未定就保留已知上限，把未知子项标 `open`，继续交付其余字段；不得自行砍掉核心范围、降低既有验收要求或承诺按期完成。
-   - 人工兜底只在业务连续性、降级或已批准决策确实需要时填写；不需要时写明依据，不为填表虚构人工接管。
-   - 仅做影响范围盘点、未涉及投入决策时，可按任务边界记 `not-applicable`。用户要求省略展示细节时遵从该要求，已确认约束和未决事项保留在关闭表中；省略展示不等于撤销既有约束或关闭未决承诺。
-5. **关闭表只补自己那部分。** 唯一 canonical 是 `requirement-doc-writer/references/requirement-closure-contract.md`。本技能按复合字段子项补版本、范围、appetite、依赖和验收，逐项记录推导、决策权和决策证据；只能自动填写单个低风险、可逆的非核心展示/表达细节（decision_authority 记 `bounded-agent-policy`，且须有可引用的已批准 policy），**任一适用子项 open 时复合字段和整行保持 open/blocked**。
-6. **「非目标」在这里是变更级**——本轮明确不改、延后、保持兼容、无需迁移的对象。意图级的「本轮不追求什么目标」属 `requirement-intent`。同理「验收」在这里是每个切片的验收边界与不验收项，不是功能点 pass/fail。
+1. **P0 core in/out is closed by `human-decision`.** The agent must not decide it, and must not decide the product goal, the core path, the cost level or acceptance commitments either.
+2. **As-is evidence does not settle the should-be scope.** Descriptive evidence such as code, data and architecture cannot decide by itself whether this round changes something.
+3. **The boundary must be reviewable.** Write in/out as behavior boundaries. Never use a vague label that nobody can judge, such as "improve the experience".
+4. **First decide whether appetite applies, then record the investment and tradeoffs.** [Shape Up's appetite](https://basecamp.com/shapeup/1.2-chapter-03) adjusts the scope to a fixed investment. Not every table of affected scope needs one.
+   - When the task asks for an investment decision, or an investment limit already applies, record the confirmed limit and the scope that can give way when it is exceeded. While the tradeoff is undecided, keep the known limit, mark the unknown sub-items `open`, and go on to deliver the other fields. Never cut core scope, lower existing acceptance requirements or promise a date on your own.
+   - Fill in a manual fallback only when business continuity, degradation or an approved decision really needs one. When it does not, write the reason; do not invent a manual takeover to fill the table.
+   - When the task only lists what is affected and involves no investment decision, you may record the appetite as `not-applicable`, based on the boundaries of the task. If the user asks you to leave out details, do so in what you show, and keep confirmed constraints and undecided items in the closure table. Leaving something out of view does not withdraw a constraint or close an undecided commitment.
+5. **Fill only your part of the closure table.** The only canonical text is `requirement-doc-writer/references/requirement-closure-contract.md`. This skill fills version, scope, appetite, dependencies and acceptance by the sub-items of each compound field, and records the derivation, decision authority and decision evidence for each. It may fill automatically only a single low-risk, reversible, non-core detail of display or wording, with `bounded-agent-policy` as decision_authority and an approved policy that you can cite. **While any applicable sub-item is open, the compound field and the whole row stay open/blocked.**
+6. **"Non-goal" here is at change level:** objects that this round explicitly does not change, postpones, keeps compatible or need not migrate. "Which goals this round does not pursue" is at intent level and belongs to `requirement-intent`. In the same way, "acceptance" here means the acceptance boundary of each slice and what acceptance does not cover, not the pass/fail condition of a feature.
 
-### 安全 4 问（命中即阻断）
+### Security four questions (a match blocks)
 
-范围涉及身份、计费、配额、租户/用户隔离、权限、删除、覆盖时，范围表必须逐项记录安全 4 问的答案（无命中则显式记"无安全敏感输入"），**负向用例写入验收范围**。命中上述任一项时，必须先读取 `requirement-doc-writer/references/security-four-questions.md`（问题本体 canonical，含本技能的落点细则）再作答，并在产物中写明所依据的 canonical 文件名 `security-four-questions.md`（实测：要求一段**固定字样**的旧写法命中率仅 20.5%，而逐项作答与写明来源文件分别可达 82% / 59%——本仓无法机械校验运行时产物，故只要求可核的实质，不要求不可核的字面戳）；凭记忆或转述作答、未写明来源、或命中后仍记"无命中"，均为违规。**读取不可得时（本会话无文件读取工具 / 文件缺失 / 读取失败）走这条路径，不得声称已读**：改写 `依据: 不可得(<原因>)`；按常驻反射尽力作答、本节标 `interim` 并写出解除方式，缺口连同风险标签交 `feature-risk-router`，由风险 owner 决定是否接受**推迟**——接受的是推迟、不是关闭：本节转正式关闭仍须真实读取 canonical 后逐项重答；agent 与需求提出方均不得自行判为已关闭。always-on 常驻反射见 agent-context/session-start.md "Security four questions"；本节只定义产物落点与交接。
+When the scope touches identity, billing, quota, tenant or user isolation, permissions, deletion or overwriting, the scope table must record the answer to each of the security four questions, and **the negative cases go into the acceptance scope**. When nothing matches, record "no security-sensitive input" explicitly.
 
-命中后先让 `feature-risk-router` 定级并选择 gate；进入交付计划时回 `product-rd-workflow`。
+On a match:
 
-## 产出
+1. You must read `requirement-doc-writer/references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where this skill's answers go.
+2. Answer the questions one by one, and name in the artifact the canonical file your answers are based on, `security-four-questions.md`.
+3. Answering from memory or from a paraphrase, not naming the source, and recording "no match" after a match are all violations.
 
-| 模块 | 内容 |
+**If you cannot read the file** (no file-reading tool in this session, file missing, read failed), never claim that you read it. Do this instead:
+
+- Write `basis: unavailable (<reason>)`.
+- Answer as well as you can from the always-on reflex, mark this section `interim` and write down what would lift that.
+- Hand the gap and its risk tags to `feature-risk-router`. The risk owner decides whether to accept a **postponement**. That accepts a delay, not a closure: before this section is formally closed, the canonical file must really be read and every question answered again. Neither the agent nor whoever raised the requirement may declare it closed.
+
+The always-on reflex is in agent-context/session-start.md "Security four questions". This section only says where the answers go in this artifact and who takes over.
+
+After a match, first let `feature-risk-router` rate the risk and choose the gates. When the work enters the delivery plan, return to `product-rd-workflow`.
+
+## Output
+
+| Part | Content |
 | --- | --- |
-| In scope | 本轮必须改变的用户、对象、流程、规则、界面/API/数据结果 |
-| Out of scope（变更级非目标） | 明确不改、延后、保持兼容、无需迁移的部分 |
-| 受影响对象 | 角色、页面、入口、API、数据、运营规则、通知、报表、权限、文档 |
-| 版本切片 | MVP、后续版本、迁移/兼容切片、回滚/降级边界 |
-| Appetite / timebox | 适用性与依据；适用时记录已确认投入上限、超限取舍和必要的兜底 |
-| 依赖 | 上游决策、外部系统、数据准备、设计、法务/运营/支持动作 |
-| 风险点 | 权限、隔离、计费/配额、删除/覆盖、数据迁移、发布复杂度 |
-| 验收范围 | 每个切片的可观察验收边界和不验收项 |
-| 需求点关闭表 | 按共享契约补版本、范围、appetite、依赖和验收边界 |
+| In scope | Users, objects, flows, rules and UI/API/data results that this round must change |
+| Out of scope (change-level non-goals) | What is explicitly unchanged, postponed, kept compatible or need not migrate |
+| Affected objects | Roles, pages, entry points, APIs, data, operating rules, notifications, reports, permissions, documents |
+| Version slices | MVP, later versions, migration/compatibility slices, rollback/degradation boundary |
+| Appetite / timebox | Whether it applies and why; if it does, the confirmed investment limit, what gives way when it is exceeded, and the fallback where one is needed |
+| Dependencies | Upstream decisions, external systems, data preparation, design, and actions by legal, operations or support |
+| Risks | Permissions, isolation, billing/quota, deletion/overwriting, data migration, release complexity |
+| Acceptance scope | For each slice, the observable acceptance boundary and what acceptance does not cover |
+| Requirement closure table | Version, scope, appetite, dependencies and acceptance boundary, as the shared contract says |
 
 ## Workflow
 
-1. 锁定目标与输入：引用已澄清需求或盘点事实。缺某条 as-is 事实**不自动**回 `requirement-baseline`——标为未确认、写明缺口和取得方式，继续交付范围表；只有用户点名要现状清单、或缺口大到范围表无法成立时才交回，后者是决策不是 agent 的判断题。
-2. 列受影响对象：用户、流程、界面/API、数据、权限、运营、文档逐项过一遍。
-3. 写 in/out scope：按硬约束 2、3。
-4. 切版本：P0、后续、迁移、兼容、回滚/降级分别列清；按硬约束 4 判断并填写 appetite。
-5. 标依赖和风险：把安全 4 问命中项、跨团队/系统依赖、数据风险拉出来。
-6. 更新 `需求点关闭表`（按硬约束 5）。
-7. 写验收范围：每个切片对应 pass/fail 条件，明确不验收项；安全命中项的负向用例写进验收范围。
-8. 路由下一步：风险 gate、PRD、研发计划、测试策略或 TC。
+1. Fix the goal and the input: cite the clarified requirement or the facts from the baseline. A missing as-is fact does **not** send you back to `requirement-baseline` automatically. Mark it as unconfirmed, write down the gap and how to get the fact, and go on to deliver the scope table. Hand it back only when the user asks for a list of how things work today, or when the gap is so large that the scope table cannot stand; the second is a decision, not something for the agent to judge.
+2. List the affected objects: go through users, flows, UI/API, data, permissions, operations and documents one by one.
+3. Write the in/out scope by hard rules 2 and 3.
+4. Slice the versions: list P0, later versions, migration, compatibility and rollback/degradation separately. Judge and fill in appetite by hard rule 4.
+5. Mark dependencies and risks: pull out matches of the security four questions, dependencies on other teams and systems, and data risks.
+6. Update the closure table (hard rule 5).
+7. Write the acceptance scope: a pass/fail condition for each slice, what acceptance does not cover, and the negative cases for every security match.
+8. Route the next step: risk gate, PRD, development plan, testing strategy or TC.
 
-## 不用本技能，改用谁
+## When to use another skill
 
-- 方向还没定、实质不清 → `requirement-intent`。
-- 要现状清单（现在怎么运作、有什么能力）→ `requirement-baseline`。
-- 风险定级、灰度、review/gate 选择 → `feature-risk-router`。
-- 实现计划、发布计划、跨阶段生命周期 → `product-rd-workflow`。
-- 测试层选择、测试矩阵、CI gate → `testing-strategy`；结构化 TC / Feishu Bitable → `test-artifact-management`。
-- 完整 PRD 起草 → `requirement-doc-writer`（且须 lifecycle 已判 `PRD Ready`）。
+- The direction is not set or the substance is unclear → `requirement-intent`.
+- A list of how things work today and which capabilities exist → `requirement-baseline`.
+- Risk rating, gradual rollout, choice of review and gates → `feature-risk-router`.
+- Implementation plan, release plan, lifecycle across stages → `product-rd-workflow`.
+- Choice of test layer, test matrix, CI gate → `testing-strategy`; structured TC / Feishu Bitable → `test-artifact-management`.
+- Drafting the complete PRD → `requirement-doc-writer` (only once the lifecycle has issued `PRD Ready`).
 
-## 完成标准
+## Completion criteria
 
-逐条可核，缺一条即为 `interim` 而非完成：
+Each item can be checked. If one is missing, the result is `interim`, not complete:
 
-- in/out 每一项都是可审查的行为边界，没有模糊标签。
-- 受影响对象十类（角色/页面/入口/API/数据/运营规则/通知/报表/权限/文档）逐类过了一遍，不适用的显式写「无」。
-- 每个切片都有可观察的验收边界**和**不验收项。
-- appetite 按硬约束 4 判定适用性；适用子项有决定或明确的未决状态，不适用有依据。未知项不被抹掉，也不阻断其余范围材料。
-- P0 核心 in/out 标了 `human-decision`，没有被 agent 自行关闭。
-- 关闭表里任一适用子项 open 时，复合字段和整行保持 open/blocked。
-- 安全 4 问：记了「无命中」，或四项逐条答案 + 写明所依据的 canonical 文件名；命中项的负向用例已在验收范围里。
+- Every in/out item is a reviewable behavior boundary without vague labels.
+- All ten kinds of affected object (roles, pages, entry points, APIs, data, operating rules, notifications, reports, permissions, documents) were gone through one by one, and "none" is written explicitly where a kind does not apply.
+- Every slice has an observable acceptance boundary **and** a list of what acceptance does not cover.
+- Whether appetite applies was judged by hard rule 4. Applicable sub-items have a decision or an explicit undecided status, and "not applicable" has a reason. Unknown items are neither erased nor allowed to block the rest of the scope material.
+- P0 core in/out is marked `human-decision` and was not closed by the agent.
+- Where any applicable sub-item in the closure table is open, the compound field and the whole row stay open/blocked.
+- Security four questions: "no match" is recorded, or all four answers are given and the canonical file they are based on is named. The negative cases of every match are in the acceptance scope.
 
-## 输出模板
+## Output template
+
+Fill it in in the user's language.
 
 ```text
-改动范围图
-- 目标：
-- In scope：
-- Out of scope（变更级非目标）：
-- 受影响对象：
-- 版本切片：
-- Appetite / timebox（适用性与依据；适用时写投入、取舍与必要兜底）：
-- 依赖：
-- 风险点：
-- 验收范围（含不验收项）：
-- 需求点关闭表：
-- 安全 4 问：无命中 / <逐项作答四项>
-- 依据来源：<读到了写 `security-four-questions.md`；没读到写 `不可得(<原因>)` 并把本节标 interim。不得留空>
-- 下一步 owner：
+Change scope
+- Goal:
+- In scope:
+- Out of scope (change-level non-goals):
+- Affected objects:
+- Version slices:
+- Appetite / timebox (whether it applies and why; if it does, the investment, the tradeoffs and the necessary fallback):
+- Dependencies:
+- Risks:
+- Acceptance scope (with what acceptance does not cover):
+- Requirement closure table:
+- Security four questions: no match / <all four answers>
+- Basis: <if you read it, write `security-four-questions.md`; if not, write `unavailable (<reason>)` and mark this section interim. Never leave it empty>
+- Next owner:
 ```

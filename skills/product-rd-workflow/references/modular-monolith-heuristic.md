@@ -1,105 +1,96 @@
-# Modular Monolith vs Microservices — 决策启发
+# Modular monolith or microservices: decision heuristics
 
-不是"monolith 不好 / microservice 好"的争论，是**给当前阶段的项目选对结构**的启发清单。早期项目错误起步成 microservice = distributed monolith（最差形态）；成熟项目错把 monolith 撑过承载 = team / 部署 / scaling 受限。
+Use this page to pick **the right structure for the project's current stage**. A young project that starts with microservices by mistake ends up with a distributed monolith, the worst of both. A mature project that keeps a monolith past what it can carry is limited in its teams, deployments and scaling.
 
-本 ref 给可观察 trigger 让团队知道**何时该 monolith / 何时该开始拆 / 不该拆**。
+The triggers below are observable, so a team can tell **when a monolith fits, when to start splitting, and when not to split**.
 
-## 外部来源
+## Sources
 
-- **Simon Brown**, "Modular Monolith" talks + *Software Architecture for Developers* (2014+) — modular monolith 概念命名
-- **Sam Newman**, *Building Microservices* (2nd ed 2021, O'Reilly) — Ch.3 splitting the monolith + when not to
-- **Martin Fowler**, "MonolithFirst" (martinfowler.com 2015) — start monolith, split when justified
-- **DDD bounded context** (Evans 2003) — split boundary 的语义基础
+- **Simon Brown**, "Modular Monolith" talks and *Software Architecture for Developers* (2014 onward): the name of the concept.
+- **Sam Newman**, *Building Microservices* (2nd ed. 2021, O'Reilly), Ch. 3: splitting the monolith, and when not to.
+- **Martin Fowler**, "MonolithFirst" (martinfowler.com, 2015): start with a monolith, split when it is justified.
+- **DDD bounded context** (Evans 2003): what a boundary to split on means.
 
----
+## §1 When a monolith fits better (the default start)
 
-## §1 何时 monolith 更合适（默认起点）
+When all of these hold, **start with a modular monolith**, not with microservices. **The thresholds are this team's heuristic defaults, not figures from Newman, Fowler or Brown.** Evidence overrides them, for example mature enough operations or an unusual team structure.
 
-下列同时成立 → **modular monolith 起步**，不要 microservice。**数字阈值是本团队启发默认，非 Newman/Fowler/Brown 文献规定**；用证据覆盖默认（如 ops 成熟度足够 / 团队组织模式特殊 等）：
+- **The team has fewer than 15 people** (default; Conway's law gives a direction, not a number). Inside one engineering team, one service per team is usually unnecessary.
+- **The bounded contexts are not stable.** While the domain model is still changing, service boundaries drawn now will move again and again.
+- **The flow needs strongly consistent transactions.** Transactions across services (saga, outbox) would cost more in complexity than they gain over a single database transaction.
+- **Scale is not a limit yet.** Vertical scaling of a single node carries today's load and the load expected within 6 months (for example < 1k req/s, tables < 100k rows, or less than a few TB of data).
+- **Modules release together.** Features that ship across several modules at once are the norm, not the exception.
 
-- **团队 < 15 人**（默认值；Conway's law 给方向但不给具体数）：1 个工程团队内部，service-per-team 切分通常无必要
-- **bounded context 未稳定**：domain 模型还在变，service boundary 切了会反复挪
-- **flow 内 transaction 强一致需要**：跨多 service 的事务复杂度（saga / outbox）超过单 DB transaction 收益
-- **scale 尚未触界**：当前 / 预期 6 个月内单节点垂直扩展能撑（如 < 1k req/s / < 100k row table / < 数 TB 数据）
-- **release cadence 同步**：features 跨多模块联动发布是常态，不是个别例外
+### A modular monolith is not a ball of mud
 
-### Modular monolith ≠ ball of mud
-**关键纪律**让 monolith 仍可演化：
-- **模块边界用 package / module 强制**：跨模块通信只走 public API 接口，不直接 `import` 内部
-- **Module-level fitness function**（见 `testing-strategy/references/fitness-functions.md`）：阻止跨模块违规依赖
-- **每模块自己的 DAL**：DB schema 按模块分组 / 表前缀
-- **预留 service split 接口**：模块间通信用 in-process function call，但 signature 像 RPC（可序列化、避免共享 mutable state）
+These **disciplines** keep a monolith able to evolve:
 
----
+- **Enforce module boundaries with packages or modules.** Modules talk to each other only through public APIs and never `import` another module's internals.
+- **Use module-level fitness functions** (`testing-strategy/references/fitness-functions.md`) to stop forbidden dependencies between modules.
+- **Give each module its own DAL.** Group the database schema, or prefix the tables, by module.
+- **Keep the interface ready for a split.** Modules call each other in process, but the signatures look like RPC: serializable, without shared mutable state.
 
-## §2 何时开始拆 service
+## §2 When to start splitting
 
-下列**至少 2 个**同时成立 → 考虑开始拆某模块出去。**数字阈值是本团队启发默认（非文献规定），用证据覆盖**：
+Consider splitting a module out when **at least 2** of these hold. **The thresholds are this team's heuristic defaults, not from the literature; evidence overrides them.**
 
-| Trigger | 信号 |
+| Trigger | Signal |
 |---|---|
-| **Team scaling** | 团队 > 15 人（启发），要按 product line / 子系统分团队独立 release |
-| **Bounded context 稳定** | 该模块 6+ 个月没大改 boundary（启发），contract 清晰 |
-| **Independent release cadence** | 该模块 release 频率与主体差量级显著（启发：5x+，如主体周级、该模块小时级）|
-| **Scale heterogeneity** | 该模块 CPU / memory / DB load 比主体高量级显著（启发：10x+），需独立扩展 |
-| **不同 tech stack 收益明显** | 该模块用别的语言 / runtime 收益 > 拆分代价（如 ML 服务需 GPU + Python；rest 是 Go web）|
-| **独立故障隔离强需要** | 该模块挂不能拖垮主流程（如 payment / auth — 但要看真实流量分布，不是空想）|
+| **Team growth** | More than 15 people (heuristic), and teams split by product line or subsystem need to release independently |
+| **Stable bounded context** | The module's boundary has had no major change for 6 months or more (heuristic), and its contract is clear |
+| **Its own release cadence** | The module releases far more often or less often than the rest (heuristic: 5x or more, for example hourly against weekly) |
+| **Different scale** | The module's CPU, memory or database load is far above the rest (heuristic: 10x or more), and it needs to scale on its own |
+| **Clear gain from another tech stack** | Another language or runtime gains the module more than the split costs, for example an ML service that needs GPU and Python while the rest is Go web |
+| **Strong need for fault isolation** | The main flow must survive when the module goes down, for example payment or auth. Judge by the real traffic distribution, not by imagination |
 
-**不是 trigger 的 trigger**（这些**不**该作拆分理由）：
-- "感觉 monolith 太大了" — 量化 size 不是问题，coupling 才是
-- "想用 X 新框架" — 拆 service 是大成本，新框架可在 monolith 内引入
-- "面试问的都是 microservice" — 是 hiring 问题不是 architecture 问题
-- "CTO/技术总监 push microservice" — 让 Ta 给量化的 trigger，不是 mandate
+**These are not reasons to split:**
 
----
+- "The monolith feels too big." Size is not the problem; coupling is.
+- "We want to use the new framework X." A split is expensive, and the monolith can adopt the framework.
+- "Interviews are all about microservices." That is a hiring problem, not an architecture problem.
+- "The CTO or technical director is pushing microservices." Ask for a quantified trigger, not a mandate.
 
-## §3 不要拆的反信号（hard stop）
+## §3 When not to split (hard stop)
 
-下列任一成立 → **不**拆，先解决根因：
+If any of these holds, do **not** split. Fix the root cause first:
 
-- 团队 < 10 人 → 拆了反而每人维护多 service，运维成本陡增
-- bounded context 还在变 → 拆完发现切错位置，retrofit 比初始拆贵 3-5x
-- 跨模块强一致 transaction 是核心需求 → 拆完上 saga / 分布式事务，复杂度爆炸
-- 当前 ops / 可观察性基础设施 immature → 拆完 debug 黑盒。**最低 debug path** 要求：centralized log + 基础 metric + correlation ID + runbook；**distributed tracing 是 high-chatter / high-criticality 拆分必备**；service mesh 不是普遍前置（按场景按需）
-- **distributed monolith warning signs**：所有 service 必须同步部署 / 共享 DB / 互相 sync 调用密集 → 是 monolith 被假装成 microservice，最差形态
+- **Fewer than 10 people in the team.** After a split everyone maintains several services, and the cost of operations jumps.
+- **The bounded context is still changing.** When the cut turns out to be in the wrong place, fixing it costs 3–5x the original split.
+- **Strongly consistent transactions across modules are a core need.** After the split you need sagas or distributed transactions, and complexity explodes.
+- **Operations and observability are immature.** After the split, debugging is a black box. The **minimum debug path** is centralized logs, basic metrics, a correlation ID and a runbook. **Distributed tracing is required for a split with chatty or highly critical calls.** A service mesh is not a general precondition; decide by case.
+- **Signs of a distributed monolith.** All services must deploy together, share a database, or call each other synchronously and heavily. That is a monolith dressed up as microservices, the worst of both.
 
----
+## §4 Questions for the ADR
 
-## §4 决策清单（在 ADR 里用）
+When you write the ADR "Service-X split from monolith", answer these 7 questions in the Context section:
 
-写 ADR "Service-X split from monolith" 时，§Context 段答这 7 问：
+1. How many people are in the team now, and who will maintain the service after the split? (An owning team of fewer than 2 is dangerous.)
+2. How often did the module's boundary change in the last 6 months? (More than 1 major change: hold off.)
+3. How does the module's release frequency compare with the rest?
+4. How many in-process call paths lead from the module to the rest? (Many means noisy RPC after the split.)
+5. Does the module have a database schema of its own, or does it share tables with the rest? (Shared: split the schema before the service.)
+6. Does the observability infrastructure meet the minimum debug path for this split? (See §3: centralized logs, basic metrics, a correlation ID and a runbook are the floor; distributed tracing is required only for a split with chatty or highly critical calls.)
+7. What is the rollback path after the split? (Without one, the split is a one-way trip; be careful.)
 
-1. 当前团队人数 + service 拆出后由谁维护？（< 2 人 owning team → 危险）
-2. 该模块 boundary 6 个月内变了几次？（> 1 次大变 → 暂缓）
-3. 该模块独立 release 频率 vs 主体频率比？
-4. 该模块对主体的 in-process call 路径数有多少？（高 = 拆后 RPC 噪声大）
-5. 该模块当前 DB 是否独享 schema？还是与主体共享表？（共享 → 拆 service 前先拆 schema）
-6. observability 基础设施满足该次拆分的 minimum debug path 吗？（参 §3 — central log + 基础 metric + correlation ID + runbook 是底线；distributed tracing 只在 high-chatter / high-criticality 拆分必备）
-7. 拆完 rollback 路径是什么？（无 rollback 路径 → 拆是单程，慎用）
+Give each question **a clear answer**, or **mark it N/A and write the rationale**. Any unresolved high-risk item blocks ADR Accepted, for example question 1 (no owning team) or question 6 (no observability basis). For a low-risk split, such as isolating a vendor or runtime or extracting a part one team owns, some N/A answers are normal.
 
-每问**给明确答案**或**标 N/A + 写 rationale**；未解决的 high-risk 项（如 1 + 6 — 维护者 owning team 缺 + 无 observability 基础）阻止 ADR Accepted。低风险拆分（如 vendor / runtime 隔离 / team-owned 抽取）部分问题 N/A 是常态。
+## §5 Migrating step by step (a default menu, not a big bang)
 
----
+When the monolith is large and several triggers in §2 hold, this is the **usual default order**. A real migration may start with a read replica, an event stream or a runtime instead of the schema, so choose the first step by the situation:
 
-## §5 渐进迁移 default menu（不是 big-bang，且不一定按下序）
+1. **Harden the module boundaries** (weeks). Inside the monolith, lock the boundaries with packages and fitness functions. This alone solves a lot and may remove the need to split.
+2. **Extract an anti-corruption layer** (weeks). Standardize the interfaces between modules, still in process, with signatures that look like RPC.
+3. **Extract the database schema** (months). The module gets its own schema or database instance and still runs in process.
+4. **Split out the service** (months to a quarter). Once the three steps above are done, this only changes how it is deployed, with little change to business code.
+5. **Observe, then continue or roll back.** N months after the split, check whether the triggers in §2 are really gone. If they are not, the split was wrong: go back to the monolith.
 
-如果当前 monolith 大且 §2 多 trigger 成立，下面是**常见 default 顺序**；真实迁移可能先拆 read replica / event stream / runtime 而非按 schema 起步。按场景选起手：
+Every step can have its own ADR and its own rollback. Never do it as a big bang.
 
-1. **强化模块边界**（数周）：先在 monolith 内把模块边界用 package / fitness function 锁死 — 这本身就解决很多问题，可能消除拆分需求
-2. **抽 anti-corruption layer**（数周）：模块间通信接口标准化（in-process），signature 像 RPC
-3. **抽 DB schema**（月级）：该模块用独立 schema / 独立 DB instance，但仍 in-process
-4. **拆出 service**（月级到季度级）：上面 3 步都做完后，service 化只是部署形态变化，业务代码改动小
-5. **观察 + 决定继续 or rollback**：拆完 N 个月看 §2 trigger 是否真消退，没消退 = 拆错了，回 monolith
+## §6 Deliberately not adopted
 
-每步独立可 ADR + rollback。big-bang 不可。
-
----
-
-## §6 故意不借鉴
-
-| 概念 | 原因 |
+| Concept | Reason |
 |---|---|
-| Team Topologies 全套 operating model（Skelton 2019）| 本团队规模未到完整采用门槛 — 但**借 vocabulary**（team ownership boundary / cognitive load / stream-aligned vs platform team）在跨团队职责讨论时仍有用 |
-| Service mesh / sidecar 选型决策 | 是拆 service 后的实施细节，归 `platform-service-connectivity` |
-| Saga / outbox pattern 实现 | 是拆 service 后的具体技术，归 `software-architecture` |
-| DDD strategic patterns 全套（context map / anticorruption layer / shared kernel 等）| 太学院；本 ref 取 bounded context 概念即可 |
+| The full Team Topologies operating model (Skelton 2019) | This team is below the size where adopting all of it pays off. Its **vocabulary** still helps when discussing responsibilities across teams: team ownership boundary, cognitive load, stream-aligned vs. platform team |
+| Choosing a service mesh or sidecar | An implementation detail after the split; owned by `platform-service-connectivity` |
+| Implementing saga or outbox | A technique after the split; owned by `software-architecture` |
+| The full set of DDD strategic patterns (context map, anticorruption layer, shared kernel and so on) | Too academic; the bounded context concept is enough here |

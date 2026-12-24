@@ -1,27 +1,27 @@
-# 算法服务测评报告模板
+# Evaluation report template for algorithm services
 
-配套 [算法能力上线门禁 SOP](algorithm-launch-sop.md)。
+Companion to the [launch gate SOP for algorithm capabilities](algorithm-launch-sop.md). Write the report in the user's language.
 
-只有请求者一人负责时，本文里的各负责人都是请求者：按 [SOP](algorithm-launch-sop.md) 第 4 节末尾的说明写，不列角色、不写共同确认环节。
+When the requester is the only person accountable, every owner in this document is the requester. Write it the way the last paragraph of section 4 of the [SOP](algorithm-launch-sop.md) says: no list of roles and no joint confirmation steps.
 
-| 模块 | 必填内容 |
+| Section | Required content |
 |---|---|
-| 基本信息 | 项目、能力类型、新版本、老版本/基线、产品负责人、算法/研发负责人、上线决策 owner、测评时间 |
-| 产品定义三问 | 给谁用、哪个任务变好；哪个业务结果改善、什么不能变差；为什么现在要自研、采购或迭代 |
-| 产品定义 | 用户、场景、入口、完整链路、能力边界、失败兜底 |
-| 业务目标 | 要解决的用户问题、业务目标、业务效果基线、测量窗口和数据来源 |
-| 方案说明 | 算法变更、服务链路、影响范围、依赖数据 |
-| 真实链路核查 | 链路图、入口、上下游模块、证据来源；未确认节点必须标为待确认，不得写成已存在链路 |
-| 指标基线 | 算法指标、业务指标、工程指标的最低上线标准、阈值设置依据和审批人 |
-| 指标对比 | 新版本 vs 老版本/三方/行业基线，同口径对比 |
-| 数据集说明 | 来源、时间、样本量、覆盖场景、标注方式、偏差风险 |
-| 版本追溯 | 模型、提示词、检索、索引、知识库、工具、后处理、三方服务和配置版本 |
-| 组合链路验收 | 模块级测评、接口契约测试、端到端回归、下游业务指标是否变差 |
-| 评测集治理 | 固定基准集、回归坏例集、灰度观察集的版本、负责人、防污染声明和变更记录 |
-| 实验或灰度 | 分流规则、样本量、观察周期、扩量规则、停止规则、护栏指标 |
-| 失败样例 | 新版本变差样例、高风险错误、长尾问题 |
-| 风险控制 | 多版本实验或灰度、监控、漂移观察、告警阈值、响应时限、回滚时限、兜底、人工复核 |
-| 投入产出与合规 | 自研与三方投入产出、三方对比、安全/合规确认 |
-| 例外与残余风险 | 缺失项、例外范围、风险影响、owner、跟进日期；无例外则写“无” |
-| 全量后运营 | 持续监控频率、重跑评测触发条件、负责人 |
-| 上线建议 | 允许全量、允许实验或灰度、暂缓、禁止上线 |
+| Basic information | Project, capability type, new version, old version/baseline, product owner, algorithm/engineering owner, launch-decision owner, evaluation date |
+| Three questions of the product definition | Who it is for and which task gets better; which business result improves and what must not get worse; why build, buy or iterate now |
+| Product definition | Users, scenario, entry point, complete flow, capability boundary, fallback on failure |
+| Business goal | User problem to solve, business goal, business baseline, measurement window and data source |
+| Solution | Algorithm change, service chain, affected scope, data dependencies |
+| Verification of the real chain | Chain diagram, entry points, upstream and downstream modules, evidence source; mark unconfirmed nodes as to be confirmed, never as part of the existing chain |
+| Metric baselines | Minimum launch standard of the algorithm, business and engineering metrics, what each threshold is based on, and who approved it |
+| Metric comparison | New version vs. old version/third party/industry baseline, with the same definitions |
+| Dataset description | Source, date, sample size, scenarios covered, labeling method, bias risk |
+| Version traceability | Versions of the model, prompt, retrieval, index, knowledge base, tools, post-processing, third-party services and configuration |
+| Acceptance of the combined chain | Module-level evaluation, interface contract tests, end-to-end regression, whether any downstream business metric got worse |
+| Evaluation-set governance | Version, owner, contamination statement and change record of the fixed benchmark set, the regression set of failure cases and the rollout observation set |
+| Experiment or gradual rollout | Traffic split, sample size, observation period, expansion rule, stop rule, guardrail metrics |
+| Failure cases | Samples where the new version is worse, high-risk errors, long-tail problems |
+| Risk control | Experiment or gradual rollout, monitoring, drift observation, alert thresholds, response times, rollback time limit, fallback, human review |
+| Cost-benefit and compliance | Cost-benefit of building in-house vs. a third party, third-party comparison, security/compliance confirmation |
+| Exceptions and residual risk | Missing items, scope of the exception, effect of the risk, owner, follow-up date; write "none" if there is no exception |
+| Operation after full launch | How often monitoring continues, what triggers a rerun of the evaluation, owner |
+| Launch recommendation | Full launch allowed, experiment or gradual rollout allowed, launch postponed, or launch forbidden |

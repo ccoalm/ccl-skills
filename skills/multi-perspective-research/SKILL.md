@@ -3,64 +3,116 @@ name: multi-perspective-research
 description: "Research a topic from several angles and write a sourced brief. Triggers: deep research, 深度调研, 调研一个主题, 调研某个产品/公司/赛道, 写作前调研. Not for a single fact. Picking an option or go/no-go → product-rd-workflow."
 ---
 
-# Multi-Perspective Research（多视角主题调研）
+# Multi-Perspective Research
 
-当用户要研究、调研、深入了解一个主题（写文档前、竞品/组织/领域研究、演讲/谈判准备，或被 `product-rd-workflow` 的选型/评估 gate 调用产调研底稿）时使用。单问单答只会返回最大众化的表面共识；本技能用结构化的多视角流程逼出争议、利益结构、历史先例和领域盲区。
+Use this skill when the user wants to research, investigate or understand a topic in depth: before writing a document, for research on a competitor, an organization or a field, to prepare a talk or a negotiation, or when a selection or assessment gate of `product-rd-workflow` needs research groundwork. A single question returns only the most popular surface consensus. This workflow asks from several perspectives in a fixed structure, which brings out disputes, interests, historical precedents and the blind spots of a field.
 
-方法改编自 STORM（Shao et al., "Assisting in Writing Wikipedia-like Articles From Scratch with Large Language Models", NAACL 2024；开源实现 `github.com/stanford-oval/storm`）。论文报告的同行评审评测显示，其成文条理性与覆盖面均显著优于 outline-driven RAG 基线（具体数字以原文为准：`aclanthology.org/2024.naacl-long.347`）。后续 Co-STORM（Jiang et al., EMNLP 2024）加入 moderator（从检索到但未被使用的信息中提问，专挖盲区）与动态思维导图。STORM 的核心洞察：研究质量取决于**提问的视角多样性**，而不是单个问题的措辞。
+The method is adapted from STORM (Shao et al., "Assisting in Writing Wikipedia-like Articles From Scratch with Large Language Models", NAACL 2024; open-source implementation: `github.com/stanford-oval/storm`). In the paper's evaluation, experienced Wikipedia editors judged more of its articles to be well organized (by 25 percentage points) and broad in coverage (by 10) than those of an outline-driven RAG baseline (`aclanthology.org/2024.naacl-long.347`). Its successor, Co-STORM (Jiang et al., EMNLP 2024), adds a dynamic mind map and a moderator, which looks for blind spots by asking questions from information that was retrieved but never used. The core insight of STORM is that research quality depends on the **diversity of the perspectives that ask the questions**, not on how any one question is worded.
 
-**主张边界（外部证据核查后收窄）**：证据支持多视角提问提升调研的*覆盖面、条理性和盲区发现*（写作/研究合成场景）；证据**不支持**"同一模型模拟多个 persona 辩论就能稳定提升事实正确性"——两项独立评测（Smit et al., "Should we be going MAD?", ICML 2024, PMLR v235；及 "Stop Overvaluing Multi-Agent Debate", arXiv:2502.08788, 2025）均显示同质 persona 辩论常打不过 self-consistency 等单模型基线，模型异构与真实检索才是可靠增益。所以本技能把多视角用于**提问与覆盖**，把正确性交给下面的证据落地纪律。
+**What the evidence supports, narrowed after checking external sources.** Asking from several perspectives improves the *coverage, organization and discovery of blind spots* in writing and research synthesis. The evidence does **not** show that having one model play several debating personas reliably makes the facts more correct. Two independent evaluations (Smit et al., "Should we be going MAD?", ICML 2024, PMLR v235; and "Stop Overvaluing Multi-Agent Debate", arXiv:2502.08788, 2025) both found that debate between personas of the same model often fails to beat single-model baselines such as self-consistency. The dependable gains come from using different models and from real retrieval. This skill therefore uses perspectives for **questions and coverage**, and leaves correctness to the evidence rules below.
 
-## 何时不用
+## When not to use it
 
-- 用户已有方案、要的是追问和压力测试 → `grill-me`。
-- 请求本质是交付决策（选型结论、可行性评估、方案评估）→ `product-rd-workflow` 的对应 gate 拥有决策与证据标准；本技能只产出调研底稿。判别标准取可操作面：请求**点名候选让选**或**用裁决措辞要结论**（选哪个/要不要/该不该/可不可行）→ `product-rd-workflow`；纯主题/领域/写作准备调研 → 本技能。调研中若演变为要拍板（用户开始追问"那选哪个"），当场移交 `product-rd-workflow`。
-- 一次性的简单事实问题（一查便知）→ 直接回答，不要套流程。
-- 宿主另外装了深度调研类技能时，必须仍走本流程；那个技能只能当检索工具，不能代替本流程。
-- 查 bug 或线上问题的根因，必须转 `defect-diagnosis`；复盘做完的工作、提炼经验，必须转 `skill-extraction-workflow`。
+- The user already has a solution and wants it questioned and stress-tested → `grill-me`.
+- The request is really a delivery decision (a selection, a feasibility assessment, an evaluation of a solution) → the matching gate of `product-rd-workflow` owns the decision and its evidence standard; this skill only produces the groundwork. Judge by the wording of the request. If it **names candidates to choose from** or **asks for a verdict** ("选哪个" (which one), "要不要" or "该不该" (should we), "可不可行" (is it feasible)), use `product-rd-workflow`. If it is pure research on a topic or field, or preparation for writing, use this skill. If a decision comes up during the research (the user starts asking "那选哪个", "so which one do we pick"), hand over to `product-rd-workflow` right then.
+- A simple, one-off factual question that one lookup answers → answer it directly, without this workflow.
+- If the host also has another deep-research skill installed, you must still follow this workflow. That skill may serve only as a search tool and cannot replace the workflow.
+- Finding the root cause of a bug or a production problem must go to `defect-diagnosis`. Reviewing finished work to extract lessons must go to `skill-extraction-workflow`.
 
-## 核心流程
+## Core workflow
 
-先做覆盖预检，再按顺序执行四步。轻量场景（快速了解）可只跑 1+3，但此模式**不得输出"可操作建议"或任何载重结论**，且未跑矛盾图时发现列表**不得声称"按可靠性排序"**（可靠性判断依赖矛盾图/自评）——产出只能作为探索性概览交付，仍必须附逐条 grounded/ungrounded 标注；任何包含可操作建议/载重结论/可靠性排序的简报必须跑完第 2、4 步并附待核验清单。提示词模板见 `references/research-prompts.md`。
+Run the coverage preflight first, then the four steps in order. Prompt templates are in `references/research-prompts.md`.
 
-0. **覆盖预检**：第一次检索前先写覆盖矩阵：`研究问题/载重主张 | 必需证据类别 | 检索入口 | 关闭条件 | 状态`。证据类别由主张决定，至少区分用户提供的线索、一手/官方材料、独立外部证据和反例/负面证据；主张依赖时效、规模或因果时，再增加对应类别。仅当用户确实未提供任何材料或线索时，该类才能记 `不适用`，并必须写明原因及其对结论的限制；用户已提供任何材料时不得标 `不适用`，也不得为凑齐四类虚构线索。每格必须以本次取回的来源关闭，或写明不可得/不适用及其对结论的限制。矩阵未闭合时，只能交付定向/部分调研，不得宣称“深度调研完成”。外部方法依据与适用边界见 `../skill-extraction-workflow/references/external-practice-controls.md#research-coverage`。组织场景的 estimand 要写清目标是单一法人、合并集团、品牌或业务单元还是某个网络、依据与截至日期；**依据不足时只能称"有界的工作口径"，且人数与比例类结论不得进入承重结论**。组织渠道起点见 `references/public-disclosure-channels.md`，取回与解析见 `references/public-data-acquisition.md`，边界细则见 `references/evidence-controls-and-program-mode.md` §一。
+**Light mode.** For a quick overview you may run only steps 1 and 3. In this mode:
 
-1. **多视角枚举**：为主题选 3–6 个会产生*不同答案*的视角。默认五视角：实践者（每天做这件事的人）、研究者（同行评审证据）、怀疑者（最强反方论点）、利益追踪者（谁从当前叙事获利）、历史对照者（先例与规律）。按主题替换不合适的视角（如加监管者、终端用户、竞争者）。每个视角输出：核心立场、最强证据、只有该视角会说的一件事。
-2. **矛盾图**：视角间哪些主张直接冲突；哪个视角证据最强/最弱及原因；所有视角都同意什么（大概率为真）；没有任何视角提及什么（领域盲区，常是最有价值的发现）；哪一个问题被回答后能化解最大矛盾。
-3. **合成简报**：一段话总结（面向决策者，要 nuance 不要标题党）；关键发现（每条标注支持/质疑它的视角；**按可靠性排序仅四步全跑时输出**，轻量模式给不排序列表；每条发现标注「来源明确陈述 / 有证据支持的推论 / 作者判断」三态，直接观测豁免与全简报约束见 `references/evidence-controls-and-program-mode.md` §一）；一个只有合看所有视角才可见的隐藏关联；一条针对用户角色的可操作建议（**仅四步全跑时输出**）；一个回答后会改变全局理解的前沿问题。
-4. **自评**：每条发现的置信度；最弱环节；是否有视角被过度代表；是否漏了第 6 个视角；哪些结论只是模型先验、尚未被真实证据支撑。
+- The output **must not contain an actionable recommendation or any load-bearing conclusion**.
+- Without the contradiction map, the list of findings **must not claim to be ranked by reliability**, because judging reliability depends on the contradiction map and the self-review.
+- Deliver the result only as an exploratory overview, still with a `grounded` or `ungrounded` label on every finding.
 
-## 硬规则（证据落地纪律）
+Any brief that contains an actionable recommendation, a load-bearing conclusion or a reliability ranking must complete steps 2 and 4 and include a list of items still to be verified.
 
-- **模拟视角输出是假设级证据，不是事实。**无检索支撑时它反映的是模型先验。每条关键发现必须标注 `grounded` 或 `ungrounded`；`grounded` 仅在**本次会话真实执行过的检索/抓取工具调用**返回了支撑内容时成立——锚点是会话里可回查的工具调用记录，不是引用长得像不像；证据表须附来源链接和取回的关键摘录，凭记忆写出的 URL、未实际抓取的来源、给不出引用的，一律默认 `ungrounded`；无法出示工具调用轨迹时整份交付降级为探索性草稿。这是**评审可证伪的纪律，不是机械门禁**：证据表每个 `grounded` 行须逐字引用它依据的工具调用（检索词/URL + 取回摘录 + 会话内可回查的调用位置），让评审者能回查证伪；出示不了的行即为 `ungrounded`。**当前会话没有检索/抓取能力时，全部发现强制标 `ungrounded`，且整份产出只能作为"探索性草稿"交付。**（多轮 program 的继承行是唯一例外形态，但它不冒充本会话 `grounded`——用独立状态 `grounded@第N轮` 标注，语义与边界见"多轮 program 模式"章。）
-- **载重结论必须真实核验。**数字、归因（谁提出/谁发表）、版本、时间线、以及用户将据以行动的任何结论，在有检索能力的环境里必须用真实检索/一手来源核验后再作为事实呈现；无检索能力时明确声明"未核验"并降低置信度，不得伪装成已核实。
-- **支撑重要决策时，正确性核验优先用真实检索 + 独立异构评审**（另一个模型/真人 reviewer 做挑战），而不是再加几轮同模型 persona 互辩——后者对覆盖有益、对正确性无稳定增益（见上"主张边界"）。
-- **矛盾图阶段借用 moderator 机制挖盲区**：有检索时，主动看一眼"检索到但没写进任何视角"的信息，从中再生成 1–2 个问题；盲区常藏在被丢弃的检索结果里。
-- **禁止编造引用。**给不出真实可点开的来源就不写来源；宁可标 `ungrounded`。
-- **完整四步交付必须区分三层**：共识（各视角同意）、争议（矛盾图）、盲区（无人提及）。把三者混成一篇顺滑的综述是本技能要防止的失败模式。轻量模式（跳过第 2 步）产出争议/盲区两层时须标注"未分析（跳过矛盾图）"，不得默认留白冒充无争议。
-- **派生聚合值发布前须过源内配平与边界核对。** 进入承重结论的派生聚合值，**在来源提供控制总数时必须过一次源内配平**（分项之和 vs 源内自述合计；子实体之和 vs 母体自述合计）；来源只有微观明细、没有控制总数时改为**独立复算 + 边界检查并写出不确定性**，不能因为无从配平就否决一个本来合法的聚合值。诊断顺序与防调参红线见 `references/evidence-controls-and-program-mode.md` §二。
-- **负结果进承重结论前必须先过判别力对照——"确实没有关系"与"度量根本检不出关系"在观测上不可区分。** 所以负结果只有在方法被证明"能在已知存在对应的情形下检出"之后才算发现，否则只是**未测**，不得写成已否证。阳性对照（剔捷径自匹配）、零假设对照（保分布打散）与诊断范围边界见 `references/evidence-controls-and-program-mode.md` §二。
-- **趋势与对比只在同口径、或有独立依据支持的 harmonized 口径内做。** 可比性向量、编码口径迁移语义依据、期间归一化与可复算映射要求见 `references/evidence-controls-and-program-mode.md` §二。
-- **第三方数据集自带的实体消歧不可默认信任。** 用 ID 过滤前先抽样核对原始字段（记抽样方法、样本量、判定阈值）；可行时改用原始文本字段过滤，并**同时核精确率与召回率**。merge/split 双向抽样、完备召回分母与并集下界禁令见 `references/evidence-controls-and-program-mode.md` §二。
-- **涉及公开数据采集的调研，成本大头常是返工，所以有一条基线顺序：定研究对象与 estimand → 按载重主张枚举适用的来源/渠道类别（先不深挖）→ 按单位投入产出排序 → 立口径（期间/范围/单位/修订版本）→ 取数并当场自校验 → 再深挖 → 最后写作。** 无论怎么换，**estimand 与口径的产物必须在出承重结论之前存在**，这两步不是顺序偏好而是结论成立的前提。换序条件与排序细则见 `references/evidence-controls-and-program-mode.md` §三。
-- **接受任何"通过"之前，先证明检查器能报失败。** 把它指向一个你确知是坏的输入，看它是否报错；报不出来就说明它只会说通过。五类常见检查器失效与组合覆盖见 `references/evidence-controls-and-program-mode.md` §二。
-- **走过但无产出的渠道要写清是哪一种。** 四种无产出分类与跨轮台账规则见 `references/evidence-controls-and-program-mode.md` §四。
-- 交付前跑一遍自评（第 4 步）；跳过自评的简报只能作为草稿交付，不得声称"调研完成"。
+0. **Coverage preflight.** Before the first search, write the coverage matrix: `research question / load-bearing claim | required evidence classes | where to search | condition for closing | status`.
+   - **Evidence classes follow from the claim.** Distinguish at least four: leads from the user, first-hand or official material, independent external evidence, and counterexamples or negative evidence. Add the matching class when a claim depends on recency, scale or causation.
+   - **User leads.** Mark this class `not applicable` only when the user really gave no material or leads at all, and then state the reason and how it limits the conclusion. If the user gave any material, never mark it `not applicable`. Never invent leads to fill the four classes.
+   - **Closing a cell.** Close each cell with a source retrieved in this round, or state that the evidence is unavailable or not applicable and how that limits the conclusion. While the matrix is open, you may deliver only targeted or partial research and must not claim that the deep research is complete.
+   - **Basis.** The external methods behind this step, and where they apply, are in `../skill-extraction-workflow/references/external-practice-controls.md#research-coverage`.
+   - **Research on an organization.** State the estimand, meaning exactly which entity the figures describe: a single legal entity, the consolidated group, a brand or business unit, or a network. Give the basis and the as-of date. **If the basis is weak, call it only a "bounded working definition", and keep headcounts and ratios out of load-bearing conclusions.** For places to look, start from `references/public-disclosure-channels.md`; for fetching and parsing, see `references/public-data-acquisition.md`; for the detailed limits, see `references/evidence-controls-and-program-mode.md` §1.
 
-## 多轮 program 模式
+1. **Perspectives.** Choose 3–6 perspectives that will give *different answers* on this topic. The default five are the practitioner (does this every day), the researcher (peer-reviewed evidence), the skeptic (the strongest opposing argument), the follower of interests (who profits from the current narrative) and the historian (precedents and patterns). Replace those that do not suit the topic, for example with a regulator, an end user or a competitor. Each perspective gives its core position, its strongest evidence, and one thing that only this perspective would say.
+2. **Contradiction map.** Work out which claims of the perspectives conflict directly; which perspective has the strongest and which the weakest evidence, and why; what all perspectives agree on (probably true); what no perspective mentions (the blind spot of the field, often the most valuable finding); and which one question, once answered, would resolve the largest contradiction.
+3. **Synthesis brief.** It contains:
+   - A one-paragraph summary for a decision maker, with nuance rather than headlines.
+   - The key findings, each marked with the perspectives that support or question it and **ranked by reliability only when all four steps have run**. Light mode gives an unranked list without these marks, because both depend on the contradiction map. Label each finding with one of three claim types: "stated by the source", "inference supported by evidence" or "author's judgment". The exemption for direct observations, and the rules that bind the whole brief, are in `references/evidence-controls-and-program-mode.md` §1.
+   - One hidden connection that is visible only when all perspectives are read together.
+   - One actionable recommendation for the user's role (**only when all four steps have run**).
+   - One frontier question whose answer would change the overall understanding.
+4. **Self-review.** Give the confidence in each finding, the weakest link, whether any perspective is over-represented, whether a sixth perspective is missing, and which conclusions are only the model's prior and not yet supported by real evidence.
 
-同一对象/主题的调研跨多轮或多会话推进（下轮建立在上轮产物上）时，除上述各节外，按本节节拍执行；单轮一次性调研不适用。前置原则与各节拍展开细则见 `references/evidence-controls-and-program-mode.md` §五。
+## Hard rules for evidence
 
-- **轮起点两问，必答后再动手**：(1) program-state note 在哪——随产物存放的状态记录，**登记唯一 canonical 位置**，内容至少含 program 目标 / covered-through 已覆盖轮次 / 下一步 / 最后更新轮次；(2) 本轮 estimand 与口径是否与既往轮一致（单写者对账、半成品恢复与口径版本化见 `references/evidence-controls-and-program-mode.md` §五）。
-- **跨会话证据继承走证据表，继承不等于常青**：多轮 program 中，上轮证据表的 `grounded` 行（来源链接 + 取回摘录 + 当轮可回查的调用位置）就是本轮引用该发现时的可回查锚点——继承行用独立状态 **`grounded@第N轮`**（不写作也不等于本会话 `grounded`——硬规则的"本次会话真实执行/无检索能力全 `ungrounded`"约束只管**本轮新增**主张，继承行保持其历史轮次标注；时效复核与重取规则见 `references/evidence-controls-and-program-mode.md` §五）。
-- **第二发布载体出现的当刻，建载体登记表；转入 program 模式时回溯盘点既有载体**：本地正文、云端文档、画板/白板、渲染图表、静态导出件各一行（`载体 | 位置 | 状态(active/retired/superseded/ephemeral) | canonical 派生自哪个源 | 最后同步轮次`）；派生关系单向（从 canonical 正文出发），不得循环（结构一致性谓词与退役动作见 `references/evidence-controls-and-program-mode.md` §五）。
-- **轮收尾按暴露面收尾**：判据不是本轮干了什么，而是**本轮是否把承载性结论或载体暴露给他人消费**（Closeout 表族、具名 provisional 通道与内部轮收尾见 `references/evidence-controls-and-program-mode.md` §五）。
-- **继承上轮管线先复验再复用**：上一轮的取数脚本、解析方法、口径映射是假设级输入，不是可信 oracle——**跑一遍自校验、核一个已知值只是 smoke，不等于复验完成**；复验的不变量清单与覆盖记录要求由 `references/evidence-controls-and-program-mode.md` §三（增量更新条）单一持有，按其执行。上轮通过不担保本轮：源改版、文件改名、字段漂移会让旧脚本失效，最危险的形态是静默假绿（仍读陈旧文件或按名跳过）。
-- **移交决策时给交接面，不替读者拍板**：多轮调研的常见终点是移交决策 owner。交接物三件：待裁决点清单（每条附证据状态与限制）、证据表指针、跨轮改判记录（哪条结论在哪轮被修正/推翻及依据——改判可追是多轮调研独有的可信度证据）。研究交付止于「证据说了什么、还差什么」；替用户选哪个选项是越权（决策入口见"何时不用"）。
+- **What a simulated perspective says is a hypothesis, not a fact.** Without retrieval behind it, it reflects the model's prior.
+  - Label every key finding `grounded` or `ungrounded`. `grounded` holds only when a **search or fetch tool call actually made in this session** returned content that supports the finding. What counts is a tool call record that can be found in the session, not whether the citation looks right.
+  - The evidence table must give the source link and the key excerpt retrieved. A URL written from memory, a source that was not actually fetched, or a finding without a citation is `ungrounded` by default. If you cannot show the trail of tool calls at all, the whole deliverable drops to an exploratory draft.
+  - **This is a discipline that a reviewer can falsify, not a mechanical gate.** Each `grounded` row must quote verbatim the tool call it rests on: the search terms or URL, the excerpt retrieved, and where the call can be found in the session. The reviewer can then go back and try to refute it. A row that cannot show this is `ungrounded`.
+  - **If the current session cannot search or fetch, every finding must be labelled `ungrounded`, and the whole output may be delivered only as an exploratory draft.**
+  - Rows inherited in a multi-round program are the only exception. They do not pass for `grounded` in this session: they carry their own status, `grounded@round-N`. Its meaning and limits are in "Multi-round program mode".
+- **Load-bearing conclusions must really be verified.** This covers numbers, attributions (who proposed or published something), versions, timelines, and any conclusion the user will act on. Where retrieval is available, verify them with real searches or first-hand sources before you present them as facts. Where it is not, say plainly that they are unverified and lower the confidence. Never pass them off as verified.
+- **For an important decision, check correctness first with real retrieval plus an independent reviewer other than the same model** (another model, or a person, who challenges the result), not with more rounds of debate between personas of the same model. Such debate helps coverage but gives no reliable gain in correctness, as explained above.
+- **In the contradiction map, look for blind spots the way the Co-STORM moderator does.** When you have retrieval, go through what was retrieved but not written into any perspective, and generate one or two more questions from it. Blind spots often hide in discarded search results.
+- **Never invent a citation.** If you cannot give a real source that opens, do not cite one; label the finding `ungrounded` instead.
+- **A full four-step deliverable must keep three layers apart:** consensus (all perspectives agree), disputes (the contradiction map) and blind spots (nobody mentions them). Blending the three into one smooth survey is the failure this skill exists to prevent. Light mode skips step 2, so mark the dispute and blind-spot layers "not analyzed (contradiction map skipped)". Do not leave them blank, which would read as "no disputes".
+- **Before you publish a derived aggregate, reconcile it within its source and check its bounds.** If an aggregate feeds a load-bearing conclusion **and the source gives a control total, you must reconcile it once within the source**: the sum of the components against the total the source states, or the sum of the sub-entities against the total the parent states. If the source has only detailed records and no control total, do **an independent recalculation plus a bounds check, and state the uncertainty**. Do not reject a legitimate aggregate only because there is nothing to reconcile it with. The order of diagnosis and the ban on tuning toward a target are in `references/evidence-controls-and-program-mode.md` §2.
+- **Before a negative result enters a load-bearing conclusion, show that the method can detect a positive one.** "There really is no relation" and "the measure cannot detect any relation" look the same from outside. A negative result is a finding only once the method has been shown to detect a match in a case where one is known to exist. Until then it is **untested**, and must not be written up as refuted. The positive control (self-matching without shortcuts), the null control (shuffling that preserves the distribution) and the limits of the diagnostic range are in `references/evidence-controls-and-program-mode.md` §2.
+- **Compare values or draw trends only within one definition, or within a harmonized definition that has independent support.** The comparability vector, the semantic basis for a change of coding, period normalization and the need for a mapping that can be recomputed are in `references/evidence-controls-and-program-mode.md` §2.
+- **Do not trust the entity resolution built into a third-party dataset by default.** Before you filter by ID, sample the raw fields and check them; record the sampling method, the sample size and the decision threshold. Where feasible, filter on the raw text fields instead, and **check both precision and recall**. Sampling for both merges and splits, the denominator for complete recall, and the ban on treating a union as a lower bound of recall are in `references/evidence-controls-and-program-mode.md` §2.
+- **In research that collects public data, most of the cost is often rework, so there is a baseline order.** Define the object of study and the estimand → list the source or channel classes that apply to each load-bearing claim, without digging into any yet → rank them by yield per unit of effort → fix the definitions (period, scope, unit, revision) → fetch the data and check it on the spot → dig deeper → write last. However you reorder, **the estimand and the definitions must exist in writing before any load-bearing conclusion**: these two steps are not a preference about order but a condition for the conclusion to hold. When you may reorder, and how to rank, are in `references/evidence-controls-and-program-mode.md` §3.
+- **Before you accept any "pass", prove that the checker can report a failure.** Point it at an input you know is bad and see whether it complains. If it does not, it can only ever say "pass". Five common ways checkers fail, and how to cover combinations, are in `references/evidence-controls-and-program-mode.md` §2.
+- **When a channel produced nothing, say which kind of nothing it was.** The four kinds and the rules for a register that spans rounds are in `references/evidence-controls-and-program-mode.md` §4.
+- Run the self-review (step 4) before delivery. A brief that skipped it may be delivered only as a draft and must not claim that the research is complete.
+
+## Multi-round program mode
+
+When research on one object or topic runs over several rounds or sessions, and each round builds on the last, follow this section as well as the ones above. It does not apply to a single round of one-off research. The prerequisites and the details of each point are in `references/evidence-controls-and-program-mode.md` §5.
+
+- **At the start of a round, answer two questions before doing anything.**
+  1. Where is the program-state note? It is a status record kept with the deliverables, and its **one canonical location must be registered**. It contains at least the program goal, the rounds covered so far (covered-through), the next step and the round of the last update.
+  2. Are this round's estimand and definitions the same as in earlier rounds?
+
+  Reconciliation under a single writer, recovery of half-finished work and versioning of definitions are in `references/evidence-controls-and-program-mode.md` §5.
+- **Evidence passes between sessions through the evidence table, and inherited evidence does not stay fresh by itself.** In a multi-round program, a `grounded` row in an earlier evidence table (source link, excerpt retrieved, and where the call can be found in that round) is the anchor this round uses to cite that finding.
+  - An inherited row carries its own status, **`grounded@round-N`**. It is not written as, and does not equal, `grounded` in this session. Older tables may carry it as `grounded@第N轮`; the status is the same.
+  - The hard rules about tool calls made in this session, and about labelling everything `ungrounded` without retrieval, apply only to claims **new in this round**. Inherited rows keep the label of their original round.
+  - The rules for rechecking recency and fetching again are in `references/evidence-controls-and-program-mode.md` §5.
+- **The moment a second published copy appears, create a register of copies. When research turns into a program, go back and list the copies that already exist.** Give one row each to the local text, cloud documents, whiteboards, rendered charts and static exports: `copy | location | status (active/retired/superseded/ephemeral) | canonical source it derives from | last synced round`. Copies derive in one direction, starting from the canonical text, and never in a loop. The structural consistency checks and the steps for retiring a copy are in `references/evidence-controls-and-program-mode.md` §5.
+- **Close a round according to what it exposed.** The question is not what the round did but **whether it put load-bearing conclusions or published copies in front of other people to use**. The closeout tables, the provisional channel for named recipients and the closeout of an internal round are in `references/evidence-controls-and-program-mode.md` §5.
+- **Re-verify an inherited pipeline before you reuse it.** Last round's fetch scripts, parsing methods and definition mappings are hypotheses, not a trusted oracle. **Running the self-check once and confirming one known value is only a smoke test, not a completed re-verification.** The invariants to check and the coverage record are held only in `references/evidence-controls-and-program-mode.md` §3 (incremental updates); follow them there. A pass last round guarantees nothing this round.
+- **When you hand over for a decision, hand over an interface and leave the decision to the reader.** Multi-round research often ends by handing over to the decision owner. Hand over three things: the list of points to decide, each with the state of its evidence and its limits; a pointer to the evidence table; and the record of conclusions changed across rounds (which conclusion was corrected or overturned in which round, and on what basis; this traceability is evidence of credibility that only multi-round research has). A research deliverable stops at what the evidence says and what is still missing. Choosing an option for the user exceeds your authority; decisions go through the entry in "When not to use it".
 
 ## Closeout
 
-交付研究简报时必须附两张表：覆盖矩阵的关闭结果，以及**逐条发现的证据表**（每条关键发现一行：`发现 | grounded/ungrounded | 来源链接 + 取回摘录，或待核验动作`；多轮 program 的继承行可为 `grounded@第N轮`，语义见"多轮 program 模式"章；`grounded` 行缺来源 URL 或缺实际取回的摘录任一项，即自动降级为 `ungrounded`）。另附视角清单（含替换理由）、矛盾图要点、自评结论、建议的下一步（直接可用 / 需人工核验清单 / 转交决策 owner）。任何“完整/深度调研”交付的覆盖矩阵都必须逐行显示用户线索、一手/官方、独立外部、反例/负面这四类；缺一类就是未关闭格，不能靠不列该行视为已覆盖。调研对象是具体组织时，还须附 **estimand 说明**（目标是单一法人/合并集团/品牌或业务单元/网络、依据、截至日期）与**渠道类别走查记录**（走过哪些类别、各自查了什么边界、哪些没走或走不动，见 `references/public-disclosure-channels.md`）。走查记录不产生闭合判断，闭合与降级仍由本章覆盖矩阵按"哪条载重主张 × 哪类证据"裁决；**不得把"被挡住"或"取到但不足以关闭"写成"未命中"**。**不要对渠道集合使用"穷尽/挖完了"这类措辞，也不要写"查过了确实没有"**——只写走过哪些类别、各自的检索边界、哪些没走，这才可核。覆盖矩阵有未关闭格时，标题和结论必须降级为“定向/部分调研”，并逐格写出缺口；缺任一张表的交付不合格。本次会话没有任何真实检索调用时，产出**必须以"探索性草稿（零检索，全部 ungrounded）"作为首行横幅**，且不得以"研究简报/调研报告"命名或宣称——多轮 program 中合格的 `grounded@第N轮` 继承行除外（保持其历史标注，不降级也不冒充本会话 grounded）；强制降级只作用于本轮新增主张。仍为 `ungrounded` 的发现不得进入"可操作建议"——只能进待核验清单；可操作建议引用的每个来源都必须出现在证据表里，引用了表外来源的交付视为不合格。
+Write the brief, its tables and its labels in the user's language. Keep `grounded`, `ungrounded` and `grounded@round-N` as they are.
 
-- **过程自省不进交付物。**（修订就地入正文、方法教训入技能，禁末尾追加轮次日志；见 `references/evidence-controls-and-program-mode.md` §五。）
-- **错误的呈现形式，加免责声明救不回来。**（形式超出证据时必须改结构，免责声明删除判据见 `references/evidence-controls-and-program-mode.md` §五。）
+**Every research brief must come with two tables.** A deliverable that lacks either one is unacceptable.
+
+1. **The coverage matrix with its closing results.** Any deliverable called "complete" or "deep" research must show all four classes, row by row: user leads, first-hand or official, independent external, and counterexamples or negatives. A missing class is an open cell; leaving its row out does not make it covered.
+2. **The evidence table, finding by finding,** with one row per key finding: `finding | grounded/ungrounded | source link + excerpt retrieved, or the verification still to do`. In a multi-round program, an inherited row may be `grounded@round-N` (see "Multi-round program mode"). A `grounded` row that lacks either the source URL or an excerpt actually retrieved drops to `ungrounded` automatically.
+
+Also include the list of perspectives with the reasons for any replacement, the main points of the contradiction map, the result of the self-review, and the suggested next step (ready to use, a list for human verification, or hand over to the decision owner).
+
+**When the object is a specific organization**, also include:
+
+- The **estimand statement**: whether the target is a single legal entity, the consolidated group, a brand or business unit, or a network, with the basis and the as-of date.
+- The **record of channel classes walked**: which classes you went through, what boundary each search had, and which you did not try or could not get through (see `references/public-disclosure-channels.md`).
+
+The channel record does not decide whether anything is closed. Closing and downgrading are still decided by the coverage matrix in this section, by which load-bearing claim needs which class of evidence. **Never write "blocked" or "retrieved but not enough to close" as "no match".** **Do not call a set of channels "exhausted" or "mined out", and do not write "we checked and there is none".** Write only which classes you walked, the search boundary of each and which you did not try; that can be checked.
+
+**Downgrades:**
+
+- If the coverage matrix has an open cell, the title and the conclusion must drop to "targeted research" or "partial research", and every gap must be written out cell by cell.
+- If this session made no real retrieval call at all, the output **must carry "Exploratory draft (no retrieval, everything ungrounded)" as a banner on its first line** and must not be named or described as a research brief or research report. Valid inherited `grounded@round-N` rows in a multi-round program are exempt: they keep their original label, neither downgraded nor passed off as `grounded` in this session. The forced downgrade applies only to claims new in this round.
+- A finding that is still `ungrounded` must not enter the actionable recommendation; it goes only into the list of items to verify. Every source the recommendation cites must appear in the evidence table. A deliverable that cites a source outside the table is unacceptable.
+
+**Presentation:**
+
+- **Keep reflection on your own process out of the deliverable.** Put corrections straight into the text and method lessons into the skill. Never append a log of rounds at the end; see `references/evidence-controls-and-program-mode.md` §5.
+- **A disclaimer cannot rescue a wrong form of presentation.** When the form claims more than the evidence supports, you must change the structure. The test, which is to delete the disclaimer and see what is still claimed, is in `references/evidence-controls-and-program-mode.md` §5.

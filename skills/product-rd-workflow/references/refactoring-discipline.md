@@ -50,12 +50,17 @@ Before changing a shared shape or function, identify:
 - When retiring an old path in stages, keep a thin compatibility shim until every caller is migrated, so deleting the old symbol fails at compile/build time for any missed call site instead of changing behavior silently.
 - Review diffs for behavior drift, not just formatting or decomposition.
 
-## Module Depth & Tactical-vs-Strategic（Ousterhout *A Philosophy of Software Design* 2018）
+## Module Depth & Tactical-vs-Strategic (Ousterhout, *A Philosophy of Software Design*, 2018)
 
-判断"是否值得 refactor"的设计原则：
+Design principles for judging whether a refactor is worth it:
 
-- **Deep module** = 简单 interface 包覆较深功能（high benefit / low cost — abstraction 是负担抵不过省的心智）。**Shallow module** = interface 与 implementation 几乎同体量（abstraction 几乎无收益，只是包了一层）。指标：interface 字段 / 方法数 vs internal 行数；前者远小于后者 = deep；接近 = shallow
-- **Refactor 优先吃 shallow module**：合并到调用方或重设计 interface 让它变 deep；不要为复用而抽 shallow module
-- **Tactical 编程**（快速 patch + 局部最优 + 持续 hack）vs **Strategic 编程**（每改动留代码比改动前更好 — investing-in-design）：tactical debt 累计后只能 strategic 还。Refactor 是 strategic 模式的工具
-- **Red flags**（Ousterhout-aligned design 反信号；命中 → 是 refactor 候选 — 本 ref 选用 5 个常见 + 本地补充 generic name 例）：information leakage（多模块知同一秘密）、temporal decomposition（按时间步拆模块而非按概念）、overexposure（接口暴露过多 implementation 细节）、pass-through method（只转手调用无实质，应消除中间层）、vague / generic name（本地补充：`Util` / `Helper` / `Manager` 模糊责任）
-- **不仅因"代码看着不爽" refactor**：每次 refactor 必指出对应的具体动因 — 团队 convention 对齐 / cognitive load 降低 / 命中 red flag / shallow module / 测试可达性等可表述的影响；纯主观"不优雅"不接受作单独理由
+- **Deep module:** a simple interface over a lot of functionality. The benefit is high and the cost is low. **Shallow module:** the interface is almost as large as the implementation, so the abstraction is only another layer and saves the reader almost nothing. To tell them apart, compare the number of fields and methods in the interface with the number of lines inside: far fewer means deep, about the same means shallow.
+- **Refactor shallow modules first.** Merge them into the caller, or redesign the interface so that the module becomes deep. Do not extract a shallow module for the sake of reuse.
+- **Tactical programming** patches quickly, optimizes locally and keeps hacking. **Strategic programming** invests in design: every change leaves the code better than before. Accumulated tactical debt can only be paid back strategically, and refactoring is a tool for that.
+- **Red flags** in the spirit of Ousterhout. Each hit makes the code a candidate for refactoring. This page picks 5:
+  - information leakage: several modules know the same secret
+  - temporal decomposition: modules are split by time step instead of by concept
+  - overexposure: the interface shows too many implementation details
+  - pass-through method: it only forwards the call, so remove the middle layer
+  - vague or generic name (added locally): `Util`, `Helper` or `Manager` with an unclear responsibility
+- **Never refactor only because the code looks ugly.** Name the specific reason for each refactor in terms of its effect: matching the team convention, less cognitive load, a red flag, a shallow module, making code reachable by tests. A purely subjective "not elegant" is not accepted as the only reason.

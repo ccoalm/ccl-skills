@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# 逐谓词差分自测：每个 fixture 只应触发它自己的那一条，控制组必须干净。
+# Differential self-test, predicate by predicate: each fixture must trigger only its own finding, and the control group must be clean.
 #
-# 这是 references/figure-and-table-craft.md §8 第 1、2 条的机械化：
-#   1) 先证明检查器能报失败再信它的绿；
-#   2) 改判据必须同步改 fixture——本测试就是"fixture 失效但仍通过"的防线。
+# This makes items 1 and 2 of references/figure-and-table-craft.md §8 mechanical:
+#   1) prove that the checker can report a failure before you trust its green;
+#   2) a changed criterion needs its fixture changed too; this test guards against "the fixture no longer tests anything but still passes".
 #
-# 已踩过的坑，改本文件前先读：
-#   - CJK 标点紧跟 $var 会被 bash 吞进变量名（踩过两次）——插值一律用 ${var}。
-#   - 改函数签名必须同步改调用点：曾把 ext 参数加进签名却漏改调用点，
-#     第一条期望（控制组）被当成 ext 吃掉，control.svg 变脏仍全绿。
-#     现在参数不足会直接判红，且期望表是**全量对应**：报告里多一个或少一个文件都判红，
-#     所以意外文件（如通配到 figure-contract.json）不会再被无声忽略。
+# Traps already fallen into; read them before you change this file:
+#   - bash swallows CJK punctuation right after $var into the variable name (happened twice): always interpolate with ${var}.
+#   - When you change a function signature, change its call sites too: the parameter ext was once added to the signature and a call site forgotten;
+#     the first expectation (the control group) was swallowed as ext, and everything stayed green although control.svg was no longer clean.
+#     Too few arguments now fail directly, and the table of expectations **must match in full**: one file too many or too few in the report fails,
+#     so an unexpected file (say, a wildcard that matches figure-contract.json) can no longer be ignored silently.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -20,18 +20,18 @@ note() { printf '%s\n' "$*"; }
 bad()  { printf 'FAIL %s\n' "$*"; fail=1; }
 
 # run_expect <linter> <fixture-dir> <ext> <expectation>...
-#   expectation 形如 "file=CODE[,CODE]"；等号后为空表示该 fixture 必须干净。
+#   an expectation has the form "file=CODE[,CODE]"; nothing after the equals sign means the fixture must be clean.
 run_expect() {
   if [ "$#" -lt 4 ]; then
-    bad "run_expect 参数不足（需 linter dir ext expectation...），实得 $# 个"; return
+    bad "run_expect: too few arguments (needs linter dir ext expectation...), got $#"; return
   fi
   local linter="$1" dir="$2" ext="$3"; shift 3
   local json
-  # 两个 linter 在有发现时都返回非 0（json 模式亦然），所以不能用退出码判执行失败；
-  # 判据是"输出能否解析成 JSON"。
+  # Both linters return non-zero when they have findings (in json mode too), so the exit code cannot show that a run failed;
+  # the test is "does the output parse as JSON".
   json="$(python3 "${here}/${linter}" "${dir}"/*."${ext}" --json 2>/dev/null)"
   printf '%s' "${json}" | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null || {
-    bad "${linter} 未产出可解析 JSON（${dir}）"; return; }
+    bad "${linter} produced no parseable JSON (${dir})"; return; }
 
   local result
   result="$(printf '%s' "${json}" | LINT_EXPECT="$*" python3 -c '
@@ -45,14 +45,14 @@ for spec in os.environ["LINT_EXPECT"].split():
     want[name] = sorted(c for c in codes.split(",") if c)
 problems = []
 for name in sorted(set(want) - set(actual)):
-    problems.append("期望表列了但报告里没有: " + name)
+    problems.append("listed in the expectations but missing from the report: " + name)
 for name in sorted(set(actual) - set(want)):
-    problems.append("报告里出现但期望表未列（发现=%s）: %s" % (actual[name] or [], name))
+    problems.append("in the report but not listed in the expectations (findings=%s): %s" % (actual[name] or [], name))
 for name in sorted(set(want) & set(actual)):
     if want[name] != actual[name]:
-        problems.append("%s 期望 %s 实得 %s" % (name, want[name] or [], actual[name] or []))
+        problems.append("%s expected %s got %s" % (name, want[name] or [], actual[name] or []))
 print("\n".join(problems))
-')" || { bad "${linter} 结果比对失败"; return; }
+')" || { bad "${linter}: comparing the results failed"; return; }
   if [ -n "${result}" ]; then
     while IFS= read -r line; do
       [ -n "${line}" ] && bad "${linter}: ${line}"
@@ -60,7 +60,7 @@ print("\n".join(problems))
   fi
 }
 
-note "== figure-lint 逐谓词差分 =="
+note "== figure-lint differential, per predicate =="
 run_expect figure-lint.py "${here}/tests/svg" svg \
   'control.svg=' \
   'no-title.svg=C4-TITLE' \
@@ -93,7 +93,7 @@ run_expect figure-lint.py "${here}/tests/svg" svg \
   'foreign-ns-title.svg=C4-TITLE' \
   'self-contained-ok.svg='
 
-note "== doc-lint 逐谓词差分 =="
+note "== doc-lint differential, per predicate =="
 run_expect doc-lint.py "${here}/tests/doc" md \
   'control.md=' \
   'tables-only-clean.md=' \
@@ -109,9 +109,9 @@ run_expect doc-lint.py "${here}/tests/doc" md \
   'unfilled.md=TABLE-UNFILLED' \
   'fenced-noise.md='
 
-# 无契约时应提示「重复出现的值该成为 token」——独立目录，避免污染契约测试
+# Without a contract, hint that "a repeated value should become a token"; uses its own directory so it does not pollute the contract tests
 t3="$(mktemp -d)"
-# 需要一张「多种颜色各重复多次」的图才触发；就地合成，不入仓
+# Only a figure with several colors, each repeated several times, triggers this; build it on the spot, do not commit it
 python3 - "${t3}/multi.svg" <<'SVGEOF'
 import sys
 cols = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00"]
@@ -125,9 +125,9 @@ parts.append("</g></svg>")
 open(sys.argv[1], "w").write("".join(parts))
 SVGEOF
 out2="$(python3 "${here}/figure-lint.py" "${t3}"/*.svg 2>/dev/null)"; rc2=$?
-case "${out2}" in *VALUE-SHOULD-BE-TOKEN*) ;; *) bad "无契约且多色重复时未报 VALUE-SHOULD-BE-TOKEN";; esac
-[ "${rc2}" = 1 ] || bad "多色重复用例退出码应为 1(CONTRACT-MISSING 是 ERROR)，实得 ${rc2}"
-# 规则写的是「>2 次即应成 token」——单一颜色重复 3 次同样要报，否则规则与实现不一致
+case "${out2}" in *VALUE-SHOULD-BE-TOKEN*) ;; *) bad "no contract and several repeated colors, but VALUE-SHOULD-BE-TOKEN was not reported";; esac
+[ "${rc2}" = 1 ] || bad "exit code for several repeated colors should be 1 (CONTRACT-MISSING is an ERROR), got ${rc2}"
+# The rule says ">2 times should become a token": a single color repeated 3 times must be reported too, or the rule and the implementation disagree
 python3 - "${t3}/one.svg" <<'SVGEOF2'
 import sys
 parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" role="img" aria-label="one repeated colour"><title>one repeated colour</title><g>']
@@ -139,11 +139,11 @@ parts.append("</g></svg>")
 open(sys.argv[1], "w").write("".join(parts))
 SVGEOF2
 out2b="$(python3 "${here}/figure-lint.py" "${t3}/one.svg" 2>/dev/null)"; rc2b=$?
-case "${out2b}" in *VALUE-SHOULD-BE-TOKEN*) ;; *) bad "单色重复 3 次未报 VALUE-SHOULD-BE-TOKEN（规则与实现不一致）";; esac
-[ "${rc2b}" = 1 ] || bad "单色重复用例退出码应为 1(CONTRACT-MISSING 是 ERROR)，实得 ${rc2b}"
+case "${out2b}" in *VALUE-SHOULD-BE-TOKEN*) ;; *) bad "one color repeated 3 times did not report VALUE-SHOULD-BE-TOKEN (rule and implementation disagree)";; esac
+[ "${rc2b}" = 1 ] || bad "exit code for one repeated color should be 1 (CONTRACT-MISSING is an ERROR), got ${rc2b}"
 rm -rf "${t3}"
 
-# CVD 距离只在契约**显式声明语义色**时测量，且只报数不下判定
+# Measure the CVD distance only when the contract **explicitly declares semantic colors**, and only report the number, never a verdict
 t3b="$(mktemp -d)"
 cp "${here}/tests/svg/cvd-confusable.svg" "${t3b}/"
 cat >"${t3b}/figure-contract.json" <<'JSON'
@@ -152,12 +152,12 @@ cat >"${t3b}/figure-contract.json" <<'JSON'
   "semantic_colors": {"warning":"#B54708","critical":"#B42318","ok":"#009E73"} }
 JSON
 out3b="$(python3 "${here}/figure-lint.py" "${t3b}/cvd-confusable.svg" 2>/dev/null)"; rc3b=$?
-case "${out3b}" in *CVD-DISTANCE*) ;; *) bad "契约声明语义色后未测量 CVD-DISTANCE";; esac
-case "${out3b}" in *"测量值不是判定"*) ;; *) bad "CVD-DISTANCE 文案未声明这是测量值";; esac
-# 「只报数不设阈」若让退出码变成非零，这句声明就被退出码当场推翻——必须是 INFO 档、退出码 0
-[ "${rc3b}" = 0 ] || bad "只有 CVD-DISTANCE 测量时退出码应为 0(INFO 不阻断)，实得 ${rc3b}"
-case "${out3b}" in *INFO*) ;; *) bad "CVD-DISTANCE 未标为 INFO 档";; esac
-# semantic_colors 非法必须报 CONTRACT-INVALID，不得崩溃、也不得静默丢成空集
+case "${out3b}" in *CVD-DISTANCE*) ;; *) bad "the contract declares semantic colors but CVD-DISTANCE was not measured";; esac
+case "${out3b}" in *"This is a measurement, not a verdict"*) ;; *) bad "the CVD-DISTANCE text does not say that this is a measurement";; esac
+# If "report the number, set no threshold" made the exit code non-zero, the exit code would contradict the claim: it must be INFO with exit code 0
+[ "${rc3b}" = 0 ] || bad "with only a CVD-DISTANCE measurement the exit code should be 0 (INFO does not block), got ${rc3b}"
+case "${out3b}" in *INFO*) ;; *) bad "CVD-DISTANCE is not marked INFO";; esac
+# An invalid semantic_colors must report CONTRACT-INVALID; it must neither crash nor be dropped silently to an empty set
 for bad_sc in '["#B54708","#B42318"]' '"#B54708"' '{"a":"red","b":"#B42318"}' '{"a":"#123456","b":"#B42318"}'; do
   cat >"${t3b}/figure-contract.json" <<JSON
 { "canvas_ratios": [2.0], "font_scale": [14],
@@ -165,16 +165,16 @@ for bad_sc in '["#B54708","#B42318"]' '"#B54708"' '{"a":"red","b":"#B42318"}' '{
   "semantic_colors": ${bad_sc} }
 JSON
   o="$(python3 "${here}/figure-lint.py" "${t3b}/cvd-confusable.svg" 2>&1)"; r=$?
-  case "${o}" in *CONTRACT-INVALID*) ;; *) bad "非法 semantic_colors ${bad_sc} 未报 CONTRACT-INVALID";; esac
-  case "${o}" in *Traceback*) bad "非法 semantic_colors ${bad_sc} 让检查器崩溃";; esac
-  [ "${r}" = 1 ] || bad "非法 semantic_colors ${bad_sc} 应为 ERROR(退出码 1)，实得 ${r}"
+  case "${o}" in *CONTRACT-INVALID*) ;; *) bad "invalid semantic_colors ${bad_sc} did not report CONTRACT-INVALID";; esac
+  case "${o}" in *Traceback*) bad "invalid semantic_colors ${bad_sc} crashed the checker";; esac
+  [ "${r}" = 1 ] || bad "invalid semantic_colors ${bad_sc} should be an ERROR (exit code 1), got ${r}"
 done
-# 未声明语义色时不得凭渲染色臆断语义
+# Without declared semantic colors, never guess meaning from the rendered colors
 out3c="$(python3 "${here}/figure-lint.py" "${here}/tests/svg/cvd-confusable.svg" 2>/dev/null || true)"
-case "${out3c}" in *CVD-*) bad "契约未声明语义色却报了 CVD-*（把装饰色当语义色）";; esac
+case "${out3c}" in *CVD-*) bad "the contract declares no semantic colors but CVD-* was reported (decorative colors taken for semantic ones)";; esac
 rm -rf "${t3b}"
 
-# 主题维度：同一套写死的色在另一主题底上会失效；纯黑底另有提示。
+# Theme dimension: the same hard-coded colors fail on another theme's background; a pure black background has its own hint.
 t4="$(mktemp -d)"
 cp "${here}/tests/svg/control.svg" "${t4}/"
 cat >"${t4}/figure-contract.json" <<'JSON'
@@ -183,27 +183,27 @@ cat >"${t4}/figure-contract.json" <<'JSON'
   "themes": { "light": {"surface":"#FFFFFF"}, "dark": {"surface":"#000000"} } }
 JSON
 out4="$(python3 "${here}/figure-lint.py" "${t4}"/control.svg 2>/dev/null)"; rc4=$?
-[ "${rc4}" = 2 ] || bad "主题用例退出码应为 2(仅 WARN)，实得 ${rc4}"
-case "${out4}" in *THEME-CONTRAST*) ;; *) bad "深色主题下未报 THEME-CONTRAST";; esac
-case "${out4}" in *THEME-PURE-BLACK*) ;; *) bad "纯黑主题底未报 THEME-PURE-BLACK";; esac
-# 主题底色不是合法 #RRGGBB 时必须报契约非法——否则该主题被静默跳过 = 假绿
+[ "${rc4}" = 2 ] || bad "exit code for the theme case should be 2 (WARN only), got ${rc4}"
+case "${out4}" in *THEME-CONTRAST*) ;; *) bad "THEME-CONTRAST not reported under the dark theme";; esac
+case "${out4}" in *THEME-PURE-BLACK*) ;; *) bad "THEME-PURE-BLACK not reported for a pure black theme background";; esac
+# A theme background that is not a valid #RRGGBB must be reported as an invalid contract; otherwise the theme is skipped silently = a false pass
 cat >"${t4}/figure-contract.json" <<'JSON'
 { "canvas_ratios": [2.0], "font_scale": [13,14],
   "color_tokens": {"ink":"#111827","primary":"#0072B2","critical":"#D55E00","ok":"#009E73","surface":"#FFFFFF"},
   "themes": { "light": {"surface":"#FFFFFF"}, "dark": {"surface":"black"} } }
 JSON
 out4b="$(python3 "${here}/figure-lint.py" "${t4}"/control.svg 2>/dev/null)"; rc4b=$?
-case "${out4b}" in *CONTRACT-INVALID*) ;; *) bad "themes.dark.surface 非十六进制未报 CONTRACT-INVALID（静默跳过=假绿）";; esac
-[ "${rc4b}" = 1 ] || bad "契约非法应为 ERROR(退出码 1)，实得 ${rc4b}"
+case "${out4b}" in *CONTRACT-INVALID*) ;; *) bad "themes.dark.surface is not hex but CONTRACT-INVALID was not reported (skipped silently = a false pass)";; esac
+[ "${rc4b}" = 1 ] || bad "an invalid contract should be an ERROR (exit code 1), got ${rc4b}"
 cat >"${t4}/figure-contract.json" <<'JSON'
 { "canvas_ratios": [2.0], "font_scale": [13,14],
   "color_tokens": {"ink":"#111827","primary":"#0072B2","critical":"#D55E00","ok":"#009E73","surface":"#FFFFFF"},
   "themes": { "light": {"surface":"#FFFFFF"}, "dark": {"surface":[255]} } }
 JSON
 out4c="$(python3 "${here}/figure-lint.py" "${t4}"/control.svg 2>/dev/null || true)"
-case "${out4c}" in *CONTRACT-INVALID*) ;; *) bad "themes.dark.surface 非字符串未报 CONTRACT-INVALID";; esac
+case "${out4c}" in *CONTRACT-INVALID*) ;; *) bad "themes.dark.surface is not a string but CONTRACT-INVALID was not reported";; esac
 
-# 底色解析不可信时，主题对比度不得凭全局底色判——必须显式报未判定
+# When the background cannot be resolved reliably, never judge theme contrast from the global background: report openly that it was not judged
 t4u="$(mktemp -d)"
 cp "${here}/tests/svg/transformed.svg" "${t4u}/"
 cat >"${t4u}/figure-contract.json" <<'JSON'
@@ -212,11 +212,11 @@ cat >"${t4u}/figure-contract.json" <<'JSON'
   "themes": { "light": {"surface":"#FFFFFF"}, "dark": {"surface":"#0B0F19"} } }
 JSON
 out4u="$(python3 "${here}/figure-lint.py" "${t4u}/transformed.svg" 2>/dev/null || true)"
-case "${out4u}" in *THEME-UNASSESSED*) ;; *) bad "几何不可信时未报 THEME-UNASSESSED";; esac
-case "${out4u}" in *THEME-CONTRAST*) bad "几何不可信时仍判 THEME-CONTRAST（拿不可信底色判出的假红）";; esac
+case "${out4u}" in *THEME-UNASSESSED*) ;; *) bad "geometry is unreliable but THEME-UNASSESSED was not reported";; esac
+case "${out4u}" in *THEME-CONTRAST*) bad "geometry is unreliable but THEME-CONTRAST was still judged (a false failure from an unreliable background)";; esac
 rm -rf "${t4u}"
 
-# fill="none" 的描边框不是底板：包住低对比文字的边框不得豁免 THEME-CONTRAST
+# An outline with fill="none" is not a panel: an outline around low-contrast text must not exempt it from THEME-CONTRAST
 t4s="$(mktemp -d)"
 cat >"${t4s}/stroked.svg" <<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" role="img" aria-label="stroked box"><title>stroked box</title><g>
@@ -231,10 +231,10 @@ cat >"${t4s}/figure-contract.json" <<'JSON'
   "themes": { "light": {"surface":"#FFFFFF"}, "dark": {"surface":"#0B0F19"} } }
 JSON
 out4s="$(python3 "${here}/figure-lint.py" "${t4s}/stroked.svg" 2>/dev/null || true)"
-case "${out4s}" in *THEME-CONTRAST*) ;; *) bad "fill=none 的描边框被当成底板，豁免了 THEME-CONTRAST";; esac
+case "${out4s}" in *THEME-CONTRAST*) ;; *) bad "an outline with fill=none was taken for a panel and exempted from THEME-CONTRAST";; esac
 rm -rf "${t4s}"
 
-# 两端都没箭头的无向连接不得按 d 的书写顺序造出方向
+# An undirected connection without an arrow at either end must not be given a direction from the writing order of d
 t5="$(mktemp -d)"
 cat >"${t5}/undirected.svg" <<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" role="img" aria-label="undirected"><title>undirected</title>
@@ -247,45 +247,45 @@ cat >"${t5}/undirected.svg" <<'SVG'
 </g></svg>
 SVG
 out5="$(python3 "${here}/figure-lint.py" "${t5}/undirected.svg" 2>/dev/null || true)"
-case "${out5}" in *FLOW-DIRECTION-MIXED*) bad "无箭头的连接被按 d 书写顺序判成混合流向";; esac
+case "${out5}" in *FLOW-DIRECTION-MIXED*) bad "connections without arrows were judged as mixed flow from the writing order of d";; esac
 rm -rf "${t5}"
 
-# 主题相符时不得误报
+# No false report when the theme matches
 cat >"${t4}/figure-contract.json" <<'JSON'
 { "canvas_ratios": [2.0], "font_scale": [13,14],
   "color_tokens": {"ink":"#111827","primary":"#0072B2","critical":"#D55E00","ok":"#009E73","surface":"#FFFFFF"},
   "themes": { "light": {"surface":"#FFFFFF"} } }
 JSON
 out5="$(python3 "${here}/figure-lint.py" "${t4}"/control.svg 2>/dev/null || true)"
-case "${out5}" in *THEME-CONTRAST*) bad "单一浅色主题下误报 THEME-CONTRAST";; esac
+case "${out5}" in *THEME-CONTRAST*) bad "THEME-CONTRAST reported falsely with a single light theme";; esac
 rm -rf "${t4}"
 
-# ---- 契约符合性：缺失 / 相符 / 不符 / 损坏 / 多目录 ----
-note "== figure-lint 契约符合性 =="
+# ---- Contract conformance: missing / matching / not matching / corrupt / several directories ----
+note "== figure-lint contract conformance =="
 tmp="$(mktemp -d)"; t2="$(mktemp -d)"
 trap 'rm -rf "${tmp}" "${t2}"' EXIT
 cp "${here}/tests/svg/control.svg" "${tmp}/"
 
 out="$(python3 "${here}/figure-lint.py" "${tmp}" 2>/dev/null || true)"
-case "${out}" in *CONTRACT-MISSING*) ;; *) bad "契约缺失时未报 CONTRACT-MISSING";; esac
+case "${out}" in *CONTRACT-MISSING*) ;; *) bad "the contract is missing but CONTRACT-MISSING was not reported";; esac
 
 
-# 相符：取 control.svg 的真实取值，必须干净（写负例前先核对 fixture 真值，
-# 否则会写出一份"其实相符"的契约让断言永远绿——本轮实际踩过）。
+# Matching: uses the real values of control.svg and must be clean (check the fixture's true values before you write a negative case,
+# or you write a contract that "in fact matches" and the assertion stays green forever; this really happened).
 cat >"${tmp}/figure-contract.json" <<'JSON'
 { "canvas_ratios": [2.0], "font_scale": [13, 14],
   "color_tokens": { "ink": "#111827", "primary": "#0072B2", "critical": "#D55E00",
                     "ok": "#009E73", "surface": "#FFFFFF" } }
 JSON
 out="$(python3 "${here}/figure-lint.py" "${tmp}" 2>/dev/null || true)"
-case "${out}" in *CONTRACT-MISSING*) bad "契约存在时仍报 CONTRACT-MISSING";; esac
+case "${out}" in *CONTRACT-MISSING*) bad "the contract exists but CONTRACT-MISSING is still reported";; esac
 case "${out}" in
   *CONTRACT-RATIO*|*CONTRACT-FONT-SCALE*|*CONTRACT-COLOR-TOKEN*)
-    bad "契约与 fixture 相符却报了偏离（假阳性）";;
+    bad "the contract matches the fixture but a deviation was reported (false positive)";;
 esac
 
-# 不符：三维各自断言。写成 OR（三选一命中即过）会让其余两维永久失去覆盖——
-# 突变实测过：删掉 CONTRACT-RATIO 后套件仍绿，因为 FONT-SCALE 顶上了。
+# Not matching: assert each of the three dimensions on its own. An OR (any one of three passes) would lose coverage of the other two for good;
+# a mutation showed it: with CONTRACT-RATIO deleted the suite stayed green because FONT-SCALE covered for it.
 cat >"${tmp}/figure-contract.json" <<'JSON'
 { "canvas_ratios": [1.778], "font_scale": [99], "color_tokens": { "ink": "#000000" } }
 JSON
@@ -293,22 +293,22 @@ out="$(python3 "${here}/figure-lint.py" "${tmp}" 2>/dev/null || true)"
 for want in CONTRACT-RATIO CONTRACT-FONT-SCALE CONTRACT-COLOR-TOKEN; do
   case "${out}" in
     *"${want}"*) ;;
-    *) bad "契约不符时未报 ${want}——该维度的契约检查形同虚设";;
+    *) bad "the contract does not match but ${want} was not reported: the contract check of that dimension does nothing";;
   esac
 done
 
-# 损坏：语法错与类型非法都必须报 CONTRACT-INVALID 且不得崩溃。
+# Corrupt: a syntax error and an invalid type must both report CONTRACT-INVALID and must not crash.
 printf '{ "canvas_ratios": [1.778,, }' >"${tmp}/figure-contract.json"
 out="$(python3 "${here}/figure-lint.py" "${tmp}" 2>/dev/null || true)"
-case "${out}" in *CONTRACT-INVALID*) ;; *) bad "契约语法损坏时未报 CONTRACT-INVALID";; esac
+case "${out}" in *CONTRACT-INVALID*) ;; *) bad "the contract has a syntax error but CONTRACT-INVALID was not reported";; esac
 
 cat >"${tmp}/figure-contract.json" <<'JSON'
 { "canvas_ratios": "not-a-list", "font_scale": [ {"x": 1} ], "color_tokens": 42 }
 JSON
 out="$(python3 "${here}/figure-lint.py" "${tmp}" 2>/dev/null || true)"
-case "${out}" in *CONTRACT-INVALID*) ;; *) bad "契约类型非法时未报 CONTRACT-INVALID（或已崩溃）";; esac
+case "${out}" in *CONTRACT-INVALID*) ;; *) bad "the contract has invalid types but CONTRACT-INVALID was not reported (or the checker crashed)";; esac
 
-# 多目录：两棵树各有自己的契约，必须各按各的最近契约判，不能用第一棵的套第二棵。
+# Several directories: two trees with their own contracts must each be judged by the nearest one; the first tree's contract must not be applied to the second.
 mkdir -p "${t2}/a" "${t2}/b"
 cp "${here}/tests/svg/control.svg" "${t2}/a/"
 cp "${here}/tests/svg/control.svg" "${t2}/b/"
@@ -329,31 +329,31 @@ d = json.load(sys.stdin)
 per = {os.path.basename(os.path.dirname(k)): sorted({x["code"] for x in v["findings"]})
        for k, v in d["files"].items()}
 sys.exit(0 if per.get("a") == [] and "CONTRACT-RATIO" in per.get("b", []) else 1)
-' 2>/dev/null || bad "多目录时未按各自最近的契约判定（a 应干净、b 应报 CONTRACT-RATIO）"
+' 2>/dev/null || bad "several directories were not judged by their own nearest contract (a should be clean, b should report CONTRACT-RATIO)"
 
-# ---- 退出码契约回归 ----
-# 两个 CLI 都声明「ERROR=1 / 仅 WARN=2 / 干净=0」，普通与 --json 模式一致。
-# 此前套件全程忽略退出码（|| true），把 1 改成 0 也不会转红——契约无保护。
-note "== 退出码契约（0 干净 / 2 仅 WARN / 1 有 ERROR）=="
-assert_rc() {  # <期望码> <说明> <命令...>
+# ---- Regression of the exit code contract ----
+# Both CLIs declare "ERROR=1 / WARN only=2 / clean=0", the same in plain and --json mode.
+# The suite used to ignore exit codes throughout (|| true), so changing 1 to 0 did not turn it red: the contract was unprotected.
+note "== exit code contract (0 clean / 2 WARN only / 1 any ERROR) =="
+assert_rc() {  # <expected code> <description> <command...>
   "${@:3}" >/dev/null 2>&1
   local rc=$?
-  [ "${rc}" -eq "$1" ] || bad "退出码契约：$2 期望 $1 实得 ${rc}"
+  [ "${rc}" -eq "$1" ] || bad "exit code contract: $2 expected $1 got ${rc}"
 }
 for mode in "" "--json"; do
   label="${mode:-plain}"
-  assert_rc 0 "figure-lint 干净(${label})" python3 "${here}/figure-lint.py" "${here}/tests/svg/control.svg" ${mode}
-  assert_rc 1 "figure-lint 有 ERROR(${label})" python3 "${here}/figure-lint.py" "${here}/tests/svg/no-title.svg" ${mode}
-  assert_rc 2 "figure-lint 仅 WARN(${label})" python3 "${here}/figure-lint.py" "${here}/tests/svg/transformed.svg" ${mode}
-  assert_rc 0 "doc-lint 干净(${label})" python3 "${here}/doc-lint.py" "${here}/tests/doc/control.md" ${mode}
-  assert_rc 1 "doc-lint 有 ERROR(${label})" python3 "${here}/doc-lint.py" "${here}/tests/doc/fig-dangling.md" ${mode}
-  assert_rc 2 "doc-lint 仅 WARN(${label})" python3 "${here}/doc-lint.py" "${here}/tests/doc/no-unit.md" ${mode}
+  assert_rc 0 "figure-lint clean (${label})" python3 "${here}/figure-lint.py" "${here}/tests/svg/control.svg" ${mode}
+  assert_rc 1 "figure-lint with an ERROR (${label})" python3 "${here}/figure-lint.py" "${here}/tests/svg/no-title.svg" ${mode}
+  assert_rc 2 "figure-lint WARN only (${label})" python3 "${here}/figure-lint.py" "${here}/tests/svg/transformed.svg" ${mode}
+  assert_rc 0 "doc-lint clean (${label})" python3 "${here}/doc-lint.py" "${here}/tests/doc/control.md" ${mode}
+  assert_rc 1 "doc-lint with an ERROR (${label})" python3 "${here}/doc-lint.py" "${here}/tests/doc/fig-dangling.md" ${mode}
+  assert_rc 2 "doc-lint WARN only (${label})" python3 "${here}/doc-lint.py" "${here}/tests/doc/no-unit.md" ${mode}
 done
 
-# ---- 读取失败不得中断整批 ----
-# 非 UTF-8 fixture **不入仓**：提交进去会打断全仓扫描器（R0 审计实测 sed 报
-# illegal byte sequence）。临时生成即可。
-note "== 读取失败隔离 =="
+# ---- A file that cannot be read must not stop the batch ----
+# **Do not commit** a fixture that is not UTF-8: it breaks repository-wide scanners (the leakage audit's sed reported
+# illegal byte sequence). Generating it on the spot is enough.
+note "== isolation of read failures =="
 python3 -c "open('${tmp}/non-utf8.svg','wb').write(b'<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><title>\xff\xfe</title></svg>')"
 cp "${here}/tests/svg/control.svg" "${tmp}/ok.svg"
 cp "${here}/tests/svg/figure-contract.json" "${tmp}/"
@@ -364,9 +364,9 @@ d = json.load(sys.stdin)
 per = {os.path.basename(k): sorted({x["code"] for x in v["findings"]}) for k, v in d["files"].items()}
 ok = per.get("non-utf8.svg") == ["READ"] and per.get("ok.svg") == []
 sys.exit(0 if ok else 1)
-' 2>/dev/null || bad "坏文件未被隔离：期望 non-utf8.svg=[READ] 且 ok.svg 干净，实得 ${mixed}"
+' 2>/dev/null || bad "the bad file was not isolated: expected non-utf8.svg=[READ] and ok.svg clean, got ${mixed}"
 
-# doc-lint 同样：坏 .md 报 READ 并继续，不得静默判干净。
+# doc-lint likewise: a bad .md reports READ and the run goes on; it must not silently count as clean.
 python3 -c "open('${tmp}/bad.md','wb').write(b'# t\n\xff\xfe\n')"
 cp "${here}/tests/doc/control.md" "${tmp}/good.md"
 dmixed="$(python3 "${here}/doc-lint.py" "${tmp}/bad.md" "${tmp}/good.md" --json 2>/dev/null)"
@@ -375,10 +375,10 @@ import json, sys, os
 d = json.load(sys.stdin)
 per = {os.path.basename(k): sorted({x["code"] for x in v["findings"]}) for k, v in d.get("files", d).items()}
 sys.exit(0 if per.get("bad.md") == ["READ"] and per.get("good.md") == [] else 1)
-' 2>/dev/null || bad "doc-lint 坏文件未被隔离：期望 bad.md=[READ] 且 good.md 干净，实得 ${dmixed}"
+' 2>/dev/null || bad "doc-lint did not isolate the bad file: expected bad.md=[READ] and good.md clean, got ${dmixed}"
 
-# ---- CommonMark §4.5 围栏状态机、外层 mermaid 计数与 -- 参数终结符 ----
-note "== doc-lint CommonMark 围栏与 -- 参数边界 =="
+# ---- CommonMark §4.5 fence state machine, counting outer mermaid fences, and the -- argument terminator ----
+note "== doc-lint CommonMark fences and the -- argument boundary =="
 tfence="$(mktemp -d)"
 cat >"${tfence}/four-tick.md" <<'MDEOF'
 # 四反引号外层示例块
@@ -407,14 +407,14 @@ graph LR
 | a | 1 |
 MDEOF
 out_ft="$(python3 "${here}/doc-lint.py" "${tfence}/four-tick.md" --json 2>/dev/null)"; rc_ft=$?
-[ "${rc_ft}" -eq 1 ] || bad "四反引号外层块后紧跟无表头表应报 ERROR(rc=1)，实得 rc=${rc_ft}"
+[ "${rc_ft}" -eq 1 ] || bad "a table without a header right after an outer four-backtick block should report ERROR (rc=1), got rc=${rc_ft}"
 printf '%s' "${out_ft}" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 v = next(iter(d.values()))
 codes = sorted({x["code"] for x in v["findings"]})
 sys.exit(0 if codes == ["WCAG-131-TABLE"] and v["stats"]["figures"] == 0 else 1)
-' 2>/dev/null || bad "四反引号示例块失步或误计示例 mermaid：实得 ${out_ft}"
+' 2>/dev/null || bad "lost track in the four-backtick sample block, or counted the sample mermaid: got ${out_ft}"
 
 cat >"${tfence}/tilde-inside-bt.md" <<'MDEOF'
 # 反引号围栏内含波浪线
@@ -428,7 +428,7 @@ still inside fence
 |---|---|
 | a | 1 |
 MDEOF
-assert_rc 1 "反引号围栏内含 ~~~ 后仍应检出无表头表" python3 "${here}/doc-lint.py" "${tfence}/tilde-inside-bt.md"
+assert_rc 1 "a table without a header must still be found after a backtick fence that contains ~~~" python3 "${here}/doc-lint.py" "${tfence}/tilde-inside-bt.md"
 
 cat >"${tfence}/inline-bt.md" <<'MDEOF'
 # 行首行内三反引号代码段
@@ -439,7 +439,7 @@ cat >"${tfence}/inline-bt.md" <<'MDEOF'
 |---|---|
 | a | 1 |
 MDEOF
-assert_rc 1 "行首行内三反引号不得吞没后续表格 ERROR" python3 "${here}/doc-lint.py" "${tfence}/inline-bt.md"
+assert_rc 1 "an inline triple-backtick span at the start of a line must not swallow the ERROR of a later table" python3 "${here}/doc-lint.py" "${tfence}/inline-bt.md"
 
 cat >"${tfence}/root-indented-code.md" <<'MDEOF'
 # 根级 4 空格缩进代码行不是围栏起点
@@ -450,7 +450,7 @@ cat >"${tfence}/root-indented-code.md" <<'MDEOF'
 |---|---|
 | a | 1 |
 MDEOF
-assert_rc 1 "根级 4 空格缩进反引号不得开启未闭合围栏" python3 "${here}/doc-lint.py" "${tfence}/root-indented-code.md"
+assert_rc 1 "backticks indented by 4 spaces at root level must not open an unclosed fence" python3 "${here}/doc-lint.py" "${tfence}/root-indented-code.md"
 
 cat >"${tfence}/list-nested-fence.md" <<'MDEOF'
 # 列表项内缩进围栏代码块应正常剥离
@@ -463,7 +463,7 @@ cat >"${tfence}/list-nested-fence.md" <<'MDEOF'
     | a | 1 |
     ```
 MDEOF
-assert_rc 0 "列表项内合法缩进围栏中的示例坏表应被剥离" python3 "${here}/doc-lint.py" "${tfence}/list-nested-fence.md"
+assert_rc 0 "a sample bad table in a validly indented fence inside a list item should be stripped" python3 "${here}/doc-lint.py" "${tfence}/list-nested-fence.md"
 
 cat >"${tfence}/lazy-continuation-fence.md" <<'MDEOF'
 # 惰性续行不结束列表项
@@ -479,7 +479,7 @@ cat >"${tfence}/lazy-continuation-fence.md" <<'MDEOF'
 
 列表之后的正文。
 MDEOF
-assert_rc 0 "惰性续行后的列表内围栏中的示例坏表应被剥离" python3 "${here}/doc-lint.py" "${tfence}/lazy-continuation-fence.md"
+assert_rc 0 "a sample bad table in a fence inside a list, after a lazy continuation line, should be stripped" python3 "${here}/doc-lint.py" "${tfence}/lazy-continuation-fence.md"
 
 cat >"${tfence}/heading-ends-list.md" <<'MDEOF'
 # 标题打断列表
@@ -492,18 +492,18 @@ cat >"${tfence}/heading-ends-list.md" <<'MDEOF'
 |---|---|
 | a | 1 |
 MDEOF
-assert_rc 1 "标题之后的根级 4 空格反引号不得借残留列表缩进开启围栏" python3 "${here}/doc-lint.py" "${tfence}/heading-ends-list.md"
+assert_rc 1 "after a heading, backticks indented by 4 spaces at root level must not open a fence through leftover list indentation" python3 "${here}/doc-lint.py" "${tfence}/heading-ends-list.md"
 
 cp "${here}/tests/doc/empty-header.md" "${tfence}/--dash-bad.md"
 (
   cd "${tfence}" && python3 "${here}/doc-lint.py" --json -- --dash-bad.md >/dev/null 2>&1
 )
 rc_dash=$?
-[ "${rc_dash}" -eq 1 ] || bad "退出码契约：doc-lint -- 之后相对路径 --dash-bad.md 应正常扫描 期望 1 实得 ${rc_dash}"
-assert_rc 2 "doc-lint 未知 -- 选项应显式判用法错误(rc=2)" python3 "${here}/doc-lint.py" --unknown-flag "${here}/tests/doc/control.md"
+[ "${rc_dash}" -eq 1 ] || bad "exit code contract: doc-lint should scan the relative path --dash-bad.md after -- normally, expected 1 got ${rc_dash}"
+assert_rc 2 "doc-lint should report an unknown -- option as a usage error (rc=2)" python3 "${here}/doc-lint.py" --unknown-flag "${here}/tests/doc/control.md"
 rm -rf "${tfence}"
 
 if [ "${fail}" -eq 0 ]; then
-  note "OK: figure-lint / doc-lint 逐谓词差分与契约五态全部符合预期"
+  note "OK: the per-predicate differential of figure-lint / doc-lint and the five contract states all behave as expected"
 fi
 exit "${fail}"

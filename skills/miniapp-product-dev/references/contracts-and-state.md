@@ -61,10 +61,10 @@ Use this checklist for payment, quota, order, publishing, generated content, acc
 - Support-visible order/request id surfaced to the user; without it, support cannot disambiguate "I paid but app says canceled".
 - Safe retry and user explanation for uncertain final state — never present "succeeded" or "failed" when reconciliation has not run.
 
-## 组件库版本纪律
+## Component library versions
 
-- 组件库 API（taroify / NutUI-Taro / tdesign 等）按 lockfile 实装版本写，勿凭训练记忆——prop 名与默认值跨大版本会变。
-- 库自带 lint/codemod 或迁移清单时，变更与大版本迁移以它对 changed files 收口（deprecated 用法与 a11y 规则通用 lint 不认识）。
+- Write component library code (taroify, NutUI-Taro, tdesign and others) against the version installed in the lockfile, never from training memory. Prop names and defaults change between major versions.
+- When the library ships its own lint, codemod or migration list, use it on the changed files to finish a change or a major version migration. General lint does not know its deprecated usages or a11y rules.
 
 ## HTTP Wire Behavior, Async Ownership, And Event-Center Boundaries
 

@@ -197,7 +197,7 @@ The reviewer was Gemini in every pass; Claude wrote the change.
 | Last pass | `89d5ac89..780b34c2` | No findings | Covers the rewritten text of the skill and the playbook |
 | Merge with the target branch | `a6cb4d4c`, only the lines settled by hand | 1 P3 | Fixed: this record had left out the ledger row |
 
-Results: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge changed three lines of text: two mentions of a heading in the playbook that the target branch had renamed, and one link label in the handbook. It also added a ledger row for the renamed heading. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. Since then only this record has changed.
+Results: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge changed three lines of text: two mentions of a heading in the playbook that the target branch had renamed, and one link label in the handbook. It also added a ledger row for the renamed heading. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. Since then only this record has changed, and a second merge of the target branch touched none of the files of this skill.
 
 ## Limits
 

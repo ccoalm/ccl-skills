@@ -1,9 +1,9 @@
-# 批注驱动修订
+# Revising from annotations
 
-读者批注/评审意见不是孤立改句请求，而是**阅读断裂的证据**。处理协议：
+A reader's annotation or review comment is not a request to change one sentence. It is **evidence of where reading broke down**. Handle it like this:
 
-- 逐条判根因类：背景缺失 / 概念未定义 / 逻辑跳跃 / 措辞 / **事实・引用错误**（日期、数字、出处错——此类不走措辞同类扫，改走源核验：对一手源改正并按同源扫其余引用处）。
-- 按根因类**必须全文扫同类位置一起修，不得只改被标记的那一句**——点修复会把同类断裂留给下一位读者复发。**扫描全文、编辑限权**：当授权只覆盖某条批注/某节时，全文扫描产出同类候选清单，但自动编辑只落在授权范围内；范围外的同类位置先报告、经批准再修（不得以「修同类」为名越权改动已定内容）。
-- 改完以首次读者身份通读被改段落（standalone-paste 逐行读，同 closeout 判法）。
-- 批注本体的保全走 SKILL.md 的 COMMENT-SAFE 硬规则（先取真实评论数、定向编辑、改后复核锚点/条数）。
-- 出处：读者差集原则（好文档=读者需要的知识−已有的知识，Google Technical Writing audience 章）——批注正是「差集没算对」的实测信号。
+- Decide the class of root cause for each one: missing background / undefined concept / jump in the logic / wording / **wrong fact or citation** (a date, a number, a source). A wrong fact is not swept as wording; verify it against the source, correct it from the first-hand source, and check every other place that cites the same source.
+- By that class of root cause you **must scan the whole text for places of the same class and fix them together; never change only the sentence that was marked**. A point fix leaves the same break for the next reader to hit. **Scan everything, edit only what you are authorized to edit**: when the authorization covers only one annotation or section, the full scan produces a list of candidates of the same class, but you edit on your own only inside the authorized scope. Report the places outside it first and fix them once approved. Never use "fixing the same class" as a reason to change settled content beyond your authority.
+- After the change, read the changed paragraphs through as a first-time reader (line by line as if each had been pasted on its own, judged as in the closeout).
+- Preserve the annotations themselves under the COMMENT-SAFE hard rule in `SKILL.md`: first get the real number of comments, make targeted edits, and check the anchors and the count again afterwards.
+- Source: the principle that a good document = the knowledge the reader needs − the knowledge they already have (the audience chapter of Google Technical Writing). An annotation is direct evidence that the author misjudged this difference.

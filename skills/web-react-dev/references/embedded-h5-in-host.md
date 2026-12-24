@@ -54,7 +54,7 @@ The host imposes constraints a standalone React app does not face. This ref name
 ## WeChat JSSDK Specifics (Public Account / web-view)
 
 - **`wx.config` signature requires all five parameters** (`appId` + `timestamp` + `nonceStr` + `signature` + `jsApiList`) — signature is computed server-side from the current page URL excluding hash. SPA hash routing keeps the signed URL stable; SPA `pushState` routing requires re-signing on every route change. Verify in WeChat developer tools / `wx.ready` + `wx.error` callbacks.
-- **`web-view` in mini-program only exposes a subset of JSSDK** — the full JSSDK API list works in WeChat browser (公众号 H5); inside mini-program `web-view`, only `wx.miniProgram.*` bridge methods (`navigateTo`, `redirectTo`, `navigateBack`, `switchTab`, `reLaunch`, `postMessage`, `getEnv`) are reliably available. Test the actually-needed API on the actually-targeted host surface.
+- **`web-view` in mini-program only exposes a subset of JSSDK** — the full JSSDK API list works in WeChat browser (public-account H5 pages); inside mini-program `web-view`, only `wx.miniProgram.*` bridge methods (`navigateTo`, `redirectTo`, `navigateBack`, `switchTab`, `reLaunch`, `postMessage`, `getEnv`) are reliably available. Test the actually-needed API on the actually-targeted host surface.
 - **Domain whitelist (业务域名)**: per `miniapp-product-dev/references/platform-capabilities.md` Network Domain Allowlist, every domain the H5 loads (HTML / API / asset) must be registered in the mini-program / public-account console as an authorized business domain — production calls to unregistered domains are silently blocked. Developer-tool "skip domain check" masks this; CI / pre-release smoke disables that flag.
 
 ## Offline / Cache / Lifecycle
