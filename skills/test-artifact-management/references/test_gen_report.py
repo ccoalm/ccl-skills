@@ -3323,17 +3323,6 @@ _PYTHON_NAMES = """import pytest
 from tc import tc
 
 
-@pytest.fixture
-def before():
-    assert False
-
-
-@pytest.fixture
-def after():
-    yield
-    assert False
-
-
 @pytest.mark.tc("TC-PASS-01")
 def test_login():
     pass
@@ -3360,14 +3349,22 @@ def test_skipped():
     pass
 
 
-@pytest.mark.tc("TC-FAIL-06")
-def test_fixture_fails(before):
-    pass
+class TestSetUpFails:
+    def setup_method(self):
+        assert False
+
+    @pytest.mark.tc("TC-FAIL-06")
+    def test_login(self):
+        pass
 
 
-@pytest.mark.tc("TC-FAIL-07")
-def test_body_and_cleanup_fail(after):
-    assert False
+class TestBodyAndCleanUpFail:
+    def teardown_method(self):
+        assert False
+
+    @pytest.mark.tc("TC-FAIL-07")
+    def test_login(self):
+        assert False
 
 
 @pytest.mark.slow
