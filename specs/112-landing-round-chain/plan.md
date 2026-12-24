@@ -1,207 +1,217 @@
-# 112 — 落地闸沿首父链逐轮绑定：dev 叠多轮后一个 PR 晋升
+# 112: Let several reviewed rounds land together
 
-## Artifact classification
+**Status:** landed on 2026-09-02 through PR #125 into `dev`, with version 0.14.0; a second set of reviews and fixes followed on 2026-09-03 through PR #126. It was removed on 2026-09-10, when [the review lane was simplified](../127-review-lane-simplify/evidence/) (commit 176f19b5): no check at merge compares a pull request with the hash of a review any more, so there is nothing left to add up along the history. The rest of this page describes the state in September 2026.
 
-`gate implementation`（共享确定性闸 `review_ledger_binding.py`，CI required check）。改动**新增一条 accept 路径**（acceptance 语义变化），因此本文件是规则要求的仓内持久计划工件。
+**Classification:** implementation of a shared deterministic gate, `skills/skill-extraction-workflow/scripts/review_ledger_binding.py`, which was a required check in CI. The change added a way to be **accepted**, and so changed what acceptance means. The rules require a plan in the repository for that.
 
-## 来源：被证实的缺陷
+[Round 084](../084-review-budget-third-round/plan.md) explains the terms. In short: the **candidate** is the diff that is about to land. A **ledger** records the external reviews of one candidate and its hash. A **round** is one reviewed piece of work on its own branch. Two more terms belong to this page:
 
-- 落地闸把候选身份定义为 `freeze_packet(fork_point..HEAD)` 的 packet 哈希，只接受两种证据：一份绑定整条候选的 closeout ledger，或（107 轮起）一份按**路径**分区的 landing partition manifest。
-- dev 上叠了 108/109/110 三轮之后做 dev→main 晋升，晋升候选 = 三轮内容之和，但：① 108 与 109 都往 `references/source-register.md`（append-only 台账）追加行，任何按路径的分区都把这个文件整体划进某一个分区，该分区的 packet 哈希不等于任何一轮评审过的哈希；② 各轮的 ledger 是对着**自己当时的 dev tip**冻结的（109 对着 f156079，含 108），与晋升分叉点 54e0f36 不同。所以 0.13.0 晋升只能分三波 PR（#121–#123），每波 head 指向 dev 上那轮的 merge commit。
-- 结论：107 解决了「单轮候选过大」，没解决「多轮叠加」。分波是绕行，不是闸的能力。`ci.yml` 注释也自认「Binding several queued candidates as one is unsolved」。
+- A **promotion** is a pull request that brings the rounds collected on `dev` to `main`.
+- The **first-parent chain** is the history of `dev` if one follows only the first parent of every merge commit. The first parent (`p1`) is the state of `dev` before the merge. The second parent (`p2`) is the last commit of the branch that was merged.
 
-## 真仓复现（2026-09-02，改动前）
+## The problem
 
-对触发本轮的晋升（HEAD=origin/dev `fa0a7de`，base=旧 main `54e0f36`）沿 dev 首父链回走，到第一个是 base 祖先的提交为止，得到三步，全部是 merge commit：
+The check at merge accepted two kinds of evidence: one ledger for the whole candidate or, since [round 107](../107-landing-partition-manifest/plan.md), a manifest that splits the candidate by path. Neither fits several rounds that lie on top of each other. That was the case when rounds 108, 109 and 110 waited on `dev`:
 
-| dev 首父链提交 | p1 | p2（该轮分支 head） | 树 == 自动合并树 | dev 是否在分叉后前进 | 在 p2 检出、以 p1 为 base 跑现有闸 |
-|---|---|---|---|---|---|
-| `fa0a7de`（#119，110 轮） | `6f91948` | `c2d9551` | 是 | 前进过 | `review_ledger_binding_ok`（110 closeout） |
-| `6f91948`（#120，109 轮） | `f156079` | `18a94a0` | 是 | 未前进 | `review_ledger_binding_ok`（109 closeout） |
-| `f156079`（#118，108 轮） | `54e0f36` | `fd574b4` | 是 | 未前进 | `review_ledger_binding_ok`（108 closeout） |
+- Rounds 108 and 109 had both added rows to the source register, `references/source-register.md`, which is append-only. A split by path puts this file into a single part. The hash of that part matches no review, because no review saw both additions together.
+- Every ledger was made against the state of `dev` at its time. The one of round 109 was made against `f156079`, which already contained round 108. The promotion was compared with `54e0f36`, the point where it left `main`.
 
-即：每一轮在**它自己的 base** 上都已被现有闸绑定；每个 merge commit 的树都等于 `git merge-tree --write-tree p1 p2` 的自动合并结果。缺的只是闸把这条链走一遍。
+So version 0.13.0 needed three pull requests, #121 to #123, each ending at the merge commit of one round. That was a way around the check, not something the check could do. Round 107 had solved "one round is too large" but not "several rounds are stacked". A comment in `ci.yml` admitted it: "Binding several queued candidates as one is unsolved".
+
+### What the real history showed
+
+Before anything was changed, the promotion that had failed was examined: HEAD was `fa0a7de` on `dev`, the base was `54e0f36`, the old `main`. Going back along the first parents to the first commit that the base already contains gives three steps, all of them merge commits:
+
+| Commit on `dev` | `p1` | `p2`, the end of the round's branch | Same tree as an automatic merge | Had `dev` moved on since the branch began? | The existing check, run on `p2` with `p1` as the base |
+| --- | --- | --- | --- | --- | --- |
+| `fa0a7de` (#119, round 110) | `6f91948` | `c2d9551` | yes | yes | passes with the ledger of round 110 |
+| `6f91948` (#120, round 109) | `f156079` | `18a94a0` | yes | no | passes with the ledger of round 109 |
+| `f156079` (#118, round 108) | `54e0f36` | `fd574b4` | yes | no | passes with the ledger of round 108 |
+
+Every round had already been accepted on **its own** base, and every merge commit was exactly what Git produces by itself. All that was missing was a check that follows this chain.
+
+### Root causes
+
+1. **The design (main cause).** The check knew two shapes: one hash with one ledger, and a split by path. Stacked rounds need a third, a split by history. Round 107 had put this case and the merge queue together under "combining is unsolved". That hid the fact that this case can be solved, because every round already has its evidence.
+2. **A missing control.** When a round lands on `dev`, CI has already compared it with its evidence. At the promotion this proof was thrown away, because the check could not walk back through the history.
+3. **Late discovery.** Round 107 was accepted on one real input, a single large candidate. Nobody tried several stacked rounds. The difference showed only when 0.13.0 was promoted.
+4. **A cheap way around.** Promoting in three steps worked and cost little, so a missing ability looked like normal procedure. The idea for a real fix had been written down, but nothing started the work.
+
+The remedy is mechanical: the check follows the chain, it insists on automatic merges, and the comment tells the three kinds of combined candidate apart. "Do not promote in steps next time" is neither a cause nor a remedy.
 
 ## Scope
 
-| # | 变更 | 语义轴 | 状态 |
-|---|---|---|---|
-| 1 | `review_ledger_binding.py` 新增首父链逐轮绑定的 accept 路径（单 ledger、分区清单都不成立时尝试） | acceptance（新增 accept 路径） | 本轮做 |
-| 2 | 把闸主体重构成可对任意（检出, base）求值的函数，逐轮求值复用同一段代码 | 结构，不改既有裁决 | 本轮做 |
-| 3 | `test_review_ledger_binding.sh` 链绑定用例（RED 先行）+ 突变走查 | 回归 | 本轮做 |
-| 4 | `dual-track-review-gate.md` / `extraction-quickstart.md` 记录链绑定语义与晋升配方 | 文档 | 本轮做 |
-| 5 | `.github/workflows/ci.yml` 注释：多轮叠加已解，merge_group 多 PR 聚合仍未解且边界另述 | 注释 | 本轮做 |
-| 6 | `source-register.md` 追加一行（append-only，最后一个 commit） | 台账 | 本轮做 |
-| 7 | `packages/ccl-skills-npm/package.json` + `package-lock.json` 三处 0.13.0 → 0.14.0（minor：闸新增 accept 路径） | 发版版本指针 | 本轮做 |
+| # | Change | Kind |
+| --- | --- | --- |
+| 1 | `review_ledger_binding.py` can accept a candidate round by round along the first-parent chain, if neither a single ledger nor a manifest is accepted | a new way to be accepted |
+| 2 | The body of the check becomes a function that can run on any checkout and base, so that every round is judged by the same code | structure; no existing verdict changes |
+| 3 | Cases for it in `test_review_ledger_binding.sh`, failing first, and mutations | tests |
+| 4 | What the chain means and how to promote, in `dual-track-review-gate.md` and `extraction-quickstart.md` | documentation |
+| 5 | The comment in `.github/workflows/ci.yml`: stacked rounds are solved, a merge queue is not | comment |
+| 6 | One row in the source register, as the last commit | record |
+| 7 | Version 0.13.0 → 0.14.0 in `packages/ccl-skills-npm/package.json` and `package-lock.json`, three places. A minor version, because the check gained a way to accept | release |
 
-不在 scope：merge_group（多个**未合并** PR 合成一个 HEAD——它们没有各自落地过的 merge commit，链上没有节点可绑）；`review_gate.py` 收据 schema；`MAX_PACKET_BYTES`；嵌套链（一轮的分支内部又是一条链——按深度 1 处理，见 D2）。
+Out of scope:
 
-## 设计裁决
+- A merge queue (`merge_group`), which combines pull requests that are **not merged** yet. They have no merge commits, so the chain has nothing to hold on to.
+- New fields in the receipts of `review_gate.py`, and the value of `MAX_PACKET_BYTES`.
+- Nested chains, where the branch of a round is itself a chain (see D2).
 
-### D1 — 按历史（首父链）聚合，不按路径
+## Design
 
-备选 A：扩展分区清单，允许一个文件被多份 ledger 覆盖。否决：共享 append-only 文件在晋升候选里的 diff 是两轮追加之和，没有任何一轮的 packet 含这个和；按路径永远切不开。
-采用 B：晋升候选 F..HEAD 的内容全部经由 dev 首父链上的 merge commit 进入。每个 merge 的 p2 是某一轮评过的分支 head，那轮的 ledger 绑的是 `merge-base(p1,p2)..p2`——正是闸在「检出 p2、base=p1」时会重算的候选。所以闸沿 HEAD 的首父链回走，对每个 merge commit 在临时 detached worktree 里检出 p2、以 p1 为 base **重跑自己**。
+### D1: Split by history, not by path
 
-### D2 — 逐轮求值复用闸本身，深度为 1
+One option was to extend the manifest of round 107 so that several ledgers may cover one file. It was rejected. In a promotion, the diff of a shared append-only file is the sum of what two rounds added, and no round's review contains that sum. No split by path can separate it.
 
-逐轮求值 = 同一段绑定逻辑（单 ledger 或分区清单）在 `(worktree(p2), base=p1)` 上执行，用**落地树（HEAD）的** controller 与 validator，不用该轮自己检出里的那套。初稿用的是该轮自己的工具（理由：那轮进 dev 时 CI 判的就是它），challenge 命中了它的漏洞：一轮可以在自己的分支里换上掏空的 validator、伪造 ledger、再由后一轮把 validator 换回来——用历史的工具判历史，那份伪造永远成立。用落地树的工具后，这种伪造被真 validator 拒；代价是 controller/validator 在轮次与晋升之间变过时旧轮可能不再复现，那读作拒绝而不是通过。逐轮求值**不再尝试链**——一条链的节点必须是单 ledger 或分区清单直接绑定的轮；嵌套链不在 scope，避免无界递归。
+All content of a promotion comes in through the merge commits on the first-parent chain of `dev`. The second parent of each is the end of a reviewed branch, and the ledger of that round is bound to the diff from `merge-base(p1, p2)` to `p2`. This is exactly the candidate that the check computes when it runs on `p2` with `p1` as the base. So the check follows the first parents of HEAD, checks out `p2` of each merge commit in a temporary worktree, and **runs itself** there with `p1` as the base.
 
-### D3 — 每一步的树必须等于自动合并树
+### D2: The same check judges every round, with the tools of the tree that lands
 
-对首父链上每个 merge commit，`git merge-tree --write-tree p1 p2` 得到的树必须等于该 commit 的树。含义：merge commit 自身没有引入任何超出「自动合并两个已知父」的内容——没有冲突解决、没有手工编辑的 evil merge。冲突（merge-tree 非 0 退出）同样拒。这条对**同步合并**也成立（见 D4）。这是链式绑定的承重不变量：每一步的内容都可归约到「已绑定的轮 + 已在目标分支上的内容」。
+Every round goes through the same code, with a single ledger or a manifest. The controller and the validator come from the **tree that lands (HEAD)**, not from the round's own checkout.
 
-### D4 — 三类节点，只有一类需要证据
+The first draft used the round's own tools, because CI had judged the round with them when it landed on `dev`. The challenge found the hole. A round could replace the validator on its own branch with a hollow one and bring a forged ledger; a later round could then put the real validator back. Judged with the tools of its own time, the forgery would hold forever. Judged with the tools of the landing tree, the real validator refuses it.
 
-沿 HEAD 首父回走，直到第一个是 **base tip 祖先**的提交（`git merge-base --is-ancestor c <base tip>`）——这是链与目标分支历史的汇合点，之下的内容已在目标分支上。路上每个提交分三类：
-- **同步合并**：p2 是 base tip 的祖先（`update-branch` 把 main 并进来、或早先把 main 并进 dev）。不需要证据，但树仍须等于自动合并树。
-- **轮次合并**：其余 merge commit。在 `(p2, base=p1)` 上必须绑定成功（D2），且树等于自动合并树（D3）。
-- **非 merge 提交**：直接推到集成分支的提交。**拒**——它的内容没有任何一轮评过。
-链长上限 `MAX_CHAIN_STEPS = 64`；回走到根仍未遇到 base 祖先 → 拒。
+This has a cost. If the controller or the validator changed between a round and the promotion, it may no longer be possible to reproduce an old round. That counts as a refusal, not as a pass.
 
-### D5 — 顺序、触发条件与文案
+A round is never judged by a chain of its own. Each step must be accepted directly, by a single ledger or a manifest. Nested chains are out of scope, so the check cannot call itself without end.
 
-既有路径优先：整条候选能冻结且有单 ledger → 通过（不变）；否则分区清单 → 通过（不变）；两者都不成立且 `--paths` 为默认值（`.`）才走链——`--paths` 收窄时链语义不成立（各轮 ledger 绑的是整轮），明确报「链绑定只对默认路径集求值」。链失败时把每一步的判定逐行打出（哪一步、哪类、为何拒），和既有的 rejected ledger / manifest 行一起输出。
+### D3: Every merge must be exactly the automatic merge
 
-### D6 — 名字级交叉核对（防御性）
+For every merge commit on the chain, the tree that `git merge-tree --write-tree p1 p2` produces must equal the tree of the commit. Then the merge commit itself has added nothing to the automatic merge of its two known parents: no resolved conflict and no edit by hand. If `merge-tree` reports a conflict, the check refuses as well. The rule also applies to sync merges (D4).
 
-在 D3 成立的前提下，F..HEAD 的变更文件集 ⊆ ∪(各轮变更文件集) 由归纳可得；仍做一次 name-only 核对，出现不属于任何一轮的变更文件即拒并点名——这是对 D3 实现缺陷的第二道网，成本是几次 `git diff --name-only`。
+The whole approach rests on this rule. It means that the content of every step comes either from a round that was accepted or from the target branch.
 
-### D7 — 临时 worktree 的卫生
+### D4: Three kinds of commits, of which one needs evidence
 
-`git worktree add --detach <系统临时目录> <p2>`，路径在仓库根之外（否则会作为未跟踪文件进入被绑定路径）；`finally` 里 `git worktree remove --force` + `git worktree prune`；`sys.dont_write_bytecode` 已在，且 controller 从该轮检出加载。worktree 建不出来、`git merge-tree --write-tree` 不受支持（git < 2.38）→ `review_ledger_binding_error`（环境错误，不是拒绝也不是通过）。CI 的 checkout 已是 `fetch-depth: 0`。
+The check walks back along the first parents of HEAD until it reaches the first commit that is an ancestor of the **tip of the base** (`git merge-base --is-ancestor`). Everything below that point is already on the target branch. Each commit on the way is one of three kinds:
 
-### D8 — 边界（明写，不掩盖）
+- **Sync merge.** `p2` is an ancestor of the base tip: an "update branch", or an earlier merge of `main` into `dev`. It needs no evidence, but its tree must still be the automatic merge.
+- **Round merge.** Any other merge commit. The check must accept `p2` with `p1` as the base (D2), and the tree must be the automatic merge (D3).
+- **Not a merge.** A commit that was pushed directly to the integration branch. It is **refused**, because no round reviewed its content.
 
-- 链绑定证明的仍是同一件窄事：落地的每一字节都被某轮外部评审冻结过——按轮取。不证明那轮诚实，不证明它没漏。
-- 各轮用落地树的 controller/validator 判（D2）：一轮若在自己分支里掏空 validator 而自绑，那轮进 dev 时 CI 已经放过它（既有边界「候选改写 validator 不在仓内可判范围」），但晋升时由 HEAD 的真 validator 重判、不再延续那次放行；掏空 HEAD 自身的 validator 仍在既有边界之外，由人审改闸的提交兜底。
-- 临时 worktree 的释放被验证：`git worktree remove` 的返回码被检查、`worktree list` 回读确认注销、目录确认不存在；释放失败是 `error` 不是通过。不跑 `git worktree prune`——它是仓库级的，会顺带清掉本次没创建的注册（review round 1 命中）。
-- merge_group 多 PR 聚合仍未解：队列里的 PR 还没有各自的 merge commit，链上没有节点。`ci.yml` 注释同步改写为这个准确边界。
+A chain may have at most 64 steps (`MAX_CHAIN_STEPS`). If the walk ends at the first commit of the repository without meeting an ancestor of the base, the check refuses.
 
-## Acceptance matrix（决策表：具名输入 → 单一裁决）
+### D5: Order and messages
 
-既有行不变（见 085/107 plan）。本轮新增：
+The existing ways come first, unchanged: a single ledger, if the whole candidate fits into one packet, then a manifest. The chain is tried only if both fail and `--paths` has its default value (`.`). With narrower paths a chain makes no sense, because each ledger is bound to a whole round; the check then says that it follows the chain only for the default paths.
 
-| 输入 | 裁决 |
-|---|---|
-| HEAD 首父链到 base 祖先之间全是轮次合并，每轮在自己 base 上有 validator 接受的 ledger（或分区清单），每步树 == 自动合并树 | `pass`（**本轮新增的唯一 accept 路径**） |
-| 同上，但链顶多一个把 base 并进来的同步合并（`update-branch`） | `pass` |
-| 同上，某轮 dev 在分叉后前进过、合并仍是干净自动合并 | `pass` |
-| 某轮 p2 在 `(p2, base=p1)` 上没有 validator 接受的证据 | `refuse: round <sha> … no accepted review evidence` |
-| 某轮 ledger 绑的是别的哈希（评完又改） | `refuse`（同上，逐轮求值报出） |
-| 首父链上有非 merge 提交 | `refuse: <sha> is not a merge` |
-| 某 merge commit 的树 ≠ `merge-tree --write-tree p1 p2`（冲突解决 / evil merge） | `refuse: <sha> tree differs from the automatic merge` |
-| `--paths` 收窄且前两条路径都不成立 | `refuse`，文案说明链绑定只对默认路径集求值 |
-| 链长 > 64 或回走到根未遇 base 祖先 | `refuse` |
-| F..HEAD 变更文件不属于任何一轮 | `refuse: changed paths outside every bound round` |
-| 整条候选 ≤ 200KB 且有单 ledger | `pass`（既有路径，先于链） |
-| 临时 worktree 建不出 / merge-tree 不受支持 | `error`（非 0，不是通过） |
-| 跑完后 `git worktree list` 与跑前一致，被绑定树字节不变 | 不变量（用例断言） |
+If the chain is refused, the check prints its verdict on every step: which commit, which kind, and why it was refused. These lines appear next to the existing ones about refused ledgers and manifests.
 
-## 差分证据（已执行，2026-09-02）
+### D6: File names as a second net
 
-RED 基线：链用例落在旧代码上，10 条红、既有用例全绿（`test_review_ledger_binding: 10 failing case(s)`）；实现后全绿（`test_review_ledger_binding: ok`）。
+If D3 holds, every file that differs between the base and HEAD was changed in one of the rounds. The check compares the names all the same, and refuses and names any changed file that belongs to no round. This is a second net in case D3 is implemented wrongly. It costs a few calls of `git diff --name-only`.
 
-突变走查（提交 `f2e1485` 后就地突变、跑套件、`git checkout --` 复原，每次复原后 `git diff --quiet` 确认）：
+### D7: The temporary worktree
 
-| 突变 | 恰红的用例 |
-|---|---|
-| 自动合并树等式改恒真 | 2 条：evil merge 被拒、手工冲突解决被拒 |
-| 非 merge 提交静默跳过（`commit = parents[0]; continue`） | 1 条：直推集成分支的提交被拒 |
-| 每步都判同步合并、且去掉「零轮」守卫 | 6 条：两轮通过、同步合并通过、前进后合并通过、无 ledger 轮被拒、stale 轮被拒、探针后仍通过（全部与证据/轮数相关） |
-| 逐轮绑定失败被忽略 | 2 条：无 ledger 轮被拒、stale 轮被拒 |
-| `--paths` 默认集守卫去掉 | 1 条：收窄路径不求值链 |
-| 临时 worktree 不删除 | 1 条：跑后 `worktree list` 与被绑定树字节不变 |
-| 名字级第二道网单独去掉 | 0 条（在自动合并树不变量成立时它不可达——这是它被称为「第二道网」的原因） |
-| 自动合并树等式改恒真 **且** 去掉第二道网 | 同上 2 条（evil merge 从「拒」变「接受」，仍红） |
+- It is created with `git worktree add --detach` in the system's temporary folder, outside the repository. Inside the repository it would count as an untracked file in the covered paths.
+- Its removal is verified (D8). The check does not run `git worktree prune`, which works on the whole repository and would also remove entries that this run did not create. The first draft did run it; the review found that.
+- If the worktree cannot be created, or if Git does not support `git merge-tree --write-tree` (before 2.38), the result is `review_ledger_binding_error`. That is a fault of the environment, neither a refusal nor a pass.
+- CI already checks out the whole history (`fetch-depth: 0`).
 
-第二道网单独探针：只关掉自动合并树等式、保留名字级核对，对一个 merge commit 里夹带 `smuggled.txt` 的合成仓跑闸，输出 `rejected chain -> changed paths outside every bound round: smuggled.txt`——即不变量失效时它仍能截住夹带文件。
+### D8: Limits, stated openly
 
-真仓复现：在干净的 dev 检出上对触发本轮的候选（`54e0f36..fa0a7de`，108/109/110 三轮叠加）跑改后的闸，4.3 秒内 `review_ledger_binding_ok: the first-parent chain binds the landing candidate as 3 rounds`，逐轮列出 110/109/108 三份 closeout；跑后 `git worktree list` 条目数不变。此前该候选只能分三波 PR。
+- The chain proves the same narrow thing as before, now round by round: every byte that lands was frozen in some external review. It does not prove that the review was honest or that it missed nothing.
+- Every round is judged with the controller and validator of the landing tree (D2). A round that hollowed out the validator on its own branch could already have passed CI when it landed on `dev`, because no check inside the repository can judge a candidate that rewrites the validator. At the promotion, the real validator of HEAD judges it again, so the earlier pass does not carry over. If the validator of HEAD itself is hollow, the check still cannot see it. That is left to the people who review changes to the check.
+- The release of the temporary worktree is verified: the exit code of `git worktree remove` is checked, `git worktree list` is read again to confirm that the entry is gone, and the folder must no longer exist. A failed release is an `error`, not a pass.
+- Pull requests in a merge queue still cannot be combined, because they have no merge commits yet. The comment in `ci.yml` now states exactly this limit.
 
-## 测试层决策表
+## Acceptance matrix
 
-| 层 | 处置 | 命令 | 理由 |
-|---|---|---|---|
-| unit / 脚本套件 | **add + run（RED 先行）** | `bash skills/skill-extraction-workflow/scripts/test_review_ledger_binding.sh` | 新 accept 路径每条拒绝分支各一用例 + 通过路径 + 卫生不变量 |
-| 突变走查 | run | 就地突变 → 跑套件 → 复原（`git diff --quiet` 确认） | 每条承重谓词（自动合并树、非 merge、逐轮证据、名字核对、同步合并判定）恰红自己的用例 |
-| integration | run | `make test` | 闸被 CI 与合成夹具调用；`make test` 不含 heavy lane |
-| CI-only lane | run | `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | `make test` 不含它 |
-| 泄漏 / 结构 | run | `python3 scripts/check-public-sanitization.py .`、`python3 scripts/check-spec-references.py`、`python3 scripts/check-release-version.py` | 新增 specs 目录 + 改共享文档 + 版本指针 |
-| 真仓复现 | run | 在本 worktree 对 `54e0f36..origin/dev`（触发本轮的三轮叠加）跑改后的闸，必须 `ok` 且逐轮列出三份 closeout | 这是触发本轮的输入 |
-| E2E / 渲染 | not applicable | — | `visible surface: no` |
-| manual | not applicable | — | 无人工路径 |
+The rows of rounds [085](../085-p1-disposition-debt/plan.md) and [107](../107-landing-partition-manifest/plan.md) stay as they are. New:
 
-## 风险路由记录（feature-risk-router）
+| Input | Verdict |
+| --- | --- |
+| From HEAD back to an ancestor of the base there are only round merges; each round has an accepted ledger or manifest on its own base; each tree is the automatic merge | `pass`. **This is the only new way to be accepted** |
+| The same, with a sync merge on top that brings the base in ("update branch") | `pass` |
+| The same, but `dev` had moved on after a round's branch began, and the merge is still a clean automatic one | `pass` |
+| A round has no accepted evidence for `p2` with `p1` as the base | `refuse: round <sha> … no accepted review evidence` |
+| A round's ledger is bound to another hash, because something changed after the review | `refuse`, reported when that round is judged, as above |
+| The chain contains a commit that is not a merge | `refuse: <sha> is not a merge` |
+| The tree of a merge commit differs from `merge-tree --write-tree p1 p2`: a resolved conflict or an edit by hand | `refuse: <sha> tree differs from the automatic merge` |
+| `--paths` is narrower, and neither of the first two ways accepts | `refuse`; the message says that the chain is followed only for the default paths |
+| More than 64 steps, or the walk reaches the first commit without meeting an ancestor of the base | `refuse` |
+| A file that changed between the base and HEAD belongs to no round | `refuse: changed paths outside every bound round` |
+| The whole candidate is at most 200 KB and has a single ledger | `pass`, as before; tried before the chain |
+| The temporary worktree cannot be created, or `merge-tree` is not supported | `error`: exit code not 0, not a pass |
+| After the run | `git worktree list` is the same as before, and no byte of the covered tree has changed; a test case checks this |
 
-- risk tags：`shared-gate`、`release-ops`（CI required check 的 accept 语义）。
-- `security-review` change-triggered 臂：**security posture unchanged**——信任模型不变（evidence 仍 caller-controlled；各轮 validator 由那轮自己的检出提供，与既有「候选改写 validator」边界相同）；新增的 git 调用全部以 40-hex 提交 id 为参数（不接受调用方字符串），临时 worktree 在仓外且必删；对抗 challenge 仍需探 bypass（例如：能否构造一个「自动合并树」相等但内容未评的 merge）。
-- required gates：本计划工件；RED→GREEN 套件 + 突变走查；`make test` + heavy lane；dual-track review（1 review + 1 challenge，fix 全部 hold 到 challenge 之后）绑定最终 diff 并产出 closeout ledger；CI 全绿；PR 停在待审，合并授权在用户手上。
-- skippable：UI/渲染证据（无渲染面）。
-- stop reasons：无（方案唯一且可逆；真仓复现已证三轮全部可绑）。
+## Evidence
 
-## 实施边界记录
+**Failing first.** On the old code the 10 new cases for the chain failed and the existing ones passed. With the change all pass.
 
-- active baseline：本文件；scope 如上表。
-- implementation-mechanics owner：`python-service-dev`（Python 脚本）+ `testing-strategy`（差分用例设计），会话内已加载；`worktree-isolation` Step 0 已过（`worktree-112-landing-round-chain`，base `origin/dev` = `fa0a7de`）。
-- `multi-agent-delegation`：`local`——单文件脚本 + 单套件，无独立可并行切片。
-- visible surface：no。
-- test-case-first：链用例先写先红，再实现。
-- verifier discovery（gate implementation）：AGENTS.md 指 `make test`（三 lane）+ heavy lane + `check-public-sanitization.py`；本轮改动前已在本 worktree 跑 `test_review_ledger_binding.sh`（54 例绿）与 `make test-repo-gates`（基线）。
+**Mutations.** On commit `f2e1485`, one condition at a time was changed and the suite was run. After each one the file was restored and checked with `git diff --quiet`:
 
-## CLI 契约记录（terminal-cli-dev 轻量记录）
+| What was changed | Cases that failed |
+| --- | --- |
+| Every merge counts as automatic | 2: an edit by hand in a merge and a conflict resolved by hand are refused |
+| A commit that is not a merge is skipped silently | 1: a direct push to the integration branch is refused |
+| Every step counts as a sync merge, and "no rounds" is no longer refused | 6, all about evidence or the number of rounds: two rounds pass; a sync merge passes; a merge after `dev` moved on passes; a round without a ledger is refused; an outdated round is refused; the check still passes after the probe |
+| A round that is not accepted is ignored | 2: a round without a ledger and an outdated round are refused |
+| The chain is also followed for narrower paths | 1: narrower paths do not follow the chain |
+| The temporary worktree is not deleted | 1: after the run, `worktree list` and the covered tree are unchanged |
+| Only the second net (D6) is removed | 0. While D3 holds, nothing can reach it; that is why it is called a second net |
+| Every merge counts as automatic **and** the second net is removed | the same 2 as in the first row; the edit by hand is now accepted instead of refused |
 
-不新增 flag。既有 `review_ledger_binding_ok / failed / error / no_change` token 不变；链绑定通过时报 `review_ledger_binding_ok: the first-parent chain binds the landing candidate as N rounds`，随后逐轮一行 `round <sha12> <- <ledger> -- <validator 输出>`，同步合并一行 `sync <sha12> (already on the base)`。失败诊断一律 stderr。无交互、无颜色、无 TTY 依赖；`visible surface: no`。
+The second net was also tested alone. With D3 switched off, a synthetic repository with a file `smuggled.txt` hidden in a merge commit gave `rejected chain -> changed paths outside every bound round: smuggled.txt`. So it still catches a smuggled file when D3 fails.
 
-## 提炼 charter 与 owner map（skill-extraction-workflow 本轮记录）
+**The real case.** On a clean checkout of `dev`, the new check accepted the candidate that had caused all this, `54e0f36..fa0a7de` with rounds 108, 109 and 110, in 4.3 seconds: `review_ledger_binding_ok: the first-parent chain binds the landing candidate as 3 rounds`. It listed the ledgers of all three rounds, and the number of worktrees was the same afterwards. Before, this candidate could land only as three pull requests.
 
-| 字段 | 内容 |
-|---|---|
-| Task | 落地闸沿首父链逐轮绑定（capability 命名，无源项目名词） |
-| Purpose | 防止「集成分支叠多轮后晋升必须分波」再发生；保留「落地的每一字节都被某轮外部评审冻结过」的不变量，按轮取而不是按路径取 |
-| Scope | In：`skill-extraction-workflow`（binder 脚本、其套件、dual-track 与 quickstart 两份 reference、台账行）；`.github/workflows/ci.yml` 注释；npm 版本指针。Out：merge_group 多 PR 聚合；嵌套链；收据 schema |
-| Depth | tooling change + targeted reference refresh（重读了 binder 全文、controller `freeze_packet`、ci.yml 两个 job 的 checkout 配置、107 plan、dev 首父链真仓复现） |
-| 结果分类 | failure/correction（可观测失败：0.13.0 晋升被迫分三波 PR） |
-| Matching analysis | RCA 见下 |
-| Evidence plan | 一手源＝仓内代码与 CI 注释 + 对触发候选的逐轮实测（上表）；memory 里「根治＝链式验证聚合」按规则视为 hypothesis-grade 的 deferred registration，本轮先在真仓复现了它的三个前提（各轮自绑、树自动合并、汇合点可判）才动手；外部实践不适用（本仓自有闸的实现缺口） |
-| 完成标准 | 新用例 RED→GREEN + 突变走查 + 真仓三轮复现 `ok` + 各 lane 绿 + dual-track 1+1 + closeout ledger 绑定本候选 |
+## Tests
 
-RCA（widen 后再深入）：
-1. 触发/设计：闸只认「一个哈希对一份 ledger」和「按路径切」两种形状；集成分支上多轮叠加是第三种形状（按历史切），107 轮把它和 merge_group 混写成「聚合未解」一类，掩盖了它其实可解（各轮已各自绑定）。
-2. 缺失的机械控制：每轮进 dev 时 CI 已经对着那轮的 base 绑定过，这份证据在晋升时被丢弃了——闸没有回走历史的能力。
-3. 检测缺口：107 只用「单候选过大」的真仓输入验收，没有用「dev 叠多轮」的输入验收；两种聚合的差别在实现完成后才被 0.13.0 晋升暴露。
-4. 潜在条件：分波晋升有效且便宜，让「闸缺能力」看起来像「流程可绕」；memory 里写了根治方向但没有开轮的触发。
-预防＝机械控制：闸消费首父链（本轮落地）+ 自动合并树不变量 + 注释精确区分三种聚合。人为纪律（「下次别分波」）不作为原因或预防。
+| Layer | Plan | Command | Why |
+| --- | --- | --- | --- |
+| Script suite | add and run, failing first | `bash skills/skill-extraction-workflow/scripts/test_review_ledger_binding.sh` (since removed) | One case for each way in which the chain refuses, cases that pass, and the worktree check |
+| Mutations | run | change in place, run the suite, restore, confirm with `git diff --quiet` | Each condition the design rests on turns only its own cases red |
+| Integration | run | `make test` | CI and the synthetic repositories call this check; `make test` does not include the heavy lane |
+| Lane that only CI runs | run | `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | `make test` does not include it |
+| Privacy and structure | run | `python3 scripts/check-public-sanitization.py .`, `python3 scripts/check-spec-references.py`, `python3 scripts/check-release-version.py` | A new folder in `specs/`, shared documents and the version change |
+| Real case | run | the new check on `54e0f36..origin/dev` must pass and list three ledgers | This input caused the round |
+| End to end, rendering, manual | not applicable | none | Nothing is rendered, and there is no manual path |
 
-Owner map（`owner | direction | status | reason`）：
-- `skill-extraction-workflow` | 本体 | updated | 脚本、套件、两份 reference、台账行
-- `code-review` | upstream（packet 冻结与分区规则的定义者） | unchanged | 冻结语义不变；链绑定只重用 `freeze_packet`
-- `product-rd-workflow` | upstream（shared-gate 分类） | unchanged | 本轮按其 shared-gate 分类走，规则无缺口
-- `testing-strategy` | sibling（评审/测试层） | unchanged | 突变走查与精度行按其既有规则执行
-- `platform-release-engineering` | downstream（晋升/发布） | unchanged | 晋升配方回到「一个 PR」，dev→main 配方本身不变
-- `worktree-isolation` | sibling | unchanged | 闸内部用的临时 detached worktree 是脚本机制，不是开发隔离
-- `.github/workflows/ci.yml` | 非技能 | updated | 注释精确区分三种聚合
+## Risk and boundaries
 
-## 评审轮记录（dual-track，extraction lane 1+1，fix hold 到 challenge 之后）
+- **Risk tags:** `shared-gate` and `release-ops`, because a required CI check accepts something new.
+- **Security:** the posture did not change. The caller still supplies the evidence. All new Git calls take commit IDs of 40 hexadecimal digits as arguments and no text from the caller. The temporary worktree lies outside the repository and is always removed. The challenge still had to look for ways around the check, for example a merge that is automatic but brings in content nobody reviewed.
+- **Required:** this plan; tests that fail first, and the mutations; `make test` and the heavy lane; one review and one challenge bound to the final diff, with a closeout ledger; all of CI green; the pull request waits for a decision, and the merge is the user's.
+- **Command line:** no new option. The words `review_ledger_binding_ok`, `failed`, `error` and `no_change` did not change. After the pass message comes one line for each round, `round <sha12> <- <ledger> -- <output of the validator>`, and one for each sync merge, `sync <sha12> (already on the base)`. Diagnostics go to stderr. No interaction, color or terminal is needed.
+- **How the work was done:** by one agent, because it was one script and one suite, with nothing to split. The rules of `python-service-dev` and `testing-strategy` applied. Before the change, the suite (54 cases) and `make test-repo-gates` were run as a baseline.
+- **Where the idea came from:** an earlier note said that following the chain was the real fix. It was treated as an assumption. Its three conditions were first reproduced on the real history: every round is accepted on its own, every tree is an automatic merge, and the meeting point with the target branch can be determined. No outside source was used, because this was a gap in the repository's own check.
 
-- Round 1 review（codex，候选 `c3aac761…`，`ledger-round1-review.json`）：2 条——P1 临时 worktree 释放时 `worktree remove` 返回码被丢弃、随后的仓库级 `worktree prune` 会顺带清掉本次没创建的注册、`rmtree` 可能留下悬空注册而闸仍报 ok；P2 链长恰为 64 步时循环退出前不再做祖先判定，把合法链误报为超限。
-- Round 2 challenge（codex，同一候选，focus＝绕过链 accept 路径，`ledger-round2-challenge.json`）：3 条——P1 一轮在自己分支里换上掏空的 validator、伪造 ledger、后一轮再把 validator 换回，用该轮自己的工具重判时伪造成立；P2 64 步 off-by-one（与 round 1 同一发现，独立命中）；P2 释放失败被吞（与 round 1 P1 同类）。
-- 处置（全部 hold 到 challenge 之后，一批修）：三类均 fixed——① 逐轮求值改用落地树的 controller/validator（`tools_root`），D2/D8 同步改写；② 释放改为检查返回码 + `worktree list` 回读 + 目录不存在，去掉 prune，失败即 `error`；③ 走链改成「先判祖先再判上限」。三条新用例先落在修复前的闸上（3 红），修复后 75 例全绿；真仓三轮复现在落地树工具下仍 `ok`。修复批移动了候选，按规则欠一轮 succession challenge 绑定落地候选。
-- Round 3 succession（codex，chain r2，候选 `e18fd73a…`，`ledger-round3-succession-challenge.json`）：2 条——P1 用落地树 controller 判旧轮时，freeze 算法在轮次与晋升之间变过会拒旧轮 → `accepted_tradeoff`（D2 在发现前已写明代价与恢复路径；这是关闭伪造 validator 绕行的 fail-closed 一侧）；P2 `git worktree add` 半失败（已注册后返回非 0）只 `rmtree` 不注销 → `open`。lane 1 终态 `continuation_authorization_required`（`closeout.json`），PR #125 用户令合入 dev（`0d30526`）。
+### Owners
 
-### Lane 2（用户授权续评，base `0d30526`）
+| Owner | Result | Reason |
+| --- | --- | --- |
+| `skill-extraction-workflow` | changed | the script, its suite, two references and the register row |
+| `.github/workflows/ci.yml` | changed | the comment tells the three kinds of combined candidate apart |
+| `code-review` | unchanged | how a packet is frozen did not change; the chain only uses it |
+| `product-rd-workflow` | unchanged | the round followed its shared-gate classification, which had no gap |
+| `testing-strategy` | unchanged | the mutations followed its existing rules |
+| `platform-release-engineering` | unchanged | a promotion is one pull request again; how `dev` goes to `main` did not change |
+| `worktree-isolation` | unchanged | the temporary worktree is a mechanism of the script, not a place for development |
 
-- 清偿 lane 1 的 open 项：`detached_checkout` 在 `worktree add` 返回非 0 时也走 `release_checkout`（remove + 注销回读 + 目录不存在），释放失败并入错误文案；不再裸 `rmtree`。
-- 用例先行：shim 让 `worktree add` 真的建好再返回非 0，断言错误退出、无 `review_ledger_binding_ok`、`worktree list` 与跑前一致、临时目录为空——在修复前的闸上红，修复后绿。
-- 证据文件按 lane 前缀落在同一 evidence 目录（`lane2-*`），lane 1 的 `closeout.json` 不改（append-only）；lane 2 自己的 closeout 绑定本 lane 的落地候选。
-- 预覆盖时发现：把失败的创建也走验证释放后，「add 未注册就失败」会误报释放问题并留下本次建的目录 → `release_checkout` 区分「仍注册」（错误）与「未注册目录」（本次自己建的，删掉，删不掉才报）；加良性兄弟用例作精度行。
-- Lane 2 round 1 review（codex，候选 `5b4ede7f…`）：1 条 P1 packet-evidence 类（执行结果不在 packet 内；自评里一句「76」与证据「77」不一致）→ `accepted_tradeoff`（同 107/109 的处置：收据与运行日志在 packet 外是闸的设计，评审看的是冻结 diff；数字不一致是自评过时一句，已在处置文件里更正）。
-- Lane 2 round 2 challenge（同候选）：1 条 P2——TMPDIR 含特殊字节时 `git worktree list --porcelain` 的行式输出与闸比较的两种拼写都对不上，remove 被拒后仍报「已释放」。证否先于诊断：在本机 git 2.50 上 tab 被原样打印、**不**复现，含换行的路径把行截断、复现；改读 `--porcelain -z` 按 NUL 分字段精确比较，用例用换行路径，先红后绿 → fixed。修复移动候选，欠一轮 succession。
+## Reviews
 
-## Status-sync target
+All reviews were made by `codex`. Fixes were held back until after the challenge.
 
-`skills/skill-extraction-workflow/references/source-register.md` 追加本轮行（append-only，作为最后一个 commit，firing-path 指向 `command:skills/skill-extraction-workflow/scripts/test_review_ledger_binding.sh`）。
+### First lane
 
-## Review / challenge gate
+- **[Review](evidence/ledger-round1-review.json)** on candidate `c3aac761…`: two findings.
+  - P1: the exit code of `worktree remove` was ignored, `worktree prune` could remove entries that this run had not created, and deleting the folder could leave a dangling entry while the check still reported success.
+  - P2: with exactly 64 steps, the loop ended before it had checked the last commit, so a valid chain was reported as too long.
+- **[Challenge](evidence/ledger-round2-challenge.json)** on the same candidate, trying to get accepted through the chain: three findings. P1: the hollow validator with a forged ledger described in D2. P2: the 64 steps again, found independently. P2: a failed release that is ignored, the same kind as the P1 of the review.
+- **All of them were fixed together.** Rounds are judged with the tools of the landing tree. The release is verified as in D8, without `prune`. The walk checks for an ancestor before it checks the limit. The three new cases failed on the check as it was before the fixes; with them all 75 cases pass, and the real case with three rounds still passes with the tools of the landing tree.
+- **[The challenge on the fixed candidate](evidence/ledger-round3-succession-challenge.json)**, `e18fd73a…`: two findings.
+  - P1: a round may be refused if the way a packet is frozen changed between the round and the promotion. Accepted as `accepted_tradeoff`: D2 had stated this cost before the finding came. It is the safe side of closing the hole with the forged validator. [The disposition](evidence/disposition-landing-tools-drift-refuses-old-round-1.json) says how to recover: promote the collected rounds before such a change, promote the change on its own, or get a new ledger for the whole candidate.
+  - P2: if `git worktree add` fails after it has already registered the worktree, only the folder was deleted, not the entry. Left open.
+- **End:** [`continuation_authorization_required`](evidence/closeout.json). On the user's instruction, PR #125 was merged into `dev` (`0d30526`).
 
-`shared-gate` + `release-ops`。需要绑定最终 diff 的独立对抗评审（extraction lane：1 review + 1 challenge，fix 全部 hold 到 challenge 之后）；closeout ledger 绑定本轮自己的落地候选。合并授权在用户手上。
+### Second lane
+
+The user authorized further reviews, with `0d30526` as the base.
+
+- **The open point was fixed.** If `worktree add` fails, the same verified release runs, and a failed release is added to the error message. The case for it lets `worktree add` really create the worktree and then return an error. It failed before the fix and passes with it.
+- **One mistake was found before the review.** If `worktree add` failed *without* registering anything, the new code reported a release problem and left behind the folder that this run had created. Now an entry that is still registered is an error, and an unregistered folder is deleted; only if that fails is it reported. A second case covers this harmless variant.
+- **[Review](evidence/lane2-ledger-round1-review.json)** on candidate `5b4ede7f…`: one P1. The input contained no results of the test runs, and the numbers disagreed (76 and 77). Accepted as `accepted_tradeoff`, as in rounds 107 and 109: receipts and logs are outside the input by design, because the reviewer reads the frozen diff. The 76 was an outdated sentence in the author's own review; [the disposition](evidence/lane2-disposition-packet-evidence-execution-claims-1.json) corrects it.
+- **[Challenge](evidence/lane2-ledger-round2-challenge.json)** on the same candidate: one P2. If the path of the temporary folder contains special characters, the output of `git worktree list --porcelain` may not match the path that the check looks for, so an entry that is still there could be reported as released. The review's example, a tab, did not show the error with Git 2.50. A line break did, because it cuts the line in two. Fixed by reading `--porcelain -z`, which separates the fields with NUL. The case with a line break failed first.
+- **[The challenge on the fixed candidate](evidence/lane2-ledger-round3-succession-challenge.json)**, `f3a77a4d…`: one P2, left open. The new case with the line break leaves an outdated worktree entry in its own synthetic repository, and later cases run with it.
+- **End:** [`continuation_authorization_required`](evidence/lane2-closeout.json). It landed through PR #126. The open point disappeared together with the suite.
