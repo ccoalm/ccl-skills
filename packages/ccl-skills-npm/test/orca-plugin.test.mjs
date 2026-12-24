@@ -16,7 +16,7 @@ const temp = t => {
 const gitIn = (cwd, env = process.env) => (...args) =>
   execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
 
-const event = over => ({ agent: "claude", workspaceId: "w", workspaceKind: "worktree", env: {}, command: "claude", ...over });
+const event = over => ({ agent: "claude", workspaceKind: "worktree", env: {}, command: "claude", ...over });
 
 // Runs the real worker from a folder whose name needs shell quoting.
 async function launcher(t) {
@@ -28,7 +28,9 @@ async function launcher(t) {
   const config = join(home, "config");
   const work = realpathSync(home);
   mkdirSync(join(work, "app/sub"), { recursive: true });
-  const here = { id: "w", hostId: "local", path: join(work, "app") };
+  // Orca 1.4.322 lists a worktree under another ID than the one a launch names.
+  const here = { id: "wt2:local:6f", projectId: "p", hostId: "local", path: join(work, "app") };
+  const workspaceId = "p::" + here.path;
   const log = [];
   let workspaces = [here], truncated = false, handler;
   activate({
@@ -41,8 +43,8 @@ async function launcher(t) {
     } },
   });
   return {
-    folder, log, here, work,
-    fire: over => handler(event({ env: { CLAUDE_CONFIG_DIR: config }, ...over }), changed => changed),
+    folder, log, here, work, workspaceId,
+    fire: over => handler(event({ workspaceId, env: { CLAUDE_CONFIG_DIR: config }, ...over }), changed => changed),
     host: (value, cut = false) => { workspaces = value; truncated = cut; },
     record: text => {
       mkdirSync(join(config, "plugins"), { recursive: true });
@@ -53,14 +55,14 @@ async function launcher(t) {
 const record = plugins => JSON.stringify({ version: 2, plugins });
 
 test("a local Claude session gets the plugin folder and keeps its own arguments", async t => {
-  const { folder, fire, log } = await launcher(t);
+  const { folder, fire, log, workspaceId } = await launcher(t);
   for (const [rest, args] of [
     ["", []],
     [" '--dangerously-skip-permissions' '--' 'fix $& it'", ["--dangerously-skip-permissions", "--", "fix $& it"]],
     [" --model opus", ["--model", "opus"]],
     [" 'fix the login'", ["fix the login"]],
   ]) {
-    const before = event({ command: "claude" + rest });
+    const before = event({ workspaceId, command: "claude" + rest });
     const after = await fire({ command: before.command });
     // A real shell shows the arguments Claude Code would receive.
     const seen = execFileSync("sh", ["-c", `claude() { printf '%s\\n' "$@"; }\n${after.command}`], { encoding: "utf8" });
@@ -79,14 +81,17 @@ test("other launches stay unchanged", async t => {
     { command: "/opt/bin/claude" },
     { command: "env A=1 claude" },
     { workspaceId: null },
-    { workspaceId: "unknown" },
   ]) assert.equal(await fire(over), undefined, JSON.stringify(over));
   for (const hostId of ["ssh:box", "runtime:mac", "", undefined]) {
     host([{ ...here, hostId }]);
     assert.equal(await fire(), undefined, String(hostId));
   }
+  host([here, { ...here, id: "wt2:ssh:7a", hostId: "ssh:box" }]);
+  assert.equal(await fire(), undefined, "the same project and path on two machines");
   host([{ ...here, hostId: null }]);
   assert.match((await fire()).command, /--plugin-dir/);
+  host([{ ...here, id: "folder:f", projectId: null }]);
+  assert.match((await fire({ workspaceId: "folder:f" })).command, /--plugin-dir/, "a folder keeps its ID");
   assert.deepEqual(log, [], "none of these is an error");
 });
 
@@ -127,9 +132,12 @@ test("an error is logged and leaves the launch unchanged", async t => {
   assert.equal(await fire(), undefined);
   host([], true);
   assert.equal(await fire(), undefined);
-  assert.equal(log.length, 3);
+  host([]);
+  assert.equal(await fire(), undefined);
+  assert.equal(log.length, 4);
   assert.match(log[1], /not added.*workspace\.list refused/);
   assert.match(log[2], /list is incomplete/);
+  assert.match(log[3], /does not list this workspace/);
 });
 
 test("this checkout builds a complete plugin within Orca's limits", t => {

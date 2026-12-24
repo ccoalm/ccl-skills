@@ -38,15 +38,17 @@ async function installed(workspacePath, configDir) {
 export default function activate(orca) {
   orca.hooks.on("agent.launch.before", async (event, next) => {
     // Returning nothing starts the agent unchanged.
-    if (process.platform === "win32" || !SESSION.test(event.command)) return;
+    if (process.platform === "win32" || !SESSION.test(event.command) || !event.workspaceId) return;
     try {
       const { workspaces, truncated } = await orca.host.call("workspace.list");
-      const workspace = workspaces.find(({ id }) => id === event.workspaceId);
-      if (!workspace && truncated) throw Error("Orca's workspace list is incomplete");
+      // A launch names a worktree by project and path. The list may give it another ID.
+      const found = workspaces.filter(({ id, projectId, path }) =>
+        event.workspaceId === id || event.workspaceId === projectId + "::" + path);
+      if (!found.length) throw Error(truncated ? "Orca's workspace list is incomplete" : "Orca does not list this workspace");
       // An agent on another machine cannot read this folder.
-      if (!workspace || (workspace.hostId !== "local" && workspace.hostId !== null)) return;
+      if (found.some(({ hostId }) => hostId !== "local" && hostId !== null)) return;
       const configDir = event.env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
-      if (await installed(workspace.path, configDir)) return;
+      if (await installed(found[0].path, configDir)) return;
     } catch (error) {
       orca.log("CCL Skills not added to this launch: " + error.message);
       return;
