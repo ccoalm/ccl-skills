@@ -1,6 +1,6 @@
 # How to judge writing
 
-This page puts the entry page's FORM and sentence rules into practice. First work out who the reader is, why they read and what the original says; then change the wording. Nothing here changes KEEP, the protection of comments, or what the owner of the substance is responsible for.
+This page puts the entry page's rules on form and sentences into practice. First work out who the reader is, why they read and what the original says; then change the wording. Nothing here changes KEEP, the protection of comments, or what the owner of the substance is responsible for.
 
 ## Is an abbreviation worth introducing?
 
@@ -126,7 +126,7 @@ When the logic is built, check: are the points of one kind (all reasons or all s
   - Keep the capability plus whatever distinguisher(s) actually separate it from its siblings — a scope enumeration can itself be the load-bearing distinguisher, so cut by the test "does removing this still uniquely name the doc?", not by a fixed word budget.
   - Same altitude rule as a goal cell, applied to titles.
   - When docs genuinely form a set, align their titles to the family's shared prefix so they scan as a group; do not force a prefix onto a title that does not belong.
-  - Renaming then propagates per the family-wide label sweep in WORKFLOW: update every inbound reference label to the one canonical title and residual-scan the old title = 0; leftover ad-hoc short variants are cross-doc term drift.
+  - Renaming then propagates per the family-wide label sweep in `closeout-reread.md`: update every inbound reference label to the one canonical title and residual-scan the old title = 0; leftover ad-hoc short variants are cross-doc term drift.
 - **Doc-family structure before wording.** When drafting or tightening a standards/guideline family with several stack, service, or repo docs, first identify the family shape: overview/index, product Spec authority, stack/service child docs, and repo-local execution docs. Tighten the overview/index for authority, ownership, links, and sync gates before polishing child docs; otherwise the leaf docs may read well while the system lacks a source of truth. If the family shape is missing, add or request the overview/index and authority rules before claiming the child docs are optimized.
 
 ## Sentence rules

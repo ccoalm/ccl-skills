@@ -9,8 +9,9 @@ Rules:
 - **Every predicate must state the grade of its source**, matching the grades in `figure-and-table-craft.md` §1:
   `[外]` (external) has an authoritative first-hand source, `[工]` (engineering) is an engineering convention (never call it an industry best practice), `[禁]` (banned) was checked and confirmed to have no source.
   If a new predicate is `[工]`, a comment in the code must say openly that its threshold is a guessed lower bound. Never write it as if it had a basis.
-- **Introduce no numbers without a source, such as a "readability threshold".** Bold density, chart density, characters per line and sentence length were checked and have no reliable source
-  (see grade `[禁]` in `figure-and-table-craft.md` §1). They must not come back in any form.
+- **Introduce no numbers without a source, such as a "readability threshold".** Bold density, chart density and characters per line were checked and have no reliable source
+  (see grade `[禁]` in `figure-and-table-craft.md` §1). Sentence length has only the house style of one organization behind it
+  (`[工]` strength, same section) and is no basis for a hard rule. None of them may come back as a threshold in any form.
 - **Judge consistency as conformance to the contract, never by a magic number**: report only a deviation from the declared `figure-contract.json`.
   "How many steps are too many" is not a criterion. A missing contract is reported separately as `CONTRACT-MISSING`.
 - **A contrast check must resolve the background the text actually lies on** and must not assume white: that would report white text on a colored block falsely.

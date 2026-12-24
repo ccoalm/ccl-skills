@@ -1,5 +1,5 @@
 {
- "_note": "Fixture contract. The colors are Okabe-Ito (safe for color vision deficiency, smallest measured distance under dichromacy 38): the earlier semantic colors reached only 19 under tritan, so every fixture also triggered CVD-CONFUSABLE and predicates could not be isolated. #7C3AED is deliberately not listed (negative case offcontract-shape).",
+ "_note": "Fixture contract. The colors are Okabe-Ito (safe for color vision deficiency, smallest measured distance under dichromacy 38): the earlier semantic colors reached only 19 under tritan, and every fixture would then also trip a color-distance check, so that predicates could not be isolated. #7C3AED is deliberately not listed (negative case offcontract-shape).",
  "canvas_ratios": [
   2.0
  ],

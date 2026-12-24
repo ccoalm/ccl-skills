@@ -261,7 +261,7 @@ Before you start the first draft, fix `figure-contract.json`, in the same direct
   `THEME-UNASSESSED`**: cards that are circles, paths or gradients do not enter `rects`, so "no card found" would be taken for
   "the text lies on the theme background" and give a false red. **What was not assessed must be reported as not assessed, never silently as green**
 
-## §6 Readability and rendering: two hard facts `[外]`
+## §6 Readability and rendering: three hard facts `[外]`
 
 - **WCAG 2.2 SC 1.4.3**: body text on its background ≥4.5:1; large text (≥18pt, or ≥14pt bold) ≥3:1; the only exceptions are pure decoration and logos.
   The small explanatory text in figures breaks this most easily, because it is both small and light. That is why the token table in §5 must state the contrast
@@ -289,6 +289,7 @@ With several carriers, registering them and keeping them in sync belongs to `mul
 - Once you use numbered captions, the text should cite every one of them. A figure the text never mentions means that figure and text talk past each other,
   and the reader does not know at which step to look at it
 - A single illustration in the text need not be numbered (otherwise a normal way of writing would be judged a defect)
+- `doc-lint.py` recognizes only Chinese numbering (`图 N`). It misses a dangling "Figure N" in an English document, and once there are three figures it warns that none is cited even when they are. Check English numbering by reading
 
 ## §8 Rules for the checkers themselves `[工]`
 
@@ -321,7 +322,7 @@ Measure a new predicate on a real corpus once before you add it.
 
 Two wrong premises were fixed along the way (also exposed by the full trial run):
 - **Fenced code blocks and their content take no part in the structural analysis**: separators, example headings and example tables in a code block are not document structure
-- **A "dangling reference" presupposes that the document really uses figures**: in a document without a single one, "Figure N" talks about figures
+- **A "dangling reference" presupposes that the document really uses figures**: in a document without a single one, "图 N" (Figure N) talks about figures
   and does not cite one. This page itself was misjudged that way once
 
 ## §9b Why two proxy predicates do not block (know this before you read the results)
@@ -364,7 +365,7 @@ python3 <skill install path>/skills/tighten-doc/scripts/doc-lint-repo.py <path o
 python3 skills/tighten-doc/scripts/doc-lint-repo.py .
 ```
 
-(Measured: 483 documents / 0.15s. This repository runs it in `make test-repo-gates`.) Three rules:
+(Measured in 2026-12: 1058 documents in 0.8s. This repository runs it in `make test-repo-gates`.) Three rules for this scan:
 
 - **DOC-STRUCTURE-GATE-TIER: only ERROR may block; never make WARN blocking.** This is not caution
   but the rule of §9b itself: a proxy that cannot tell a defect from a matter of judgment must not be a gate. When it landed, it measured 0 ERROR / 75 WARN;
@@ -381,6 +382,8 @@ python3 skills/tighten-doc/scripts/doc-lint-repo.py .
   `tests/`, so when the prefix was loosened to a substring match, only a clean document was lost, the verdict did not change and that leg stayed green,
   although its comment said "both directions". **A mutation probe found it; reading did not.**
   A one-directional test of an exclusion is just as green when the exclusion has grown to cover half the repository.
+
+And one rule for figures, which `figure-lint.py` checks:
 
 - **DOC-STRUCTURE-GATE-SELF-CONTAINED: an inline SVG must not contain `<script>`, `<foreignObject>` or references to external resources.**
   An inline SVG differs from an image file: it enters the DOM of the host document, so a `<script>` is an **injection surface**, not a question of tidiness.

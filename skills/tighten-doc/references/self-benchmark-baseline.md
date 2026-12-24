@@ -21,7 +21,7 @@ This page expands the "judging your own draft" half of the external-baseline rul
 
 - It allows a **description** ("above / below the distribution of the chosen samples"), **not a verdict**.
 - "Suitable" also needs a judgment on **the reader's task and usability**. "Better than others of its kind" **can never be derived from coarse density metrics**.
-- Without a baseline, all you may report for that property is "not benchmarked" (the rule for judging yourself without a baseline is in the `SKILL.md` rule and is not repeated here).
+- Without a baseline, all you may report for that property is "not benchmarked".
 - Least of all does an average density show that the draft is well written. Overall quality is still judged on separate axes: the purpose of the document, the reader's task, checked facts and this rubric. **A distribution of presentation does not vouch for correct content.**
 
 ## Words for discoverability: what the corpus is, and how to read it

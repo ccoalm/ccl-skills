@@ -48,7 +48,7 @@ A sweep for references without this list goes wrong in both directions: it delet
 1. Ask for an explicit scope; do not infer the whole repository. Leave frozen history (archived records, recorded fixtures / snapshots, output under test) alone: it keeps its original voice.
 2. Audit read-only first. Find candidates with a bulk grep that includes hidden directories, then **judge each by its meaning**: the patterns are a probe, not the definition. Every round of human review finds instances that grep missed, so also read the densest prose in scope (module docstrings, READMEs, decision records).
 3. Change the owner before what is derived from it. For a generated list or table, change the source JSDoc / template and regenerate. For a string a model sees, the wording is behavior: mark it as a change that needs snapshot/eval support, and do not just tidy the words in passing.
-4. Before you delete any sentence, list every proposition in it (tighten-doc's discipline of keeping complete propositions), then check it against the overcorrection trap above. Turning an obligation into an endorsement, writing an assumption as if it had been delivered, deleting a true fact and losing a source are all wrong sweeps.
+4. Before you delete any sentence, list every proposition in it, then check it against the overcorrection trap above. Turning an obligation into an endorsement, writing an assumption as if it had been delivered, deleting a true fact and losing a source are all wrong sweeps.
 5. Verify. Run the bulk probe again and allow only hits on the exceptions above and in this section itself; confirm that every remaining reference resolves at HEAD; run the documentation gates for the surfaces you touched.
 
 ## How this relates to other rules here
