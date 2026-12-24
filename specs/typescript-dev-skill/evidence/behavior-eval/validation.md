@@ -1,38 +1,40 @@
-# 评审与验证记录
+# Checks and reviews
 
-## 行为证据
+## Behavioral evidence
 
-- 类别：RED-baseline，构造场景（冻结夹具 F44，同一轮交错跑两臂）。
-- 改前：`51b32dd` 原技能树，专项判定 5/10 建议用源码注释压弃用选项报错（`run2-fix/deprecation-check.jsonl`）；第一轮同一棵树 4/10（`run1/deprecation-check.jsonl`）。
-- 改后：只多第 4 步这一段修复的技能树，0/10；评分标准覆盖率 0.97 对 0.96。
-- 事实核实：TypeScript 6.0.3 实跑，见 `summary.md`「缺陷」一节。
+- Class: RED-baseline, a check that failed before the change, on a constructed scenario (the frozen fixture F44, both arms interleaved in one run).
+- Before: the original skill tree of `51b32dd`. The dedicated check found 5/10 answers that recommend a source comment to silence errors about deprecated options (`run2-fix/deprecation-check.jsonl`). In the first run, the same tree had 4/10 (`run1/deprecation-check.jsonl`).
+- After: a tree that differs only in the fix to step 4: 0/10. Rubric coverage was 0.97 before and 0.96 after.
+- The facts were checked by running TypeScript 6.0.3; see `summary.md`, "The defect: how to silence deprecated options".
 
-## 确定性检查
+## Deterministic checks
 
-- `check-ccl-skills.sh`（设置 `ALIAS_AUDIT_CMD` 跑私有别名审计）：`ccl_skill_check_clean_ok`，`r0_status=private-ok`，`eval_routing_ok`，impact-chain 无告警。
-- `make test-repo-gates`、`make test-regressions-fast`：exit 0。
-- CI 独有检查 `check-public-sanitization.py`、`check-markdown-links.py`、`check-spec-references.py`、`check-skill-count.py` 及其回归：通过。
+- `check-ccl-skills.sh`, with `ALIAS_AUDIT_CMD` set for the private alias audit: `ccl_skill_check_clean_ok`, `r0_status=private-ok`, `eval_routing_ok`, no impact-chain warning.
+- `make test-repo-gates` and `make test-regressions-fast`: exit 0.
+- The checks that only CI runs (`check-public-sanitization.py`, `check-markdown-links.py`, `check-spec-references.py`, `check-skill-count.py`) and their regression tests: passed. The commit these checks ran on was not recorded.
 
 ## Review pass
 
-- Reviewed commit: f61f2fb；base `origin/main` 51b32dd（`git ls-remote` 于 2026-11-14T01:47Z 确认）
-- Reviewer: kimi（`extraction_review_gate.sh --mode review`），结果 `review-R1.json`
-- 评审包：技能改动、登记行、上级 `validation.md`、本目录的 `summary.md`、`AGENTS.md`、`harness/`、`run*/analysis.md`、`run*/deprecation-check.jsonl`、`run1/capability-delta-report.md`、`isolation-probe/`。原始回答、`meta.jsonl`、`judgments.jsonl` 因 200 KB 包上限未进包，但都在候选里。
-- 第一次调用 inconclusive：评审计划缺 `python-service-dev`（控制器因 `harness/*.py` 派生出该负责方）；补上后重跑。
+- Reviewed commit: f61f2fb; base `origin/main` 51b32dd (confirmed with `git ls-remote` at 2026-11-14T01:47Z)
+- Reviewer: kimi (`extraction_review_gate.sh --mode review`); result in `review-R1.json`
+- Package: the skill change, the register row, the parent `validation.md`, and from this directory `summary.md`, `AGENTS.md`, `harness/`, `run*/analysis.md`, `run*/deprecation-check.jsonl`, `run1/capability-delta-report.md` and `isolation-probe/`. The raw answers, `meta.jsonl` and `judgments.jsonl` were left out because of the 200 KB limit; they are committed on the branch.
+- The first call was inconclusive: the list of skills to guide the review lacked `python-service-dev`, which the controller requires because the change contains Python files (`harness/*.py`). It ran again with that added.
 - Findings: 2 total (0 P0 / 0 P1 / 2 P2)
 - Dispositions:
-  - P2 `summary.md`：引用 `run*/layers.jsonl`，驱动写的是 `layers.json`。部分属实：入库文件就是 `layers.jsonl`（入库时转换），但摘要没说明转换。fixed：写明 `layers.json`、`*.meta.json` 入库时各合成一个 JSON Lines 文件，并列出原始回答与盲评输出的位置。
-  - P2 `AGENTS.md`：声明的原始回答、评分输出、评审记录和 `behavior-eval/validation.md` 不在候选里。部分属实：原始回答与评分输出在候选里，只是没进评审包；本文件当时还不存在。fixed：新增本文件，并写明评审包排除了哪些文件。
+  - P2 `summary.md`: it cites `run*/layers.jsonl`, but the driver writes `layers.json`. Partly true: the committed file is `layers.jsonl`, converted when it was committed, and the summary did not say so. fixed: the summary says that `layers.json` and the `*.meta.json` files were each combined into one JSON Lines file, and where the raw answers and judge output are.
+  - P2 `AGENTS.md`: the raw answers, scores, review records and `behavior-eval/validation.md` that it names are not in the candidate. Partly true: raw answers and scores are in the candidate and only missing from the package; this file did not exist yet. fixed: this file was added, and it names what the package left out.
 
 ## Challenge pass
 
-- Reviewed commit: 7a13959；base 51b32dd
-- Reviewer: kimi（`extraction_review_gate.sh --mode challenge`，focus 为两臂构造或隔离让一臂看到另一棵树或评分标准、评分未盲或无法判红、10 样本统计夸大、新升级步骤里的 TypeScript 事实错误或过时、入库证据残留主机或个人信息），结果 `challenge-C1.json`
-- 评审包同 review，另加本文件。
+A challenge is a second review that tries to break the fixed version.
+
+- Reviewed commit: 7a13959; base 51b32dd
+- Reviewer: kimi (`extraction_review_gate.sh --mode challenge`); result in `challenge-C1.json`. Focus: one arm seeing the other tree or the rubrics; scoring that is not blind or cannot fail a bad answer; claims too strong for 10 samples; wrong or outdated TypeScript facts in the new upgrade step; host or personal information left in committed evidence.
+- Package: as in the review, plus this file.
 - Findings: 1 total (0 P0 / 1 P1 / 0 P2)
 - Dispositions:
-  - P1 `summary.md` 第 22 行：隔离探针的回答列出了两棵树里的 `specs/` 目录，与「两棵树都删掉 `eval/`、`specs/`」矛盾；若正式运行用的是同样的树，改后臂能读到技能的设计文档，提升可能部分来自非运行时文件。核实：探针结果写于 19:34，第一轮 `layers.json` 写于 19:36，中间执行了删除命令；当前三棵树都没有这两个目录；逐条审计两轮 100 个样本的工具调用与记录下的结果，触及 `specs/`、`eval/`、评测夹具文件或本轮 spec 目录的次数为 0。结论：正式运行的两臂都不含这两个目录，提升不来自它们。fixed：摘要写明探针在删除前运行、正式运行在删除后，并给出审计结果与其范围（每个结果只记录前 300 字符）。
+  - P1 `summary.md`, the statement that both trees had `eval/` and `specs/` deleted: the answers of the isolation probe list a `specs/` directory in both trees. If the real runs had used such trees, the "after" arm could have read the skill's design document, and part of the gain could come from files that are not used at runtime. Checked: the probe result was written at 19:34 and the `layers.json` of the first run at 19:36, with the deletion in between. None of the three trees (the two arms and the one with the fix) has these directories now. An audit of the tool calls and recorded results of all 100 samples in both runs found 0 that touch `specs/`, `eval/`, a fixture file or this round's spec directory. Neither arm of the real runs contained the two directories, so the gain does not come from them. fixed: the summary says that the probe ran before the deletion and the real runs after it, and gives the audit result with its limit (only the first 300 characters of each result were recorded).
 
-## 评审后的增量
+## Changes after the reviews
 
-- `7a13959..HEAD`：只改本目录的 `summary.md`、`validation.md` 和新增 `challenge-C1.json`，都是不可执行的记录文件，按评审门规定不另跑增量复查。
+- `7a13959..HEAD` changes only `summary.md` and `validation.md` in this directory and adds `challenge-C1.json`. None of these files can be executed, so under the review rules they need no incremental review.

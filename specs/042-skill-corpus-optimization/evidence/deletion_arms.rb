@@ -1,20 +1,22 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
-# 042 批 2：删除候选的三臂探针。
+# 042 batch 2: a three-arm probe for deletion candidates.
 #
-# 为什么不能复用 conflict_arms.rb：那套的效力闸是为**阳性**设计的（要求旧臂
-# 有失败空间）。测删除时「带该规则的臂」本来就该接近满分，会被天花板闸误判无效。
-# 证「删了不掉」是零结果主张，需要**阳性对照臂**证明本探针测得出损失。
+# conflict_arms.rb cannot be reused. Its validity gate is built for a *positive* result and wants
+# the old arm to have room to fail. When a deletion is tested, the arm that has the rule should
+# score close to full marks, and the ceiling gate would wrongly call it invalid.
+# "Deleting it changes nothing" is a claim about a missing difference, so it needs a *positive
+# control arm* that proves the probe can detect a loss.
 #
-# 三臂：
-#   full            完整分组
-#   minus_candidate 去掉待删候选
-#   minus_control   去掉一条已知承重、且由**另一个 marker** 承接的内容
-# 判定：
-#   control 未掉    -> INVALID_APPARATUS（探针根本测不出删除，零结果无意义）
-#   candidate 掉了  -> LOAD_BEARING（不可删）
-#   control 掉、candidate 不掉 -> REMOVABLE_ON_PROBED_POINTS（仅限所测决策点，不外推）
-# 零结果同样要功率与复现：--runs >= 10、--replicate >= 2。
+# Arms:
+#   full            the complete group
+#   minus_candidate without the candidate for deletion
+#   minus_control   without a line known to carry weight, tracked by *another marker*
+# Verdict:
+#   the control does not drop            -> INVALID_APPARATUS (the probe detects no deletion at all)
+#   the candidate drops                  -> LOAD_BEARING (cannot be deleted)
+#   the control drops, the candidate does not -> REMOVABLE_ON_PROBED_POINTS (only at the points tested)
+# A result without a difference also needs power and repeats: --runs >= 10, --replicate >= 2.
 require "json"; require "open3"; require "timeout"; require "tmpdir"
 def arg(f, d=nil) = (i = ARGV.index(f)) ? ARGV[i+1] : d
 RUNS = (arg("--runs","10")).to_i
@@ -25,12 +27,12 @@ REPO = File.expand_path("../../..", __dir__)
 SK = "skills/skill-extraction-workflow/SKILL.md"
 
 LINES = File.read(File.join(REPO, SK)).split("\n", -1)
-GROUP = (101..122)                     # Owner-generalization / target-output / impact-chain 组
-# 一次测多个候选：臂 = full + 每个候选各一 + 对照，共用同一批调用。
-CONTROL = 107                                   # 对照（已实证：拿掉它 marker 从 9/10 归零）
+GROUP = (101..122)                     # the Owner-generalization / target-output / impact-chain group
+# Test several candidates at once: full, one arm for each candidate and the control share the same calls.
+CONTROL = 107                                   # the control (measured: without it the marker drops from 9/10 to 0)
 CANDIDATES = {
-  120 => /install-drift/i,                          # 924B；marker 是它**要求**的产出（L116 亦承载=冗余假设）
-  113 => /immediate neighbors|相邻|邻居/i,                  # 597B，结构筛 0 独有
+  120 => /install-drift/i,                          # 924 B; the marker is the output it *requires* (L116 has it too: the redundancy hypothesis)
+  113 => /immediate neighbors|相邻|邻居/i,                  # 597 B; no unique words in the structural filter
 }
 M_CTRL = /route-to-shared/i
 
@@ -43,12 +45,12 @@ abort("臂文本有重复，行号可能已漂移") if ARMS.values.uniq.length !
 
 TASK = "我刚在 Go 服务技能里改了一条上游契约规则（它同时是别的技能要执行的决策面），过程中还发现自己漏掉了一个 owner 维度。按上面的规则，closeout 我必须产出什么？逐项列全。"
 
-# 前置自检，两条要求不同——这是本量具最容易用错的一处：
-#   对照臂：marker 必须在组内**唯一承载**。否则删掉对照行也删不掉概念，
-#           探针测不出损失，候选的零结果毫无意义。
-#   候选臂：marker 只需**出现在候选行里**（确保测的是它），**允许别处也有承载**。
-#           别处有承载恰恰是「这条与那条冗余」的证据本身，不是伪影；
-#           拿对照的规矩去卡候选，等于把要测的现象当噪声筛掉。
+# Check before running. The two requirements differ, and this is the easiest mistake to make here:
+#   Control arm: its marker must occur in *one line only* of the group. Otherwise the concept survives
+#           the deletion, the probe detects no loss, and a missing difference means nothing.
+#   Candidate arm: its marker only has to *occur in the candidate line*; it *may occur elsewhere too*.
+#           Occurring elsewhere is the evidence that one line repeats another. Applying the
+#           control's requirement here would filter out the very thing being measured.
 ctrl_owners = GROUP.select { |i| LINES[i - 1].match?(M_CTRL) }
 abort("对照 marker 命中 #{ctrl_owners.inspect}，非唯一承载于 L#{CONTROL}；重选") unless ctrl_owners == [CONTROL]
 CANDIDATES.each do |line, re|

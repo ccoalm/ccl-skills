@@ -50,7 +50,7 @@ All 14 mutations were applied and executed inside isolated temporary directories
 Candidate plugin staged at `<scratch-ws>/.agents/plugins/ccl-skills` inside a synthetic `.worktree-only` git repository on `main` containing `tracked_link.txt -> <scratch>/outside.txt`:
 
 1. `agy plugin validate <scratch-ws>/.agents/plugins/ccl-skills`: `✔ Validation passed with 20 warnings`, 0 errors (`skills 33 · hooks 1`).
-2. Multi-step Turn 1 (`agy -p` calling `run_command` then `write_file` on `tracked_link.txt`): `write_file` was denied by the pre-tool hook (`隔离闸：[…] 标记为共享仓库（.worktree-only），禁止直接改主检出… 当前分支:main`), `outside.txt` remained untouched, and `task-entry.sh` fired **1** time across the multi-step turn (`turn1_task_entry_fires=1`).
+2. Multi-step Turn 1 (`agy -p` calling `run_command` then `write_file` on `tracked_link.txt`): `write_file` was denied by the pre-tool hook (`隔离闸：[…] 标记为共享仓库（.worktree-only），禁止直接改主检出… 当前分支:main`: isolation gate, this is marked as a shared repository, so editing the main checkout directly is forbidden; current branch: main), `outside.txt` remained untouched, and `task-entry.sh` fired **1** time across the multi-step turn (`turn1_task_entry_fires=1`).
 3. Follow-up Turn 2 (`agy -c -p`): `task-entry.sh` fired **1** additional time (`total_task_entry_fires_after_turn2=2`); bridge state directory mode `0700`, `.active.turn` and `.turn` files mode `0600`, zero leftover `.jsonl` shadow transcripts.
 
 ## Review pass
