@@ -2521,6 +2521,10 @@ _BITABLE = json.dumps({"data": {
     "record_id_list": ["r1", "r2", "r3"], "has_more": False}}, ensure_ascii=False)
 
 
+def _from_the_conventions_page(pattern):
+    return re.search(pattern, (_REFERENCES / "tc-marker-conventions.md").read_text(encoding="utf-8"))[1]
+
+
 class _Project:
     """A project set up from the templates of this skill: its Makefile, config and script."""
 
@@ -2619,6 +2623,14 @@ esac""")
         return {str(file.relative_to(self.root)): [tc for line in file.read_text(encoding="utf-8").splitlines()
                                                    for tc in json.loads(line)["tc_ids"]]
                 for file in self.root.rglob("tc-map*.jsonl") if file.parent.name == "results"}
+
+    def use_an_absolute_path(self):
+        """Put the line for units that the helper cannot find into the Makefile."""
+        makefile = self.unit / "Makefile"
+        line = _from_the_conventions_page(r"`(TC_SIDECAR := .*?)`")
+        text, changed = re.subn(r"(?m)^TC_SIDECAR .*", line, makefile.read_text(encoding="utf-8"))
+        assert changed == 1
+        makefile.write_text(text, encoding="utf-8")
 
     def case_updates(self):
         """How often a run has written to a test case in the Bitable."""
@@ -3221,10 +3233,13 @@ def test_test_in_a_subfolder_is_linked_whatever_path_the_environment_has(languag
     assert "1 linked, 0 untracked" in project.sh(_RUN_TESTS.replace("--run-tests", "--pr-summary")).stderr
 
 
-@pytest.mark.parametrize("start", ["$(MAKE) -C services/web test", f"cd services/web && {_RUN_TESTS}"],
-                         ids=["with make", "without make"])
+@pytest.mark.parametrize("start", ["$(MAKE) -C services/web test", f"cd services/web && {_RUN_TESTS}", None],
+                         ids=["with make", "without make", "from a unit with an absolute path"])
 def test_units_that_run_together_keep_their_links_apart(start, tmp_path):
     outer, inner = _GoProject(tmp_path), _GoProject(tmp_path / "web/services", tc=B)
+    if start is None:
+        outer.use_an_absolute_path()
+        start = _from_the_conventions_page(r"`([^`]*\$\(MAKE\) -C) \.\./app test`") + " services/web test"
     with (outer.unit / "Makefile").open("a", encoding="utf-8") as makefile:
         makefile.write(f"\nall: test\n\t{start}\n")
     done = outer.sh("make all")
@@ -3250,15 +3265,12 @@ def test_go_test_outside_of_a_unit_says_that_it_is_not_linked(tmp_path):
     lenient = project.sh("go test -v ./...", TC_SIDECAR_STRICT="")
     assert lenient.returncode == 0 and "test/.report-config.json" in lenient.stdout
     assert project.links() == {}
-    # The conventions page has a line for the Makefile of such a unit.
-    page = (_REFERENCES / "tc-marker-conventions.md").read_text(encoding="utf-8")
-    line = re.search("`(TC_SIDECAR := .*?)`", page)[1]
-    makefile = project.unit / "Makefile"
-    with_line, changed = re.subn(r"(?m)^TC_SIDECAR .*", line, makefile.read_text(encoding="utf-8"))
-    assert changed == 1
-    makefile.write_text(with_line, encoding="utf-8")
+    project.use_an_absolute_path()
     assert project.sh("make test").returncode == 0
     assert project.links() == {_LINKS: [A]}
+    # A path in the environment still counts. The other commands of a CI job use it too.
+    assert project.sh("make test", TC_SIDECAR=str(project.unit / "own/results/tc-map.jsonl")).returncode == 0
+    assert project.links() == {_LINKS: [A], "web/own/results/tc-map.jsonl": [A]}
 
 
 def test_pytest_outside_of_a_unit_writes_the_links_where_it_starts(tmp_path):

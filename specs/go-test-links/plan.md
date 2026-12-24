@@ -71,8 +71,8 @@ The exit code of `make report-run` does not change: a failing test without a lin
 
 - In four layouts of Go modules, `make test` run twice in a row writes the link into the one file, and no other such file appears.
 - A test in a subfolder is linked, in Go and Python, with make and without it, with no path, an empty one and a relative one in the environment. The command that writes the comment finds the link too. This holds if the folder above is a unit as well.
-- If one unit starts the tests of another, with make or without it, each unit has its own links. The same is true if one `go test` command runs the tests of both.
-- A Go test that belongs to no unit: with `TC_SIDECAR_STRICT=1` it fails and names the reason; without it, the test passes and `-v` shows the reason. With the line from the page on the helpers, it is linked.
+- If one unit starts the tests of another, with make or without it, each unit has its own links. The same is true if one `go test` command runs the tests of both, and if the first unit has an absolute path and starts the other one as the page on the helpers says.
+- A Go test that belongs to no unit: with `TC_SIDECAR_STRICT=1` it fails and names the reason; without it, the test passes and `-v` shows the reason. With the line from the page on the helpers, it is linked, and a path in the environment still counts.
 - A Python test that belongs to no unit is linked as before.
 - The example for several languages: the links of all languages are found, by `make report-run` and by the blocking check in a fresh checkout.
 

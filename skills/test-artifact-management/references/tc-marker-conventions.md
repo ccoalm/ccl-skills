@@ -311,10 +311,14 @@ Use an absolute path in two cases, because the helper cannot find the unit's fol
 - The config of the unit is not at `test/.report-config.json`.
 - The unit runs tests that are outside its folder, as in `go test ../../pkg/...`.
 
-In both cases, put `TC_SIDECAR := $(CURDIR)/test/results/tc-map.jsonl` into the unit's Makefile.
-It is the default file, so the comment needs no setting. If this Makefile also starts the tests of
-another unit, start them with an empty value, which counts as none:
-`TC_SIDECAR= $(MAKE) -C ../app test`. Otherwise both units write to this file.
+In both cases:
+
+- Replace the `TC_SIDECAR` line in the unit's Makefile with
+  `TC_SIDECAR := $(or $(TC_SIDECAR),$(CURDIR)/test/results/tc-map.jsonl)`. This is still the default
+  file, so the command that writes the comment finds it without a setting.
+- If this Makefile also starts the tests of another unit, the other unit must not get this path.
+  Otherwise both units write to one file. Take the variable away for that command:
+  `env -u TC_SIDECAR $(MAKE) -C ../app test`.
 
 Use one file for all stacks of a unit. `gen_report.py` reads only one, and the helpers only append
 to it. Do not give each stack its own file and join them in `make test`: the blocking matrix check

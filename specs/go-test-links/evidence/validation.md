@@ -45,14 +45,16 @@ One `go test ./...` runs the tests of two units, and both units have a case `TC-
 | First version | Both tests are linked to its case `TC-1`, so the failure of the other unit counts for it |
 | Now | Only its own test is linked. The report lists the test of the inner unit as not linked |
 
-The page on the helpers has a line for the Makefile of a unit whose tests or config are elsewhere, `TC_SIDECAR := $(CURDIR)/test/results/tc-map.jsonl`:
+The page on the helpers has a line for the Makefile of a unit whose tests or config are elsewhere, `TC_SIDECAR := $(or $(TC_SIDECAR),$(CURDIR)/test/results/tc-map.jsonl)`:
 
 | Situation | Now, with this line |
 | --- | --- |
 | A package outside the folder of the unit | Linked |
 | A config at another place | Linked |
-| The unit also starts a second unit, with `TC_SIDECAR= $(MAKE) -C inner test` | Apart |
-| The same without `TC_SIDECAR=` | Both units use the file of the first one, and the second unit deletes the links of the first. The page warns about this |
+| An absolute path in the environment | Linked, in that file, also for the comment |
+| A relative path in the environment | Fails and says why |
+| The unit also starts a second unit, with `env -u TC_SIDECAR $(MAKE) -C inner test` | Apart |
+| The same without `env -u TC_SIDECAR` | Both units use the file of the first one, and the second unit deletes the links of the first. The page warns about this |
 
 ## Other languages
 
@@ -83,14 +85,14 @@ A unit with one Python, one Go and one TypeScript test was set up from the examp
 
 ## The tests fail without the fix
 
-| Helpers, script and pages | The 30 tests of this change |
+| Helpers, script and pages | The 31 tests of this change |
 | --- | --- |
-| Before the change, commit `8afd5145` | 29 fail, 1 passes |
+| Before the change, commit `8afd5145` | 30 fail, 1 passes |
 | After the change | All pass |
 
-The one that passes covers behavior that already worked. All 285 tests of the report script pass, with pytest and with the small runner.
+The one that passes covers behavior that already worked. All 286 tests of the report script pass, with pytest and with the small runner.
 
-Each of these 32 breaks, made one at a time in a copy of the folder, makes at least one test fail. Without a break, the same tests pass.
+Each of these 34 breaks, made one at a time in a copy of the folder, makes at least one test fail. Without a break, the same tests pass.
 
 **In the Go helper:**
 
@@ -116,7 +118,7 @@ Each of these 32 breaks, made one at a time in a copy of the folder, makes at le
 
 - Makefile template: an empty path stays empty, the path in the environment is ignored, the path is not exported, it has no quotes where the file is deleted, or the links of the last run stay
 - Go command: `-count=1` is missing
-- page on the helpers: the line for special cases has a relative path
+- page on the helpers: the line for special cases has a relative path, or it ignores the path in the environment; the command that starts another unit keeps the variable
 - example for several languages: a file for each language, make stops at the first language that fails, the links of the last run stay, or `make test` leaves out one language
 
 **In the script:** an empty path is used as it is.
@@ -131,8 +133,8 @@ The new tests start Go and pytest. In CI they fail if one of them is missing, so
 
 | Stand-in for pytest | Result |
 | --- | --- |
-| Without `skip`, as before | 261 pass, 24 fail |
-| With `skip` | 264 pass. 14 are skipped because they need Go, and 7 because they need pytest |
+| Without `skip`, as before | 261 pass, 25 fail |
+| With `skip` | 264 pass. 15 are skipped because they need Go, and 7 because they need pytest |
 
 Three tests cover this. One runs a small sample. One compares the names that the tests use of `pytest`, `monkeypatch` and `capsys` with those that the stand-ins have. One starts every test of the file with an empty body, so a mark or a fixture that the stand-in does not know makes it fail. Five breaks of the runner were made one at a time, and each makes at least one of them fail: a test can catch the skip, a skip counts as a pass, it counts as a failure, its reason is lost, and the stand-in has no `skip`.
 
