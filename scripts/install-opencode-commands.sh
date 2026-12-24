@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 把本仓 OpenCode command 快捷入口安装到目标项目的 opencode.json。
-# 只合并 command 字段和缺失的 $schema；不写模型、MCP、权限、个人路径或密钥。
+# Install this repository's OpenCode command shortcuts into the opencode.json of a target project.
+# Merges only the command field and a missing $schema; it writes no model, MCP, permission, personal path or secret.
 
 set -euo pipefail
 
@@ -31,7 +31,7 @@ Default behavior:
 EOF
       exit 0
       ;;
-    *) echo "未知参数：$arg" >&2; exit 2 ;;
+    *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
 
@@ -45,7 +45,7 @@ else
 fi
 
 if [ ! -f "$SOURCE_CONFIG" ]; then
-  echo "未找到源配置：$SOURCE_CONFIG" >&2
+  echo "Source config not found: $SOURCE_CONFIG" >&2
   exit 1
 fi
 
@@ -84,8 +84,8 @@ if if_not_dict:
 
 conflicts = sorted(name for name in source_commands if name in target_commands and not force)
 if conflicts:
-    print("同名 command 已存在，未覆盖：" + ", ".join(conflicts), file=sys.stderr)
-    print("如确认要覆盖，请重跑并加 --force。", file=sys.stderr)
+    print("Commands with the same name already exist and were not overwritten: " + ", ".join(conflicts), file=sys.stderr)
+    print("To overwrite them, run this again with --force.", file=sys.stderr)
     raise SystemExit(3)
 
 if target_path.exists():
@@ -96,7 +96,7 @@ if target_path.exists():
         backup_path = target_path.with_name(target_path.name + f".bak.{suffix}.{counter}")
         counter += 1
     shutil.copy2(target_path, backup_path)
-    print(f"  ✔ 已备份：{backup_path}")
+    print(f"  ✔ Backed up: {backup_path}")
 
 added = []
 updated = []
@@ -110,10 +110,10 @@ for name, command in source_commands.items():
 target.setdefault("$schema", "https://opencode.ai/config.json")
 target_path.write_text(json.dumps(target, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-print(f"  ✔ 已写入：{target_path}")
-print("  ✔ 新增 command：" + (", ".join(added) if added else "无"))
+print(f"  ✔ Written: {target_path}")
+print("  ✔ Commands added: " + (", ".join(added) if added else "none"))
 if updated:
-    print("  ✔ 覆盖 command：" + ", ".join(updated))
+    print("  ✔ Commands overwritten: " + ", ".join(updated))
 PY
 
-echo "  ⓘ 重启 OpenCode 或在目标项目开新会话后生效。"
+echo "  ⓘ Restart OpenCode or open a new session in the target project for this to take effect."

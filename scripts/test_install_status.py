@@ -113,7 +113,7 @@ class SourceInstallStatusTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(self.destination().exists())
         self.assertFalse((self.home / ".agents").exists())
-        self.assertIn("未检测到 opencode CLI", result.stdout)
+        self.assertIn("opencode CLI not found", result.stdout)
 
     def test_explicit_agent_skills_without_opencode_syncs_only_compat_path(self):
         shutil.rmtree(self.repo / "packages")
@@ -133,7 +133,7 @@ class SourceInstallStatusTests(unittest.TestCase):
         result = self.run_install("install.sh", "--with-agent-skills")
         self.assertEqual(result.returncode, 42, result.stdout)
         self.assertIn("synthetic operation failure", result.stderr)
-        self.assertNotIn("完成。重启", result.stdout)
+        self.assertNotIn("Done. Restart", result.stdout)
         self.assertFalse(self.destination().exists())
         backups = list((self.home / ".agents/.ccl-skills-backup").rglob("SKILL.md"))
         self.assertEqual([path.read_text() for path in backups], ["old skill\n"])
@@ -174,7 +174,7 @@ class SourceInstallStatusTests(unittest.TestCase):
                 self.assertIn("synthetic host failure", result.stdout)
                 self.assertIn(operation, (self.root / "host-calls").read_text())
                 self.assertNotEqual(result.returncode, 0)
-                self.assertNotIn("完成。重启", result.stdout)
+                self.assertNotIn("Done. Restart", result.stdout)
                 self.assertIn("host output last line", result.stdout)
                 (self.bin / host).unlink()
 
@@ -193,7 +193,7 @@ class SourceInstallStatusTests(unittest.TestCase):
                     result = self.run_install("install-opencode.sh", *( ["--project"] if project else ["--no-agent"] ))
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(receipt.read_text(), "old receipt\n")
-                    self.assertNotIn("install manifest 已写入", result.stdout)
+                    self.assertNotIn("install manifest written", result.stdout)
                     (self.bin / "cp").unlink()
                     (self.bin / "cp").symlink_to(shutil.which("cp"))
 
@@ -202,7 +202,7 @@ class SourceInstallStatusTests(unittest.TestCase):
         self.fault_command("cp", "/source/skills/sample")
         result = self.run_install("install.sh")
         self.assertNotEqual(result.returncode, 0)
-        self.assertNotIn("完成。重启", result.stdout)
+        self.assertNotIn("Done. Restart", result.stdout)
 
     def test_manifest_write_failure_preserves_prior_receipt(self):
         receipt = self.destination() / "ccl-skills/install-manifest.json"
@@ -228,7 +228,7 @@ class SourceInstallStatusTests(unittest.TestCase):
         result = self.run_install("install.sh")
         self.assertEqual(result.returncode, 42)
         self.assertTrue((self.destination() / "ccl-skills/install-manifest.json").is_file())
-        self.assertIn("未回滚", result.stderr)
+        self.assertIn("were not rolled back", result.stderr)
 
     def test_explicit_cron_failure_is_not_success(self):
         self.fake_host("codex")
@@ -248,7 +248,7 @@ class SourceInstallStatusTests(unittest.TestCase):
         cron.chmod(0o700)
         result = self.run_install("install.sh", "--codex-cron")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("已装每日 9:00 cron", result.stdout)
+        self.assertIn("Installed the daily 9:00 cron job", result.stdout)
         entries = capture.read_text().splitlines()
         self.assertEqual(len(entries), 1)
         self.assertTrue(entries[0].startswith("0 9 * * * "))
@@ -521,7 +521,7 @@ esac
         self.fault_command("mv", "/.pending ")
         result = self.run_install("install-opencode.sh", "--no-agent")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("安装内容已更新，备份整理失败", result.stderr)
+        self.assertIn("The installed files were updated, but tidying the backups failed", result.stderr)
         self.assertEqual((root / ".pending/sample/SKILL.md").read_text(), original)
         self.assertEqual((older / "note").read_text(), "prior backup\n")
 
@@ -536,7 +536,7 @@ esac
         self.fault_command("rm", str(older))
         result = self.run_install("install-opencode.sh", "--no-agent")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("安装内容已更新，备份整理失败", result.stderr)
+        self.assertIn("The installed files were updated, but tidying the backups failed", result.stderr)
         self.assertFalse((root / ".pending").exists())
         completed = [path for path in root.iterdir() if path != older]
         self.assertEqual(len(completed), 1)

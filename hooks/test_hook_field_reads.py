@@ -15,7 +15,9 @@ design, so only its jq count and peak memory are compared; what it decides for
 odd payloads is pinned in test_merge_guard_grant.py. The expected results come from the
 pinned baseline ``788470c`` and live in ``test_hook_field_reads.expected.json``,
 so a shallow clone can run the test. Both sides run in the same sandbox layout,
-and the sandbox path is replaced by ``<T>`` before comparison.
+and the sandbox path is replaced by ``<T>`` before comparison. The baseline wrote
+its messages in Chinese, so each message is mapped back through ``TRANSLATED``
+first; only a whole message in its exact current wording is mapped.
 
 The test also counts jq processes for one ordinary payload per script. Each
 script must read its payload fields with one jq call, so the count must fall
@@ -64,6 +66,37 @@ STALL_SECONDS = 5
 # exec failure by the program's path, which depends on PATH order.
 BASH_DIAGNOSTIC_LINE = re.compile(r"(\.sh): line [0-9]+: (?:/[^:\s]*/)?")
 SECRET = "SECRETMARK"
+# The baseline wrote these messages in Chinese. (baseline text, current text); {} is a value.
+TRANSLATED = (
+    ("这条命令会跑一整组测试，已拦下，命令没有执行。全量通常由 CI 跑，本地按改动选用例：Go 用 "
+     "-run，pytest 用 -k 或文件路径，Node 与前端用文件路径或 --test-nam"
+     "e-pattern。仓库有 RUN= 这类入口时用它。\n确实要跑这一组时，在命令前写明原因再执行"
+     "：CCL_BROAD_TEST_REASON=user-request（用户要求）、ci-fai"
+     "lure（排查 CI 失败）、repo-wide（改动波及全仓）、repo-required（仓"
+     "库约定本地必跑）。",
+     "Blocked: this runs a whole group of tests. Nothing was run. CI usually runs the full set, "
+     "so run only the tests your change affects: -run for Go, -k or a file path for pytest, a "
+     "file path or --test-name-pattern for Node and front-end tests. If the repository has an "
+     "entry such as RUN=, use it.\nIf you do need the whole group, run the command again with "
+     "the reason in front: CCL_BROAD_TEST_REASON=user-request (the user asked for it), "
+     "ci-failure (investigating a CI failure), repo-wide (the change affects the whole "
+     "repository) or repo-required (the repository requires this run locally)."),
+    ("隔离闸：[{}] 标记为共享仓库（.worktree-only），禁止直接改主检出，与分支无关。"
+     "先建独立 worktree 再改：git worktree add -b <new-branch"
+     "> <path>，在 worktree 里编辑、提交、走 MR。（确需直接改请 /hooks 关"
+     "闭） 当前分支:",
+     "Edit-isolation guard: [{}] is a shared repository (.worktree-only), so its main checkout "
+     "must not be edited, whatever branch it is on. Create a worktree first: git worktree add "
+     "-b <new-branch> <path>. Edit and commit there, then open a pull request. (To edit here "
+     "anyway, the user can turn this guard off in /hooks.) Current branch: "),
+    ("并发隔离闸：[{}] 存在 {} 个活动 worktree（有并行开发），别直接改主检出——在对"
+     "应 worktree 里改，或新建：git worktree add -b <new-branc"
+     "h> <path>。（确需直接改请 /hooks 关闭） 当前分支:",
+     "Edit-isolation guard: [{}] has {} active worktree(s), so other work is in progress and "
+     "its main checkout must not be edited. Edit in the matching worktree, or create one: git "
+     "worktree add -b <new-branch> <path>. (To edit here anyway, the user can turn this guard "
+     "off in /hooks.) Current branch: "),
+)
 MISSING = object()
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
@@ -622,6 +655,27 @@ def peak_ratios(sb):
     return ratios
 
 
+def retext(text, pairs):
+    """Turn each message written as pairs[i][0] into pairs[i][1], keeping the values in {}.
+
+    Only a whole message in its exact wording is replaced, so any other change still differs."""
+    for old, new in pairs:
+        old, new = (json.dumps(part, ensure_ascii=False)[1:-1] for part in (old, new))
+        pattern = "(.*?)".join(re.escape(part) for part in old.split("{}"))
+        pieces = new.split("{}")
+        text = re.sub(pattern, lambda m: "".join(
+            piece + value for piece, value in zip(pieces, m.groups() + ("",))), text)
+    return text
+
+
+def baseline_text(result):
+    """The result with each translated message back in the baseline's wording."""
+    out = {k: baseline_text(v) if isinstance(v, dict) else v for k, v in result.items()}
+    if isinstance(out.get("stdout"), str):
+        out["stdout"] = retext(out["stdout"], [(new, old) for old, new in TRANSLATED])
+    return out
+
+
 def digest(result):
     return hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
 
@@ -783,7 +837,7 @@ def main():
         failures.append("case set differs: missing %s, extra %s" % (
             sorted(set(expected) - set(results))[:5], sorted(set(results) - set(expected))[:5]))
     for case_id in sorted(set(expected) & set(results)):
-        if digest(results[case_id]) != expected[case_id]:
+        if digest(baseline_text(results[case_id])) != expected[case_id]:
             failures.append("%s differs from %s\n  candidate: %s" % (
                 case_id, BASELINE, summary(results[case_id])))
     for case_id, result in sorted(results.items()):

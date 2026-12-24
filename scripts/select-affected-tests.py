@@ -858,7 +858,10 @@ HOOK_FILE_MAP: dict[str, tuple[str, ...]] = {
     "hooks/test_headless_background_stop.sh": ("hooks/test_headless_background_stop.sh",),
     "hooks/remind-post-merge-cleanup.sh": ("hooks/test_remind_post_merge_cleanup.sh",),
     "hooks/test_remind_post_merge_cleanup.sh": ("hooks/test_remind_post_merge_cleanup.sh",),
-    "hooks/remind-review-covers-head.sh": ("hooks/test_remind_review_covers_head.sh",),
+    "hooks/remind-review-covers-head.sh": (
+        "hooks/test_remind_review_covers_head.sh",
+        "skills/code-review/scripts/test_review_reliability.py",
+    ),
     "hooks/test_remind_review_covers_head.sh": ("hooks/test_remind_review_covers_head.sh",),
     "hooks/guard-broad-local-test.sh": ("hooks/test_guard_broad_local_test.sh",),
     "hooks/test_guard_broad_local_test.sh": ("hooks/test_guard_broad_local_test.sh",),

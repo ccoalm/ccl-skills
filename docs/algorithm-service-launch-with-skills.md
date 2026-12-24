@@ -1,91 +1,91 @@
-# 使用skill辅助算法服务上线手册
+# Using CCL Skills for an algorithm launch
 
-让 OpenCode、Codex 或 Claude 按 CCL Skills 协助产出算法服务上线材料，统一梳理产品目标、测评、测试、灰度、监控、回滚和复盘。
+Have OpenCode, Codex or Claude help you produce the material for launching an algorithm service with CCL Skills, and work through product goals, evaluation, testing, gradual rollout, monitoring, rollback and retrospective in one place.
 
-技能按门禁标准帮你核对上线证据；真实指标、eval、看板、回滚记录需你提供，技能本身不连线上监控。
+The skills check the launch evidence against the gates for you. You provide the real metrics, evals, dashboards and rollback records; the skills themselves do not connect to online monitoring.
 
-## 适用场景
+## When it fits
 
-| 场景 | 例子 | 首选入口 |
+| Situation | Example | Start with |
 |---|---|---|
-| 新能力算法 | 语音输入、首次新增某类智能能力 | `product-rd-workflow` |
-| 迭代算法 | 翻译、问答 QA、模型、prompt、检索、排序、后处理调整 | `product-rd-workflow` |
-| 多算法组合链路 | 意图识别、RAG、检索、排序、NL2SQL、Agent、总结等组合能力 | `product-rd-workflow` + `llm-inference-integration` + `testing-strategy` |
+| New algorithm capability | Voice input, or an intelligent capability added for the first time | `product-rd-workflow` |
+| Iteration of an algorithm | Changes to translation, question answering, a model, prompt, retrieval, ranking or post-processing | `product-rd-workflow` |
+| Combined chain of several algorithms | Intent recognition, RAG, retrieval, ranking, NL2SQL, agents, summaries and other combinations | `product-rd-workflow` + `llm-inference-integration` + `testing-strategy` |
 
-## 推荐技能顺序
+## Recommended order of skills
 
-| 步骤 | 技能 | 让它做什么 |
+| Step | Skill | What it does for you |
 |---|---|---|
-| 1 | `product-rd-workflow` | 定义产品目标、能力类型、业务效果基线、上线门禁和材料清单 |
-| 2 | `llm-inference-integration` | 处理 LLM、RAG、Agent、prompt、模型版本、评测、replay、shadow 和推理观测 |
-| 3 | `testing-strategy` | 决定模块级、链路级、产品级测试怎么验收 |
-| 4 | `platform-release-engineering` | 设计多版本实验、灰度、扩量、暂停、回滚和兜底 |
-| 5 | `platform-observability` | 设计指标、日志、trace、看板、告警和归因 |
-| 6 | `release-doc-writer` | 写上线文档正文：发布范围、变更清单、验证证据 |
-| 7 | `tighten-doc` | 材料定稿后的文字层：去废话、黑话和不可执行表达 |
-| 8 | `release-coordination` | 真要发这一版时的执行：上线范围确认、合主干、打 tag、生产构建、发布后收尾 |
-| 9 | `skill-extraction-workflow` | 上线后复盘，把可复用经验沉淀到正确技能或手册 |
+| 1 | `product-rd-workflow` | Defines the product goal, capability type, baseline of the business effect, launch gates and list of material |
+| 2 | `llm-inference-integration` | Handles LLM, RAG, agents, prompts, model versions, evaluation, replay, shadow and inference observability |
+| 3 | `testing-strategy` | Decides how to accept tests at module, chain and product level |
+| 4 | `platform-release-engineering` | Designs experiments with several versions, gradual rollout, expansion, pause, rollback and fallback |
+| 5 | `platform-observability` | Designs metrics, logs, traces, dashboards, alerts and attribution |
+| 6 | `release-doc-writer` | Writes the text of the launch document: release scope, list of changes, verification evidence |
+| 7 | `tighten-doc` | The text once the material is settled: removes filler, jargon and wording nobody can act on |
+| 8 | `release-coordination` | Runs the release when you really ship this version: confirm the launch scope, merge to the main branch, tag, production build, wrap-up after the release |
+| 9 | `skill-extraction-workflow` | The retrospective after launch: puts reusable experience into the right skill or handbook |
 
-如果任务只是问“这个改动风险多大、要跑哪些门禁”，先用 `feature-risk-router`。
+If the task only asks "how risky is this change, and which gates must it pass", start with `feature-risk-router`.
 
-## 可复制提问
+## Prompts to copy
 
-### 新能力算法
-
-```text
-使用 product-rd-workflow，基于产品文档、技术文档和代码，帮我梳理这个新算法能力的上线材料。
-请先判断产品定义三问、业务效果基线、自研与三方 ROI、行业/三方对比、算法效果指标、工程指标、测评数据集、多版本实验或灰度、监控和回滚是否齐全。
-不确定的链路节点标为待确认，不要编。
-```
-
-### 迭代算法
+### New algorithm capability
 
 ```text
-使用 product-rd-workflow + llm-inference-integration + testing-strategy，帮我评审这个算法迭代是否满足上线门禁。
-请检查新版本和老版本核心指标对比、业务指标是否不变差、测评数据集是否可信、组合链路是否端到端验收、灰度和回滚是否可执行。
+Use product-rd-workflow. From the product document, the technical document and the code, help me put together the launch material for this new algorithm capability.
+First judge whether these are complete: the three questions of the product definition, the baseline of the business effect, the ROI of building it and of a third party, the industry/third-party comparison, the metrics for the algorithm effect, the engineering metrics, the evaluation dataset, the experiment with several versions or gradual rollout, monitoring and rollback.
+Mark links in the chain you are not sure about as "to be confirmed"; do not make them up.
 ```
 
-### 多算法组合链路
+### Iteration of an algorithm
 
 ```text
-使用 product-rd-workflow，先核实真实产品链路和代码链路，再设计验收方案。
-这个能力由多个算法/策略/工具组成，请分别给出被改模块验收、上下游接口契约、端到端业务验收、版本归因、监控和回滚要求。
-未核实的模块不要写成固定真实链路。
+Use product-rd-workflow + llm-inference-integration + testing-strategy. Help me review whether this iteration of the algorithm meets the launch gates.
+Check the comparison of the core metrics of the new and old versions, whether the business metrics do not get worse, whether the evaluation dataset can be trusted, whether the combined chain is accepted end to end, and whether the gradual rollout and rollback can be carried out.
 ```
 
-### 文档优化
+### Combined chain of several algorithms
 
 ```text
-使用 tighten-doc 优化这份上线材料。
-保留决策、owner、阈值、门禁和风险，不要删实质要求；删除废话、重复、黑话和不可执行表达。
+Use product-rd-workflow. First verify the real product chain and the code chain, then design the acceptance.
+This capability consists of several algorithms/strategies/tools. For each, give the acceptance of the changed module, the upstream and downstream interface contracts, the end-to-end business acceptance, version attribution, and the monitoring and rollback requirements.
+Do not write a module you have not verified as part of the fixed real chain.
 ```
 
-### 复盘沉淀
+### Improving a document
 
 ```text
-使用 skill-extraction-workflow 总结这次算法上线过程的经验。
-同时检查失败、返工和稳定成功：先解释形成结果的机制，再判断现有内容应保持、合并、删除、移位还是新增，并更新到真正会在下次任务中起作用的 CCL Skill、手册或检查机制。
+Use tighten-doc to improve this launch material.
+Keep the decisions, owners, thresholds, gates and risks, and do not delete substantive requirements; delete filler, repetition, jargon and wording nobody can act on.
 ```
 
-## 执行门禁
+### Retrospective and lasting lessons
 
-正式要求以这些文件为准：
+```text
+Use skill-extraction-workflow to sum up what we learned from this algorithm launch.
+Look at failures, rework and stable successes together: first explain the mechanism behind the result, then judge whether existing content should be kept, merged, deleted, moved or added to, and update the CCL Skill, handbook or check that will really take effect in the next task.
+```
 
-| 材料 | 用途 |
+## Gates
+
+These files are the formal requirements:
+
+| Material | Purpose |
 |---|---|
-| [算法能力上线门禁 SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) | 产品定义、业务效果基线、新能力/迭代能力上线要求和一票否决项 |
-| [算法服务测评报告模板](../skills/product-rd-workflow/references/algorithm-launch-evaluation-report-template.md) | 测评报告必须填写的模块 |
-| [算法服务上线检查表](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) | 上线评审逐项确认材料、证据、状态和 owner |
-| [算法服务上线执行规范](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) | 多版本实验或灰度、组合链路、监控回滚、评测集治理和全量后运营 |
+| [Launch gate SOP for algorithm capabilities](../skills/product-rd-workflow/references/algorithm-launch-sop.md) | Product definition, baseline of the business effect, launch requirements for new capabilities and iterations, and the veto items |
+| [Evaluation report template](../skills/product-rd-workflow/references/algorithm-launch-evaluation-report-template.md) | The parts an evaluation report must fill in |
+| [Launch checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) | Material, evidence, status and owner, confirmed item by item in the launch review |
+| [Execution standard](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) | Experiments with several versions or gradual rollout, combined chains, monitoring and rollback, management of evaluation sets, and operation after full traffic |
 
-让 agent 辅助生成材料时，可以直接要求它"按上述正式门禁逐项检查，缺失项标为不可上线或待补齐"。
+When an agent helps you generate material, you can ask it directly to "check item by item against the formal gates above, and mark missing items as not ready to launch or to be completed".
 
-## 材料位置
+## Where the material lives
 
-| 材料 | 位置 |
+| Material | Place |
 |---|---|
-| 团队阅读入口 | `ccoalm/ccl-skills/docs/` |
-| 算法上线执行模板 | `ccoalm/ccl-skills/skills/product-rd-workflow/references/` |
-| 临时草稿和分析过程 | 各自的私有临时工作目录（不入仓库 docs/ 与 references/）|
+| Entry for the team to read | `ccoalm/ccl-skills/docs/` |
+| Templates for running an algorithm launch | `ccoalm/ccl-skills/skills/product-rd-workflow/references/` |
+| Temporary drafts and analysis | Your own private temporary directory (not in the repository's docs/ or references/) |
 
-[AI/Algorithm Launch Templates](../skills/product-rd-workflow/references/algorithm-launch-templates.md) 是上述 4 份门禁文件的索引入口；正式执行时先看它，再进入对应 SOP、报告模板、检查表和执行规范。
+[AI/Algorithm Launch Templates](../skills/product-rd-workflow/references/algorithm-launch-templates.md) is the index of the four gate files above. When you do a real launch, read it first, then go to the SOP, report template, checklist and execution standard.

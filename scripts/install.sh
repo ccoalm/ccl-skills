@@ -1,30 +1,34 @@
 #!/usr/bin/env bash
-# 一键安装 ccl-skills 多端入口（Claude Code + Codex plugin + OpenCode 原生 skills/plugin + Antigravity 原生插件），并默认开启自动更新。
+# Install ccl-skills for every detected host (Claude Code and Codex plugins, native OpenCode skills and plugin,
+# native Antigravity plugin) and turn on automatic updates by default.
 #
-# 用法：
-#   bash scripts/install.sh                      # 装 Claude/Codex plugin + OpenCode 原生 skills（不动 ~/.agents/skills）
-#   bash scripts/install.sh --codex-cron         # 额外给 Codex 装每日 cron 伪自动更新
-#   bash scripts/install.sh --with-agent-skills  # 额外同步已停更的 ~/.agents/skills 兼容路径（仅 Tabnine/Pi 等工具需要）
+# Usage:
+#   bash scripts/install.sh                      # Claude/Codex plugins + native OpenCode skills (leaves ~/.agents/skills alone)
+#   bash scripts/install.sh --codex-cron         # also install a daily cron job that stands in for Codex auto-update
+#   bash scripts/install.sh --with-agent-skills  # also sync the unmaintained ~/.agents/skills compatibility path (only tools such as Tabnine and Pi need it)
 #
-# 默认不再同步 ~/.agents/skills：该兼容路径已停更且不随 `make update` 刷新，
-# 默认装上只会留下会长期变旧、还可能盖过 ~/.config/opencode/skills 最新版的副本
-# （OpenCode 两个目录都扫，同名 skill 谁先解析用谁）。见 README「自动更新」。
+# ~/.agents/skills is no longer synced by default: that compatibility path is unmaintained and
+# `make update` does not refresh it, so installing it by default would leave a copy that goes stale
+# and can also win over the latest version in ~/.config/opencode/skills (OpenCode scans both
+# directories and uses whichever skill of the same name it resolves first).
 #
-# 各端自动更新能力不同：
-#   - Claude Code：原生支持。安装时配置 marketplace 的 autoUpdate。目录刷新后仍需核对实装版本。
-#   - Codex：无原生 auto-update。手动刷新用 `codex plugin marketplace upgrade && codex plugin add`
-#     （upgrade 刷快照、plugin add 装入拷贝）；传 --codex-cron 则装每日 cron 跑这两步（伪自动，改 crontab，自行决定）。
-#   - Antigravity：无自动更新。`make update` 跟随分发渠道，单独执行安装脚本使用当前检出。
-#     只替换本安装器装过的 ccl-skills 插件，其它来源的同名插件原样保留并报错退出。
-#   - Agent Skills（--with-agent-skills 时）：Tabnine/Pi 等读取 ~/.agents/skills；用
-#     `npx skills add <repo> --skill '*' -g -y` 安装/刷新，通常再重启对应工具或开新会话。
+# Automatic updates differ per host:
+#   - Claude Code: supported natively. The install sets autoUpdate on the marketplace. After the catalog refreshes, still check the installed version.
+#   - Codex: no native auto-update. Refresh by hand with `codex plugin marketplace upgrade && codex plugin add`
+#     (upgrade refreshes the snapshot, plugin add installs the copy). --codex-cron installs a daily cron job that
+#     runs both steps; it changes your crontab, so it is your choice.
+#   - Antigravity: no automatic update. `make update` follows the release channel; running the install script by
+#     itself uses the current checkout. It replaces only a ccl-skills plugin that this installer put there; a plugin
+#     of the same name from elsewhere is left as it is and the install exits with an error.
+#   - Agent Skills (with --with-agent-skills): Tabnine, Pi and similar tools read ~/.agents/skills. Install or refresh
+#     with `npx skills add <repo> --skill '*' -g -y`, then usually restart the tool or open a new session.
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 
-HTTP_URL="https://github.com/ccoalm/ccl-skills.git"   # Claude marketplace 只认 http(s)
-SSH_URL="https://github.com/ccoalm/ccl-skills.git"  # Codex marketplace 用 ssh
+HTTP_URL="https://github.com/ccoalm/ccl-skills.git"   # Claude marketplace accepts only http(s)
+SSH_URL="https://github.com/ccoalm/ccl-skills.git"  # used by the Codex marketplace
 MP="ccl-skills"
 PLUGIN="ccl-skills@ccl-skills"
 CODEX_CRON=0
@@ -34,22 +38,22 @@ for arg in "$@"; do
   case "$arg" in
     --codex-cron) CODEX_CRON=1 ;;
     --with-agent-skills) WITH_AGENT_SKILLS=1 ;;
-    *) echo "Unknown option: ${arg}（可用：--codex-cron --with-agent-skills）"; exit 2 ;;
+    *) echo "Unknown option: ${arg} (available: --codex-cron --with-agent-skills)"; exit 2 ;;
   esac
 done
 
 warn_legacy_links() {
-# ── 旧 symlink 提醒（plugin 与 symlink 二选一，避免重复加载）────────────────
-echo "检查旧 symlink"
+# ── Old symlink notice (use the plugin or the symlink, not both, or skills load twice) ──
+echo "Checking for old symlinks"
 found=0
 for base in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" "${CODEX_HOME:-$HOME/.codex}/skills"; do
   [ -d "$base" ] || continue
   for l in "$base"/*; do
     [ -L "$l" ] || continue
-    case "$(readlink "$l")" in *ccoalm/ccl-skills*) echo "  ⚠ 残留 symlink：$l"; found=1;; esac
+    case "$(readlink "$l")" in *ccoalm/ccl-skills*) echo "  ⚠ Leftover symlink: $l"; found=1;; esac
   done
 done
-[ "$found" = 1 ] && echo "  → Claude/Codex plugin 已接管，建议删掉上述 symlink（plugin 与 symlink 同装会重复加载）；不要删 OpenCode 自动读取的 ~/.agents/skills，也不要删 ~/.tabnine/agent/skills、~/.pi/agent/skills 这类指向 ~/.agents/skills 的工具消费 symlink。" || echo "  ✔ 无指向本仓库的旧 Claude/Codex symlink"
+[ "$found" = 1 ] && echo "  → The Claude/Codex plugin has taken over, so consider deleting the symlinks above (with both the plugin and a symlink, skills load twice). Do not delete ~/.agents/skills, which OpenCode reads automatically, or the symlinks that tools use to reach it, such as ~/.tabnine/agent/skills and ~/.pi/agent/skills." || echo "  ✔ No old Claude/Codex symlink points to this repository"
 
 }
 
@@ -75,51 +79,53 @@ record_failure() {
 
 # ── Claude Code ────────────────────────────────────────────────────────────
 if command -v claude >/dev/null 2>&1; then
-  note "[Claude] 注册 marketplace + 安装 + 开自动更新"
+  note "[Claude] Register the marketplace, install, turn on automatic updates"
   claude plugin marketplace add "$HTTP_URL" 2>&1 | tail -1 || record_failure "$?"
   settings="$HOME/.claude/settings.json"
   if command -v jq >/dev/null 2>&1 && [ -f "$settings" ]; then
-    # 写完整 extraKnownMarketplaces 条目（source + autoUpdate），开 Claude 原生自动更新。
-    # 必须含 source：`plugin marketplace add` 只写 ~/.claude/plugins/known_marketplaces.json，
-    # 不写 settings.json，所以这里只设 autoUpdate 会造出无 source 的非法条目，Claude 会
-    # 整个 settings.json 跳过（连 env/token 一起失效）。整条赋值（merge）自愈已坏的条目。
-    # 原子写：jq 输出到同目录临时文件，非空校验后再 mv 覆盖；jq 出错/输出为空都不动原 settings
-    # （避免 `> $settings` 先截断后失败把含 token 的 settings 写没）。
+    # Write the complete extraKnownMarketplaces entry (source + autoUpdate) to turn on Claude's native auto-update.
+    # source is required: `plugin marketplace add` writes only ~/.claude/plugins/known_marketplaces.json, not
+    # settings.json, so setting autoUpdate alone would create an invalid entry without a source, and Claude would
+    # skip the whole settings.json (its env and tokens stop working too). Assigning the whole entry (a merge) also
+    # repairs an entry that is already broken.
+    # Atomic write: jq writes to a temporary file in the same directory, which replaces the original with mv only
+    # after a non-empty check. If jq fails or prints nothing, the original settings stay as they are
+    # (`> $settings` would truncate first, and a later failure would lose settings that hold tokens).
     stmp="$(mktemp "${settings}.XXXXXX")"
-    # `if type=="object"` 守：settings 不是 JSON 对象（null/数组/标量/坏 JSON）就 error→不写，原文件不动。
+    # `if type=="object"` guard: if settings is not a JSON object (null, array, scalar or broken JSON), error out, write nothing and leave the file as it is.
     if jq --arg mp "$MP" --arg url "$HTTP_URL" \
          'if type=="object" then (.extraKnownMarketplaces[$mp] = ((.extraKnownMarketplaces[$mp] // {}) + {source:{source:"git",url:$url}, autoUpdate:true})) else error("settings not an object") end' \
          "$settings" > "$stmp" 2>/dev/null && [ -s "$stmp" ]; then
       mv "$stmp" "$settings" \
-        && echo "  ✔ settings.json: $MP marketplace(source+autoUpdate) 已写入"
+        && echo "  ✔ settings.json: $MP marketplace (source + autoUpdate) written"
     else
       rm -f "$stmp"
-      echo "  ⚠ settings.json 未自动写入（jq 出错或 settings 非 JSON 对象），原文件未动；手动补：extraKnownMarketplaces.$MP = {\"source\":{\"source\":\"git\",\"url\":\"$HTTP_URL\"},\"autoUpdate\":true}。"
+      echo "  ⚠ settings.json was not written automatically (jq failed, or settings is not a JSON object), and the file is unchanged. Add this by hand: extraKnownMarketplaces.$MP = {\"source\":{\"source\":\"git\",\"url\":\"$HTTP_URL\"},\"autoUpdate\":true}."
     fi
   else
-    echo "  ⚠ 未自动写（缺 jq 或无 settings.json）；手动加完整条目：extraKnownMarketplaces.$MP = {\"source\":{\"source\":\"git\",\"url\":\"$HTTP_URL\"},\"autoUpdate\":true}。只填 autoUpdate 会让整个 settings.json 失效（见 README 的 \"Install and update\" 段）。"
+    echo "  ⚠ Not written automatically (jq or settings.json is missing). Add the complete entry by hand: extraKnownMarketplaces.$MP = {\"source\":{\"source\":\"git\",\"url\":\"$HTTP_URL\"},\"autoUpdate\":true}. An entry with only autoUpdate makes the whole settings.json invalid."
   fi
   claude plugin install "$PLUGIN" 2>&1 | tail -1 || record_failure "$?"
 else
-  echo "[Claude] 未检测到 claude CLI，跳过"
+  echo "[Claude] claude CLI not found, skipped"
 fi
 
 # ── Codex ──────────────────────────────────────────────────────────────────
 if command -v codex >/dev/null 2>&1; then
-  note "[Codex] 注册 marketplace + 安装"
+  note "[Codex] Register the marketplace, install"
   codex plugin marketplace add "$SSH_URL" 2>&1 | tail -1 || record_failure "$?"
   codex plugin add "$PLUGIN" 2>&1 | tail -1 || record_failure "$?"
   if [ "$CODEX_CRON" = 1 ]; then
     python3 -I "$SCRIPT_DIR/stable-update.py" schedule || record_failure "$?"
   else
-    echo "  ⓘ Codex 手动刷新：make update"
-    echo "    想要伪自动：重跑本脚本加 --codex-cron（装每日 cron）。"
+    echo "  ⓘ Refresh Codex by hand: make update"
+    echo "    For daily updates, run this script again with --codex-cron (installs a daily cron job)."
   fi
 else
-  echo "[Codex] 未检测到 codex CLI，跳过"
+  echo "[Codex] codex CLI not found, skipped"
 fi
 
-# ── OpenCode 原生 skills/plugin（默认 --no-agent；--with-agent-skills 时才同步已停更的 ~/.agents/skills）
+# ── Native OpenCode skills/plugin (--no-agent by default; only --with-agent-skills syncs the unmaintained ~/.agents/skills)
 if command -v opencode >/dev/null 2>&1; then
   if [ "$WITH_AGENT_SKILLS" = 1 ]; then
     bash "$SCRIPT_DIR/install-opencode.sh" || record_failure "$?"
@@ -127,24 +133,24 @@ if command -v opencode >/dev/null 2>&1; then
     bash "$SCRIPT_DIR/install-opencode.sh" --no-agent || record_failure "$?"
   fi
 else
-  echo "[OpenCode] 未检测到 opencode CLI，跳过"
+  echo "[OpenCode] opencode CLI not found, skipped"
   if [ "$WITH_AGENT_SKILLS" = 1 ]; then
     bash "$SCRIPT_DIR/install-opencode.sh" --only-agent || record_failure "$?"
   fi
 fi
 
-# ── Antigravity 原生插件（.antigravity-plugin/plugin.json + 根 hooks.json）────
+# ── Native Antigravity plugin (.antigravity-plugin/plugin.json + root hooks.json) ────
 if command -v agy >/dev/null 2>&1; then
-  note "[Antigravity] 安装原生插件"
+  note "[Antigravity] Install the native plugin"
   bash "$SCRIPT_DIR/install-antigravity.sh" || record_failure "$?"
 else
-  echo "[Antigravity] 未检测到 agy CLI，跳过"
+  echo "[Antigravity] agy CLI not found, skipped"
 fi
 
 warn_legacy_links
 
 if [ "$INSTALL_STATUS" -ne 0 ]; then
-  echo "部分安装失败；已完成的安装未回滚。请查看上方错误后重试。" >&2
+  echo "Part of the install failed; the parts that finished were not rolled back. Read the errors above, then try again." >&2
   exit "$INSTALL_STATUS"
 fi
-note "完成。重启 Claude Code / Codex / OpenCode / Antigravity / Tabnine / Pi 等对应客户端使新技能生效。"
+note "Done. Restart the clients you use (Claude Code, Codex, OpenCode, Antigravity, Tabnine, Pi) so the new skills take effect."

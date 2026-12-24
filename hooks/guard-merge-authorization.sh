@@ -2,8 +2,8 @@
 # CCL merge guard runtime: split
 # PreToolUse guard — merge-authorization hard gate (Bash tool only).
 #
-# WHY: merge authorization used to be prose-only (bootstrap 硬纪律 1 /
-# worktree-isolation 合并执行协议). In a continuous commit→push→MR flow an
+# WHY: merge authorization used to be prose-only (the bootstrap rules and
+# the merge protocol in worktree-isolation). In a continuous commit→push→MR flow an
 # agent can slide past the prose and auto-merge to main. This guard is the
 # mechanical control at the firing moment: it DENIES merge-executing commands
 # so the agent must stop at the pending-review MR. It complements
@@ -176,7 +176,7 @@ deny() {
 merge_guard_grant() {
   local answer
   if ! command -v python3 >/dev/null 2>&1; then
-    deny "合并授权闸：登记和核对合并授权需要 python3，当前 PATH 里没有，命令未放行。"
+    deny "Blocked by the merge-authorization guard: the guard needs python3 to register and check merge authorizations, and python3 is not on PATH."
   fi
   answer=$(printf '%s' "$input" | python3 -I "$merge_guard_dir/merge-guard-grant.py" guard "$@" 2>/dev/null)
   case $? in
@@ -185,21 +185,21 @@ merge_guard_grant() {
        fi ;;
     3) [ "$*" = --merge ] || return 0 ;;   # a merge always needs a decision
   esac
-  deny "合并授权闸：授权记录核对失败，命令未放行。重试一次；仍失败时重新安装 ccl-skills 钩子。"
+  deny "Blocked by the merge-authorization guard: the authorization record could not be checked. Retry once. If it fails again, reinstall the ccl-skills hooks."
 }
 
-DENY_TEXT_GIT="合并授权闸：该命令会直接推进 main/默认分支（push/merge/pull 到默认分支）。会话合并授权不适用于这种形态——落地必须走 MR 流程（推送功能分支 → MR → 用户授权后平台合并）；人工确需直推可经 /hooks 关闭本闸。"
-# Same deny, accurate reason. This闸 reads the command TEXT, so a `-C`/--git-dir/
+DENY_TEXT_GIT="Blocked by the merge-authorization guard: this would update main or the default branch directly (by push, merge or pull), and a merge authorization from this session does not cover that. Push your feature branch, open a pull request, and merge it on the platform once the user has authorized the merge. A person who really needs to push directly can turn this guard off in /hooks."
+# Same deny, accurate reason. This guard reads the command TEXT, so a `-C`/--git-dir/
 # --work-tree target written as a shell variable cannot be expanded here; the branch
 # context then falls back to the cwd (fail-closed, because that unknown path may be
 # the default checkout). Tell the caller how to make it decidable instead of letting
 # them read it as "the gate is broken" — merging main INTO a feature worktree is
 # explicitly allowed, it just has to be legible.
-DENY_TEXT_GIT_UNRESOLVED="合并授权闸：命令用 -C/--git-dir/--work-tree 指向了另一个仓库，但目标路径写成了 shell 变量，本闸读的是命令文本、展开不了，因此无法确认它不是默认分支检出——按闭式失败处理。若这是「把 main 合进功能分支/worktree」（允许的形态），把目标写成**字面绝对路径**（git -C /abs/path/to/worktree merge origin/main），或直接 cd 进该 worktree 再执行；若确实要推进 main/默认分支，仍按 MR 流程走。"
-DENY_TEXT_AUTO="合并授权闸：该命令会开启 auto-merge / merge-when-pipeline-succeeds / 排队合并，或用 --admin 绕过平台检查。会话合并授权不适用于这些形态：执行必须一次性立即合并且不绕过检查（如 glab mr merge <iid> --repo https://host/group/repo --auto-merge=false --yes，见 worktree-isolation 合并执行协议）。"
-DENY_TEXT_MULTI="合并授权闸：同一条命令内检测到多个平台合并调用。每条命令只放行一个合并，拆开逐条执行；授权不受影响。"
-DENY_TEXT_HELP="合并授权闸：-h/--help 和其他参数写在一起，无法确认只是查看帮助。查看帮助时合并命令后面只写 --help（可接 2>&1 或管道），或用 glab help mr merge、gh help pr merge；正式合并时去掉帮助参数，授权不受影响。"
-DENY_TEXT_AMBIGUOUS="合并授权闸：检测到原始 HTTP 客户端、变更 method 的选项和 merge endpoint。API 合并一律不放行，请改用 gh pr merge 或 glab mr merge，并写明编号和仓库；授权不受影响。"
+DENY_TEXT_GIT_UNRESOLVED="Blocked by the merge-authorization guard: the path given to -C, --git-dir or --work-tree is a shell variable. The guard reads only the command text, so it cannot tell whether that path is a checkout of the default branch. If you are merging main into a feature branch or worktree, which is allowed, write the **literal absolute path** (git -C /abs/path/to/worktree merge origin/main) or cd into that worktree first. To update main or the default branch, go through a pull request."
+DENY_TEXT_AUTO="Blocked by the merge-authorization guard: this would turn on auto-merge (or merge-when-pipeline-succeeds), queue the merge, or skip the platform's checks with --admin. A merge authorization from this session does not cover any of these. Merge once, right away, with the checks in place, for example: glab mr merge <iid> --repo https://host/group/repo --auto-merge=false --yes (see the merge protocol in worktree-isolation/references/merge-and-teardown.md)."
+DENY_TEXT_MULTI="Blocked by the merge-authorization guard: this command merges more than once. Run one merge per command. The authorization still stands."
+DENY_TEXT_HELP="Blocked by the merge-authorization guard: -h or --help is mixed with other arguments, so this may not be just a help request. To read the help, put only --help after the merge command (2>&1 or a pipe may follow), or run glab help mr merge or gh help pr merge. To merge, remove the help flag. The authorization still stands."
+DENY_TEXT_AMBIGUOUS="Blocked by the merge-authorization guard: this looks like a merge through the API (an HTTP client, a method that changes data, and a merge endpoint), and API merges are never allowed. Use gh pr merge or glab mr merge, with the number and the repository. The authorization still stands."
 
 case "$cmd" in *ccl-merge-grant*) merge_guard_grant ;; esac
 
@@ -238,7 +238,7 @@ fi
 if printf '%s' "$masked" | grep -Eq '(^|[^[:alnum:]_-])git([^|;&]*[[:space:]])?(push|merge)([[:space:]]|$)'; then
   ensure_base_git_context
   if [ "$base_origin_exists" = 1 ] && [ -z "$base_default_branch" ]; then
-    printf '{"systemMessage":"⚠️ merge-authorization guard: 无法解析该仓的默认分支（origin/HEAD 未设置）；本闸按 main/master/dev/develop/trunk 兜底判定，其余名字的默认分支可能漏拦。修复：git remote set-head origin -a"}\n'
+    printf '{"systemMessage":"⚠️ merge-authorization guard: the default branch of this repository is unknown because origin/HEAD is not set. The guard protects main, master, dev, develop and trunk, so a default branch with another name may not be protected. To fix it: git remote set-head origin -a"}\n'
   fi
 fi
 

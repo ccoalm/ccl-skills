@@ -52,7 +52,7 @@ test -f "$TEST_HOME/.config/opencode/skills/code-review/SKILL.md"
 test -f "$compat_legacy/KEEP"
 find "$TEST_HOME/.config/opencode/.ccl-skills-backup/skills" \
   -path '*/claude-code-review/SKILL.md' -type f | grep -q .
-grep -q '保留未识别的同名目录' "$TEST_HOME/install.out"
+grep -q 'Kept an unrecognized directory with the same name' "$TEST_HOME/install.out"
 
 test ! -e "$native_root/go-microservice-architecture"
 test ! -e "$native_root/python-service-architecture"
@@ -68,7 +68,7 @@ find "$TEST_HOME/.agents/.ccl-skills-backup/skills" \
   -path '*/go-microservice-architecture/SKILL.md' -type f | grep -q .
 ! find "$TEST_HOME/.agents/.ccl-skills-backup/skills" \
   -path '*/python-service-architecture/*' | grep -q .
-grep -q '旧 go-microservice-architecture 已迁出 skill 扫描目录；现由 software-architecture 替代' "$TEST_HOME/install.out"
+grep -q 'The old go-microservice-architecture was moved out of the skill scan directory; software-architecture replaces it' "$TEST_HOME/install.out"
 
 # A second install over the migrated home is a no-op for the retired names: they
 # stay gone and the unrecognised directory is still left alone.
@@ -164,7 +164,7 @@ printf '%s\n' '---' 'name: my-architecture-notes' '---' '' 'Example frontmatter:
 : >"$fm_dir/references/architecture-playbook.md"
 HOME="$FM_HOME" bash "$REPO_ROOT/scripts/install-opencode.sh" --no-agent >"$FM_HOME/install.out"
 test -f "$fm_dir/SKILL.md"
-grep -q '保留未识别的同名目录' "$FM_HOME/install.out"
+grep -q 'Kept an unrecognized directory with the same name' "$FM_HOME/install.out"
 
 # A personal skill that declares the retired name and carries the marker file,
 # but whose SKILL.md is not a shipped version, is kept too.
@@ -174,7 +174,7 @@ printf '%s\n' '---' 'name: python-service-architecture' 'description: my own not
 : >"$same_dir/references/architecture-playbook.md"
 HOME="$FM_HOME" bash "$REPO_ROOT/scripts/install-opencode.sh" --no-agent >"$FM_HOME/install-same.out"
 test -f "$same_dir/SKILL.md"
-grep -q "保留未识别的同名目录：$same_dir" "$FM_HOME/install-same.out"
+grep -q "Kept an unrecognized directory with the same name: $same_dir" "$FM_HOME/install-same.out"
 
 # The FIRST name field decides even when it is empty: a later name line must
 # not turn an unnamed directory into a recognised one. The marker-proof row is

@@ -7,47 +7,47 @@
   "command": {
     "rd": {
       "description": "Plan or route product R&D work",
-      "template": "使用 product-rd-workflow 处理以下需求：$ARGUMENTS\n\n按产品意图、技能路由、质量门、验收证据和下一步顺序输出；若信息不足，先问最小必要问题。"
+      "template": "Use product-rd-workflow for this request: $ARGUMENTS\n\nCover, in this order: product intent, skill routing, quality gates, acceptance evidence and next steps. If information is missing, ask the smallest necessary question first. Reply in the user's language."
     },
     "risk": {
       "description": "Classify feature risk and gates",
-      "template": "使用 feature-risk-router 判断以下改动的风险和必跑门禁：$ARGUMENTS\n\n输出 risk tags、required gates、skippable gates、stop reasons、verification evidence。"
+      "template": "Use feature-risk-router to judge the risk of this change and the gates it must pass: $ARGUMENTS\n\nReport risk tags, required gates, skippable gates, stop reasons and verification evidence. Reply in the user's language."
     },
     "bug": {
       "description": "Diagnose a bug or failing test",
-      "template": "使用 defect-diagnosis 排查以下问题：$ARGUMENTS\n\n先读取一手失败证据，再复现、隔离、判断根因、提出修复和回归验证。"
+      "template": "Use defect-diagnosis to investigate this problem: $ARGUMENTS\n\nRead first-hand failure evidence first; then reproduce, isolate, determine the root cause, and propose a fix with regression verification. Reply in the user's language."
     },
     "test": {
       "description": "Design test strategy and coverage",
-      "template": "使用 testing-strategy 为以下需求或改动设计测试方案：$ARGUMENTS\n\n输出测试层选择、场景矩阵、fixture/mock 策略、CI gate、验证证据和阻塞项。"
+      "template": "Use testing-strategy to design the tests for this requirement or change: $ARGUMENTS\n\nReport the choice of test layers, a scenario matrix, the fixture/mock strategy, CI gates, verification evidence and blockers. Reply in the user's language."
     },
     "tc": {
       "description": "Generate or update structured test cases",
-      "template": "使用 test-artifact-management 处理以下测试用例任务：$ARGUMENTS\n\n先明确来源和风险矩阵，再生成/更新结构化 TC、自动化挂钩和报告同步方案。"
+      "template": "Use test-artifact-management for this test case task: $ARGUMENTS\n\nEstablish the sources and the risk matrix first; then create or update the structured TCs, the automation hooks and the plan for syncing reports. Reply in the user's language."
     },
     "retro": {
       "description": "Extract reusable lessons into skills",
-      "template": "使用 skill-extraction-workflow 复盘并沉淀以下经验：$ARGUMENTS\n\n先设 charter 和 RCA，再判断 keep / merge / discard / route，最后给出应更新的技能或引用。"
+      "template": "Use skill-extraction-workflow to review this experience and turn it into lasting lessons: $ARGUMENTS\n\nSet the charter and do the RCA first; then decide keep / merge / discard / route, and finish with the skills or references to update. Reply in the user's language."
     },
     "doc": {
       "description": "Tighten and polish documentation",
-      "template": "使用 tighten-doc 优化以下文档或文本：$ARGUMENTS\n\n保留事实和决策，删除废话、重复、AI 腔和不清晰结构；如实质未定，先说明需要 owner 决策。"
+      "template": "Use tighten-doc to improve this document or text: $ARGUMENTS\n\nKeep the facts and decisions; remove filler, repetition, AI-sounding phrasing and unclear structure. If the substance is not settled, first say what the owner needs to decide. Reply in the user's language."
     },
     "agent": {
       "description": "Plan agent delegation or parallel execution",
-      "template": "使用 multi-agent-delegation 评估并执行以下 agent 分工任务：$ARGUMENTS\n\n先判断是否值得委托或并行，明确每个 worker 的范围、owner skill、权限、验证和停止条件。"
+      "template": "Use multi-agent-delegation to assess and carry out this split of work between agents: $ARGUMENTS\n\nFirst decide whether delegating or running in parallel is worth it; then define each worker's scope, owner skill, permissions, verification and stop conditions. Reply in the user's language."
     },
     "ui": {
       "description": "Design or review product UI/UX",
-      "template": "使用 product-ui-ux-design 处理以下 UI/UX 任务：$ARGUMENTS\n\n覆盖用户路径、布局、交互、状态、可访问性、设计系统一致性和验收证据。"
+      "template": "Use product-ui-ux-design for this UI/UX task: $ARGUMENTS\n\nCover the user path, layout, interaction, states, accessibility, design system consistency and acceptance evidence. Reply in the user's language."
     },
     "check": {
       "description": "Run or explain ccl-skills gates",
-      "template": "按本仓门禁检查当前改动：$ARGUMENTS\n\n先说明将运行的验证，再运行 `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` 和 `git diff --check`；若不能运行，说明阻塞原因和替代证据。"
+      "template": "Check the current change against this repository's gates: $ARGUMENTS\n\nFirst say which checks you will run; then run `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` and `git diff --check`. If they cannot run, explain what blocks them and give alternative evidence. Reply in the user's language."
     },
     "update": {
       "description": "Refresh CCL skills for OpenCode",
-      "template": "刷新 OpenCode CCL 技能：$ARGUMENTS\n\n先判断安装方式：源仓安装则在 ccl-skills 仓库根目录 `git pull --ff-only` 后运行 `bash scripts/install-opencode.sh`（如用户传 `--project` 则保留参数）；npm 包安装则先运行 `ccl-skills update --host opencode` 预览，只有用户明确确认后才运行 `ccl-skills update --host opencode --yes`。完成后提示必须重启 OpenCode 或开新会话才会加载更新。"
+      "template": "Refresh the CCL skills for OpenCode: $ARGUMENTS\n\nFirst find out how they were installed. Installed from the source repository: in the root of the ccl-skills repository, run `git pull --ff-only`, then `bash scripts/install-opencode.sh` (keep `--project` if the user passed it). Installed from the npm package: run `ccl-skills update --host opencode` first as a preview, and run `ccl-skills update --host opencode --yes` only after the user explicitly confirms. When done, say that the update loads only after OpenCode is restarted or a new session is opened. Reply in the user's language."
     }
   }
 }

@@ -716,37 +716,37 @@ check "$ROOT/docs/feature-delivery-handbook.md" \
   "../skills/product-ui-ux-design/references/delivery-contract.md" \
   "feature delivery handbook canonical delivery-contract pointer"
 check "$ROOT/docs/feature-delivery-handbook.md" \
-  '后端 `python-service-dev` 记录导出 API 的 `producer_record`、不可变 binding' \
+  "the backend \`python-service-dev\` records the export API's \`producer_record\`, immutable binding" \
   "feature example returns the producer member"
 check "$ROOT/docs/feature-delivery-handbook.md" \
-  '测试 Phase 1：`testing-strategy` 引用完整 design/test/producer/client record 与 binding set' \
+  'Testing Phase 1: `testing-strategy` references the complete design/test/producer/client record and binding set' \
   "feature example runs testing Phase 1"
 check "$ROOT/docs/feature-delivery-handbook.md" \
-  '只有满足 canonical contract 的 `accepted + complete` 才能写完成' \
+  'Only `accepted + complete` that meets the canonical contract may be written as complete' \
   "feature example closes through the design verdict"
 check "$ROOT/docs/backend-dev-handbook.md" \
   '../skills/product-ui-ux-design/references/delivery-contract.md' \
   "backend handbook canonical delivery-contract pointer"
 check "$ROOT/docs/backend-dev-handbook.md" \
-  'Go/Python owner 回传自己的 `producer_record` 和不可变 binding' \
+  'The Go/Python owner returns its own `producer_record` and immutable binding' \
   "backend handbook producer/client return"
 check "$ROOT/docs/backend-dev-handbook.md" \
-  '记 `unknown-consumers`、缺口 owner/动作，只能 `pending + blocked`' \
+  'record `unknown-consumers` and the owner/action for the gap; only `pending + blocked` is possible' \
   "backend handbook unknown consumer fail-closed path"
 check "$ROOT/docs/backend-dev-handbook.md" \
-  'Phase 1 聚合集合判充分性，最后由设计 owner 给 verdict' \
+  'Phase 1 combines the set and judges sufficiency; the design owner gives the verdict last' \
   "backend handbook Phase 1 and design verdict"
 check "$ROOT/docs/llm-algorithm-handbook.md" \
   '../skills/product-ui-ux-design/references/delivery-contract.md' \
   "LLM handbook canonical delivery-contract pointer"
 check "$ROOT/docs/llm-algorithm-handbook.md" \
-  '`llm-inference-integration` 回传 prompt/model/tool 等 `producer_record` 与不可变 binding' \
+  '`llm-inference-integration` returns the `producer_record` for prompt/model/tool and so on, with an immutable binding' \
   "LLM handbook producer/client return"
 check "$ROOT/docs/llm-algorithm-handbook.md" \
-  '记 `unknown-consumers`、缺口 owner/动作，保持 `pending + blocked`' \
+  'record `unknown-consumers` and the owner/action for the gap, and stay `pending + blocked`' \
   "LLM handbook unknown consumer fail-closed path"
 check "$ROOT/docs/llm-algorithm-handbook.md" \
-  'Phase 1 聚合 design/test/producer/client 集合判充分性，设计 owner 再给 verdict' \
+  'Phase 1 combines the design/test/producer/client set and judges sufficiency; the design owner then gives the verdict' \
   "LLM handbook Phase 1 and design verdict"
 
 for owner in testing-strategy web-react-dev app-cross-platform-dev miniapp-product-dev terminal-cli-dev; do
@@ -807,25 +807,25 @@ check "$ROOT/docs/uiux-design-handbook.md" \
   '`design/test/producer/client-record set`' \
   "reader handbook names all execution record sets"
 check "$ROOT/docs/uiux-design-handbook.md" \
-  'reference 相对路径能实际解析、客户端首笔实现前的 `client_entry` 与完整回传，以及 producer 是否只指向 canonical universe/status' \
+  "that the relative paths in the references really resolve, that \`client_entry\` is written before the client's first implementation edit and the full return follows, and that producers only point to the canonical universe/status" \
   "reader handbook explains the cross-owner static gate"
 check "$ROOT/docs/client-dev-handbook.md" \
-  '先按 [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) 写 `client_entry`' \
+  'first writes `client_entry` as [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) describes' \
   "client handbook requires the pre-edit client entry"
 check "$ROOT/docs/client-dev-handbook.md" \
-  '实跑后回传完整 canonical client member' \
+  'After the real run it returns the complete canonical client member' \
   "client handbook requires the complete client return"
 check "$ROOT/docs/uiux-design-handbook.md" \
-  "所有影响结果的 ignored path/mode/type/content" \
+  "the path/mode/type/content of every ignored file that affects the result" \
   "reader handbook binds ignored result-affecting inputs"
 check "$ROOT/docs/uiux-design-handbook.md" \
-  'Phase 1 明确为 `sufficient`、没有 required evidence gap' \
+  'Phase 1 is explicitly `sufficient` with no required evidence gap' \
   "reader handbook prevents insufficient accepted+complete"
 check "$ROOT/docs/testing-handbook.md" \
-  'Phase 1 为 `sufficient` 且没有 required evidence gap' \
+  'Phase 1 is `sufficient` with no required evidence gap' \
   "testing handbook prevents insufficient accepted+complete"
 check "$ROOT/docs/testing-handbook.md" \
-  '缺 `client_entry`、client member 不完整' \
+  'A missing `client_entry` or an incomplete client member blocks' \
   "testing handbook blocks an incomplete client handoff"
 
 if ! stage_order_valid "$CONTRACT"; then
@@ -1111,7 +1111,7 @@ if ! all_design_references_no_parallel_completion; then
   fail=1
 fi
 check "$ROOT/docs/client-dev-handbook.md" \
-  "组件语义、无障碍/焦点/键盘" \
+  "component semantics, accessibility/focus/keyboard" \
   "non-rendered classification includes interaction semantics"
 check "$PRODUCT_DESIGN_ROUTE" \
   "A clearly labeled review-only draft MR may carry the revised bound candidate" \

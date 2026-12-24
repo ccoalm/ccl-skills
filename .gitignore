@@ -2,7 +2,7 @@
 # Live alongside skill source for convenience; not pushed to shared remote.
 _local/
 
-# Claude Code 本地状态（settings.local.json / scheduled_tasks.lock 等），各人各机不入库
+# Local Claude Code state (settings.local.json, scheduled_tasks.lock and so on); it differs per person and machine, so it is not committed
 .claude/
 
 # Python bytecode caches
@@ -40,7 +40,7 @@ eval/skill-effectiveness/out/
 .work/
 
 # Dual-track review/challenge lane raw output (per-chain round*-review.json /
-# round*-challenge.json), referenced by specs as per-checkout 留档. Kept out of
+# round*-challenge.json), referenced by specs as per-checkout records. Kept out of
 # the tree: lane output quotes local paths and raw model responses; the durable
 # sanitized evidence is committed under eval/evidence/<round>/ instead.
 .review-evidence/

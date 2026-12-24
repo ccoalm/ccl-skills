@@ -1,213 +1,215 @@
-# 空仓初始化手册：按栈调 skill 的顺序清单
+# Setting up an empty repository: which skills to call, in what order
 
-从空 Git 仓到"可开发 + 飞书已接 + CI 反写就绪"的端到端 skill 调用顺序。覆盖 Python (FastAPI/Django/Flask) 和 Node（含 Vite 变体）。
+The order of skill calls that takes an empty Git repository to "ready for development + connected to Feishu + CI ready to write back". It covers Python (FastAPI/Django/Flask) and Node (including the Vite variant).
 
-不替代 [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md)——本文是机械顺序清单；遇到"做不做、怎么拆"的决策仍走 product-rd-workflow。每步标了"必须 / 推荐 / 可选"，按需取舍。
+It does not replace [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md). This page is a mechanical checklist; decisions such as "should we do this, and how do we split it" still go through product-rd-workflow. Each step is marked required, recommended or optional, so take what you need.
 
-## 按角色找
+## Find your part by role
 
-| 你是谁 | 看哪段 |
+| Who you are | What to read |
 |---|---|
-| 新仓 Day 1 落地 | [流程总览](#流程总览) → [Python](#python-仓-7-步) 或 [Node](#node-仓-7-步) |
-| 想知道哪些是"通用前置" | [Phase 0 通用前置](#phase-0通用前置与栈无关) |
-| 想知道为什么没列某个 skill | [明确不在 init 范围](#明确不在-init-范围的-skill) |
-| Vite 项目跟普通 Node 的差异 | [Vite 变体补丁](#vite-变体补丁) |
+| Day 1 of a new repository | [The flow at a glance](#the-flow-at-a-glance) → [Python](#python-repository-6-steps) or [Node](#node-repository-6-steps) |
+| You want to know which steps every stack needs | [Phase 0](#phase-0-common-setup-for-every-stack) |
+| You want to know why a skill is not listed | [Skills left out of the setup on purpose](#skills-left-out-of-the-setup-on-purpose) |
+| How a Vite project differs from plain Node | [The Vite variant](#the-vite-variant) |
 
 ---
 
-## 流程总览
+## The flow at a glance
 
 ```
-┌── Phase 0：通用前置（不分栈，1 次性） ────────────────┐
-│  worktree-isolation → agents-file-coverage-gate            │
-│  → product-rd-workflow（charter / AC）               │
+┌── Phase 0: common setup (every stack, once) ─────────┐
+│  worktree-isolation → agents-file-coverage-gate      │
+│  → product-rd-workflow (charter / AC)                │
 └──────────────────────────────────────────────────────┘
                           ↓
-┌── Phase 1：栈骨架（python OR node） ─────────────────┐
-│  python: software-architecture                        │
-│          → python-service-dev                         │
-│  node:   nodejs-service-dev / web-react-dev /         │
-│          app-cross-platform-dev / miniapp-product-dev │
-│          / terminal-cli-dev（依实际选一）             │
-│          TypeScript 另加 typescript-dev               │
+┌── Phase 1: stack skeleton (python OR node) ──────────┐
+│  python: software-architecture                       │
+│          → python-service-dev                        │
+│  node:   nodejs-service-dev / web-react-dev /        │
+│          app-cross-platform-dev / miniapp-product-dev│
+│          / terminal-cli-dev (pick the one that fits) │
+│          with TypeScript, also typescript-dev        │
 └──────────────────────────────────────────────────────┘
                           ↓
-┌── Phase 2：测试 ─────────────────────────────────────┐
-│  testing-strategy → test-artifact-management                  │
+┌── Phase 2: testing ──────────────────────────────────┐
+│  testing-strategy → test-artifact-management         │
 └──────────────────────────────────────────────────────┘
                           ↓
-┌── Phase 3：测试用例飞书交付 ─────────────────────────┐
-│  test-artifact-management 初始化/复用测试用例 Base（lark-base）│
-│  → 按需接报告与 CI；其他飞书资源按需创建              │
+┌── Phase 3: test cases in Feishu ─────────────────────┐
+│  test-artifact-management sets up or reuses          │
+│  the test case Base (lark-base)                      │
+│  → connect reports and CI as needed; create other    │
+│    Feishu resources only when needed                 │
 └──────────────────────────────────────────────────────┘
                           ↓
-┌── Phase 4：发布与可观测（可延迟） ───────────────────┐
+┌── Phase 4: release and observability (can wait) ─────┐
 │  platform-release-engineering                        │
 │  + platform-observability                            │
 │  + feature-risk-router                               │
 └──────────────────────────────────────────────────────┘
 ```
 
-每个 Phase 的 skill 显式点名调用：
+In each phase, call the skill by name:
 
 ```
-使用 <skill-name> 帮我 ...
+Use <skill-name> to ...
 ```
 
 ---
 
-## Phase 0：通用前置（与栈无关）
+## Phase 0: common setup for every stack
 
-保证不在 main 上直接改、每个目录都有 AGENTS.md、新需求先走 charter。
+This makes sure that nobody edits main directly, every directory has an AGENTS.md, and a new requirement starts from a charter.
 
-| 步 | Skill | 何时跑 | 必要性 | 怎么调 |
+| Step | Skill | When | Needed | How to call it |
 |---|---|---|---|---|
-| 0.1 | [`worktree-isolation`](../skills/worktree-isolation/SKILL.md) | 仓建好的第一刻 | **必须** | "使用 worktree-isolation 给当前仓建一个功能分支 worktree" |
-| 0.2 | [`agents-file-coverage-gate`](../skills/agents-file-coverage-gate/SKILL.md) | worktree 建好后 | **必须** | "使用 agents-file-coverage-gate 给本仓 init AGENTS.md 覆盖" |
-| 0.3 | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | 第一个真实需求来时 | **推荐** | "使用 product-rd-workflow 规划这个新项目，列出 charter / AC / 技能路由" |
+| 0.1 | [`worktree-isolation`](../skills/worktree-isolation/SKILL.md) | As soon as the repository exists | **Required** | "Use worktree-isolation to create a feature branch worktree for this repository" |
+| 0.2 | [`agents-file-coverage-gate`](../skills/agents-file-coverage-gate/SKILL.md) | Once the worktree exists | **Required** | "Use agents-file-coverage-gate to set up AGENTS.md coverage in this repository" |
+| 0.3 | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | When the first real requirement arrives | **Recommended** | "Use product-rd-workflow to plan this new project: list the charter, the AC and the skill routing" |
 
-0.3 在写第一行业务代码前必须跑——它产出 AC、产物路由、风险标签，给后面所有 skill 用。
+Run 0.3 before the first line of business code. It produces the AC, the routing of work products and the risk tags that every later skill uses.
 
 ---
 
-## Python 仓（6 步）
+## Python repository (6 steps)
 
-目标产物 = 可跑的 FastAPI（或同类）后端，含 pytest，能 CI 反写飞书测试报告。前置：Phase 0 已完成。
+Target: a FastAPI (or similar) backend that runs, with pytest, whose CI can write test reports back to Feishu. Before you start: Phase 0 is done.
 
-| 步 | Skill | 跑什么 | 产物 | 必要性 |
+| Step | Skill | What to do | Product | Needed |
 |---|---|---|---|---|
-| P1 | [`software-architecture`](../skills/software-architecture/SKILL.md) | 定服务边界、分层、DB/queue 选型 | 架构 Doc / `docs/architecture.md` | 推荐 |
-| P2 | [`python-service-dev`](../skills/python-service-dev/SKILL.md) | 搭骨架：`pyproject.toml`、`uv` 或 `poetry`、入口、第一个 endpoint、`pytest` 配置 | 仓内代码 | **必须** |
-| P3 | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | 定测试层（unit / integration / e2e）+ fixture 策略 + CI gate | 测试方案 | **必须** |
-| P4 | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | 建 `test/cases/`，初始化/复用测试用例 Base，接 `tc()` 与报告/CI 模板 | 用例 Base、`test/cases/`、报告配置 | **必须**（要用例管理） |
-| P5 | `lark-wiki` / `lark-base` | 仅按真实需求创建其他 Wiki 节点或业务表 | 请求指定的飞书资源 | 可选 |
-| P6 | 人工配置与写入 canary | CI secret、目标 Base 文档应用权限、只读 preflight、授权 one-shot CI 写回 | — | 使用 CI 反写时必须 |
+| P1 | [`software-architecture`](../skills/software-architecture/SKILL.md) | Decide service boundaries, layers, DB and queue | Architecture Doc / `docs/architecture.md` | Recommended |
+| P2 | [`python-service-dev`](../skills/python-service-dev/SKILL.md) | Build the skeleton: `pyproject.toml`, `uv` or `poetry`, the entry point, the first endpoint, the `pytest` configuration | Code in the repository | **Required** |
+| P3 | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | Decide test layers (unit / integration / e2e) + fixture strategy + CI gate | Test plan | **Required** |
+| P4 | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | Create `test/cases/`, set up or reuse the test case Base, connect `tc()` and the report/CI templates | Case Base, `test/cases/`, report configuration | **Required** (if you manage cases) |
+| P5 | `lark-wiki` / `lark-base` | Create other Wiki nodes or business tables only for a real need | The Feishu resources you asked for | Optional |
+| P6 | Manual setup and a write canary | CI secrets, document app permission on the target Base, a read-only preflight, one authorized one-shot CI write-back | — | Required if CI writes back |
 
-### 调用脚本（Python 仓）
+### Prompts (Python repository)
 
 ```bash
 # Phase 0
-"使用 worktree-isolation 给 <repo> 建 feature/<owner>/init 分支 worktree"
-"使用 agents-file-coverage-gate 给 <repo> --check 后 --fix 缺失"
+"Use worktree-isolation to create a feature/<owner>/init branch worktree for <repo>"
+"Use agents-file-coverage-gate on <repo>: --check first, then --fix what is missing"
 
 # Phase 1
-"使用 software-architecture 设计 <product> 的服务边界"
-"使用 python-service-dev 用 FastAPI 搭一个最小可跑骨架，含 pytest 和 uv"
+"Use software-architecture to design the service boundaries of <product>"
+"Use python-service-dev to build a minimal FastAPI skeleton that runs, with pytest and uv"
 
 # Phase 2
-"使用 testing-strategy 给本仓定测试方案"
-"使用 test-artifact-management 接 tc 辅助库到 test/"
+"Use testing-strategy to decide the test plan for this repository"
+"Use test-artifact-management to connect the tc helper library in test/"
 
 # Phase 3
-"使用 test-artifact-management 为 <repo> 初始化或复用测试用例 Base，并配置 Python 报告/CI 链路"
-"仅在确有需要时，用 lark-wiki / lark-base 创建指定的其他飞书资源"
+"Use test-artifact-management to set up or reuse the test case Base for <repo>, and configure the Python report/CI flow"
+"Only if it is really needed, use lark-wiki / lark-base to create the other Feishu resources I name"
 ```
 
-测试用例表结构和写回按 [`bitable-setup`](../skills/test-artifact-management/references/bitable-setup.md) 收口；通用飞书资源不做整套预建。
+[`bitable-setup`](../skills/test-artifact-management/references/bitable-setup.md) settles the structure of the test case table and the write-back. General Feishu resources are not created as a set in advance.
 
 ---
 
-## Node 仓（6 步）
+## Node repository (6 steps)
 
-目标产物 = 可跑的 Node 客户端（React/Vue/小程序/CLI），含 vitest 或 node-test，能 CI 反写飞书测试报告。前置：Phase 0 已完成。
+Target: a Node client (React/Vue/mini-program/CLI) that runs, with vitest or node-test, whose CI can write test reports back to Feishu. Before you start: Phase 0 is done.
 
-### 选择 Phase 1 的 owner skill
+### Choose the owner skill for Phase 1
 
-Node 范畴大，按你做的东西分：
+Node covers a lot, so choose by what you are building:
 
-| 你做的是 | Phase 1 owner skill |
+| You are building | Phase 1 owner skill |
 |---|---|
-| Node.js 服务 / worker / 命令行工具 | [`nodejs-service-dev`](../skills/nodejs-service-dev/SKILL.md) |
+| A Node.js service / worker / command-line tool | [`nodejs-service-dev`](../skills/nodejs-service-dev/SKILL.md) |
 | React Web / SSR / Next.js | [`web-react-dev`](../skills/web-react-dev/SKILL.md) |
-| Vue / Svelte 等其它 web | [`web-react-dev`](../skills/web-react-dev/SKILL.md)（暂归入 web 系；语法差异自行映射） |
-| Flutter / RN / 原生 App | [`app-cross-platform-dev`](../skills/app-cross-platform-dev/SKILL.md) |
-| Taro / 微信/支付宝/抖音小程序 | [`miniapp-product-dev`](../skills/miniapp-product-dev/SKILL.md) |
-| 终端 / TUI，或命令行的参数、帮助与输出契约 | [`terminal-cli-dev`](../skills/terminal-cli-dev/SKILL.md) |
+| Vue / Svelte or another web framework | [`web-react-dev`](../skills/web-react-dev/SKILL.md) (kept with the web family for now; map the syntax differences yourself) |
+| Flutter / RN / native app | [`app-cross-platform-dev`](../skills/app-cross-platform-dev/SKILL.md) |
+| Taro / WeChat, Alipay or Douyin mini-program | [`miniapp-product-dev`](../skills/miniapp-product-dev/SKILL.md) |
+| Terminal / TUI, or the arguments, help and output contract of a command line | [`terminal-cli-dev`](../skills/terminal-cli-dev/SKILL.md) |
 
-用 TypeScript 写时，类型、tsconfig 和类型检查另加载 [`typescript-dev`](../skills/typescript-dev/SKILL.md)，和上表的技能一起用。
+With TypeScript, also load [`typescript-dev`](../skills/typescript-dev/SKILL.md) for types, tsconfig and type checking, together with the skill from the table.
 
-### 步骤
+### Steps
 
-| 步 | Skill | 跑什么 | 产物 | 必要性 |
+| Step | Skill | What to do | Product | Needed |
 |---|---|---|---|---|
-| N1 | Phase 1 owner（见上） | 定路由、状态、API/数据、构建 | 架构 + 骨架 | 推荐 |
-| N2 | 同上 | 搭骨架：`package.json`、vitest/jest、`tsconfig` 等 | 仓内代码 | **必须** |
-| N3 | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | 定测试层 + 浏览器/设备自动化 | 测试方案 | **必须** |
-| N4 | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | 建 `test/cases/`，初始化/复用测试用例 Base，接 `tc()` 与报告/CI 模板 | 用例 Base、`test/cases/`、报告配置 | **必须**（要用例管理） |
-| N5 | `lark-wiki` / `lark-base` | 仅按真实需求创建其他 Wiki 节点或业务表 | 请求指定的飞书资源 | 可选 |
-| N6 | 人工配置 | CI secret、目标 Base 文档应用权限、本机干跑 | — | 使用 CI 反写时必须 |
+| N1 | The Phase 1 owner (above) | Decide routes, state, API/data and build | Architecture + skeleton | Recommended |
+| N2 | Same | Build the skeleton: `package.json`, vitest/jest, `tsconfig` and so on | Code in the repository | **Required** |
+| N3 | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | Decide test layers + browser/device automation | Test plan | **Required** |
+| N4 | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | Create `test/cases/`, set up or reuse the test case Base, connect `tc()` and the report/CI templates | Case Base, `test/cases/`, report configuration | **Required** (if you manage cases) |
+| N5 | `lark-wiki` / `lark-base` | Create other Wiki nodes or business tables only for a real need | The Feishu resources you asked for | Optional |
+| N6 | Manual setup | CI secrets, document app permission on the target Base, a dry run on your machine | — | Required if CI writes back |
 
-### 调用脚本（Node 仓）
+### Prompts (Node repository)
 
 ```bash
 # Phase 0
-"使用 worktree-isolation ..."
-"使用 agents-file-coverage-gate ..."
+"Use worktree-isolation ..."
+"Use agents-file-coverage-gate ..."
 
-# Phase 1（按你的客户端类型选）
-"使用 web-react-dev 用 Vite + React + vitest 搭一个最小可跑骨架"
-# 或
-"使用 miniapp-product-dev 用 Taro 搭一个微信小程序骨架"
+# Phase 1 (choose by the kind of client)
+"Use web-react-dev to build a minimal skeleton that runs with Vite + React + vitest"
+# or
+"Use miniapp-product-dev to build a WeChat mini-program skeleton with Taro"
 
 # Phase 2
-"使用 testing-strategy ..."
-"使用 test-artifact-management ..."
+"Use testing-strategy ..."
+"Use test-artifact-management ..."
 
 # Phase 3
-"使用 test-artifact-management 为 <repo> 初始化或复用测试用例 Base，并配置 Node 报告/CI 链路"
-"仅在确有需要时，用 lark-wiki / lark-base 创建指定的其他飞书资源"
+"Use test-artifact-management to set up or reuse the test case Base for <repo>, and configure the Node report/CI flow"
+"Only if it is really needed, use lark-wiki / lark-base to create the other Feishu resources I name"
 ```
 
 ---
 
-## Vite 变体补丁
+## The Vite variant
 
-Vite 是 Node 的一种构建链，不是独立栈。Node 流程的"测试命令"换成 Vite 习惯即可。
+Vite is a build chain for Node, not a separate stack. In the Node flow, only switch the test commands to what Vite uses.
 
-| 项 | 普通 Node（小程序等） | Vite 项目（React/Vue Web） |
+| Item | Plain Node (mini-programs and others) | Vite project (React/Vue Web) |
 |---|---|---|
-| 跑测命令 | `node --test ...` 或 `jest` | `npx vitest run` |
-| JUnit 输出 | `--test-reporter=junit --test-reporter-destination=test/results/junit.xml` | `--reporter=junit --outputFile=test/results/junit.xml` |
-| `package.json` scripts | 目标仓实际测试命令 | Vite 项目使用 `npx vitest run --reporter=junit --outputFile=...` |
-| `.gitlab-ci.yml` | `test-artifact-management` CI 模板中的测试步骤 | 按同一 vitest 命令调整 |
-| 依赖装命令 | `npm ci` | `npm ci`（或 `pnpm install --frozen-lockfile`） |
+| Test command | `node --test ...` or `jest` | `npx vitest run` |
+| JUnit output | `--test-reporter=junit --test-reporter-destination=test/results/junit.xml` | `--reporter=junit --outputFile=test/results/junit.xml` |
+| `package.json` scripts | The target repository's real test command | A Vite project uses `npx vitest run --reporter=junit --outputFile=...` |
+| `.gitlab-ci.yml` | The test step in the `test-artifact-management` CI template | Adjusted to the same vitest command |
+| Install dependencies | `npm ci` | `npm ci` (or `pnpm install --frozen-lockfile`) |
 
-`test-artifact-management` 提供通用报告/CI 模板；目标仓若使用 Vite/vitest，必须按本仓实际命令审查并合并 `.gitlab-ci.yml` 与 `package.json`，不能照搬示例命令。
+`test-artifact-management` provides general report/CI templates. If the target repository uses Vite/vitest, review and merge `.gitlab-ci.yml` and `package.json` against the repository's real commands; do not copy the example commands as they are.
 
 ---
 
-## 明确不在 init 范围的 skill
+## Skills left out of the setup on purpose
 
-| Skill | 为什么不在 init 范围 | 什么时候才用 |
+| Skill | Why it is not part of the setup | When you will use it |
 |---|---|---|
-| [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md) | 没业务代码就没 bug 可修 | 第一个真实 bug |
-| [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) | 没具体改动就没风险标 | 第一个有风险特性 |
-| [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) | 没东西可发 | 第一次提测 |
-| [`platform-observability`](../skills/platform-observability/SKILL.md) | 没业务流量没指标 | 上线前补可观测 |
-| [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) | 单服务时不需要 | 第一次跨服务调用 |
-| [`llm-inference-integration`](../skills/llm-inference-integration/SKILL.md) | 跟 LLM/RAG 无关的仓不用 | 接 LLM 时 |
-| [`tighten-doc`](../skills/tighten-doc/SKILL.md) | 没文档可润色 | 写第一份正式文档 |
-| [`product-ui-ux-design`](../skills/product-ui-ux-design/SKILL.md) | 没 UI 可设计 | 第一个用户可见界面 |
-| [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md) | 元能力，触发式自动加载 | agent 多任务并发时 |
-| [`code-review`](../skills/code-review/SKILL.md) | 没代码可 review | 第一次 review 时 |
-| [`skill-extraction-workflow`](../skills/skill-extraction-workflow/SKILL.md) | 没经验可沉淀 | 复盘 / 沉淀时 |
+| [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md) | No business code, so no bug to fix | The first real bug |
+| [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) | No concrete change, so no risk to tag | The first feature that carries risk |
+| [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) | Nothing to release | The first test handoff |
+| [`platform-observability`](../skills/platform-observability/SKILL.md) | No business traffic, so no metrics | Before launch, to add observability |
+| [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) | Not needed for a single service | The first call to another service |
+| [`llm-inference-integration`](../skills/llm-inference-integration/SKILL.md) | Not for repositories without LLM/RAG | When you connect an LLM |
+| [`tighten-doc`](../skills/tighten-doc/SKILL.md) | No document to edit | The first formal document |
+| [`product-ui-ux-design`](../skills/product-ui-ux-design/SKILL.md) | No UI to design | The first interface users can see |
+| [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md) | A supporting capability that loads when triggered | When agents work on several tasks at once |
+| [`code-review`](../skills/code-review/SKILL.md) | No code to review | The first review |
+| [`skill-extraction-workflow`](../skills/skill-extraction-workflow/SKILL.md) | No experience to capture yet | A retrospective, or lessons to keep |
 
 ---
 
-## 检查每一步是否真的完成
+## Check that each step is really done
 
-每个 skill 都有自检命令，串成一条 verify 链：
+Every skill has commands to check itself. Joined together, they make a verification chain:
 
 ```bash
 # Phase 0
 bash skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh --repo .
-git worktree list | head      # 应有非 main worktree
+git worktree list | head      # should show a worktree that is not main
 
-# Phase 1 (Python 例子)
+# Phase 1 (Python example)
 uv run python -c "import <your_pkg>; print('ok')"
 uv run --group dev python -m pytest tests/ -q
 
-# Phase 1 (Node 例子)
+# Phase 1 (Node example)
 npm ci && npm test
 
 # Phase 3
@@ -219,58 +221,58 @@ TABLE_ID=$(python3 -c 'import json; print(json.load(open("test/.report-config.js
 lark-cli base +record-list --base-token "$BASE_TOKEN" --table-id "$TABLE_ID" --limit 1 --format json --as bot
 ```
 
-以上是只读 preflight：干跑应生成预期报告；`auth status/check` 验证当前
-profile 的 token 与 scope，不冒充 bot 证明；`record-list --as bot` 才是 CI
-bot 的资源级读取证据。它仍不能证明 bot 的资源级写权限。
+These commands are a read-only preflight. The dry run should generate the expected report. `auth status/check` verifies the token and scope of the current
+profile and is no proof for the bot; `record-list --as bot` is what shows that the CI
+bot can read the resource. Even that does not prove that the bot can write to it.
 
-用户明确授权后，在一次性 CI job 中用合成或可清理、且已完成 TC ID
-关联的测试运行常态写回命令（不要加 `--dry-run`）：
+Once the user explicitly authorizes it, run the normal write-back command in a one-shot CI job (without `--dry-run`), using tests that are synthetic or can be cleaned up and already have
+their TC IDs linked:
 
 ```bash
 CI=true TC_SIDECAR_STRICT=1 python3 test/scripts/gen_report.py \
   --config test/.report-config.json --run-tests --as bot
 ```
 
-只有命令成功退出、目标 TC 的状态/信息流转和报告都已更新、且输出中没有
-`91403`，才算写路径验证通过。合成记录的删除或其他清理仍交给
-`test-artifact-management` + `lark-base`，先精确确认记录，再取得用户的删除授权。
-未完成这次真实写回时，Phase 3 仍是 preflight-ready，不是 complete。
+The write path is verified only if the command exits successfully, the status, activity log and report of the target TCs are all updated, and the output has no
+`91403`. Deleting synthetic records or any other cleanup still goes to
+`test-artifact-management` + `lark-base`: confirm the exact records first, then get the user's authorization to delete them.
+Until this real write-back is done, Phase 3 is preflight-ready, not complete.
 
 ---
 
-## 一句话决策表
+## One-line decisions
 
-| 你现在 | 调谁 |
+| Where you are | Call |
 |---|---|
-| 拿到空 git 仓，第一件事 | `worktree-isolation` |
-| 仓里没 AGENTS.md | `agents-file-coverage-gate --fix` |
-| 不知道这仓做什么、要不要做 | `product-rd-workflow` |
-| 决定用 Python 后端 | `software-architecture` + `python-service-dev` |
-| 决定用 React/Vue Web | `web-react-dev`（vitest 变体） |
-| 决定用小程序 | `miniapp-product-dev`（Taro / `node --test`） |
-| 决定用 Flutter/RN | `app-cross-platform-dev`（当前 skill 无 CI 模板） |
-| 决定用 CLI/TUI | `terminal-cli-dev`（当前 skill 无 CI 模板） |
-| 要 pytest/vitest 接进来 | `testing-strategy` + `test-artifact-management` |
-| 要测试用例 Base 或 CI 自动反写测试结果 | `test-artifact-management`（表操作用 `lark-base`） |
-| 要通用飞书目录或其他业务表 | `lark-wiki` / `lark-base` |
-| 要上线发布门 | `platform-release-engineering` |
-| 要监控告警 | `platform-observability` |
+| You have an empty git repository; the first thing to do | `worktree-isolation` |
+| The repository has no AGENTS.md | `agents-file-coverage-gate --fix` |
+| You do not know what this repository should do, or whether to build it | `product-rd-workflow` |
+| You chose a Python backend | `software-architecture` + `python-service-dev` |
+| You chose React/Vue Web | `web-react-dev` (the vitest variant) |
+| You chose a mini-program | `miniapp-product-dev` (Taro / `node --test`) |
+| You chose Flutter/RN | `app-cross-platform-dev` (the skill has no CI template yet) |
+| You chose a CLI/TUI | `terminal-cli-dev` (the skill has no CI template yet) |
+| You want to connect pytest/vitest | `testing-strategy` + `test-artifact-management` |
+| You want a test case Base, or CI that writes test results back | `test-artifact-management` (`lark-base` for the table operations) |
+| You want general Feishu folders or other business tables | `lark-wiki` / `lark-base` |
+| You want a release gate | `platform-release-engineering` |
+| You want monitoring and alerts | `platform-observability` |
 
 ---
 
-## 相关入口
+## Related entries
 
-- [`test-artifact-management` SKILL](../skills/test-artifact-management/SKILL.md) — 测试用例设计、Base 初始化、记录与报告链路
-- [`test-artifact-management` Bitable setup](../skills/test-artifact-management/references/bitable-setup.md) — 安全复用/建表、字段和视图契约
-- [`feishu-binding-handbook`](feishu-binding-handbook.md) — 全场景 × 飞书归位地图
-- [`product-rd-workflow` SKILL](../skills/product-rd-workflow/SKILL.md) — 产品研发主路由
-- [`testing-handbook`](testing-handbook.md) — 测试策略入口
+- [`test-artifact-management` SKILL](../skills/test-artifact-management/SKILL.md): test case design, Base setup, records and the report flow
+- [`test-artifact-management` Bitable setup](../skills/test-artifact-management/references/bitable-setup.md): safe reuse and table creation, the contract for fields and views
+- [`feishu-binding-handbook`](feishu-binding-handbook.md): where each work product goes in Feishu
+- [`product-rd-workflow` SKILL](../skills/product-rd-workflow/SKILL.md): the main route for product development
+- [`testing-handbook`](testing-handbook.md): the entry to testing strategy
 
 ---
 
-## 已知差距
+## Known gaps
 
-| 差距 | 影响 | 临时解法 | 长期方案 |
+| Gap | Effect | For now | Long term |
 |---|---|---|---|
-| Phase 1 owner skill 不保证 init 出最小骨架 | 调用时要自己说清栈/模板 | 调用时给清楚 | owner skill 加 `init` 模式（不在本 skill 范围） |
-| 缺"自动跑 Phase 0–3"的 meta 命令 | 要手工逐个调用多个 owner skill | 按本文清单一个个跑 | 待评估 |
+| The Phase 1 owner skills do not guarantee a minimal skeleton | You have to state the stack and template yourself | State them clearly in the call | Add an `init` mode to the owner skills (not part of this page) |
+| There is no meta command that runs Phases 0–3 | You call several owner skills by hand | Follow the list on this page one by one | To be assessed |

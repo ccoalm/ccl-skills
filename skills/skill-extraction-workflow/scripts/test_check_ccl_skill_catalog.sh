@@ -22,7 +22,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
 #   c5  the routing region naming a non-skill                => skill_bootstrap_dangling_pointer
 #   c6  the pristine tree                                    => passes
 #   c7  a catalog with no entry/leaf rows                    => skill_catalog_missing_markers
-#   c8  near-miss tokens in a 不用 line (precision)     => must NOT block
+#   c8  near-miss tokens in a Not for: line (precision)     => must NOT block
 #   c9  the routing layer file is absent            => unevaluated, never contract_ok
 #   c10 a row whose only clause is a redirect        => skill_catalog_missing_use_line
 #   c11 a leaf routed in the always-on layer         => skill_bootstrap_leaf_in_region
@@ -251,7 +251,7 @@ expect_block c1 'missing_in_catalog=.*product-rd-workflow'
 # `extra = mentioned - skills` check could never catch it because `mentioned` was
 # already filtered down to real skills, so it was dead code.
 new_case
-sed -i.bak 's|^\( *- 不用：.*\)`defect-diagnosis`|\1`defect-diagnoser`|' "$CASE_DIR/docs/SKILLS.md"
+sed -i.bak 's|^\( *- Not for:.*\)`defect-diagnosis`|\1`defect-diagnoser`|' "$CASE_DIR/docs/SKILLS.md"
 run_case
 expect_block c2 'skill_catalog_dangling_pointer'
 
@@ -311,7 +311,7 @@ new_case
 run_case
 expect_block c7 'skill_catalog_missing_markers'
 
-# c8 — precision, not just recall. These backticked tokens sit inside 不用 lines and
+# c8 — precision, not just recall. These backticked tokens sit inside Not for: lines and
 # LOOK like the dangling-pointer class: a wildcard family, a phrase with spaces, and a
 # hyphenless word. None is a skill name and none may be reported. Without this row a
 # later tightening of the dangling regex over-fires on the real catalog and the suite
@@ -326,13 +326,13 @@ head, sep, tail = text.partition(anchor)
 assert sep, "c8 fixture anchor missing"
 line, nl, rest = tail.partition("\n")
 skip_line, nl2, rest2 = rest.partition("\n")
-assert skip_line.lstrip().startswith("- 不用："), "c8 expected a 不用 line to extend"
-skip_line += "近邻：`*-architecture` 家族、`visible surface: no` 这类短语、`writer` 这种无连字符的词，都不是技能名。"
+assert skip_line.lstrip().startswith("- Not for:"), "c8 expected a Not for: line to extend"
+skip_line += " Near misses: the `*-architecture` family, a phrase such as `visible surface: no`, and a word without a hyphen such as `writer` are not skill names."
 open(path, "w", encoding="utf-8").write(head + anchor + line + nl + skip_line + nl2 + rest2)
 PY
 run_case
 [ "$CASE_STATUS" -eq 0 ] || {
-  echo "FAIL[c8]: near-miss tokens in a 不用 line were reported as dangling" >&2
+  echo "FAIL[c8]: near-miss tokens in a Not for: line were reported as dangling" >&2
   printf '%s\n' "$CASE_OUTPUT" >&2
   exit 1
 }
@@ -357,10 +357,9 @@ run_case
 }
 
 # c10 — a row whose only clause is a redirect must NOT satisfy the two-line contract.
-# `用：` is a substring of `不用：`, so a bare include? check passes a row that never
-# says when to USE the skill.
+# A check that accepts either clause passes a row that never says when to USE the skill.
 new_case
-sed -i.bak 's|^\(- `tighten-doc` `entry` \)— 用：|\1— 不用：|' "$CASE_DIR/docs/SKILLS.md"
+sed -i.bak 's|^\(- `tighten-doc` `entry` \)— Use for:|\1— Not for:|' "$CASE_DIR/docs/SKILLS.md"
 run_case
 expect_block c10 'skill_catalog_missing_use_line: tighten-doc'
 
@@ -415,8 +414,8 @@ catalog_text = open(catalog_path, encoding="utf-8").read()
 anchor = re.search(r"(?m)^- `[a-z0-9-]+` `leaf` ", catalog_text)
 assert anchor, "c12 catalog has no leaf row anchor"
 fixture_row = (
-    "- `catalog-default-base-fixture` `leaf` — 用：仅供 catalog default-base 合成回归夹具。\n"
-    "  - 不用：真实任务一律不路由到这个合成技能。\n"
+    "- `catalog-default-base-fixture` `leaf` — Use for: only the synthetic default-base regression fixture of the catalog.\n"
+    "  - Not for: any real task; nothing routes to this synthetic skill.\n"
 )
 open(catalog_path, "w", encoding="utf-8").write(
     catalog_text[: anchor.start()] + fixture_row + catalog_text[anchor.start() :]

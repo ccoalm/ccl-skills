@@ -42,9 +42,9 @@ for i, op in enumerate(tokens):
         continue
     after = tokens[start:start+3]
     if op in ("|", "|&") and not pipefail and after and after[0] in ("tail", "head", "grep", "tee"):
-        note = "测试或检查的退出码可能被管道掩盖。请启用 set -o pipefail 并核对结果。"
+        note = "The pipe can hide a failed test or check. Turn on set -o pipefail and check the result."
     elif op in (";", "||") and (after[:2] == ["git", "push"] or after in (["gh","pr","merge"], ["glab","mr","merge"])):
-        note = "检查失败后仍会执行推送或合并。请用 && 并先确认检查通过。"
+        note = "This pushes or merges even if the check fails. Use &&, and confirm that the check passed first."
     else:
         continue
     print(json.dumps({"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":note}}))

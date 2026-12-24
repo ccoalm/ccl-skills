@@ -150,8 +150,8 @@ else fail=$((fail+1)); echo 'FAIL  [no reminder text extracted]' >&2; fi
 TEARDOWN_REF='worktree-isolation/references/merge-and-teardown.md'
 text_has   'canonical teardown pointer' "$TEARDOWN_REF"
 text_has   'ignored-artifact scan before removal' 'status --ignored -s'
-text_has   'scan exit-0 requirement' '必须 exit 0'
-text_lacks 'single-exception claim' '唯一例外'
+text_has   'scan exit-0 requirement' 'must exit 0'
+text_lacks 'single-exception claim' 'only exception'
 # A guard is its meaning, not one keyword: every needle must sit on the same
 # line, so dropping the "keep" sense while a keyword survives still fails.
 line_has_all() { # <label> <needle>...
@@ -161,13 +161,13 @@ line_has_all() { # <label> <needle>...
        END{exit found?0:1}' "$@"; then pass=$((pass+1))
   else fail=$((fail+1)); printf 'FAIL  [reminder text lacks %s on one line]\n' "$label" >&2; fi
 }
-line_has_all 'a branch still used after the merge is kept' '合并后还要继续使用的源分支不删' '按用途判断，不看分支名'
-text_lacks 'release-name exception' '分支名含 release'
-line_has_all 'another user keeps the tree' '别的会话或进程仍在用该树' '保留本地树和分支'
-line_has_all 'own tree cleaned by this session' '本会话所在的树不算占用' '由本会话自己清理'
-line_has_all 'own tree via the deferred script' 'worktree-self-cleanup.sh <path>' 'Orca 下合并后立刻运行' '全部完成 3 分钟后关闭本窗格并清理工作区' '其他宿主作本轮最后一个命令'
+line_has_all 'a branch still used after the merge is kept' 'Do not delete a source branch that stays in use after the merge' 'judge by use, not by name'
+text_lacks 'release-name exception' 'name contains release'
+line_has_all 'another user keeps the tree' 'another session or process still uses the worktree' 'keep the local worktree and branch'
+line_has_all 'own tree cleaned by this session' 'The worktree this session works in does not count as in use' 'clean it up yourself'
+line_has_all 'own tree via the deferred script' 'worktree-self-cleanup.sh <path>' 'under Orca, run it right after the merge' 'closes this pane and removes the workspace 3 minutes after everything is done' 'on other hosts, make it the last command of this turn'
 text_lacks 'retired handoff' 'Manual transfer'
-line_has_all 'external-side-effect wait' '未完成的外部副作用任务' '等它完成再清'
+line_has_all 'external-side-effect wait' 'a task that affects other systems (a migration, a deploy) is still running' 'wait for it to finish before cleaning up'
 # The scan guards the removal, so it must come first — an order the substring
 # checks above cannot see.
 scan_at=$(printf '%s\n' "$reminder_text" | grep -n -F 'status --ignored -s' | head -1 | cut -d: -f1)
