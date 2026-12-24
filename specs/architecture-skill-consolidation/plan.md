@@ -473,7 +473,7 @@ The evidence that agents "stop to ask", counted in the saved runs with fixed reg
 
 One source of the roles is on record: runs whose closing message said that internal skill names had been replaced by concrete roles, 2/27 in `base` and 4/28 in the first version. The architecture skill asks for a hand-off to the implementation, test and platform owners, and "owner" there means a skill. Where the other mentions come from, and why the first version had more, was not traced; any explanation is a hypothesis.
 
-The pass criteria are the original text of 10.6, including bytes no higher than `base`. The relaxation in 11.3 is void.
+The pass criteria are the original text of 10.6, including bytes no higher than `base`. The relaxation in 11.3 is void. Three descriptive numbers are reported as well, without a pass criterion: open questions, mentions of people's roles, and runs that ended waiting for confirmation.
 
 ### 11.6 Second version: result
 

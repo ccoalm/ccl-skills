@@ -92,7 +92,7 @@ All three gave a real process start-up too little time on a loaded machine. The 
 
 ## A fourth timing failure, found on 9cc1a4a
 
-`make test-code-review` on 9cc1a4a failed 3 Kimi cases in `test_cli_review_wrappers.sh`. The script under test, `kimi_review.sh`, and the test file were both identical to `origin/main` 2126c9d, so the failure came from the baseline; the last 3 CI runs of `main` were green.
+`make test-code-review` on 9cc1a4a failed 3 Kimi cases in `test_cli_review_wrappers.sh` (absent). The script under test, `kimi_review.sh` (absent), and the test file were both identical to `origin/main` 2126c9d, so the failure came from the baseline; the last 3 CI runs of `main` were green.
 
 **Goal and limits, written before the edit.** Timing tests must not fail because of the wrapper's own start-up time on a loaded machine, and must still catch a probe without a time limit and a budget from which the probe's time is not deducted. Only the 3 failing Kimi cases in that file were in scope. `kimi_review.sh` was not changed, and the `probe_elapsed` cases of other clients did not fail and were left alone. Simply raising the fixed threshold could hide a broken limit, so the bounds subtract the start-up time measured in the same run and keep the original 2 s of slack. If the probe had still exceeded its limit without the start-up time, the limit itself would have been broken and not the fixture. The budget case had already been changed once before this was written down; the other two were edited only afterwards. The fix was complete only when the unchanged version passes under high load, each mutated version goes red because of its matching assertion, Codex has done an incremental review, and the local lanes have run again on the new commit.
 
