@@ -2,7 +2,7 @@
 
 ## Problem
 
-When the review controller hashes a selected skill package, it applied a limit of 1,048,576 bytes to every file. `skills/skill-extraction-workflow/references/source-register.md` only ever grows and was already 1,048,226 bytes on `main`. Any change that adds a row ended the review with `selected skill file exceeds 1048576 bytes`. A change to an upstream skill must add a row, so no further skill change could have been reviewed.
+When the review controller hashed a selected skill package, it applied a limit of 1,048,576 bytes to every file. `skills/skill-extraction-workflow/references/source-register.md` only ever grows and was already 1,048,226 bytes on `main`. Any change that adds a row ended the review with `selected skill file exceeds 1048576 bytes`. A change to an upstream skill must add a row, so no further skill change could have been reviewed.
 
 To reproduce: on a candidate with two new rows, `extraction_review_gate.sh --mode review` returned `inconclusive` for that reason.
 

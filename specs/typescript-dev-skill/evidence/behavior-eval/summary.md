@@ -75,13 +75,15 @@ The judge reported more factual errors "after" than "before" in the first run: F
 
 ## Defects in the evaluation tool (not fixed in this PR)
 
+`specs/eval-harness-arm-isolation/plan.md` followed this up. It fixed defect 1. Defect 2 did not reproduce; the host's own allow rules explain what was seen. For defect 3 it gives each agent an empty working directory, but no isolation of the file system. A comparison that depends on what an arm can see still needs a separate namespace. What follows is the state in this round.
+
 A smoke run with the original arm configuration of `skills/skill-extraction-workflow/scripts/skill-behavior-eval.py` showed that its isolation does not hold:
 
 1. `--allowedTools Read Grep Glob Skill` only approves tools in advance and does not limit them. On a host that runs with `bypassPermissions`, both arms used Bash, Write and `npm install` and wrote files into the shared working directory, and the "before" arm ran `find / -name SKILL.md`. The "read-only MODEL tools" in the script's comment is not true. `--tools` is what limits the tools. `eval-golden-trace.rb` used the same arguments.
 2. The child process inherits variables such as `CLAUDE_CODE_SESSION_ID` from the parent session and so treats the parent's temporary directory as an allowed path. Claude Code's own directories under `/tmp` can also be read with read-only tools.
 3. Read, Grep and Glob are not confined to the working directory, and `--add-dir` with `dontAsk` does not stop searches of the parent directory or `/tmp`. Only a separate namespace (`bwrap` here) guarantees that one arm cannot see the other's tree or local checkouts.
 
-The driver of this round (`harness/paired_tree_eval.py`) replaces only the command that starts an arm, and reuses the tool's stream parsing, fail-closed handling, signatures and report. Repairing the tool belongs to `skill-extraction-workflow`. Its state is `pending`, to be handled separately.
+The driver of this round (`harness/paired_tree_eval.py`) replaces only the command that starts an arm, and reuses the tool's stream parsing, fail-closed handling, signatures and report. Repairing the tool belongs to `skill-extraction-workflow` and was left to that later work.
 
 ## Limits
 
@@ -98,7 +100,7 @@ The driver of this round (`harness/paired_tree_eval.py`) replaces only the comma
 | `nodejs-service-dev`, `web-react-dev`, `app-cross-platform-dev` | Siblings (runtime) | unchanged | Compiler upgrades and deprecated options belong to the language layer and already go to `typescript-dev`. These skills say nothing about silencing such errors: a search of the repository for `ignoreDeprecations` finds only `typescript-dev` |
 | `testing-strategy` | Downstream (verification) | unchanged | The fix changes no test layer and no type-check gate |
 | `product-rd-workflow` | Upstream (delivery) | unchanged | No stage gate or routing changes |
-| `skill-extraction-workflow` | Evaluation method | pending | The isolation defects above; not fixed in this PR |
+| `skill-extraction-workflow` | Evaluation method | done later | The isolation defects above; see `specs/eval-harness-arm-isolation/plan.md` |
 
 ## How to reproduce
 

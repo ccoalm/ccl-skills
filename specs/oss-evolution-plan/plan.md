@@ -1,6 +1,6 @@
 # Evolution of `ccl-skills`: more rules in scripts, smaller entries, gaps between hosts
 
-**Status:** a proposal that needs decisions (section 3). It does not describe released capabilities. The state it describes is `main` `bc158a94`. Mechanisms are numbered `OE-*` to keep them apart from earlier rounds that shrank skill entries, such as `specs/wp1-hazard-cards-and-slim`. Each batch opens its own folder under `specs/`, named `oe-…`, when it starts and is delivered with its own charter, tests and reviews.
+**Status:** written as a proposal against `main` `bc158a94`; much of it has landed since. Batches 1a, 1b and 2 and the mechanisms OE-1.2, OE-5.1 and OE-5.4 have their own folders under `specs/`, named `oe-…`, and `specs/session-merge-grants/plan.md` later replaced batch 1a. Batches 2r and 3 and the rest of batch 4 have none. The text below describes the state when it was written, except where it says otherwise. Mechanisms are numbered `OE-*` to keep them apart from earlier rounds that shrank skill entries, such as `specs/wp1-hazard-cards-and-slim`. Each batch opens its own folder under `specs/`, named `oe-…`, when it starts and is delivered with its own charter, tests and reviews.
 
 Outside sources and how far each was checked: [evidence/external-sources.md](evidence/external-sources.md). Review findings: [evidence/plan-review.md](evidence/plan-review.md). Checks of this document: [evidence/validation.md](evidence/validation.md). Read section 9 before you start a batch.
 
@@ -39,11 +39,13 @@ If "In repo" says no, first add evidence that can be reproduced in the repositor
 | OE-4.3 | Fast test lane for Markdown-only changes in this repository | P8 | yes | See D3 | See D3 |
 | OE-6.1 | Rate-limit field in the paired-evaluation script | Usable evaluation | yes | Fix the rate-limit field that `skill-behavior-eval.py` cannot read | Closes the follow-up in `specs/163-paired-behavior-eval/plan.md:25-27` |
 
-Three more mechanisms adjust process text and have evidence only in session records outside the repository, so they too need evidence in the repository before they are scheduled: OE-1.2 (a JSON ledger of acceptance items for long sessions, and handing over to a new one), OE-5.1 (a closing line for hand-offs between sessions, and conventions against sessions getting in each other's way) and OE-5.4 (closeout names unconfirmed assumptions, maps acceptance to evidence and states what was not measured). The hand-over threshold of OE-1.2 is a share of the context window, `35%` by default, and **opening a new session automatically is off by default**. OE-5.4 does not override a user's personal `handoff-style.md`.
+Three more mechanisms adjust process text and have evidence only in session records outside the repository, so they too need evidence in the repository before they are scheduled: OE-1.2 (a JSON ledger of acceptance items for long sessions, and handing over to a new one), OE-5.1 (a closing line for hand-offs between sessions, and conventions against sessions getting in each other's way) and OE-5.4 (closeout names unconfirmed assumptions, maps acceptance to evidence and states what was not measured). The hand-over threshold of OE-1.2 is a share of the context window, `35%` by default, and opening a new session automatically is off by default (since replaced: `specs/oe-4-long-session-handoff/plan.md` turned it on by default). OE-5.4 does not override a user's personal `handoff-style.md`.
 
 ## 3. Open decisions
 
 Each of these would change a settled rule or a present default, so the maintainer decides. Until then, the "Default" column applies.
+
+Settled since: **D1**, hook messages are in English and there is no language switch; **D3**, `make test-affected` picks the local checks and CI runs the full suites; **D5**, the guard only warns. D2 and D4 are open.
 
 | ID | Decision | Default until decided | Alternative | What it affects |
 | --- | --- | --- | --- | --- |
@@ -78,7 +80,7 @@ A caller can control these inputs:
 
 What is trusted:
 
-- Only human input authorizes a merge, and a new message revokes it by the present rules.
+- Only human input authorizes a merge, and a new message revokes it by the rules of that time (`specs/session-merge-grants/plan.md` has the present ones).
 - Fast-forwarding the default branch allows only the literal `origin/<default>`, which resolves a local tracking ref. An agent that rewrites that ref with `git update-ref` is outside what the guard protects against. The header of `hooks/guard-merge-authorization.sh` puts it, like a forged authorization file, in the class of deliberate bypass. This proposal does not move that limit.
 - Reading repository files stops at the repository root, accepts only regular files and refuses symlinked parent directories.
 

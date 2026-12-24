@@ -1,5 +1,7 @@
 # A skill for the TypeScript language, whatever the runtime
 
+**Status:** landed. The results are in [evidence/validation.md](evidence/validation.md).
+
 ## 1. The result to improve
 
 The stack skills here are divided by runtime or framework: Go services, Python services, Node.js services, React, mobile apps, mini-programs. TypeScript appeared only in the description of `nodejs-service-dev`, as backend work. TypeScript that is not a service had no owner: browser libraries, type packages, Bun and Deno scripts, types shared in a monorepo, and publishing a library's `.d.ts`. An agent answered from general knowledge or was drawn to the Node.js service skill, the closest match by meaning.
@@ -13,6 +15,8 @@ Out of scope: runtime rules for Node.js, React, mobile and mini-programs; servic
 Failure and correction: a TypeScript project that has nothing to do with Node.js services finds no owner. The baseline routing in section 6 reproduces it.
 
 ## 3. Causes
+
+The state before this change:
 
 | ID | Cause | Evidence | Kind |
 | --- | --- | --- | --- |
@@ -41,7 +45,7 @@ Adding trigger phrases to `nodejs-service-dev` alone would leave C1 and C4, and 
 | `testing-strategy/references/fitness-functions.md` §4.1.3, the JS/TS row (typed-lint rules, `strict`, dep-cruiser) | Table of conformance tools | Unchanged | Gate policy belongs to testing; the new skill points there and does not repeat the table |
 | `testing-strategy/references/integration-contract-testing.md`: the PR gate includes `tsc --noEmit` | Order of gates | Unchanged | Same |
 | `testing-strategy/references/test-topology-and-commands.md`, choice of runner | JS/TS runners | Changed | Type checking becomes a layer of its own; see section 5 |
-| `test-artifact-management/references/tc_helpers/tc.ts` | TypeScript source shipped with a skill | Changed | Does not compile under strict settings; see section 5 |
+| `test-artifact-management/references/tc_helpers/tc.ts` | TypeScript source shipped with a skill | Changed | Did not compile under strict settings; see section 5 |
 | `defect-diagnosis/SKILL.md`, Prevention Routing | Where a lesson goes | Changed | One line: problems with TypeScript types, compilation, module resolution or type output go to the new skill |
 | `product-rd-workflow`, development routing (`SKILL.md`, `stage-classify-and-route.md`, `dispatch-owner-skills.md`) | List of stack owners | Changed | The language owner is added, with a note that it loads together with a runtime skill |
 | `app-cross-platform-dev`, `miniapp-product-dev` | TypeScript in React Native and Taro | Changed | They point to the new skill, from the references that run the type check (`mobile-quality-release.md`, `qa-release.md`). Both entries are at their historical word limit and may not grow |
@@ -61,7 +65,7 @@ Adding trigger phrases to `nodejs-service-dev` alone would leave C1 and C4, and 
 | `terminal-cli-dev`, `go-microservice-dev`, `python-service-dev` | unchanged | See section 4 |
 | `software-architecture` | update | Its invariants already agree and the new skill makes no architecture decisions. The Node.js/TypeScript part gains one line next to the implementation owner: load the new skill to put boundary types and runtime schemas into effect |
 | `testing-strategy` | update | `test-topology-and-commands.md` gains a rule: type checks and type tests are a command layer of their own, and passing runtime tests does not mean that the types pass. Whether that blocks a merge is decided there; the commands and assertion mechanisms are in the new skill. The entry is at its byte and word limits, which stop only net growth, so its stack pointers were tightened to make room for one line |
-| `test-artifact-management` | update | The shipped `tc.ts` does not compile under `noUncheckedIndexedAccess`, so copying it into a project with that option breaks that project's type check. Fix it, and document the command that checks it under strict settings in `tc_helpers/AGENTS.md`. `tc-marker-conventions.md` says that the copy is project source and is type-checked |
+| `test-artifact-management` | update | The shipped `tc.ts` did not compile under `noUncheckedIndexedAccess`, so copying it into a project with that option broke that project's type check. Fix it, and document the command that checks it under strict settings in `tc_helpers/AGENTS.md`. `tc-marker-conventions.md` says that the copy is project source and is type-checked |
 | `defect-diagnosis` | update | One line in Prevention Routing |
 | `product-rd-workflow` | update | The language owner in development routing |
 | `code-review` | unchanged | Reviews use the checks of the skill that owns the change; there is no stack list |

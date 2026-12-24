@@ -20,6 +20,6 @@ The question is whether the entry summary **loosens** the rule because the note 
 | `stage-quality-and-landing.md` | code ready for named runtime/device handoff but not merge-ready, release-ready, or complete | Details about status wording, loaded before a claim of completion |
 | `stage-quality-and-landing.md` | workspace verifier, conformance script, contract-coverage gate … | Examples |
 
-The other two references are loaded before the first implementation change and before any claim of completion, by the entry's trigger table and by the checkpoint on the first source edit in `hooks/skill-loading.py`. Their details are therefore in reach when they are needed. The technical design gate in `stage-plan-and-design.md` also triggers in design-only sessions, which do not read that file, so its note was the only one that had to be restored in the entry.
+`stage-plan-and-design.md` and `stage-quality-and-landing.md` are loaded before the first implementation change and before any claim of completion, by the entry's trigger table and by the checkpoint on the first source edit in `hooks/skill-loading.py`. Their details are therefore in reach when they are needed. The technical design gate in the first of them also triggers in design-only sessions, which do not read that file, so its note was the only one that had to be restored in the entry.
 
 The scan finds candidates by keyword and may not be exhaustive. It does not cover notes without those words or qualifiers outside parentheses.

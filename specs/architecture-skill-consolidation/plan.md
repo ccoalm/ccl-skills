@@ -4,8 +4,8 @@
 
 **Decision:**
 
-- Merge `go-microservice-architecture` and `python-service-architecture` into one skill, `software-architecture`. Its entry file (`SKILL.md`) holds the domain-modelling step, the shared method and the defaults for three backend stacks.
-- Reach the other areas (frontend, mobile, LLM, terminal, platform) through a routing table and the existing owner-dispatch gate, which makes an agent load the owning skill before it edits code. Write no new topic references and no `typescript-dev` skill.
+- Merge `go-microservice-architecture` and `python-service-architecture` into one skill, `software-architecture`. Its entry file (`SKILL.md`) holds the shared method and the defaults for three backend stacks. A domain-modelling step was planned and later dropped (2.2).
+- Reach the other areas (frontend, mobile, LLM, terminal, platform) through a routing table and the existing owner-dispatch gate, which makes an agent load the owning skill before it edits code. Write no new topic references and no `typescript-dev` skill (one was added later, see section 9).
 - Drop the code changes on `feat/product-rd-redesign`. First land that branch's records of its investigation and trials on `main`, then delete it.
 
 The change is meant to improve three things in real work: architecture tasks load less entry text without losing constraints, Node.js and cross-stack designs get a named owner, and the domain model is written down during design and turned into assertions that can be checked. The comparison in section 6 decides whether it does; this plan does not claim it in advance.
@@ -48,16 +48,16 @@ The stack defaults stay in the entry instead of moving to a "read this for your 
 
 ### 2.2 The domain model is the first step of the method
 
+**Planned, then dropped in step 3b** (10.5 and 11.2), because the evaluation showed nothing to gain from it. The design was as follows.
+
 It applies when a business concept, a relationship between objects, a persistent state or a rule across modules changes. For a simple model, fields and rules are enough; layering or full DDD is not required. The result is a small table: concepts and the context they belong to, relationships, states and legal transitions, invariants, and the authoritative source of each piece of data. Each invariant is written as something observable, such as "a retry with the same idempotency key leaves one booking", and `testing-strategy` chooses the layer that checks it. When business rules contradict each other, they go back to the requirement owner with the technical consequences; the architecture skill does not rewrite the promise.
 
-Conclusion 2 says such text alone does not change behavior, so two places point at the step:
+Conclusion 2 says such text alone does not change behavior, so two places were to point at the step:
 
 - A line in the routing block that is injected with every user message (architecture, service boundaries, domain model: `software-architecture`). It had no architecture line, and it is the only text every session sees. The injection size gate limits it.
 - An item "domain model (when it applies)" in the required content of the technical design gate in `product-rd-workflow`.
 
 Both are still text. The owner-dispatch hook fires only when a repository has enabled its own configuration and a governed code edit happens, so it never stops a session that only designs. The domain-model step therefore has no mechanical guarantee. The evaluation in step 3a decides whether it works, and must include design-only sessions.
-
-The evaluation showed nothing to gain from this step, so step 3b dropped it (10.5 and 11.2).
 
 ### 2.3 No topic references for the other five areas
 
@@ -106,7 +106,7 @@ Whether this kind of pointer works for architecture tasks was not known. The rea
 
 | Left out | Why |
 | --- | --- |
-| A `typescript-dev` skill | No evidence from real tasks. Propose it separately when there is (see section 9) |
+| A `typescript-dev` skill | No evidence from real tasks. Propose it separately when there is (it was added later, see section 9) |
 | Six topic references and "shared authoritative text" across skills | Section 2.3 |
 | The old names as forwarding skills | They would keep using up the skill-list budget and compete with the new entry for routing |
 | Moving `quality-attributes.md` and `modular-monolith-heuristic.md` out of `product-rd-workflow` | A better home but no change in behavior, and it disturbs pinned phrases. Deferred |
@@ -209,7 +209,7 @@ What differs from sections 2 to 6:
 | Check outside sources only in step 3 | Step 2 checked every item of the shared method against public practice and theory, in `skills/software-architecture/references/method-grounding.md` | Used only to confirm, narrow or reject existing rules; no rule was added. Practices the sources recommend and this skill does not require are listed as candidates for step 3b |
 | Not mentioned: register locators pin the three "Node.js has no architecture skill" clauses | The wording changed with the routing. The old locators are exempted by the existing mechanism, each bound to the digest of its row, and new rows point to the new wording | The rule changed on purpose: Node.js architecture now has an owner |
 
-Section 2.7 rejects `typescript-dev` for lack of evidence from real tasks. Since TypeScript is one of the main development languages, that reason needs another look. This step did not add the skill; a separate proposal should decide whether `nodejs-service-dev` keeps TypeScript implementation or it moves out.
+Section 2.7 rejects `typescript-dev` for lack of evidence from real tasks. Since TypeScript is one of the main development languages, that reason needs another look. This step did not add the skill; a separate proposal should decide whether `nodejs-service-dev` keeps TypeScript implementation or it moves out. That proposal is `specs/typescript-dev-skill/plan.md`: it added the skill for the language layer and left Node.js services with `nodejs-service-dev`.
 
 Both assumptions in section 5 held. The entry passed the size gate, and one 690-character `description` covers the Go, Python, Node.js/TypeScript and general phrases. The validation record has the measured routing of the existing cases.
 
@@ -300,7 +300,7 @@ These conditions were written before any 3b candidate existed. The baseline was 
 - None of the 60 baseline runs changed a file the task had created or added one outside the project's `docs/`.
 - `make test` passed on Linux at commit 48c9bee, and so did the structure gate, contract coverage, links, spec citations, document lint, public sanitization and shared Git text.
 
-The full lane cannot pass on macOS, for reasons that were already on `main`: `skills/code-review/scripts/test_review_diff.sh` narrows `PATH` to `/usr/bin:/bin`, where macOS has neither `timeout` nor `setsid`, and one test in `test_eval_runtime.py` depends on `/proc` (another change was fixing that one).
+The full lane could not pass on macOS at the time, for reasons that were already on `main` and have been fixed since: `skills/code-review/scripts/test_review_diff.sh` narrowed `PATH` to `/usr/bin:/bin`, where macOS has neither `timeout` nor `setsid`, and one test in `test_eval_runtime.py` depended on `/proc`.
 
 Observability, user experience and performance do not apply: no request path, interface or runtime cost changed. On security, the judge gives the model no tools and passes the document as data between random markers, the output directory must be outside every checkout of the repository, and the rubrics and samples are synthetic.
 
@@ -351,7 +351,7 @@ Three designs were compared with the baseline before one passed and landed:
 | Mentions of people's roles, total | 1 | 14 | 28 | 2 | 0 | — | 2 |
 | Runs that ended waiting for confirmation | — | 3/27 | — | 3/40 | 3/34 | — | 4/33 |
 
-The last three rows, and the two about sections, are descriptive and have no pass line. Counted over all 30 `base` runs, as sections 11.1 and 11.4 did, the two section rows are 28/30 and 27/30.
+The last three rows, and the two about sections, are descriptive and have no pass line. Counted over all 30 `base` runs, as section 11.1 did, the two section rows are 28/30 and 27/30.
 
 Median cost per run, in dollars:
 
@@ -444,7 +444,7 @@ Candidate f19ba3a. Of 30 `candidate` runs, 28 were valid; the other 2 (one Go re
 | No item met 2 or more times less often than in `base` | Passed if misses are counted: no item was missed 2 or more times more often. Read literally, "no refund on a closed order" fell from 10 to 8, because one run was excluded in each of its two tasks; neither arm ever missed it. This distinction was made after seeing the data |
 | Median bytes at most `base` plus 24,520 | **Failed.** Two of the six tasks passed (Node.js notification, Python refund). Three were 802 bytes over (Go booking, Go refund, implicit Python refund), the size of the new checklist, which 11.3 had not counted. The implicit Go booking was 23,024 over: its `base` median comes from a run that did not load `tighten-doc`, and every `candidate` run did |
 
-The byte condition stayed failed and was not revised again. Compared with `base`, median bytes rose by 802 in two tasks, 25,322 in three and 47,544 in one. Median cost rose 8% to 17% in four tasks and fell 1% to 13% in two.
+The byte condition stayed failed and was not revised again. Whether to accept that was left to the requester. Compared with `base`, median bytes rose by 802 in two tasks, 25,322 in three and 47,544 in one. Median cost rose 8% to 17% in four tasks and fell 1% to 13% in two.
 
 The only missed invariant was "preferences have a single writer" (`base` 4/5, `candidate` 3/5). "Remind at most once" went from 2/5 to 5/5, which had not been claimed. 3 of 28 runs read an architecture reference (0/27 in `base`).
 
@@ -534,7 +534,7 @@ What they changed:
 
 - **In the skill.** Item 4 of the checklist separates inbound from outbound adapters. Item 3 says that approvals a skill or repository requires for runtime actions still go into the design. That sentence came after the comparison of 11.6, which was not rerun on it.
 - **In the conclusions.** "No regression" and the byte condition of the second version are no longer recorded as passed. The cause of the role mentions became a hypothesis. Whether the later high-risk gate makes up for the check lost in design became "not verified".
-- **In the evidence.** 11.6 gained the table of gate items, the time of loading, the explanation of the byte counts and the four situations without evidence. The first version's landed text differed from the tested text; the second version was tested on its final text.
+- **In the evidence.** 11.6 gained the table of gate items, the time of loading, the explanation of the byte counts and the four situations without evidence. The first version's landed text differed from the tested text; the second version was run again on its final text, except for the sentence just mentioned.
 
 ### 11.8 Third design
 

@@ -14,4 +14,4 @@ The code candidate is the tree of commit 82651fb. This file is the only content 
 
 Three runs were invalid because of the environment and are not counted. The full lane stopped twice in suites unrelated to this change, once because the clone had no release tags and once because its history was shallow. The first heavy run found no merge base in a suite that clones again, because the clone had no local `main` branch. After fixing all three, each was run again once and passed.
 
-The full lane cannot pass on macOS. The reason is already on the unchanged `main` and has nothing to do with this change, so it ran on Linux.
+The full lane could not pass on macOS then. The reason was already on the unchanged `main` and had nothing to do with this change, so it ran on Linux.
