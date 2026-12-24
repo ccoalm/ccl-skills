@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 042 阶段 A 步骤 1：台账自指探针的复验 + 对照腿。
-# 只读仓库；全部突变施加在仓外临时副本上，绝不写工作树（041 finding #3 的教训：
-# 无条件 `git checkout --` 会连带丢弃目标文件上的无关未提交改动）。
-# 退出码：0 = 全部腿按预期；非 0 = 某条腿的读数与预期不符，停下查因，不得当作已验证。
+# 042: check 041's probe for self-referring register rows again, and add control legs.
+# Only reads the repository. Every mutation goes to a temporary copy outside it and never to the working
+# tree (lesson from 041 finding 3: an unconditional `git checkout --` also discards unrelated uncommitted edits).
+# Exit code: 0 = every leg as expected; non-zero = a reading differs. Stop and find out why; do not treat it as verified.
 set -uo pipefail
 REPO=${1:?usage: run_control_legs.sh <repo-root>}
 REPO=$(cd "$REPO" && pwd -P)
@@ -29,15 +29,15 @@ A53_EXE='file:hooks/test_guard_delegation_owner.sh#Before a worker prompt includ
 A53_GONE='file:skills/zzz-not-in-evidence/nowhere.md#Before a worker prompt includes a delivery spec'
 B140_OLD='file:skills/product-rd-workflow/references/delivery-lifecycle.md'
 B140_SELF='file:skills/product-rd-workflow/SKILL.md'
-# 突变的前置条件断言失败 = 台账行号已漂移，后续腿会拿未突变副本比出假结果。
-# 因此这里 fail-closed 中止，绝不带着坏副本往下跑。
+# A failed precondition means that the line numbers of the register have moved, and later legs would compare
+# an unmutated copy and give false results. So stop here and never continue with a bad copy.
 die() { echo "abort: 突变前置条件不成立（台账行号已漂移？）——停下重定靶点，不得当作已验证" >&2; exit 3; }
 mk null
 mk m1; mut m1 53  "$A53_OLD"  "$A53_EXE"   || die
 mk m2; mut m2 140 "$B140_OLD" "$B140_SELF" || die
 mk m3; mut m3 53  "$A53_OLD"  "$A53_GONE"  || die
 rc=0
-chk() { # 名称 实测 预期
+chk() { # name, measured, expected
   if [ "$2" = "$3" ]; then printf '  PASS  %-46s %s\n' "$1" "$2"
   else printf '  FAIL  %-46s got=%s want=%s\n' "$1" "$2" "$3"; rc=1; fi
 }

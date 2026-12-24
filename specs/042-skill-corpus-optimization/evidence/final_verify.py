@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""对**最终落地文本**复验两处改动。无判分标准——只数模型自己的处置。
-两臂均从版本库取：old = HEAD 的机制 bullet，new = 工作树的机制 bullet。
+"""Check both changes again on the *text that landed*. There is no grading standard: the script only
+counts the disposition the model names. Both arms come from the repository: old = the mechanism
+bullet at HEAD, new = the mechanism bullet in the working tree.
 """
 import re,subprocess,sys,tempfile,json,collections
 REPO="/Users/asen/work/code/src/github.com/ccoalm/ccl-skills/.work/worktrees/042-criteria-terminal-set"
