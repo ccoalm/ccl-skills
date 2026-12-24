@@ -1,105 +1,108 @@
-# 开发入口验证
+# Validation of the development runner
 
-## 评审前
+The [plan](../plan.md) has the design and the acceptance items D1 to D6. The baseline is 7c9fd4df, where the 34 tests of the read-only runner pass.
 
-范围见[本轮计划](../plan.md)。基线 7c9fd4df，原只读测试 34 项通过。开发入口新增测试先因缺模块失败，再通过。首次宿主缺配套程序，工具回报找不到执行文件，回合结束但无修改，进度冻结。补齐只读挂载后两组实际任务均完成。另加反例，拒绝将旧回合的成功或当前任意读命令当作已执行指定测试。初审前已有 16 项聚焦测试通过。首轮仓库卫生检查发现新测试未独立注册，改由 Makefile 直接调度，复查通过。
+## Accepted risk and limits
 
-自审逐项核对了两种入口和共同额度、旧进程退出与回执、模型及工具授权、关闭和恢复。控制器不接管已有交互线程。检查结果只对指定离线脚本及送测内容有效。输入限量、进程有时限，测试副本启用网络隔离，原件在交换后保留。终端不持有光标或焦点，使用者自行保护私有输出。共享门禁未放宽。安全检查为初查，未作独立安全审计。后续结果见[验证记录](#验证记录)和[交付状态](#交付状态)。
+- **No proof of who started the runner.** The P1 in the [launch check review](#launch-checks) was handled by scope (accepted, 2026-12-12, by the requirement owner). deferred: authenticating the operator under the same system user is not required of a local development command. The command uses the existing permissions of the worktree and files, and the terminal marker only reduces accidental starts. No manual confirmation or identity credential was added. Runs must still exclude each other, and a launch receipt never counts as proof that the old writer has exited.
+- **Other writers.** Not every outside writer can be detected, so the runner still needs an idle, separate worktree. Editors, terminal automation and commands with the same permissions are outside the lock.
+- **Changes after the pre-check.** Permissions, directories and free space can still change before the file is written back. The snapshot is therefore checked again just before that, links are never followed at any level, and a failed write keeps the freeze and the manual check.
+- **After a timeout in the recheck** the task stays frozen, because the model call has already happened. The candidate is kept, and `resume` is refused. The user documentation explains how to verify it and handle only what is left.
+- **Two time limits.** The turn and the recheck each have 300 seconds, on purpose. The read-only runner's limit is not coupled to them, and no test would notice if one of the two were changed alone.
+- **Not tested.** A real login that expires, a power failure, an outside editor that keeps writing, and a full project build. This was a first security check; there was no independent security audit.
 
-## 实现初审处置
+## Results
 
-- 接纳中间进度事件，仍要求唯一终态、本回合检查命令和受限工具权限。合成事件覆盖更新事件、旧证据、错误线程和空命令。
-- 失败时保留已取得的有效文本候选和限长答复供核查，不自动追认。检查失败无法证明未发生过模型调用或编辑，仍禁止直接重放。仅进程创建前失败可原命令恢复。
-- 根据[客户端凭据存储](https://developers.openai.com/codex/auth/)和[原子替换实现](https://github.com/openai/codex/blob/main/codex-rs/login/src/auth/storage_file.rs)，单文件只读挂载不适合轮换。改由受信客户端使用原登录目录，独立挂载任务历史、锁、临时目录和数据库。合成目录内核验旧会话标记不可见、新文件写入私有路径、测试缓存可改名。未触发真实凭据过期。
-- 增加终端输入要求和嵌套标志检查。不能检测所有外部写者，仍要求空闲独立工作树。跨文件系统、原件残留在模型调用前拒绝。修复前聚焦测试五个失败、两个错误，修复后 18 项通过。
+The candidate that ran has tree 8514a2ca2d3a996e4f66da61edd1fa74203aabee. Its difference from the baseline has the digest b3e6775cde9bae0b1a034c9611a6491136be2459bdc6f6602aa56433db4a65fd, and the runner has SHA-256 17a7a3008c886c8fe1918068a652d8e18d6cb7b5c8604dfe0a8de2a6c37d8e0c.
 
-## 独立评审和处置
+- **D1 to D4.** `python3 hooks/test_codex_session.py` passed 27 tests and `python3 hooks/test_long_session.py` passed 34. A temporary mutation probe (not committed) removed or reversed 27 decisions one at a time, and each was caught by its test. The first count said 26, because a permission error in the nested path test had not been recognized. An offline host fed the real runner 34%, 35%, 36% and a missing value. Only 35% and 36% led to a handoff, and only when the boundary was `ready`. `finish`, `dependent` and `unknown` stayed in the thread, and a missing boundary froze the task. A full limit and manual starts are covered. No 16 real calls ran at the same time.
+- **D5.** Tested in a new terminal of Orca 1.4.284 (external) on Linux with Python 3.12.13 (external) and Codex CLI 0.177.4 (external), using the default model and reasoning effort of the machine. A new synthetic repository had two separate worktrees with the same list of two items. The command was `python3 -I hooks/codex_session.py run plan.md --edit sample.py --check check.sh --threshold 0.1`, with tool paths shortened here to the repository. The comparison first ran `python3 -I hooks/long_session.py task-off plan.md`. The threshold is a percentage, set low to trigger quickly; the default level was not reached in a real run. The terminal exited 0, with nothing left or uncertain.
+- **D6.** Help, status, a terminal 42 columns wide, redirection and the refusal of a nested call were tested for real. Interruption, expired state, retry and recovery were tested offline.
 
-本轮按 [双轨门禁](../../../skills/skill-extraction-workflow/references/dual-track-review-gate.md) 处理高风险控制器。首批评审在 7c9fd4df6ae0a11cfeb6fe157c01c2af056d49be 上评估包含未提交差异的候选。结果文件保留候选摘要、工具结论与定位，去掉私有路径、调用标识与原始内容。findings 对应退出码 1，passed 对应退出码 0。
+| Automatic handoff | First item: flatten a list iteratively | Second item: add a Unicode run-length codec | Threads |
+| --- | --- | --- | --- |
+| On | 17.40 s, b085cc11fe | handoff, 20.25 s, 45c5dcfde1 | 2 |
+| Off for this task | 20.21 s, c2c5cfc0a3 | continue, 19.49 s, 02c0a5e9d4 | 1 |
 
-### 设计
+In all four turns the current thread reported success for the specified test, and the runner repeated it with the original script and checked the digests of the intermediate and final files. A separate copy was also checked with 5,000 levels of nesting, an empty string, a multi-byte round trip and an invalid count. One observation per cell says nothing about speed or about how often daily tasks succeed.
 
-[方案结果](design.json) 共 3 P1、5 P2、1 P3。其余处置见计划的设计评审节。
+The host updated itself from 0.177.3 to [0.177.4](https://github.com/openai/codex/releases/tag/rust-v0.177.4) during validation. The runner refused the unknown build before any model call. The exact version was then checked and added, with a test for an unknown one. Real runs on 0.177.3 belong to an earlier candidate; the final code was only tested offline for that version.
 
-- P1 用量，已修复。只取所属回合最后请求与窗口，忽略累计值。D1 覆盖缺失与边界。
-- P1 旧写者，已修复。禁止转接现有交互任务，受控终端独占工作树锁，同步回收旧进程。D2、D3 覆盖。
-- P1 覆盖竞写，已修复。交换后保留并核验原件。D4 在实际交换点注入保存，冲突保留、进度冻结。
+### Local gates
+
+- `make test -j2` exited 0 in an isolated environment with `requirements-test.txt`, on the same tree checked out with umask 0022 and with `CCL_SKILL_BASE_REF` set to the baseline. Passed: 44 repository checks, 48 fast regressions, 12 and 10 review suites, three interrupted-cleanup scenarios, 576 and 532 comparisons, 193 report tests and 175 evaluation tests.
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` passed 9 suites. No npm package or release setting changed.
+- Earlier full runs are not counted. They failed because a new test was not registered, a dependency was missing, evidence wording was refused, a base variable overrode a compatibility default, or the umask 0077 did not fit the tests. One focused check hit its limit: attempted: `timeout 30 python3 hooks/test_long_session.py` rc=124. With 220 seconds, 34 passed.
+- All ten synthetic terminals were confirmed as exited. Two exited 1: one lacked a helper program of the host, one refused the unknown host version. The other eight exited 0. The temporary repositories, checkouts, session state and probe directories were removed. No existing work session was taken over. The unmerged worktree was kept.
+- After the full run and the last delta review, only non-executable evidence changed. Without this folder, the difference from 7c9fd4df has SHA-256 86b18a85334a5c2c9ced5ac70d90f1e01a1175cec73e955c430bb27580f1dcb9. Every blocking finding has a disposition. Remote CI is judged separately.
+
+## Reviews and dispositions
+
+The reviews follow the [review gate for high-risk changes](../../../skills/skill-extraction-workflow/references/dual-track-review-gate.md). The first ones read 7c9fd4df6ae0a11cfeb6fe157c01c2af056d49be plus uncommitted changes. The saved results keep the candidate digest, conclusion and locations, without private paths, call identifiers or raw content. `findings` means exit code 1 and `passed` means 0. R0 evidence is alias_audit_ok.
+
+### Design
+
+[Result](design.json): 3 P1, 5 P2, 1 P3. The plan lists the constraints that followed.
+
+- **P1 usage, fixed.** Only the last request of the turn and its window count. D1 covers missing values and the edges.
+- **P1 old writer, fixed.** An existing interactive task cannot be passed on. The runner holds the worktree lock and reaps the old process. D2 and D3 cover it.
+- **P1 competing writes, fixed.** The original is kept and checked after the exchange. D4 injects a save at the point of exchange; the conflict is kept and progress is frozen.
 
 ### Review pass
 
-[实现结果](review.json) 共 4 P2、2 P3，差异摘要 8311372518af3f63c91ce3fbd768034ca1ebe226ce39f3e8ded5e551508edab3。处置见上文。R0 evidence 为 alias_audit_ok。
+[Result](review.json): 4 P2, 2 P3. Difference digest 8311372518af3f63c91ce3fbd768034ca1ebe226ce39f3e8ded5e551508edab3.
+
+- **Progress events** in the middle of a turn are accepted. One single end state, this turn's check command and restricted tool permissions are still required.
+- **After a failure,** the valid text candidate and a shortened answer are kept for checking and are never accepted automatically. A failed check cannot prove that no model call or edit happened, so a direct replay stays forbidden. Only a failure before the process is created can be repeated with the same command.
+- **Login.** Mounting the single login file read-only does not work when the login is refreshed, given how the client [stores](https://developers.openai.com/codex/auth/) and [replaces](https://github.com/openai/codex/blob/main/codex-rs/login/src/auth/storage_file.rs) it. The trusted client now uses its original login directory, and the task's history, locks, temporary files and database are mounted separately. A synthetic directory showed that old session markers are invisible, new files go to the private path and the test cache can be renamed.
+- **Launch.** A terminal is required and a nesting marker is checked. A different file system or a leftover original is refused before the model is called.
+
+Five tests failed and two ended in errors before these fixes; 18 passed after.
 
 ### Challenge pass
 
-[首次对抗结果](challenge.json) 共 1 P3。差异摘要 6907da6df38cc4d7a200014a64e35fa4974ff0a8e793ff9a085f320021c3d12d。独立复验原为 60 秒，新增测试先失败，改为与模型回合各 300 秒后通过。首次提示未明确逐项检查省略触发条件的路径，不计作该项通过。
+[First result](challenge.json): 1 P3. Difference digest 6907da6df38cc4d7a200014a64e35fa4974ff0a8e793ff9a085f320021c3d12d. The recheck had a limit of 60 seconds; it now has 300, like the model turn. The first challenge was not told to check each path that skips a trigger, so it does not count for that item.
 
 ### Delta pass
 
-[增量结果](delta.json) 共 2 P3。基于上次候选快照 79ac7048769fad2f3141945563ab6f816131d659，只检查限时、回归测试、说明和记录。增量摘要 fbe38e3f5b966fdf57061b328d60a62a294918589c0c53cb1a312aa1cf0838a9。
+[Result](delta.json): 2 P3, on the snapshot 79ac7048769fad2f3141945563ab6f816131d659, digest fbe38e3f5b966fdf57061b328d60a62a294918589c0c53cb1a312aa1cf0838a9. Both concern the time limit. The freeze after a timeout and the two separate limits are kept, as described under [Accepted risk and limits](#accepted-risk-and-limits). In an injected timeout the original did not change, `resume` was refused and the model was called once.
 
-- 保留冻结。复验超时无法撤回已经发生的模型调用。注入超时后原件未变，status 留有候选，resume 被拒，模型调用仍为一次。按 README 核实后只处理剩余项。
-- 保留明确的 300 秒断言。这是本入口承诺的预算。用受控时钟同时核对原控制器等待、超时异常和独立复验，实测均为 300 秒。未让原只读控制器的后续限时变更自动修改开发任务预算。若将来单独调整其中一处，现有测试不保证二者仍相等。
+### Paths that could skip a trigger
 
-### 触发路径核验
+[Second challenge](fire.json): 1 P2, 1 P3, on the whole difference after the timeout fix. The full suite passed on the same candidate before it. Gate-fireability applicability: yes. Item 9 exercised, with the questions saved in [the result](fire.json); the focus file, including its last line break, has SHA-256 eaf3dd81652631f951de3dd635231de5490cfbec438309a7308d06fec4427269. It checks every path to a switch, a write, a retry and completion, including signals that are missing, forged or judged by the agent itself.
 
-[补充对抗结果](fire.json) 覆盖修复超时后的完整差异，1 P2、1 P3。评审前同一候选全量通过。R0 evidence 为 alias_audit_ok。Gate-fireability applicability 为 yes。Item 9 exercised 的输入见[评审记录中的审查问题](fire.json)，来自实际传入的 focus 文件，其带末尾换行的 SHA-256 为 eaf3dd81652631f951de3dd635231de5490cfbec438309a7308d06fec4427269。核对每条到达切换、写回、重试与完成的路径，包括上游信号缺失、伪造和自判。
+- **P2, launch marker.** The runner now requires the Orca terminal marker as well as a terminal, and refuses known nested starts. The marker is not passed to tools, and the working copy holds neither the runner nor the worktree. The marker does not prove who the operator is; the user must start the runner directly and make sure nothing else writes.
+- **P3, mounts.** The kernel's mount number is used, because two bind mounts can share a device number. If the number cannot be read or the mounts differ, the run stops before the model call.
 
-- P2，增加 Orca 终端标记正向检查，仍要求终端输入，拒绝已知嵌套启动。工具环境不传此标记，工作副本没有控制器和工作树。标记不能证明操作者身份。用户须直接启动并确保没有其他自动化或写者。同权限外部命令未纳入锁的保障范围。
-- P3，改用内核挂载编号。用两个设备号相同的实际绑定挂载验证编号不同。无法读取编号或跨挂载时在调用前停止。文件系统仍须支持原子交换，写回失败保留候选和冻结状态。
+Both new refusals failed before the fix and pass now.
 
-两条新增拒绝路径修复前均报告未拒绝，修复后通过。检查时只读打开目标，关闭文件描述符，权限未扩展。继续沿用原工作树锁与原件校验。
+### Launch checks
 
-### 启动检查增量
+[Result](guard-review.json) on e75c1bafdd4aa2da23d4b5ff24d4e7039e4b3a9b, digest 58b011ee621b18a0ba4d7eeb9e1cc64cc06f0d312ba7e1969da1f92dd8c46b09: 1 P1, 1 P2, 1 P3.
 
-[独立增量结果](guard-review.json) 以 e75c1bafdd4aa2da23d4b5ff24d4e7039e4b3a9b 为基准。增量摘要 58b011ee621b18a0ba4d7eeb9e1cc64cc06f0d312ba7e1969da1f92dd8c46b09。1 P1、1 P2、1 P3。
+- **P1, who started the runner.** Accepted, see [Accepted risk and limits](#accepted-risk-and-limits).
+- **P2, fixed.** Two temporary files in the user's private directory show whether the kernel supports an atomic exchange. Without support, the run stops before the model call and leaves no placeholder. The source directory still has to be writable.
+- **P3, fixed.** Tests check the reason for the refusal, the real mount point and a missing number. Mutation tests show that removing a check fails.
 
-- P1 已按适用范围处置（accepted，2026-12-12，需求负责人）。deferred: 同一系统用户下的操作者身份认证不属于本地开发命令的要求。启动命令沿用工作树与文件的现有权限，终端标记只用于减少误启动。不增加人工确认或身份凭据。受控执行仍必须互斥，不能把启动回执视作旧写者已退出。
-- P2 已修复。在本机用户私有目录内以两个临时文件验证内核支持原子交换。不支持时原用例在写回时报错，改后在调用前停止，不留原件占位。仍须确保源目录可写。
-- P3 已修复。测试核对报错原因、实际挂载点和缺失编号。测试变异验证删除门禁会失败。
+Later work is based on 2cbbc1de0535c2a676bb39a065c1a8ccb72820a8. Without this folder, the change for the pre-check, the host version, tests and documentation has SHA-256 19a64923cae9844f56c43521816bba7852c48b4fbccb7be2403240a507a044f8.
 
-宿主在验证期间从 0.177.3 更新至 [0.177.4](https://github.com/openai/codex/releases/tag/rust-v0.177.4)。原控制器在推理前拒绝新构建，版本用例先报错。核对新构建、增加准确版本和未知版本反例后重跑实测。0.177.3 的实测对应上一个候选，最新代码仅对该版本做离线回归。
+### What the reviews kept returning to
 
-后续实现以 2cbbc1de0535c2a676bb39a065c1a8ccb72820a8 为基准。排除证据目录后，预检、宿主兼容、对应测试与说明的增量 SHA-256 为 19a64923cae9844f56c43521816bba7852c48b4fbccb7be2403240a507a044f8。
+At that commit the design and all results were read again. Two assumptions had been mixed and are now handled apart.
 
-### 评审复盘和调整
+1. **Runners exclude each other.** With a temporary worktree and an offline host, a second start from another terminal with the same marker was tried during the first and the second item. The worktree lock refused both. The first runner saved exactly two edits, and a repeat after completion was refused by the task record. This holds only for runners that share private state and respect the lock.
+2. **What must be true before a write.** A device number describes a device, and a mount number a mount point. Whether an exchange works is tested directly with private temporary files on the same mount, never with a probe file in the user's source directory.
 
-在 2cbbc1de0535c2a676bb39a065c1a8ccb72820a8 对应差异上回查设计、实现、对抗及增量结果。旧线程回收、授权输入、测试重验、冻结以及额度各自有独立证据。仍有两类反复的假设需要拆开处理。
+### Checks before a write
 
-1. 控制器互斥。用临时工作树和离线宿主，在首项和接力项执行中分别从有相同终端标记的独立伪终端进程再次启动。两次均在工作树锁被拒绝。首个控制器只保存两次编辑，完成后重复启动被任务记录拒绝。工具不继承终端标记，无法访问原工作树。该保证限于共用私有状态且遵守锁的控制器。其他编辑器和终端自动化仍须避开操作中的工作树。
-2. 写回前置条件。设备号只能描述设备，挂载编号只能判断挂载点。文件系统是否支持交换应直接用同挂载的私有临时文件验证，不在用户源码目录内写探测文件。实际交换时仍有权限变化、竞写和容量风险，保留原有冻结及恢复。增加不支持交换和解析失败的反例，按拒绝原因校验，并用真实内核文件描述符验证挂载编号。后续复查仅针对实际修复的增量，不重开原评审。
+These three reviews read local commit f4aa877a and the worktree changes of the time. Each compares with the exact snapshot of the one before.
 
-### 写回前置条件复查
-
-以下三轮以本地提交 f4aa877a 和各自的工作树差异为送审对象。基准是上一轮的精确快照。R0 evidence 为 alias_audit_ok。
-
-- [宿主和预检增量](final-delta.json) 对比 2cbbc1de0535c2a676bb39a065c1a8ccb72820a8，1 P3。目录权限为 0555 时，原逻辑执行一次推理后才在交换时报错。新增初始启动和接力前丢失目录权限的测试，两项先失败，逐回合检查后通过。实测只读目录和只读挂载在调用前拒绝。恢复目录权限后可以继续。
-- [目录权限增量](dir-review.json) 对比 6896d5498f71aeaaa8d315a01f191e8117129208，1 P2。上级目录为 0311、直接父目录可写时，文件仍可读，逐层打开目录却失败。原逻辑已调用一次模型并留下候选。改为预检和写回复用同一段目录遍历，写回重新打开目录后才创建交换文件。新增回归先报权限错误，修复后通过。真实目录复测调用零次，无交换文件。各跑 300 次成功和失败遍历后，打开的文件描述符数保持不变。
-- [嵌套路径增量](path-review.json) 对比 619942f6dc41efbf0ce03822b54e8421cdf384fd，差异摘要 84eb9f52638fd2a5a0f1c2f7c6a9c93ee6a5660d8c070bf3623f4534b092b4b5。独立评审未发现问题，退出码 0。
-
-预检后权限和目录内容仍可能变化。实际写回前仍核对快照，逐层禁止跟随链接，并保留写回失败时的冻结与人工核查路径。
-
-## 验证记录
-
-本轮可执行候选的树为 8514a2ca2d3a996e4f66da61edd1fa74203aabee。相对基线的差异摘要为 b3e6775cde9bae0b1a034c9611a6491136be2459bdc6f6602aa56433db4a65fd。开发控制器 SHA-256 为 17a7a3008c886c8fe1918068a652d8e18d6cb7b5c8604dfe0a8de2a6c37d8e0c。
-
-- D1 至 D4，`python3 hooks/test_codex_session.py` 27 项、`python3 hooks/test_long_session.py` 34 项通过。临时变异探针 (not committed) 逐项移除或反转判断，27 项均被对应测试检出。首次变异统计只识别了 26 项，漏计嵌套路径用例抛出的权限异常。核对回溯，限定用例、写回位置和异常原因后重跑，27 项均检出。另用离线宿主在真实控制器中分别注入 34%、35%、36% 与缺值，只有后两个有效数值在 ready 下发生接力。finish、dependent、unknown 继续原线程，缺边界冻结。覆盖槽位占满和手动启动，未并发发起 16 次真实推理。
-- D5，在新建的 Orca 1.4.284 (external) 终端中用 Linux、Python 3.12.13 (external) 和 Codex CLI 0.177.4 (external) 实测。使用本机默认模型和推理强度。新建合成仓及两个独立工作树，各有同一份两项清单。以下命令将工具的绝对路径简记为仓库相对路径。执行 `python3 -I hooks/codex_session.py run plan.md --edit sample.py --check check.sh --threshold 0.1`，对照组预先执行 `python3 -I hooks/long_session.py task-off plan.md`。阈值为快速触发所用的百分数，未实跑到默认窗口水位。终端退出码 0，状态无剩余或不确定项。
-- D6，实测帮助和状态、42 列终端、重定向与拒绝嵌套调用。离线测试中断、过期、重试和恢复。未实测真实凭据过期、掉电、外部编辑器持续竞写及完整工程构建。普通交互任务仍原地继续。
-
-| 自动接力 | 首项迭代展开列表 | 次项新增 Unicode 游程编解码 | 不同线程数 |
+| Review | Compared with | Finding | Fix |
 | --- | --- | --- | --- |
-| 开启 | 17.40 秒，b085cc11fe | handoff，20.25 秒，45c5dcfde1 | 2 |
-| 本任务关闭 | 20.21 秒，c2c5cfc0a3 | continue，19.49 秒，02c0a5e9d4 | 1 |
+| [Host and pre-check](final-delta.json) | 2cbbc1de0535c2a676bb39a065c1a8ccb72820a8 | 1 P3: with a directory at mode 0555, the model was called once before the exchange failed | Checked before every turn. A read-only directory and a read-only mount are refused before the call, and work can go on when the permission is back. |
+| [Directory permissions](dir-review.json) | 6896d5498f71aeaaa8d315a01f191e8117129208 | 1 P2: with a parent at mode 0311, the file can be read but its directories cannot be opened one by one; the model had already been called and a candidate was left | The pre-check and the write use the same walk through the directories, and the write opens them again before it creates the exchange file. A real directory gave no call and no exchange file. After 300 successful and 300 failed walks, the number of open file descriptors was unchanged. |
+| [Nested paths](path-review.json) | 619942f6dc41efbf0ce03822b54e8421cdf384fd | None, exit code 0. Digest 84eb9f52638fd2a5a0f1c2f7c6a9c93ee6a5660d8c070bf3623f4534b092b4b5 | |
 
-四次回合均有当前线程的指定测试成功事件，控制器用原脚本独立复验，核对中间与最终文件摘要。另在隔离副本复核 5,000 层嵌套、空串、多字节往返和非法计数。单次观察不能推断性能提升或日常任务接力成功率。
+## Before the first review
 
-## 本地门禁与清理
-
-- 首轮评审前已启动全量检查，聚焦、自审和合成测试先完成。全量首次完整通过在修复之后。早期运行依次发现测试未注册、依赖缺少、证据用语不合规、错误覆盖兼容默认值和本机 0077 权限掩码不符合测试前提，均未按通过处理。另一次只读聚焦检查 attempted: `timeout 30 python3 hooks/test_long_session.py` rc=124。延长至 220 秒后 34 项通过。
-- 用同一树在私有目录中按 0022 掩码检出独立验证分支并复核差异摘要，未改变原工作树权限。安装 requirements-test.txt 的隔离环境中，CCL_SKILL_BASE_REF 指向上述基线，`make test -j2` 退出码 0。仓库 44 组、快速回归 48 组、两组评审分片 12 和 10 组、三个中断清理场景通过。另有 576 和 532 项差分、193 项报表、175 项评估测试通过。
-- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` 9 组通过。未修改 npm 包或发布配置。本地结果不替代远端 CI。
-- 十个合成终端均已核实退出。一次缺配套程序、一次宿主更新后拒绝未知版本，均退出 1，其余八次退出 0。已核对合成仓、隔离验证树和功能工作树的忽略项，合成仓仅有预期的样例修改。没有接管已有工作会话。保留未合并的功能工作树。已清理临时合成仓、隔离检出、会话状态及探测目录。
-
-## 交付状态
-
-全量验证和最后一次增量复查后仅更新本轮非执行证据。排除 evidence 目录后，相对 7c9fd4df 的差异 SHA-256 为 86b18a85334a5c2c9ced5ac70d90f1e01a1175cec73e955c430bb27580f1dcb9。所有阻塞发现均已处置。未修改只读控制器或扩展其他批次。远端 CI 单独验收。
+The new tests failed first because the module was missing. In the first real run the host lacked a helper program: the tool reported that it found no executable, the turn ended without a change, and progress froze. With the program mounted read-only, both real tasks finished. One more test makes sure that neither an old turn's success nor an arbitrary read command in the current turn counts as having run the specified test.

@@ -2,8 +2,8 @@
 
 ## Behavioral evidence (RED-baseline)
 
-- Replay of the incident's three hand-back messages through the check (local script; the messages are not committed). On the base branch each named missing 【A】 and 【B】, and a synthetic `**当前进展**` heading plus a table produced no note. On this branch the same messages, which end on a `blocked:` wait, also name tables and/or bold headings, and the synthetic message names both.
-- Style pointer: in the incident, a heading-range read of `§Handoff style` returned empty output. The decision recheck now names `session-policy.md lines N-M ("- **Handoff style")`; `test_decision_recheck_names_the_handoff_style` checks that those lines start the bullet and contain 需要你定.
+- Replay of the incident's three hand-back messages through the check (local script; the messages are not committed). On the base branch each named missing 【A】 and 【B】, and a synthetic `**当前进展**` ("current progress") heading plus a table produced no note. On this branch the same messages, which end on a `blocked:` wait, also name tables and/or bold headings, and the synthetic message names both.
+- Style pointer: in the incident, a heading-range read of `§Handoff style` returned empty output. The decision recheck now names `session-policy.md lines N-M ("- **Handoff style")`; `test_decision_recheck_names_the_handoff_style` checks that those lines start the bullet and contain 需要你定 ("needs your decision").
 
 ## Red-then-green tests (`hooks/test_proposed_next.py`)
 

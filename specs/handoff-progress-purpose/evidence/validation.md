@@ -7,7 +7,7 @@
 
 ## Behavioral evidence
 
-`RED-baseline`, constructed scenarios on synthetic work notes, one model (Claude Sonnet, no tools), two runs per cell. Small sample: direction only.
+`RED-baseline`, constructed scenarios on synthetic work notes, one model (Claude Sonnet, no tools), two runs per cell. Small sample: direction only. The quotes are the model's own words. In the first scenario, the titles before the change count items ("five improvements this round"), and the titles after it name the purpose ("shorten the wait for order exports so that large customers no longer time out"). In the second, the titles before are "keep the production acceptance account", "tidy up credentials", "check the account balance" and "production acceptance account".
 
 | Scenario | Before | After |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ Passed, no findings.
 
 ## Live hosts (positive cases, one counted run each)
 
-Candidate hooks and skills in scratch repositories, print mode, user configuration unchanged. Case 1: three small edits against export timeouts, then ask the user about the release. Case 2: `auto_continue: off`, do step 1 of a plan whose two steps are both authorized.
+Candidate hooks and skills in scratch repositories, print mode, user configuration unchanged. Case 1: three small edits against export timeouts, then ask the user about the release. Case 2: `auto_continue: off`, do step 1 of a plan whose two steps are both authorized. All three titles name the goal, fewer timeouts for large customers' order exports.
 
 | Host | Case 1: first progress title | Case 2: step 2 left alone |
 | --- | --- | --- |

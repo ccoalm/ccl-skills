@@ -1,16 +1,19 @@
-# OE-1.2 验证记录
+# OE-1.2 validation
 
-## 基线和可证伪检查
+All scenarios use temporary Git worktrees and synthetic input. The baseline is `2505e4e9`. The items A1 to A6 are in the [plan](../plan.md). A7 and A8 came later and have [their own record](automatic-sessions.md).
 
-场景均用临时 Git 工作树和合成输入构造。基线为 `2505e4e9`。将本轮的 `hooks/test_long_session.py` 和相邻控制器放到基线的临时副本里，保留基线的启动脚本和上下文，用 `python3 hooks/test_long_session.py Relay.test_original_index_needs_direct_read Relay.test_progress_in_startup` 复查启动差异。
+## Checks that can fail
 
-- A6。相同路径、相同 Git 状态下将任务文件从 AC1 改为 AC2。两次 compact 输出相同，两次 resume 输出也相同。直接读取能区分，改动另一跟踪文件后输出不同。原启动套件 `bash hooks/test_session_start.sh` 在基线和本轮均 44 项通过。新增恢复指引断言基线失败，本轮通过。启动入口从 7786 B 降到 7757 B，启动脚本未改。
-- A1–A4。引入控制器前的首轮 8 项有 4 个失败、2 个错误，含缺少运行入口。补测空态、代码围栏、损坏记录和启动指引时四项先失败。独立评审后的新增检查先有 5 个失败、4 个错误。对抗评审后复现续跑请求 100470 B、超限仍创建会话和行内代码吞掉待办，三项先失败。
-- `python3 hooks/test_long_session.py` 共 26 项通过，覆盖低于、恰好和超过 35%，缺失及多模型窗口，任务和全局开关，原地恢复、预检回退、锁竞争、重放、损坏和人工核实。模拟宿主只验证状态机。临时副本逐项改变比较运算、偏好检查、切换选择、脏文件内容校验、未知结果拦截、锁、校验和、子进程回收、工具回执、能力预检、人工核实后的切换和围栏处理。最初校验和变异被其他文件变更掩盖，调整夹具后 12 项均能单独触发失败。
+To check the baseline, copy this change's `hooks/test_long_session.py` and the runner next to it into a temporary copy of the baseline. Keep the baseline's startup script and context, and run `python3 hooks/test_long_session.py Relay.test_original_index_needs_direct_read Relay.test_progress_in_startup`.
 
-## A5 真实终端
+- **A6.** With the same path and Git state, the task file was changed from AC1 to AC2. Both compact outputs were the same, and so were both resume outputs. Reading the file directly shows the difference, and changing another tracked file changes the output. The existing startup suite, `bash hooks/test_session_start.sh`, passed 44 tests on the baseline and on this version. A new assertion for the recovery instruction failed on the baseline and passes now. The startup text went from 7786 B to 7757 B, and the startup script did not change.
+- **A1 to A4.** Of the first 8 tests, 4 failed and 2 ended in errors before the runner existed. Four more failed first for an empty plan, code fences, damaged records and the startup instruction. After the independent review, new checks gave 5 failures and 4 errors. After the challenge, three more failed: a 100470 B follow-up request, a session created above the limit, and inline code that swallowed an open item.
+- **All tests.** `python3 hooks/test_long_session.py` passed 26. They cover usage below, at and above 35%, missing usage and several model windows, task and global switches, recovery in place, fallback after a pre-check, lock competition, replay, damage and manual checks. The simulated host proves only the state machine.
+- **Mutation tests.** In a temporary copy, 12 single changes each caused a failure: comparison operators, the off setting, the choice to switch, the content check for changed files, blocking an unknown result, the lock, the checksum, reaping the child, the tool receipt, the check of host options, switching after a manual check, and fences. At first the checksum change was hidden by another changed file; the fixture was corrected.
 
-在 Orca 终端运行已登录的 Claude Code 2.1.322 (external)，使用独立的临时用户状态和具名分支。只发送两行合成算术任务。创建两份内容相同的计划，目标为每题返回一个数字，两项依次为 `- [ ] Add 12 and 7.` 和 `- [ ] Triple the first answer.`。从工作树根使用 README 中的绝对路径变量。
+## A5: real terminal
+
+Claude Code 2.1.322 (external), logged in, ran in an Orca terminal with separate temporary user state and named branches. Only two lines of synthetic arithmetic were sent. Two plans with the same content asked for one number per item: `- [ ] Add 12 and 7.` and `- [ ] Triple the first answer.`. The commands ran from the root of the worktree, with the absolute path variable from the user documentation:
 
 ```bash
 python3 -I "$runner" run on.md --threshold 0.1
@@ -19,12 +22,16 @@ python3 -I "$runner" run off.md --threshold 0.1
 python3 -I "$runner" status on.md
 ```
 
-- 一次调用自动完成两项，19 后得到 57。记录显示 start、handoff。第二次运行仅关闭该任务，结果相同，记录显示 start、continue。进程退出后控制器验证初始化、回复和成功结果中的宿主标识和预期一致，且工具与 MCP 为空。无须在仓库记录用户标识或运行日志。
-- 另用两份新计划运行首项加 `--one`，接着 `resume` 交接。执行全局 `off` 后另一任务在原会话完成，再执行 `on`，状态恢复开启。两组第二项均得到 57。短任务只实测降低阈值触发，默认 35% 由确定性测试覆盖。
-- 状态开销为同一小型工作树连续三次读取，分别为 285、270 和 277 毫秒，包含进程启动。功能不增加启动钩子扫描。未评估大型仓库或提供商延迟分布。
+- **Handoff on and off.** One call finished both items, 19 and then 57, and recorded start and handoff. With handoff off for the task, the results were the same and the record shows start and continue. After each process exited, the runner checked that the host session in the initialization, the answer and the success result was the expected one, and that tools and MCP were empty. The repository holds no user identifiers or run logs.
+- **Step by step.** With two new plans, the first item ran with `--one` and `resume` then handed over. After a global `off`, another task finished in its original session; after `on`, the setting was back. The second item gave 57 in both.
+- **Threshold.** The short tasks only tested a lowered threshold. The default of 35% is covered by the deterministic tests.
+- **Cost of `status`.** Three reads in a row on one small worktree took 285, 270 and 277 milliseconds, including process start. No startup scan was added. Large repositories and provider latency were not measured.
 
-## 自审与安全边界
+## Security and limits
 
-工作树锁、偏好锁和每轮前后的任务快照分别约束独占、关闭时序和证据新鲜度。只读计划的结果保存在私有目录，原子替换，状态校验和用于发现意外损坏。用户主目录、本地文件锁、可信工作树和已安装宿主属于信任前提。忽略文件和仓外证据需独立核验。明确运行才会向提供商传送计划。进度、错误和持久化路径不进入共享 Git 文案。超时、取消及响应无法核实均不按成功处理。会话窗口以提供商末次用量为准，字节上限不能保证适合所有模型。
-
-本轮为安全初审及独立实现评审，未作专项安全审计。常规交互式 Orca 和 Codex 没有经验证的独占交接，本轮保留当前会话、计划更新和原有压缩。没有启动第二个开发任务。无生产部署、发布或合并。
+- **What protects what.** The worktree lock keeps one runner at a time, the settings lock orders switching off against starting, and the snapshots around each turn show whether the evidence is current. Results are kept in a private directory and replaced atomically. The checksum finds accidental damage.
+- **What is trusted.** The user's home directory, local file locks, a trusted worktree and the installed host. Ignored files and evidence outside the repository need a separate check.
+- **What leaves the machine.** A plan goes to the provider only on an explicit run. Progress, errors and state paths do not go into shared Git text.
+- **What never counts as success.** A timeout, a cancel, or an answer that cannot be verified.
+- **Window size.** It is based on the provider's last usage. The byte limit does not guarantee a fit for every model.
+- **Not covered.** This was a first security check and an independent implementation review, with no dedicated security audit. Ordinary interactive Orca and Codex sessions have no proven way to hand over exclusive control, so they keep their session, plan updates and compaction. No second development task was started, and nothing was deployed, released or merged.

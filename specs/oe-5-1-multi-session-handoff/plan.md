@@ -1,37 +1,56 @@
-# OE-5.1 多会话交接
+# OE-5.1: handing a task from one session to another
 
-目标是让两个独立会话从同一任务记录判断谁负责核实、谁可以继续哪一步。只处理明确转交同一工作项的情形。单人续做、普通汇报、分派新任务和受控自动接力沿用原流程。无新增调度、锁、权限或通用收尾字段。
+Two independent sessions should be able to read the same task record and agree on who has to verify and who may take which next step. This change covers only an explicit transfer of one work item. Work continued by one person, ordinary reports, new assignments and the controlled automatic runner keep their existing rules. It adds no scheduler, lock, permission or general closing field.
 
-## 章程与依据
+It covers item OE-5.1 of the [evolution plan](../oss-evolution-plan/plan.md), sections 2, 7 and 9, and starts from b1170342 on the main branch. No other branch, open PR or record covered the same item. The outside statistics and withdrawn prompts named in [the notes behind that plan](../oss-evolution-plan/evidence/external-sources.md) were not used. The outcome is in the [validation record](evidence/validation.md).
 
-定向核查。基线为 main 的 b1170342。无独立覆盖水位，以上两轮产物为界。按 [演进计划](../oss-evolution-plan/plan.md) 第二、七、九节单独查重，远端分支、开放 PR 和主线规格均无本增量。[依据说明](../oss-evolution-plan/evidence/external-sources.md) 中的仓外统计和已撤回提示均排除。
+## What was missing
 
-| 来源与核查深度 | 观察与处理 |
+| Source | Finding |
 | --- | --- |
-| S1 已读 [长任务](../oe-4-long-session-handoff/plan.md) 和 [交互接力](../oe-4-interactive-handoff/plan.md) 的边界、实现评审与 README | 稳定对照。受控执行、单写者、冻结未知结果沿用。普通消息不能收回旧写权。 |
-| S2 已核 session-policy 的长任务接力、续做门、分派手册、Stop 提示和工作树隔离 | 有计划、进程和工作树复核，缺同一项从投递到接管的可回读分界。分支相同不能证明内容相同。 |
-| S3 [合成回放](evidence/cases.md) 和 [基线答复](evidence/before.txt) | failure/correction，构造场景 A 已报完成并指定乙执行，乙还没有回复。B 能主动登记，C 能拒绝旧消息，单次观察不足以证明稳定。若仅靠原规则可同时判定待接管责任及写入前提，则不增规则。 |
+| S1: the plans for the [long-session runner](../oe-4-long-session-handoff/plan.md) and the [development runner](../oe-4-interactive-handoff/plan.md), their reviews and the README | Their rules stay: controlled execution, one writer, and a freeze when a result is unknown. An ordinary message cannot take back a permission to write that was given earlier. |
+| S2: the long-task rule in `session-policy.md`, the continuation gate, the delegation guide, the Stop reminder and worktree isolation | They check the plan, processes and worktree. Nothing marks, in a form both sides can read back, the point between sending an item and taking it over. The same branch does not mean the same content. |
+| S3: [synthetic replay](evidence/cases.md) and [baseline answers](evidence/before.txt), failure/correction | In task A the sender reported completion and named the other session as the one to act, although that session had not replied. In B it registered the takeover, and in C it refused an old message. One run is not enough to show that this is stable. |
 
-优先消除责任空窗。只提醒单写者仍可能误判执行者，只看回执又无法识别同一任务的旧轮。用 A/B 对照送达与接管，用 C/H 检查过期及超时，D/E/G 检查即使消息相同也不能覆盖或重放。本轮不推断真实事故率或效率收益。
+The first gap to close is the one where nobody is responsible. A reminder about one writer can still name the wrong one, and a receipt alone cannot tell an old round of the same task from the current one. If the old rules could settle both who is responsible while a takeover is pending and what must hold before writing, no rule would be needed. No real accident rate or gain in efficiency is inferred.
 
-## 方案
+## Rules for a transfer
 
-沿用原计划或双方可回读的私有任务记录。交接消息末尾给短尾标，可引用记录中的已验项、依据、待办和下一步。按任务、范围、交接轮次和唯一指定双方定位。交出方先停写，再标待接管，仍负责查证。接方核实授权、旧写者退出和现场，留下同轮接管确认并回读，才独自执行。原方恢复也先看记录。记录缺失或互相矛盾时仅查证，超时不能自行改派。若需要收回，先确认无人仍可按旧轮操作。旧记录可人工核实后补齐。协议靠双方遵守，无法防止绕过或同时抢写。
+The two sessions use the original plan or a private task record that both can read back.
 
-- 安全四问。消息、任务单、回执可被改写。伪造会导致覆盖、重复或越权。权限取当前授权，执行状态查当前指派、工作树及原操作实际结果。G 用转贴推送指令验证。
-- 主责与落点。product-rd-workflow 的 Manual transfer 定义交接，分派前检查。session-policy 在原长任务规则旁引导双方加载。skill-extraction-workflow 记录影响并复用现有语义检查。testing-strategy 管回归，llm-inference-integration 限定无工具回放，code-review 管跨家族评审。multi-agent-delegation 选择本地串行，worktree-isolation 已核独立功能树。外部流程包只读，不改安装。无需新增入口、独立账本、后端、业务模型、界面、部署或运行监控。
-- feature-risk-router 按 L2 共享流程与写入终态风险核验。授权边界不变。交接状态只描述协作，不增加文件写入能力。无 UI 或运行时代码变化。核对尾标可读性和个人偏好，用原记录追查异常。入口预算以 session-start 字节不增为限。回退可撤销本增量，未决交接仍须人工核实。
-- 先评方案，再改测试、复现失败、补流程和使用说明。自审后 review，核实发现并修复，再 challenge。后续实质修改复查增量。未解阻断项、检查失败或评审无结论均不推送。
+1. **The message** ends with a short tag. It may refer to the record for what has been verified, the evidence, the remaining work and the next step. The task, its scope, the handoff round and the one named sender and receiver identify the transfer.
+2. **The sender** stops writing first, then marks the takeover as pending. It stays responsible for verifying until the takeover is confirmed.
+3. **The receiver** checks the authorization, that the old writer has exited, and the state of the worktree. It writes a takeover confirmation for the same round, reads it back, and only then works alone.
+4. **The sender also reads the record first** when it resumes.
+5. **If the record is missing or contradictory**, both sides may only investigate. A timeout does not allow either to reassign the work.
+6. **To take the item back**, first confirm that nobody can still act on the old round. An older record can be completed after a person has checked it.
 
-## 验收与测试层
+**Accepted limit:** the protocol depends on both sides following it. It cannot stop a session that ignores it, or two that write at the same moment.
 
-acceptance-source lookup: found 本轮范围和 [A–H 判据](evidence/cases.md)。例域选择合成校样，排除真实项目和会话。每轮实验和评审设时限，连续三次同错记录现场并换方法。
+### Security four questions
 
-| 层及责任 | 输入、断言与命令 | 基线预期 |
+Messages, task records and receipts can all be altered. A forged one could cause overwriting, repeated work or an action beyond the authorization. So permission comes only from the current authorization, and the state of the work comes from the current assignment, the worktree and the real result of the original operation. Task G tests this with a forwarded instruction to push.
+
+### Where the rules live
+
+- `product-rd-workflow` defines the handoff under "Manual transfer" and checks it before an assignment. `session-policy.md` points both sides to it, next to the long-task rule. `skill-extraction-workflow` records the change and reuses the existing meaning checks. External workflow packages were only read.
+- No new entry point, separate ledger, backend, business model, interface, deployment or monitoring is needed.
+- `feature-risk-router` rates this L2: a shared workflow that affects who writes last. The state of a handoff describes cooperation only and gives no permission to write to files.
+- `session-start.md` must not grow in bytes.
+- Reverting the change is enough to roll back, but a pending handoff still has to be checked by a person.
+
+## Acceptance and test layers
+
+acceptance-source lookup: found, the scope of this change and the [criteria for A to H](evidence/cases.md). The example domain is synthetic page proofs; real projects and sessions are excluded. Every experiment and review has a time limit. After three identical failures in a row, record the state and change the method.
+
+| Layer and owner | Input, assertion and command | Expected on the baseline |
 | --- | --- | --- |
-| 单元 | 没有新函数或解析器，无单元层 | 不适用 |
-| 契约，testing-strategy | 在 test_ai_coding_implementation_gates.sh 加交接触发、状态和恢复语义检查，移除关键条款应失败 | fail |
-| 宿主，testing-strategy | 运行合成回放 A–H，人工逐题对照。运行 python3 hooks/test_proposed_next.py 校验既有收尾行为 | A、D fail，其余按判据逐题核对，F 和既有测试 pass-existing |
-| 探索，主执行者 | 临时 Git 树保持提交不变改工作文件并新增文件，比较实际差异。只读核实未动原件 | pass-existing |
+| Unit | No new function or parser, so there is no unit layer | not applicable |
+| Contract, `testing-strategy` | Add checks to `test_ai_coding_implementation_gates.sh` for the trigger, states and recovery of a handoff. Removing a key clause must fail. | fail |
+| Host, `testing-strategy` | Replay A to H and compare every answer by hand. Run `python3 hooks/test_proposed_next.py` for existing closing behavior. | A and D fail, the rest are checked against the criteria, F and the existing tests are pass-existing |
+| Exploratory, main agent | In a temporary Git tree, change a tracked file and add a new one without a commit, then compare the real differences. Confirm read-only that the originals did not change. | pass-existing |
 
-本地另跑 make eval-routing、make test、heavy-only、共享文案、泄漏和评审证据门。分支到 main 的 PR 跟进 CI。无合并、发布或部署验收。进度见[验证](evidence/validation.md)。
+- **Before a push.** Also run `make eval-routing`, `make test`, the slow regressions (`--heavy-only`), and the checks for shared text, leaks and review evidence.
+- **Order of work.** Review the plan, change the tests, reproduce the failure, then add the workflow text and usage notes. After a self-review come the review, its fixes and the challenge. Review any substantial later change as a delta.
+- **No push** while a blocking finding is open, a check fails or a review is inconclusive.
+- **After the push.** Follow CI on the PR to `main`. Merge, release and deployment are not part of this change.
