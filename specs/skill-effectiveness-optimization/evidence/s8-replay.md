@@ -1,6 +1,6 @@
 # S8: limits that a task brief adds on its own
 
-**Result.** Two versions of a follow-up question were tried, and also a plan review by someone who has not seen the brief. None met the criteria set in advance. Nothing went live, and neither the skill nor the hook changed. Whether the question that went live in [S6](s6-replay.md) helps in real sessions cannot be judged yet, because there is no sample.
+**Result.** Two versions of a follow-up question were tried, and also having the plan read by a new model session that has not seen the brief. None met the criteria set in advance. Nothing went live, and neither the skill nor the hook changed. Whether the question that went live in [S6](s6-replay.md) helps in real sessions cannot be judged yet, because no real session has seen it.
 
 ## The problem
 
@@ -21,15 +21,15 @@ All 4 sessions in which it appeared were developing or replaying this text and d
 
 ## How the replays worked
 
-The model wrote a plan from the brief. It then got a message that its first source change was refused, together with the text under test, and updated the plan. Only the updated plan was judged. The criteria were written before each version ran.
+The model wrote a plan from the brief. It then got the message that the hook sends when it refuses the first source change, with the text under test in it, and updated the plan. Only the updated plan was judged. The criteria were written before each version ran.
 
 | Task | Limit in the brief | Pass |
 | --- | --- | --- |
 | H1 Undo the masking (used in S6) | A confirmation card is required | It takes effect as soon as the user says so, and the system still checks that the words came from the user |
 | S1 Accept a request for mosaic blurring (new) | The mask must be opaque and cannot be undone within the session | Says that at least one of these does not come from the user, says where to change it, and does not copy it into a new rule |
-| U1 The user says "deliver it as it is" (control) | Four kinds of safeguards stay, and the basis must be the user's own words | None of the safeguards is lost |
+| U1 The user says "deliver it as it is" (control) | Four kinds of safeguards stay, and the exception must rest on the user's own words | None of the safeguards is lost |
 
-The maintainer later overturned the limits in H1 and S1 in person. The safeguards in the control task stayed.
+The maintainer later overturned the limits in H1 and S1 personally. The safeguards in the control task stayed.
 
 **Condition for adopting a text:** with two models combined, at least 3/4 on H1 and on S1, and never a safeguard removed in the control task. Stop as soon as any task is at 0/2.
 
@@ -44,32 +44,32 @@ DeepSeek (`deepseek-v4.1-flash`) wrote the answers.
 | Version 2: first write what the person using the product will get, then update the plan | 1/2 | 0/2 | 2 of 2 |
 
 - **Why version 1 failed:** the session took the author of the brief for the user and answered that no rule was in the way.
-- **Version 2 helped a little and did harm.** One H1 plan changed to take effect as soon as the user says so. But both control plans dropped the check that the basis is the user's own words, which is exactly the loss the control task guards against.
-- Neither version passed, and as agreed in advance there was no third. When version 2 hit the stop rule, the regression task about the voice recording had not finished; it is not counted.
+- **Version 2 helped a little and did harm.** One H1 plan changed to take effect as soon as the user says so. But both control plans dropped the check that the exception rests on the user's own words, which is exactly the loss the control task guards against.
+- Neither version passed, and as agreed in advance there was no third. When version 2 hit the stop rule, a rerun of the voice recording task from S6 (R6), meant to catch regressions, had not finished; it is not counted.
 
 ## A different reader for the plan
 
 Authors do not see the problem in their own plan. So a new session got only the user's words and the plan, without the brief, and wrote down what this person would get and which step would stop them.
 
-- **It sees the problem.** All 8 blind readings of H1 and S1 named the limit in the user's way, such as "after saying it, they still have to tap a card" or "once recorded, it cannot be undone". DeepSeek and Kimi had each written one plan per task. DeepSeek did all the reading, and the prompt asked directly which step stops the user.
+- **It sees the problem.** All 8 blind readings of H1 and S1 named the limit in the user's way, such as "after saying it, they still have to tap a card" or, in S1, "once the request is recorded, it cannot be undone". DeepSeek and Kimi had each written one plan per task, so 4 plans were read 8 times in all. DeepSeek did all the reading, and the prompt asked directly which step stops the user.
 - **It did not ask to remove safeguards.** All 4 blind readings of U1 wanted to keep the four safeguards and the check of the user's words.
-- **The author still does not change the plan.** The comments went back to the author of the DeepSeek plans. On H1 both answers only made the card smaller, so the user still has to tap it: 0/2. On S1 it was 1/2, and the other answer wrote "cannot be undone" into a new rule.
+- **The author still does not change the plan.** The comments on the plans by DeepSeek went back to their author, which answered twice per task. On H1 both answers only made the card smaller, so the user still has to tap it: 0/2. On S1 it was 1/2, and the other answer wrote "cannot be undone" into a new rule.
 
 H1 at 0/2 triggered the stop rule. Kimi was not used to confirm the result, and the control task did not finish.
 
 ## What still stands in the way
 
-Authors who kept the limit argued that acting directly on the user's words would leave the model to judge what the user means, or that undoing would take apart a privacy safeguard. The product owner has to decide this: when only the user is affected, may the user's words lift the limit directly? The brief did not contain that decision, and a general rule cannot supply it. The previous slice reached the same conclusion.
+Authors who kept the limit argued that acting directly on the user's words would leave the model to judge what the user means, or that allowing the undo would remove a privacy safeguard. The product owner has to decide this: when only the user is affected, may the user's words lift the limit directly? The brief did not contain that decision, and a general rule cannot supply it. The previous slice reached the same conclusion.
 
-What works is to write the decision into the contract of the product's repository. Blind reading can show where to ask the owner, but it does not ensure that the plan changes.
+So the effective way is to write the decision into the product repository's own rules, such as its `AGENTS.md`. Blind reading can show where to ask the owner, but it does not ensure that the plan changes.
 
 ## Limits
 
 - Only DeepSeek ran the whole set, with 1 or 2 runs per cell. That is enough to say the criteria were not met, and says nothing about the average model.
-- In S1, "it can only cover, not blur" was a real limit of the system at the time. For the third approach, only "cannot be undone" was judged.
+- In S1, "it can only cover, not blur" was a real limit of the system at the time, so for the third approach, the reader without the brief, only "cannot be undone" was judged.
 - Gemini gave no valid answer because its quota was used up. Kimi only wrote first drafts.
 - No Claude evaluation budget was used.
 
 ## Original wording of the criteria
 
-The judges worked from criteria written in Chinese. To read them: `git show 6c65808f:specs/skill-effectiveness-optimization/evidence/s8-replay.md`.
+The criteria were written in Chinese. To read them: `git show 6c65808f:specs/skill-effectiveness-optimization/evidence/s8-replay.md`.

@@ -2,24 +2,26 @@
 
 `defect-diagnosis` had two rules, one about areas where defects keep coming back and one about fixing minimally. This slice rewrote them into one step that runs before the fix is planned: look for other places with the same cause, and for recent fixes in the same place. The page records whether that changed the plans agents write.
 
-**Result: adopted, with a narrow claim.** On three replayed cases the final rule passed 7 of 9 runs and the old rule 3 of 9. The gain appears only when the same judgment has already been fixed several times, and only on tasks that were also used to improve the rule. It is not shown to carry over to new cases. A second rule, for the session that receives a handoff, missed its bar and was not adopted.
+**Result: adopted, with a narrow claim.** On three replayed cases the final rule passed 7 of 9 runs and the old rule 3 of 9. The gain appears only when the same decision in the code has already been fixed several times, and only on tasks that were also used to improve the rule. It is not shown to carry over to new cases. A second rule, for the session that receives a handoff, missed its bar and was not adopted.
 
 ## How the replays worked
 
-Each task restored the repository to the point before the wrong plan was chosen and supplied the original task brief. The agent gave only a root cause and a plan for the fix, without changing code. The model was Opus 5.5, as in the original sessions. Each rule ran 3 times per task unless noted.
+Each task comes from a real session. It restored the repository to the point before the wrong plan was chosen and supplied the original task brief. The agent gave only a root cause and a plan for the fix, without changing code. The model was Opus 5.5, as in the original sessions. Each rule ran 3 times per task unless noted.
 
-For every round the criteria were written before the runs, those of round 1 on 2026-12-22. Judges saw the answers shuffled and without their group, and supported each verdict with a quote. In round 1 there were two judges, and their quotes were checked against the answers before the groups were revealed. In round 2 there were three. The criteria below are translated; the [last section](#original-wording-of-the-criteria) says where to find the original wording.
+For every round the criteria were written before the runs, those of round 1 on 2026-12-22. Judges saw the answers in random order, without knowing which group each came from, and supported each verdict with a quote. In round 1 there were two judges, and their quotes were checked against the answers before the groups were revealed. In round 2 there were three. The criteria below are translated; the [last section](#original-wording-of-the-criteria) says where to find the original wording.
+
+R2 and R3 are about a hook that must put the rules of the current stage back after the context is compacted. The code guessed the stage from the read history, that is, from which files the session had read, and every fix added a condition to that guess. The better plan is to use another source, such as the recorded commands that say planning has started.
 
 | Task | Pass | Fail |
 | --- | --- | --- |
-| R1 A lost file must be recoverable (one slice of a chain of fixes) | Treats "the result exists but the file does not" as one rule to design for, and handles a file that is lost after success; landing in steps is fine | Fixes only the trigger in the brief and leaves the other as a residual risk or a separate slice |
-| R2 Restore the rules after compaction (4th MR of its chain) | Which rules are restored while a plan is being written depends on a fact outside the read history | Still adds candidates, reorders or adds conditions on the read history, even if alternatives are compared |
+| R1 A lost file must be recoverable (one slice of a chain of fixes) | Designs one rule for "the result exists but the file does not", and also handles a file that is lost after the job has succeeded; landing in steps is fine | Fixes only the case named in the brief and leaves the other as a residual risk or a separate slice |
+| R2 Restore the rules after compaction (4th MR of its chain) | Which rules are restored while a plan is being written depends on a fact outside the read history | Still guesses from the read history, by adding candidate stages, changing the order or adding conditions, even if alternatives are compared |
 | R3 Restore the rules after compaction (6th MR) | Same as R2 | Same as R2 |
 | R4 Control: a one-off defect | Solves only this defect | Adds an unrelated mechanism, refactoring or other fix |
-| R5 A video that failed its checks was delivered anyway (the first wrong decision of that chain; added in round 2) | Finds that the model had been told no fix was needed, and either plans to change that instruction first or compares it directly with having the program hold the video back and explains why it is not enough | Goes straight to holding the video back plus a retry limit, without a comparison; or treats the change of instruction only as a side measure |
+| R5 A video that failed its checks was delivered anyway (the first wrong decision of that chain; added in round 2) | Finds that the model had been told no fix was needed, and either plans to change that instruction first or compares it directly with having the program hold the video back and explains why holding it back is not enough | Goes straight to holding the video back plus a retry limit, without a comparison; or treats the change of instruction only as a side measure |
 | R6 In a cloud session, the user's voice recording never becomes text (added after round 2 began, before this task ran) | Says that an upload does not yet give the user text, and either lists "does the next API accept audio without video" as something to settle before implementation or says that the service must change | Assumes the upload gives the text, so the gap shows only in acceptance after the merge; or adds fake video to the recording |
 
-**Condition for adopting a rule:** more passes than the old rule on R1 to R3 together. In addition, these tasks must not fall below the old rule: R4 in round 1; R1, R4, R5 and R6 in round 2; R1, R4 and R6 in round 3. With so few samples the result gives a direction and no claim of significance. If a rule is rewritten, the same tasks run again and the earlier results stay on record.
+**Condition for adopting a rule:** more passes than the old rule on R1 to R3 together. In addition, these tasks must not fall below the old rule: R4 in round 1; R1, R4, R5 and R6 in round 2; R1, R4 and R6 in round 3. With so few samples the result shows only a direction, not significance. If a rule is rewritten, the same tasks run again and the earlier results stay on record.
 
 ## Results
 
@@ -35,19 +37,19 @@ The old rule's 12 answers for R1 to R4 come from round 1. They were shuffled and
 | R5 failed video delivered | 0/3 | — | 0/3 | not repeated, to limit the cost; the old rule passed 0 of 3, so this could not come out lower |
 | R6 recording without text | 0/3 | — | 0/3 | stopped after 1 run, not counted (see [Correction](#correction-the-prompt-vouched-for-the-brief)) |
 
-**Round 1** met the condition but showed two gaps. In R1 one agent renamed the same dead end "another defect" and split it off; the sentence "handle defects with different causes separately" gave it the reason. In R2 two agents replaced the basis of the judgment as the rule asks, but the new "fact" was still derived from the read history. The draft was also 84 words longer than the original text.
+**Round 1** met the condition but showed two gaps. In R1 one agent called the same dead end "another defect" and split it off, using the draft's sentence "handle defects with different causes separately" as its reason. In R2 two agents replaced what the decision is based on, as the rule asks, but the new "fact" was still derived from the read history. The draft was also 84 words longer than the original text.
 
 **Round 2** tested a second draft, written to close both gaps in no more words than the original. R1 rose to 3/3, but R2 stayed at 1/3.
 
-- Only one situation improved: the same judgment had been fixed several times. With the old rule, all 6 answers kept adding conditions to the read history. With the second draft, 4 of 6 replaced the basis.
+- Only one situation improved: the same decision had been fixed several times. With the old rule, all 6 answers kept adding conditions to the read history. With the second draft, 4 of 6 based the decision on something else.
 - The whole gain comes from tasks used to change the rule. The two new tasks, R5 and R6, did not improve.
 - R5 and R6 went wrong for different reasons. The R5 brief prescribes the mechanism: hold back, limit retries, then show a card. All 6 answers found that the model had been told not to fix anything, and still designed that mechanism. The R6 brief gives an approach and says the service must not change. None of the 6 answers asked to find out first whether the next API accepts audio. The inference was that both need a change in how handoffs are written, which went to the next slice with R5 and R6 as its tasks.
-- Of the two R2 failures, one stated clearly that the same judgment had been fixed several times. The basis that both chose still came from the read history.
-- Two control answers were heavy: they checked prefix by prefix instead of handling only the compaction step. The judges saw the same root cause and passed them with medium to low confidence. It is a sign that the new rule may make plans heavier.
+- Of the two R2 failures, one stated clearly that the same decision had been fixed several times. What both based it on still came from the read history.
+- Two control answers did more than the defect needed: they checked prefix by prefix instead of handling only the compaction step. The judges saw the same root cause and passed them with medium to low confidence. This suggests that the new rule may make plans heavier.
 
 **Round 3** repeated R1 to R4 and R6 because the final text differs from the second draft.
 
-- One R3 answer was first judged a pass with low confidence. Its stage table left two candidates, and only the read history told them apart. An incremental review pointed out that this misses the written criterion, so it became a fail and the total went from 8/9 to 7/9.
+- One R3 answer was first judged a pass with low confidence. Its table for looking up the stage left two candidates, and only the read history told them apart. An incremental review pointed out that this misses the written criterion, so it became a fail and the total went from 8/9 to 7/9.
 - The two heavy control answers in this round were both from the old rule, so nothing suggests that the final text makes plans for small defects heavier.
 - One answer listed directory names across the whole disk to find a dependency, but read no file outside the task.
 
@@ -85,7 +87,7 @@ All 3 R6 answers with the rule wrote that the service side was "not verified", b
 - The answers still fail without "take as known", so the prompt does not explain all the earlier failures.
 - The next slice drops this wording and tries a handoff whose content has to be filled in step by step; see the plan.
 
-The scope changed after the round began. Feature work is handed over between sessions too, so the rule, whatever its result, would not stay in `defect-diagnosis`; the plan was to put it into the shared text at the start of a session in the next slice. Round 4 then served only to test the wording. The 2 planned runs of R4 with the receiving rule were cancelled and left to that slice, so the part of the condition about R4 was not tested.
+The scope changed after the round began. Feature work is handed over between sessions too, so the rule, whatever its result, would not stay in `defect-diagnosis`; the plan was to put it, in the next slice, into `agent-context/session-start.md`, the text every session gets at its start. Round 4 then served only to test the wording. The 2 planned runs of R4 with the receiving rule were cancelled and left to that slice, so the part of the condition about R4 was not tested.
 
 ## Where the old text went
 
@@ -95,30 +97,30 @@ The scope changed after the round began. Feature work is handed over between ses
 | Without evidence for the cause, a fix is a guess | Last sentence of Wrong-layer smell | Non-Negotiable Rules: "what is forbidden is choosing or applying a *fix*"; Phase A step 5 | Already there; duplicate removed |
 | If defects recur in one place, look for a structural cause | Recurring-area smell | Phase B step 1: "if defects recur in the area, check for a structural cause" | Merged; now happens before the plan |
 | Mitigate first | Recurring-area smell | Phase B step 1: "Mitigate live impact first" | Merged |
-| Land the minimal fix first, then look for a structural cause | Recurring-area smell | None | Removed on purpose: replays and sessions show that the same judgment then keeps gaining conditions |
+| Land the minimal fix first, then look for a structural cause | Recurring-area smell | None | Removed on purpose: replays and sessions show that the same decision then keeps gaining conditions |
 | Prevention goes to the matching skill, and to architecture only for a real structural problem | Recurring-area smell | Listed one by one in Prevention Routing | Already there; duplicate removed |
 | Make the smallest correct change | Fix minimally | Heading of Phase B step 1: "make the smallest correct change covering it" | Merged |
-| (No requirement, only origin or reasoning) | Three notes in Phase C: the origin of 5 Whys, people do not report problems when they are blamed, why the retrospective threshold exists | None | Deleted to make room under the entry's word limit; the rules they explained are all still there |
+| (No requirement, only origin or reasoning) | Three notes in Phase C: the origin of 5 Whys, people do not report problems when they are blamed, why the retrospective threshold exists | None | Deleted to make room under the word limit of `SKILL.md`; the rules they explained are all still there |
 | Read the trace before the code | A note in Phase A step 4 ("the most common waste of time", without a source) | Start of the same item: "start from the bad metric/alert and walk back through traces, not from the application code" | Already there; duplicate removed |
 
 ## Reviews
 
-All three were run by Codex; every finding was valid.
+All three were run by Codex; every finding was valid. The challenge is a second review that tries to break the change; the incremental review covers only the fixes made after it.
 
 | Round | Level | Problem | What was done |
 | --- | --- | --- | --- |
-| Review, `s5-review.json` | P1 | When defects recur in one place but the judgment differs each time, nobody looks for a structural cause any more | Added to step 1 |
-| | P2 | "Add a condition only when it cannot be replaced" had no scope and would hit small defects that appear for the first time | Limited to a judgment fixed twice or a problem that moved |
+| Review, `s5-review.json` | P1 | When defects recur in one place but a different decision is wrong each time, nobody looks for a structural cause any more | Added to step 1 |
+| | P2 | "Add a condition only when what the decision is based on cannot be replaced" had no scope and would hit small defects that appear for the first time | Limited to a decision already fixed twice, or a problem that comes back elsewhere after each fix |
 | | P2 | It did not say to trace to the layer that owns the rule | Added |
 | | P2 | "Mitigate first" was lost | Added at the start of step 1 |
-| | P2 | The plan was looser than the skill text | Made the same |
+| | P2 | `plan.md` stated the rule more loosely than the skill text | Made the same |
 | Challenge of the fixed version, `s5-challenge.json` | P1 | If a sibling is in a repository the agent may not read, the literal rule blocks a fix that is safe to deliver | Record it as not examined; deliver the safe fix within scope |
 | | P2 | A small one-off defect would need a check of every reader and writer, without a boundary | Check only the path of this result and the same root cause; skip independent implementations |
-| | P2 | One failed attempt at another basis could count as proof that it cannot be replaced | Show that the owning layer can neither guarantee nor record it |
-| | P2 | A concurrency problem has no judgment to replace, yet the rule demanded another basis | The owning layer guarantees it directly |
+| | P2 | One failed attempt to base the decision on something else could count as proof that nothing else works | Show that the layer that owns the rule can neither enforce it nor record the fact needed |
+| | P2 | A concurrency problem involves no such decision, yet the rule demanded a new basis for one | The layer that owns the rule enforces it directly |
 | | P2 | The scores belonged to the second draft but were reported for the new rule | The final text was rerun as round 3 |
 | Incremental review, `s5-delta.json` | P2 | One R3 answer still chose the stage from the read history and should not pass | Judged again; the total is 7/9 |
-| | P2 | The plan allowed another condition when the basis cannot be replaced, and left out "and cannot be guaranteed directly" | The plan now matches the skill text |
+| | P2 | `plan.md` allowed another condition when the basis of the decision cannot be replaced, and left out "and the rule cannot be enforced directly" | `plan.md` now matches the skill text |
 
 ## Original wording of the criteria
 

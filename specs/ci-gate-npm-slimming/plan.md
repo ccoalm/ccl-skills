@@ -2,9 +2,13 @@
 
 ## Binding Proposal & Multi-Batch Roadmap
 
-An audit of the whole repository at `fb7874f6b1a8353f969c10596d74178b71453822` measured where time is lost and found four independent batches of optimization. This page keeps the roadmap for all four and the execution plan for the first, **Batch 1**. The approved scope of Batch 1 is:
+An audit of the whole repository at `fb7874f6b1a8353f969c10596d74178b71453822` measured where time is lost and found four independent batches of optimization. This page keeps the roadmap for all four and the execution plan for the first, **Batch 1**. The approved scope of Batch 1, which has since landed, is:
 
 > In a separate feature worktree, speed up init_policy_matrix.py (in-process), check-evidence-card-leak.sh, register-firing-path-resolution.rb, validate-skill.sh and check-ccl-skills.sh, and remove tests from the asset closure of ccl-skills-npm. Then pass all local gates and both independent reviews, and open a PR.
+
+The rest of the page after the roadmap is the plan as written before Batch 1 landed.
+
+Terms: A *killing-mutation walk* breaks the code on purpose in a throwaway copy and checks that a test fails each time. The *private R0 audit* searches for private information with a list kept outside the repository; `ccl_skill_check_clean_ok` means that it and the repository check passed. *Dual-track* means an independent review plus a challenge that tries to break the change; a *delta pass* reviews only the changes made after them. `triggered` means that a gate applies to this change, not that something failed. `population: fires` means that more than one item has to be covered, so each is checked.
 
 ### Four-Batch Repository Optimization Roadmap
 
@@ -88,7 +92,7 @@ An audit of the whole repository at `fb7874f6b1a8353f969c10596d74178b71453822` m
 5. **Over-broad absolute**:
    - Negative case: Excluding `**/tests/**` or `**/test_*` across all `skills/**` subtrees would remove `skills/tighten-doc/scripts/tests/svg/figure-contract.json` (used by `figure-lint.py`), `skills/tighten-doc/scripts/tests/doc/control.md` (pinned in `contract-anchors.tsv`), and `skills/test-artifact-management/references/test_gen_report.py` (invoked by `run_pytestless.py`). The predicate scopes strictly to `hooks/test_[^/]+`, `scripts/owner-dispatch/test.sh`, and `skills/[^/]+/scripts/(?:test_[^/]+|[^/]+\.test\.sh)`.
 6. **Enumeration-completeness (set-diff)**:
-   - Set-diffed all `1,069` tracked files under `roots` in `build-assets.mjs`: exactly `107` files match the repo-test predicate (`18` under `hooks/test_*`, `1` at `scripts/owner-dispatch/test.sh`, `73` under `skills/*/scripts/{test_*,*.test.sh}`), and a cross-repo reference scan confirmed `0` runtime hooks, adapters, `SKILL.md` files, `references/*.md` files, or `contract-anchors.tsv` rows invoke or pin any of those `107` paths as shipped runtime assets (`validate-skill.sh` only mentions `test_generic_r0_leak_scan.sh` and `test_validate_skill_credential_cwd.sh` in `--glob '!...'` exclusions).
+   - Set-diffed all `1,069` tracked files under `roots` in `build-assets.mjs`: exactly `107` files match the repo-test predicate (`19` under `hooks/test_*`, `1` at `scripts/owner-dispatch/test.sh`, `87` under `skills/*/scripts/{test_*,*.test.sh}`), and a cross-repo reference scan confirmed `0` runtime hooks, adapters, `SKILL.md` files, `references/*.md` files, or `contract-anchors.tsv` rows invoke or pin any of those `107` paths as shipped runtime assets (`validate-skill.sh` only mentions `test_generic_r0_leak_scan.sh` and `test_validate_skill_credential_cwd.sh` in `--glob '!...'` exclusions).
 
 ### Mechanism-Operability Check
 
@@ -168,7 +172,7 @@ An audit of the whole repository at `fb7874f6b1a8353f969c10596d74178b71453822` m
 ### Sibling-Generalization Mini-Map (Stack & Host Surfaces)
 
 - **Host adapters (`claude-adapter.ts`, `codex-host.ts`, `antigravity-adapter.ts`, `opencode-adapter.ts`)**: `claude`, `codex`, and `antigravity` consume `dist/assets/marketplace/plugins/ccl-skills` directly from `build-assets.mjs` (`unchanged` — automatically receive the trimmed closure); `opencode-adapter.ts` additionally walks `CCL_SKILLS_REPO/skills` on source overrides (`updated` to mirror the `skills/*/scripts/{test_*,*.test.sh}` skip), and `packages/opencode-plugin/ccl-skills.ts` compares source-checkout skills against installed runtime skills (`updated` in `sameSkillDirectory`).
-- **Source-checkout installers (`scripts/install-opencode.sh`, `scripts/install-antigravity.sh`)**: `unchanged` — `ccl-skills.ts:sameSkillDirectory` filters `scripts/{test_*,*.test.sh}` symmetrically on both `copy` and `owner`, so native skill verification succeeds whether `~/.config/opencode/skills` was populated by `scripts/install-opencode.sh` (which `cp -R`s `skills/*`) or by `@ccoalm/ccl-skills` (`opencode-adapter.ts`).
+- **Source-checkout installers (`scripts/install-opencode.sh`, `scripts/install-antigravity.sh`)**: `unchanged` — `ccl-skills.ts:sameSkillDirectory` skips a `scripts/{test_*,*.test.sh}` file that only one side has, whichever side that is (`copy` or `owner`), so native skill verification succeeds whether `~/.config/opencode/skills` was populated by `scripts/install-opencode.sh` (which `cp -R`s `skills/*`) or by `@ccoalm/ccl-skills` (`opencode-adapter.ts`).
 - **Backend stack skills (`python-service-dev`, `nodejs-service-dev`, `go-microservice-dev`, `typescript-dev`)**: `unchanged` — optimizations are repository-local gate/bundler mechanics, not new cross-project service rules.
 
 ### Lifecycle & Target-Output Map

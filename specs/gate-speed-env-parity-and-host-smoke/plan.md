@@ -1,15 +1,17 @@
 # Gate Speed (`md_reference_check` & Public Sanitization), Git Env / Repo Hygiene Guards, Four-Host Smoke Isolation, and Doc/Makefile Sync
 
-Deliver Batch A (`A1`–`A5`) from the repository optimization roadmap against `origin/main` (`e8ad14af56c8c8fdaaaed330838a4ad75d30f0aa`):
+Deliver Batch A (`A1`–`A5`) from the repository optimization roadmap against `origin/main` (measured at `e8ad14af56c8c8fdaaaed330838a4ad75d30f0aa`, later rebased onto `9b4eedbe49e55684d3791f5481293ccbcb59f7c7`):
 
 **Approved scope of Batch A** (quick wins: faster gates, one source for security constants, a repaired smoke test, documents in sync):
 - Speed up `md_reference_check` in check-ccl-skills.sh (saves ~4.3s) and check-public-sanitization.py (saves ~4.4s).
 - Unify the 3 copies of `GIT_REPOSITORY_ROUTING_ENV` and the 3 copies of `display()`; add a guard that every test file in the repository is registered, and a check with `python3 -W error`.
-- Repair the `XDG_*` isolation of host-smoke.sh and its coverage of `--host antigravity`; correct what has drifted in ARCHITECTURE.md, README.md and the Makefile.
+- Fix the `XDG_*` isolation in host-smoke.sh and make it cover `--host antigravity`; bring ARCHITECTURE.md, README.md and the Makefile back in line with the code.
 
 **Deferred successor batches, tracked here (out of scope for this PR):**
 - **Batch B (split the large gates and test suites into modules)**: Modularize `skills/code-review/scripts/review_gate.py` (5,354 lines), `scripts/select-affected-tests.py` (2,819 lines), `skills/skill-extraction-workflow/scripts/check-ccl-skills.sh` (1,768 lines), and large shell regression suites (`test_review_gate.sh`, `test_init_policy_matrix.sh`, `test_cli_review_wrappers.sh`) behind behavior-equivalence tests while preserving standalone skill-package portability.
-- **Batch C (attention budget of the entry files, and long documents)**: Relocate detailed reference catalogs/examples from the highest-byte `SKILL.md` entrypoints (`skill-extraction-workflow`, `app-cross-platform-dev`, `web-react-dev`, `go-microservice-dev`, `product-ui-ux-design`, `testing-strategy`, `tighten-doc`, `code-review`) into one-hop `references/*.md` files with zero-loss obligation mapping, and refresh stale historical counts in `docs/skill-taxonomy-optimization-plan.md`.
+- **Batch C (shorten the entry files and long documents)**: Relocate detailed reference catalogs/examples from the highest-byte `SKILL.md` entrypoints (`skill-extraction-workflow`, `app-cross-platform-dev`, `web-react-dev`, `go-microservice-dev`, `product-ui-ux-design`, `testing-strategy`, `tighten-doc`, `code-review`) into one-hop `references/*.md` files with zero-loss obligation mapping, and refresh stale historical counts in `docs/skill-taxonomy-optimization-plan.md`.
+
+Terms: A *killing-mutation walk* breaks the code on purpose in a throwaway copy and checks that a test fails each time. The *private R0 audit* searches for private information with a list kept outside the repository; `ccl_skill_check_clean_ok` means that it and the repository check passed. *Dual-track* means an independent review plus a challenge that tries to break the change; a *delta pass* reviews only the changes made after them. `triggered` means that a gate applies to this change, not that something failed. `population: fires` means that more than one item has to be covered, so each is checked. `pending-dedicated-review` means that only a first pass on security was made and no dedicated review; the requester decides whether to merge without one.
 
 ## Concrete Deliverables (`A1`–`A5`)
 
@@ -79,7 +81,7 @@ Deliver Batch A (`A1`–`A5`) from the repository optimization roadmap against `
 | `positive` | `in` (`AC-1`..`AC-6`) | All `AC-1`..`AC-6` surfaces | All changed scripts, tests, contracts, docs | `T1`–`T5`, `make test`, `--heavy-only`, `npm test`, `test:pack`, `smoke:host` (`evidence/validation.md`) | `satisfied` |
 | `negative` | `in` (rejection paths) | Multi-ref block, fail-closed Ruby scanner error, sanitization hits, Git env/display/test-reg/`-W error` blocks, missing CLI exit `4` | Same | Negative cases in `T1`–`T5` + 31-mutant walk (`evidence/validation.md`) | `satisfied` |
 | `corrected-recovered` | `in` (waivers & env isolation) | `source-register.md` `md_ref_exempt` digests, `MANIFEST.json`-sealed `eval/evidence/`, poisoned `XDG_*`/`CCL_SKILLS_REPO` recovery | `check-ccl-skills.sh`, `check-repo-hygiene.py`, `host-smoke.sh` | `T1`, `T3`, `T4` (`evidence/validation.md`) | `satisfied` |
-| `ambiguous-or-superficially-successful` | `in` (false-green traps) | Multi-ref valid last token no longer masks broken first token; span-level `GIT_SSH_RE` keeps mixed-line email detection; `clone_candidate()` copies `_repo_text.py`; dead `Makefile` target rejected | `check-ccl-skills.sh`, `check-public-sanitization.py`, `test_check_spec_references.py`, `check-repo-hygiene.py` | `T1`–`T3` + `M2e` (`evidence/validation.md`) | `satisfied` |
+| `ambiguous-or-superficially-successful` | `in` (false-green traps) | Multi-ref valid last token no longer masks broken first token; span-level `GIT_SSH_RE` keeps mixed-line email detection; `clone_candidate()` copies `_repo_text.py`; dead `Makefile` target rejected | `check-ccl-skills.sh`, `check-public-sanitization.py`, `test_check_spec_references.py`, `check-repo-hygiene.py` | `T1`–`T3` + mutant `M2e` (`evidence/validation.md`) | `satisfied` |
 
 | ID (`generated`) | Requirement / acceptance point | Source decision | Implementation surface | Verification | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -111,7 +113,7 @@ Deliver Batch A (`A1`–`A5`) from the repository optimization roadmap against `
 | `T2` | `check-public-sanitization.py` imports `scripts/_repo_text.py` `display()` and preserves findings across `\n`, `\v`/`\f`/`\x85`, `\n@pytest.fixture`, and mixed SSH+email lines | unit | `python3 scripts/test_check_public_sanitization.py` | `FileNotFoundError: _repo_text.py` |
 | `T3` | `check-repo-hygiene.py` enforces 3-way Git env parity, `_repo_text.display`, test registration, and `-W error` compile | unit/contract | `python3 scripts/check-repo-hygiene.py .` | `repo_hygiene_failed` (12 findings on unpatched repo: Git env drift + inline `display()`) |
 | `T4` | `host-smoke.sh` exits `4` when `agy` missing, isolates `XDG_*`/`OPENCODE_*`/`CCL_SKILLS_REPO`/untracked files, and passes 4-host lifecycle | integration | `node --test packages/ccl-skills-npm/test/host-smoke.test.mjs` | `FAIL` (`agy missing` did not exit `4`; `XDG_CONFIG_HOME` leaked; untracked file staged; no `antigravity` smoke) |
-| `T5` | `ccl-skills --help` pins `--host claude|codex|opencode|antigravity` in `basic.test.mjs` | unit | `node --test packages/ccl-skills-npm/test/basic.test.mjs` | Baseline control + tightened 4-host pin |
+| `T5` | `ccl-skills --help` pins `--host claude|codex|opencode|antigravity` in `basic.test.mjs` | unit | `node --test packages/ccl-skills-npm/test/basic.test.mjs` | Passed before the change; it is a baseline control, now with the stricter 4-host pin |
 
 | Owner / target | Editability | Direction | Status | Changed file or reason |
 | --- | --- | --- | --- | --- |

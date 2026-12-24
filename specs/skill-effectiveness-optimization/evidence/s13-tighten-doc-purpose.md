@@ -1,6 +1,6 @@
 # S13: rebuilding `tighten-doc` around its purpose
 
-`tighten-doc` is the skill that edits documents and messages for their readers. This slice reorganized its entry file around one purpose and five questions, and added rules for updating a wiki.
+`tighten-doc` is the skill that edits documents and messages for their readers. This slice reorganized its entry, `SKILL.md`, around one purpose and five questions, and added rules for updating a wiki.
 
 **Result: the overall effect is unproven.** No writing task reached the "better" bar that was set in advance. Two things did improve:
 
@@ -22,7 +22,7 @@ A keyword sample of the maintainer's local sessions over 30 days found messages 
 | A term was not explained | 23 |
 | The result, or what it means for the user, was missing | 19 |
 | A whole status report made no sense | 17 |
-| A sentence lacked its subject, object or cause | 16 |
+| A sentence left out its subject, its object or the reason | 16 |
 | Too much filler | 5 |
 
 - In 48 of the 80 cases the session had already loaded the skill. It had rules for these problems, and they did not prevent them.
@@ -73,14 +73,14 @@ It was a list of rules: twelve kinds of filler to delete, plus rules on format a
 The entry now opens with its only purpose: the reader understands exactly what the writer means with the least effort, and can act on it. The existing rules are grouped under five questions, in the order of writing:
 
 1. Who is the reader, and what do they most want to know? Write this down before drafting.
-2. Does the logic hold? Answer the reader's question in one judgment. Support it with 2 to 5 points of the same kind that do not overlap and leave no gap, and put the evidence under each. Then check backwards that the points lead to the answer. Do not follow the order in which the work was done. For data, decide the message first, then choose a sentence, a table or a chart.
+2. Does the logic hold? Answer the reader's question in one statement. Support it with 2 to 5 points of the same kind that do not overlap and leave no gap, and put the evidence under each. Then work backwards to check that the points lead to the answer. Do not follow the order in which the work was done. For data, decide the message first, then choose a sentence, a table or a chart.
 3. Is everything the reader needs there, and everything else gone?
 4. Can the reader understand every sentence on the first pass?
 5. Did any meaning change, or anything get lost?
 
 Question 2 is the new core; the old entry had nothing like it. Wording that costs the reader effort or misleads them also has to be fixed when no rule names it.
 
-The purpose does not override the fixed duties: who decides the substance, fact checking, collaborative comments, the required form of Git text, and reading a page back after publishing.
+The purpose does not override the fixed duties: leaving the substance to its owner, checking facts, protecting collaborative comments, the required form of Git text, and reading a page back after publishing.
 
 ## Charter and goal mapping
 
@@ -102,7 +102,7 @@ The purpose does not override the fixed duties: who decides the substance, fact 
 | `docs/doc-writing-handbook.md` | updated | States the purpose and the five questions, replaces jargon with plain words, covers updating and tidying wikis |
 | `docs/figure-and-table-handbook.md` | updated | The decision chart now includes data charts; following it used to end in "do not draw". New section on data charts and emphasis |
 | `eval/routing-tasks.jsonl` | updated | Four tasks on updating and tidying wikis; two of them belong to other skills |
-| `skill-extraction-workflow` | updated | New source-register rows |
+| `skill-extraction-workflow` | updated | New rows in the source register, the log of rule changes |
 | Git text requirements in `agent-context/session-policy.md` | unchanged | The entry still points there and keeps its Git bullet verbatim |
 | `requirement-doc-writer`, `release-doc-writer`, `product-rd-workflow` | unchanged | They still own the substance, and the handoff is the same |
 | `code-review`, `testing-strategy` | unchanged | Not involved |
@@ -131,7 +131,7 @@ The old entry was compared sentence by sentence. Everything not kept word for wo
 | Default to a one-page how-to with few headings, no piles of brackets and no empty template sections | Question 2, format bullets |
 | Decide the document type first | Question 1, kept |
 | Twelve kinds of filler | Question 3, verbatim |
-| What must not be deleted | Question 3, verbatim. The note on legitimate uses of the word "死" moved to `writing-judgments.md` |
+| What must not be deleted | Question 3, verbatim. The note on when the Chinese word "死" ("dead") is fine, as in "死线" (deadline), moved to `writing-judgments.md` |
 | If one sentence says it, add no modifiers; justifications of the process stay out of the file | Question 3, verbatim |
 | General process documents do not carry project evidence | Moved verbatim to `writing-judgments.md` |
 | Shortening must not lose a decision | The KEEP rule in question 3 and workflow steps 1 to 3 |
@@ -148,10 +148,10 @@ The old entry was compared sentence by sentence. Everything not kept word for wo
 | Protect collaborative comments; look up references again after a heading changes | The section on collaborative comments, kept. Explanations and the failure example are shorter, and the pointer to Feishu operations is part of the last bullet |
 | Ownership, three modes, the pending-owner marker, running by default, Git text, rerunning after several rounds of edits | "When to use", verbatim. "Below" was removed from the Git bullet because the list it refers to now comes before it |
 | Check technical claims against source code | Last paragraph of "When to use". The conditions and all three outcomes remain; the explanation is shorter |
-| Execution cards, delivery surfaces, opinions from other models | The last two sections, kept. The explanation of delivery surfaces is shorter, with details in `delivery-face-closeout.md` |
+| Execution cards (a fixed format for a task to carry out), delivery surfaces (every copy a reader may see: remote page, attachment, export), opinions from other models | The last two sections, kept. The explanation of delivery surfaces is shorter, with details in `delivery-face-closeout.md` |
 | List of reference files | Each rule now carries its own pointer, so the separate list was removed |
 
-Consolidation check: `consolidation: merged into` the existing rules. One sentence was dropped, the example under "prefer the plainer word"; row 1 of the table in question 4 replaces it.
+In the wording of the required consolidation check, `consolidation: merged into` the existing rules. One sentence was dropped, the example under "prefer the plainer word"; row 1 of the table in question 4 replaces it.
 
 Fourteen rules are new:
 
@@ -162,7 +162,7 @@ Fourteen rules are new:
 5. How to choose a sentence, a table or a chart, and how to mark emphasis.
 6. The items to compare one by one in question 5.
 7. A progress reply, or a request for a decision, must make sense when read alone.
-8. Keep what is done, what is unsolved and what waits for someone else apart.
+8. Keep three things apart: what is done, what is unsolved and what waits for someone else.
 9. Explain what a name or id is, and what it does, the first time the reader needs it to act or look something up.
 10. Before editing an existing document, list every item in it. Afterwards look for each one, and tell the user what was deleted.
 11. Find how flat metrics or tasks relate before grouping them.
@@ -170,7 +170,7 @@ Fourteen rules are new:
 13. When a wiki is updated, change every place on the page that each new fact affects.
 14. When several pages are tidied, keep one authoritative place for each fact.
 
-To make room, the reasons for "execution cards only" and for "search other places after a rename" moved to `execution-card-patterns.md` and `closeout-reread.md`. The rules and their triggers stayed in the entry. A few repeated explanations also went when the last three rules were added, such as a second mention that nothing may be reported as synced while a surface is waiting for safe handling.
+To make room, the reasons for "execution cards only" and for "search other places after a rename" moved to `execution-card-patterns.md` and `closeout-reread.md`. The rules and their triggers stayed in the entry. A few repeated explanations also went when the last three rules were added, such as a second mention that nothing may be reported as synced while one of its copies still waits to be handled safely.
 
 ## Replays
 
@@ -232,7 +232,7 @@ The final version was then run on two held-out tasks. Kimi and DeepSeek each wro
 - Internal names moved in the same direction as on the other models, without significance (p=0.22). Claude used few of them with the old version, so there was little to gain.
 - New drafts were about 18% longer and had slightly more places that readers could not follow.
 
-The five original held-out tasks were run once as well. Kimi and DeepSeek each wrote 2 drafts per task and version, 20 per version in all, and all were scored twice:
+Five earlier held-out tasks, which this page does not describe, were run as well. Kimi and DeepSeek each wrote 2 drafts per task and version, 20 per version in all, and all were scored twice:
 
 | Measure | Old, pass 1 | New, pass 1 | Old, pass 2 | New, pass 2 |
 | --- | ---: | ---: | ---: | ---: |
@@ -243,13 +243,13 @@ The five original held-out tasks were run once as well. Kimi and DeepSeek each w
 
 **No difference can be shown.** The two passes disagree on unsupported statements. The rule for the second pass was set before it ran: opposite directions mean no difference, with no third pass.
 
-**A scoring error led to the second pass.** Two scoring jobs ran at the same time, so 4 drafts were scored twice and the later score overwrote the earlier one. The drafts had not changed, yet unsupported statements went from "old 0.35, new 0.55" to "old 0.50, new 0.35". All 40 drafts were scored again in full. Pass 1 in the table shows the numbers left after the overwrite. A scoring model judges differently each time, so a gap of a few tenths on a few drafts means nothing, here or in the other tables on this page. A check of all scoring records found 4 more drafts scored twice: three from the development tasks, two of them without a skill, and one old-version draft of the page update. The tables use the last score kept.
+**A scoring error led to the second pass.** Two scoring jobs ran at the same time, so 4 drafts were scored twice and the later score overwrote the earlier one. The drafts had not changed, yet unsupported statements went from "old 0.35, new 0.55" to "old 0.50, new 0.35". All 40 drafts were scored again in full. Pass 1 in the table shows the numbers left after the overwrite. A scoring model judges differently each time, so a gap of a few tenths of an unsupported statement on a few drafts means nothing, here or in the other tables on this page. A check of all scoring records found 4 more drafts scored twice: three from the development tasks, two of them without a skill, and one old-version draft of the page update. The tables use the last score kept.
 
 **One rule was tried and withdrawn.** The scores from before the overwrite prompted a "check both ways" rule: dates, reasons and explanations that appear in the draft but not in the source also need support from the source. In 20 rewritten drafts, readers answered 90.0% correctly, against 97.0% for the old version. That is 7 percentage points lower, and the limit set in advance was 3. The reason for adding the rule had itself come from the scoring error. The text went back to the version that had been reviewed and tested before.
 
 ### Editing wikis and long documents
 
-Twelve tasks, written by Kimi, DeepSeek and Codex: nine edits of a long document (three of them only about shortening), two updates of an old page from meeting notes, and one consolidation of four pages that repeat each other.
+Twelve tasks, written by Kimi, DeepSeek and Codex: nine edits of a long document (three of them only about shortening), two updates of an old page from meeting notes, and one consolidation of four pages that repeat each other. The table covers eight of them; the text below it covers the page update used for development, the shortening tasks and the consolidation.
 
 | Task | Version | Drafts | Original facts kept | Answered correctly | Unsupported statements per draft |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -265,7 +265,7 @@ Both versions are close to the maximum, so no difference can be shown. By the cr
 **The update rule was revised once.** Its first version lost content on the development task: 7 drafts kept 96.8% of the facts, against 100% for the draft of the skill without that rule. "Remove finished work from the to-do list" also removed how it was done and its progress, and "write 'not yet tested' for what was not tested" overwrote old numbers. After the revision, 7 new drafts kept 100%. Two questions, whether reprinting can safely be turned on for everyone and how many seconds a ticket now takes, were answered correctly 13 times out of 14, up from 6. The task had been used to change the rule, so it is not independent evidence. On the held-out task, one draft added the note about switching to the south gate but did not change the route table.
 
 - **The loss of content could not be reproduced.** Three shortening tasks modeled on the real case held about 35 values each, counted one by one by a script. Neither version lost any. Whether "list the items first, then compare them" helps is therefore unproven.
-- **The model answer of the consolidation task is debatable.** The old pages disagree on the winter closing time, and none says which is newer. The answer key picked one. Every version wrote "to be confirmed" and was marked wrong, although that is the safer reply. The key was not changed afterwards.
+- **The reference answer of the consolidation task is debatable.** The old pages disagree on the winter closing time, and none says which is newer. The reference answer picked one. Every version wrote "to be confirmed" and was marked wrong, although that is the safer reply. The reference answer was not changed afterwards.
 
 ### Weaknesses found and left as they are
 
@@ -276,7 +276,7 @@ These came up on held-out tasks, so they are recorded here and were not used to 
 
 ## Routing
 
-A model saw the names and descriptions of all skills and chose, for each request, the one skill to load first. Each version of the description was asked 10 times: Kimi 3, Codex 2, Claude Opus 5.6 5. All 14 requests were made up in the style of real ones. The script is on the maintainer's machine (not committed).
+A model saw the names and descriptions of all skills and chose, for each request, the one skill to load first. Each request was put 10 times with each version of the description: 3 times to Kimi, 2 to Codex and 5 to Claude Opus 5.6. All 14 requests were made up in the style of real ones. The script is on the maintainer's machine (not committed).
 
 | Requests | Model | Old description | New description |
 | --- | --- | ---: | ---: |
@@ -285,13 +285,13 @@ A model saw the names and descriptions of all skills and chose, for each request
 | Six requests that belong to other skills: correct skill chosen | Kimi, Codex | 29/30 | 29/30 |
 | Same | Claude | 30/30 | 30/30 |
 
-The source register finds this table by the original label of its first row: "更新和整理的七种说法，选对本技能的次数".
+The source register points here by the original Chinese label of the first row, and a check fails if the label is missing: "更新和整理的七种说法，选对本技能的次数".
 
-The fourteenth request, "the fields in the API document do not match the code", had no model answer; neither version chose this skill. Five harder requests mention updating or tidying a wiki but really ask for new requirements, architecture or release scope. Kimi and Codex together asked each version 5 times, and so did Claude; this skill was never chosen. The routing task bank gained four tasks, two of which guard against pulling such requests in because they mention a wiki.
+The fourteenth request, "the fields in the API document do not match the code", had no reference answer; neither version chose this skill. Five harder requests mention updating or tidying a wiki but really ask for new requirements, architecture or release scope. With each version, each of these was put 5 times to Kimi and Codex together and 5 times to Claude; this skill was never chosen. The routing task bank gained four tasks, two of which guard against pulling such requests in because they mention a wiki.
 
 ## Reviews
 
-All reviews were run by Codex. Every finding was valid. All were fixed except those on the last rule in the table, which was withdrawn. The commit ids in the first three receipts are from before the local commits were combined into one, and those in the second group are the local commits before the fixes.
+All reviews were run by Codex. The challenge is a second review that tries to break the change. Every finding was valid. All were fixed except those on the last rule in the table, which was withdrawn. The commit ids in the first three receipts are from before the local commits were combined into one, and those in the second group are the local commits before the fixes.
 
 | What was reviewed | Review | Challenge | Incremental review of the fixes | Receipts |
 | --- | --- | --- | --- | --- |
@@ -306,8 +306,8 @@ In each of the first five groups, the fixes to the last incremental findings wer
 
 What the findings changed:
 
-- **The rebuilt entry.** The trigger "reread before reporting completion" had been lost and was restored. A receipt example used a test of the old version to prove the new one fixed. Seven findings in the three rounds were in the rewriting examples: examples that teach "do not change facts" had added or changed facts themselves. A new source-register row now requires that an example contain only what its source says.
+- **The rebuilt entry.** The trigger "reread before reporting completion" had been lost and was restored. An example of a receipt cited a test of the old version as proof that the new one was fixed. Seven findings in the three rounds were in the rewriting examples: examples that teach "do not change facts" had added or changed facts themselves. A new source-register row now requires that an example contain only what its source says.
 - **Names and ids.** Replacing every id with plain words would remove ticket numbers that the reader needs to look things up. Whether an id stays depends on whether the reader will use it or look it up, even if it is temporary. Only options that are still open need to be repeated.
 - **Editing documents.** When an old document is edited, decided points in the source material count as well. All of them must stay; other content may go if the user is told. A new draft need not include every item of its source. A typo-only edit does not need the item list for untouched parts, but shortening an ordinary paragraph does. If the last pass deletes anything, compare again. "Do not publish while ownership is unsettled" covers standards documents only.
-- **Wikis.** A synced copy could put internal content on a public page, so find out what readers may see before making a copy for people who cannot open the original, and do not reveal the names of internal pages in a retirement note. Reducing an old page to one sentence would destroy its body and comments. Do not retire an old page while a dispute about it is open, and do not add text to a signed original. Say that a signed document has been superseded only after the move is complete and nothing is disputed. Keep "not yet tested" and "tested without a result" apart.
-- **The update rule.** Requiring the author to say why something can now be done forces them to invent a permission. Several such findings, where a rule made the author state something the source does not say, were replaced by one principle: if the source does not say it, do not say it for the source.
+- **Wikis.** A synced copy could put internal content on a public page, so find out what readers may see before making a copy for people who cannot open the original, and do not reveal the names of internal pages in a retirement note. Reducing an old page to one sentence would destroy its body and comments. Do not retire an old page while a dispute about it is open, and do not add text to a document that has been signed off and must keep its original. Say that such a document has been superseded only after all its content has been moved and nothing is disputed. Distinguish "not yet tested" from "tested, but the result is not available".
+- **The update rule.** A rule that the author must say why something can now be done forces them to invent a permission that the source does not give. Several such findings, where a rule made the author state something the source does not say, were replaced by one principle: if the source does not say it, do not say it for the source.

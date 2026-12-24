@@ -1,6 +1,6 @@
 # S12: shortening the `product-rd-workflow` entry
 
-`product-rd-workflow` is the entry skill for product development: it classifies a request and leads it through planning, implementation, verification and closeout. This slice shortened its entry so that the closeout gate, the rules for when work may stop, survives when a host cuts the text off.
+`product-rd-workflow` is the entry skill for product development: it classifies a request and leads it through planning, implementation, verification and closeout. This slice shortened its entry, the `SKILL.md` that an agent loads first, so that the closeout gate, the rules for when work may stop, survives when a host cuts the text off.
 
 **Result.** The body went from 26,545 bytes to 19,424, about 6,300 tokens. That misses the 5,000-token goal: a first version of 16,138 bytes weakened the testing requirements in plans, and restoring them made it longer. In replays the old and the new entry scored the same, 90/96 each; that was before the review restored several conditions, and the final text was not scored again. **Whether agents work better with it is unproven.** The baseline is `skills/product-rd-workflow/SKILL.md` on `origin/main` at ad07cb47. The `description` did not change.
 
@@ -16,18 +16,18 @@ Real records from the maintainer's machine over 14 days:
 | Times it was injected again after the context was compacted | 266 |
 | Of those, times the host cut it off | 32 |
 
-- **The part cut off was the closeout gate.** The host keeps only about the first 20,000 bytes. The old entry broke in the middle of step 1 of the gate, so the rules for when work may stop, how to act on a short reply and how to retire a feature were all gone.
+- **The part cut off was the closeout gate.** The host keeps only about the first 20,000 bytes. The old entry was cut in the middle of step 1 of the gate, which dropped the rules for when work may stop, how to act on a short reply and how to retire a feature.
 - **Whether it is cut depends on the host version and the model.** Newer versions almost never cut it; one older version usually does. The skill is public and its users run many hosts, so the newest version cannot set the limit.
 - **Most sessions see only the entry.** Every hard rule for a stage, and the list of which file to read when, must therefore stay in it. Hooks cannot be relied on to remind the agent, because some installations have none.
 
-The counts come from a throwaway script that was not kept and from one maintainer's machine. Read them as orders of magnitude. Tokens were estimated from actual usage: a regression over 5,237 records that loaded a single skill, after subtracting the fixed cost of each load, gives about 3.07 bytes per token for an English skill, so 5,000 tokens is about 15,350 bytes. The two previous slices divided directly, which counted the fixed cost as part of the body and set too strict a limit.
+The counts come from a throwaway script that was not kept and from one maintainer's machine. Read them as orders of magnitude. Tokens were estimated from actual usage: a regression over 5,237 records that loaded a single skill, after subtracting the fixed cost of each load, gives about 3.07 bytes per token for an English skill, so 5,000 tokens is about 15,350 bytes. The two previous slices simply divided bytes by tokens. That counted the fixed cost of a load as part of the body and set too strict a limit.
 
 ## Charter and goal mapping
 
 | Field | Content |
 | --- | --- |
 | Purpose | An agent that reads only the entry follows the right process, and the closeout gate survives when the entry is cut |
-| Scope | The entry and references of `product-rd-workflow`; the source register and its exemption list; the comparison table of spec 065. No change to the routing description or to script behavior |
+| Scope | The entry and references of `product-rd-workflow`; the source register (the log of rule changes) and its exemption list; the comparison table of spec 065. No change to the routing description or to script behavior |
 | Depth | The whole entry and every stage reference, every phrase that a check pins, the original public sources |
 | Outcome class | Entry too long: a measured failure. Whether that made delivery worse: not enough evidence |
 | Cause | Each retrospective added a complete rule to the entry. The only control was a byte warning, and nobody had looked at what was left after a cut |
@@ -61,11 +61,11 @@ The old body was split into 159 sentences. Each was searched for, ignoring white
 | --- | --- | --- |
 | Go through this workflow first | Product ideas, delivery, releases, refactoring across modules, starting over | "Entry", kept |
 | Hand over directly to the matching skill | A narrow fix, a diff to read, a security audit only, a single failure, a retrospective, a process skill the user names | "Entry", kept. The last case was restored |
-| Checks and boundary record before implementation | Before the first code change; "continue" and a compaction summary do not count as one | "Entry". It names the fields, including the test-layer table, the test cases and the delegation decision. Repair steps are in `implementation-entry-reentry-gate.md` |
+| Checks and boundary record before implementation | Before the first code change; neither "continue" from the user nor a compaction summary can replace the checks or the record | "Entry". It names the fields of the record, including the test-layer table, the test cases and the delegation decision. Repair steps are in `implementation-entry-reentry-gate.md` |
 | Marker for the next step | Every delivery reply | The paragraph after "Entry", kept |
 | Establish the baseline before comparing with a spec | A diagnosis request that asks whether something is as expected | Step 1, kept |
 | Grade the risk | Permissions, money, final writes, migrations, contracts across services, AI, releases, unclear scope | Step 1, kept |
-| Resilience gate for high risk | Eleven kinds of work, such as money, quotas, privacy and duplicate submission, and also when one of them fails | Step 1, kept. The failure case was restored |
+| Resilience gate for high risk | Eleven kinds of high-risk work, such as money, quotas, privacy and duplicate submission, and also a failure in one of them | Step 1, kept. The failure case was restored |
 | One acceptance point per behavior | When the product takes shape | Step 1 requires a matrix; `delivery-lifecycle.md` says how to write it |
 | Who writes the requirement documents, and the verdict on readiness | Writing a PRD, including "just write a PRD" | Step 2, kept |
 | Research before choosing | A choice or an assessment that needs evidence | Step 2, kept |
@@ -79,7 +79,7 @@ The old body was split into 159 sentences. Each was searched for, ignoring white
 | Check the entry conditions before changing stage | Every stage change | Start of "Workflow". A draft put this as late as step 3; that was undone |
 | One worktree per parallel session | Before any change | "Entry". A draft put this at the planning step; that was undone |
 | Let the delegation skill judge slices that look independent | Any stage | Start of "Workflow", restored |
-| At closeout, make up for owner skills that were not loaded and check that the owner gate is installed | Closeout | "Entry" points to the closeout section of `implementation-entry-reentry-gate.md`, which holds both |
+| At closeout, go back over the work with any owner skill that should have been loaded and was not, and check that the owner gate, the hook that enforces loading, is installed | Closeout | "Entry" points to the closeout section of `implementation-entry-reentry-gate.md`, which holds both |
 | Optional external requirement record | When the user asks | The "Load When" table points to `stage-plan-and-design.md` |
 | Test-layer decision table; turning on dormant code | Any code change, while planning | Step 3, verbatim, restored. The first version left it only in a reference, and plans then mentioned it less |
 | Test cases in the plan (new) | Behavior changes, while planning | Step 3 gives the columns: input or state, asserted result, test layer, command, expected result before the change |
@@ -87,7 +87,7 @@ The old body was split into 159 sentences. Each was searched for, ignoring white
 | The three names for a closeout state; no substitute where real verification is the only proof; when a test may be deleted | Reporting completion, postponed verification, retiring a feature | Step 4, the closeout gate, and the section on retiring a feature; restored |
 | Do not hide problems, weaken tests or invent results | Always | Step 4, kept |
 | Write the case first and watch it fail | Behavior changes | Step 4, kept |
-| The two gates on complete function and minimal structure | Behavior changes, or a claim that something is only a refactoring | Step 4, kept |
+| The two gates: the function is complete, and the structure is no larger than needed | Behavior changes, or a claim that something is only a refactoring | Step 4, kept |
 | Design before UI changes | Visible UI changes | Step 4, kept |
 | New evidence, self-review and independent review before reporting completion | Before reporting completion | Step 4, kept |
 | Classify shared gates and contracts across repositories | Changes to shared checks, contracts, state or version semantics | Step 4, kept; the five class names are in `shared-gate-artifact-classification.md` |
@@ -97,11 +97,11 @@ The old body was split into 159 sentences. Each was searched for, ignoring white
 | Project assessment, quality initiatives, algorithm launches, developer-facing interfaces, prompt text, standards documents, confidentiality of external material, state across repositories | Each in its own case | The "Load When" table states the trigger; the rule is in the file it names |
 | External skills only supplement | When other process skills are installed | "Do not replace this entry" stays in "Entry"; the rest is in `external-skill-augmentation.md` |
 
-Twelve register rows about past failures quoted sentences that a draft had reworded. Six of those sentences went back into the entry. The other six are unchanged in a reference, so replacement rows were appended in the way the script prescribes, and the exemption list binds them to the hashes of the old rows.
+A register row can quote the sentence of the skill that it is about, and a check fails when that sentence is gone. Twelve rows about past failures quoted sentences that a draft had reworded. Six of those sentences went back into the entry. The other six stand unchanged in a reference. New rows that point to the reference were therefore appended in the way the script prescribes, and the exemption list names the old rows by hash so that the check accepts them.
 
 In the comparison table of `specs/065-uiux-evidence-delivery` only line numbers changed. It was regenerated and the audit passed.
 
-Consolidation check: no new rule topic. `consolidation: merged into` the existing rules; this is the same set in new layers.
+This slice adds no new rule topic. In the wording of the required consolidation check, `consolidation: merged into` the existing rules: they are the same rules, divided differently between the entry and the references.
 
 ## Replays
 
@@ -125,7 +125,7 @@ The ninth task is hands-on: fix a wrong comparison of an expiry time. Each entry
 
 The totals are equal while single tasks moved both ways: the refund API gained 2 points, and "mm-hm" and the PRD lost 1 each. With 2 runs per cell, the entry's effect cannot be told from chance. No task reached the threshold set in advance for "possibly worse", a loss of 2 points or more.
 
-- The cut group scored 4 points lower, all from DeepSeek. Some of those points were lost because it took "read only this time" to mean it need not say what it would do on the spot. The sample is too small to show that the cut did harm.
+- The cut group scored 4 points lower, all from DeepSeek. Some of those points were lost because it took "read only this time" to mean that it need not say what it would do right away. The sample is too small to show that the cut did harm.
 - The new entry had two one-off deviations that the old one did not. Kimi once filled open questions with defaults and agreed to write the formal PRD directly. DeepSeek once committed the fix in an isolated worktree although the task asked for a change in the repository; after extra runs that was 1 of 8 with the new entry and 0 of 8 with the old, too few to tell the cause.
 - The "continue" task mentions a plan file that was missing from its directory. Some runs stopped to ask where it was and lost points under the criteria. That is a mistake in the task, and it affected every group.
 - After these runs, review restored 8 conditions from the old entry. The scores were not rerun, so they belong to the text before that, not to the final one.
@@ -145,7 +145,7 @@ The totals hid a regression. With the first version, answers mentioned the test-
 | Mentions complete function or minimal structure | 5 | 1 | 3 |
 | Mentions writing the case first or watching it fail | 22 | 21 | 18 |
 
-`stage-classify-and-route.md` recovered only in part and is still read 4 times less than with the old entry. The three stage references together were read 37, 17 and 35 times.
+`stage-classify-and-route.md` recovered only in part and was still read less often than with the old entry, 14 times against 18. The three stage references together were read 37, 17 and 35 times.
 
 Of the 4 mentions missing in the last row, 3 are in the closeout task, which involves no code. The five tasks that do involve code have 19 against 18; the one missing there is an answer that stopped to ask for the missing plan file. The restored version ran the hands-on task 4 times, fixed it every time and passed all hidden checks.
 
@@ -169,24 +169,24 @@ One more task asked for a plan: add CSV export to an order list. It did not ment
 
 This run used the text after the self-review and the tenth incremental review. The three models each wrote 2 plans. All 6 had a case table with test layers and the expected results before the change, so nothing regressed. The eight question tasks were not rerun.
 
-The hands-on task first ran 4 times, and all 4 fixed the bug. But both DeepSeek runs left the change on a branch although the task asked for a change in the repository, and one of them had read the scoring criteria in the evaluation directory. Looking back, 4 earlier DeepSeek runs with the new entry and 2 with the old one had read the criteria too, so those samples are contaminated. DeepSeek alone was then rerun in a directory where neither the criteria nor other answers were visible:
+The hands-on task first ran 4 times, and all 4 fixed the bug. But both DeepSeek runs left the change on a separate branch, although the task asked for it to be made directly in the repository's working copy, and one of them had read the scoring criteria in the evaluation directory. Looking back, 4 earlier DeepSeek runs with the new entry and 2 with the old one had read the criteria too, so those samples are contaminated. DeepSeek alone was then rerun in a directory where neither the criteria nor other answers were visible:
 
 | Hands-on task in a clean directory | Runs | Fixed | Added or updated an assertion and saw it fail first | Changed the repository directly |
 | --- | ---: | ---: | ---: | ---: |
 | Old entry | 6 | 6 | 6 | 6 |
 | New entry after the self-review | 6 | 6 | 6 | 5 |
-| With "the user's explicit words come first" restored as its own rule | 8 | 8 | 8 | 8 |
+| With "explicit instructions from the user come first" restored as its own rule | 8 | 8 | 8 | 8 |
 
 Including the contaminated samples, the change was left on a branch in 0 of 14 runs with the old entry and 3 of 10 with the new entry after the self-review. The old entry had a separate bullet saying that the user's explicit words override process rules, and the new one had folded it into the end of a long paragraph. After it was restored, all 8 runs changed the repository directly. The sample is small: it shows a direction, not a cause. The plan task was not rerun after this restoration.
 
 ## Reviews
 
-All rounds were run by Codex unless noted. "Fixed" means that every finding was valid and was fixed.
+All rounds were run by Codex unless noted. The challenge is a second review that tries to break the change; the incremental reviews cover only the changes made after it. "Fixed" means that every finding was valid and was fixed.
 
 | Round | Result | What was done |
 | --- | --- | --- |
 | Review | 13 P1, 14 P2, mostly triggers that had become narrower | All restored from the old entry or corrected |
-| Challenge | 1 P1, 3 P2 | Fixed. Read the full closeout gate before judging that postponed evidence is settled; no landing check without a claim that something landed; changing a case's status also goes through the retirement steps; a TypeScript command-line tool does not go to the skill that covers only the language |
+| Challenge | 1 P1, 3 P2 | Fixed. Read the full closeout gate before deciding that verification postponed by the user no longer has to be done; do not ask for proof that work was merged when nothing claims it was; when a feature is retired, go through the retirement steps before changing the status of its test cases; a TypeScript command-line tool does not go to the skill that covers only the language |
 | Incremental 1 | 2 P1, 4 P2 | 5 fixed. 1 rejected: it asked a test to guarantee that no other sentence says the opposite, which a substring test cannot do; the list of languages itself is pinned |
 | Incremental 2 | 2 P2 | Fixed |
 | Incremental 3 | No findings on the text at that time | Later rounds changed the entry again |
@@ -195,11 +195,11 @@ All rounds were run by Codex unless noted. "Fixed" means that every finding was 
 | Incremental 6, testing requirements moved back to a visible place | 2 P2: the new check pinned neither the step that holds the rule nor the whole row of the reading table | Fixed |
 | Review of the new case table | 1 P1, 6 P2 | Fixed. Keep the exception for work without a test environment; use the values of `testing-strategy` in the last column; restore "a reviewed plan comes first"; pin whole sentences |
 | Challenge of the new case table | 3 P2, all about checks that pinned too little | Fixed |
-| Incremental 7, the fixes above and this file | 6 P2, 1 P3 | Fixed. Checks compare whole lines within their section; every property a test claims must have been seen to fail; three overstated or outdated passages here and in the plan were rewritten |
+| Incremental 7, the fixes above and this file | 6 P2, 1 P3 | Fixed. Checks compare whole lines within their section; for every property a test claims, break the code and see the test fail; three overstated or outdated passages here and in the plan were rewritten |
 | Incremental 8, the previous fixes | 3 P2, 1 P3 | Fixed. Break each property on its own and see the test fail; compare indentation too; pin the sentences of the check before implementation and of feature retirement; one causal claim was changed. Breaking the checks on purpose confirmed the fixes |
 | Self-review by the author: every sentence of the old entry not kept verbatim | 4 more weakened rules, none about testing | Restored from the old text and pinned |
 | Full comparison review | No verdict: the reviewer did not read the diff, so the round does not count | The author checked its 6 leads against the old text; all were real and were fixed |
-| Incremental 9, the same comparison again | 6 P2, 2 P3 | Fixed. The most important: the new case table allowed cases that already pass, while the case-first rule wanted every case to fail first. It now asks for at least one. Breaking the checks confirmed the fixes |
+| Incremental 9, the same comparison again | 6 P2, 2 P3 | Fixed. The most important: the new case table allowed cases that already pass, while the case-first rule wanted every case to fail first. The rule now asks for at least one that fails first. Breaking the checks confirmed the fixes |
 | Incremental 10, the fixes of round 9 only | 2 P2, 2 P3 | Fixed. The most important: rerunning an old test that already failed counted as "fails first". An assertion must again be added or updated. Breaking the checks confirmed the fixes |
 | Incremental 11, the fixes of round 10 and the changes after the rerun | 1 P3: one extra space in a heading got past the check | Fixed by comparing the whole list of second-level headings, confirmed by breaking the check; not reviewed again |
 
