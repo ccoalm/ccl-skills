@@ -1,6 +1,6 @@
 # OE-5.1: handing a task from one session to another
 
-Two independent sessions should be able to read the same task record and agree on who has to verify and who may take which next step. This change covers only an explicit transfer of one work item. Work continued by one person, ordinary reports, new assignments and the controlled automatic runner keep their existing rules. It adds no scheduler, lock, permission or general closing field.
+Two independent sessions should be able to read the same task record and agree on who has to verify and who may take which next step. This change covers only an explicit transfer of one work item. Work continued by one person, ordinary reports, new assignments and the controlled automatic runner keep their existing rules. The check for live agents before an assignment, the permission limits, long tasks that continue in place and personal closing labels must all stay. It adds no scheduler, lock, permission or general closing field.
 
 It covers item OE-5.1 of the [evolution plan](../oss-evolution-plan/plan.md), sections 2, 7 and 9, and starts from b1170342 on the main branch. No other branch, open PR or record covered the same item. The outside statistics and withdrawn prompts named in [the notes behind that plan](../oss-evolution-plan/evidence/external-sources.md) were not used. The outcome is in the [validation record](evidence/validation.md).
 
@@ -35,9 +35,9 @@ Messages, task records and receipts can all be altered. A forged one could cause
 
 ### Where the rules live
 
-- `product-rd-workflow` defines the handoff under "Manual transfer" and checks it before an assignment. `session-policy.md` points both sides to it, next to the long-task rule. `skill-extraction-workflow` records the change and reuses the existing semantic checks. External workflow packages were only read.
+- `product-rd-workflow` defines the handoff under "Manual transfer" and checks it before an assignment. `session-policy.md` points both sides to it, next to the long-task rule. `skill-extraction-workflow` records the change and reuses the existing semantic checks. One agent did the work in sequence in a separate worktree, and no development task was delegated. External workflow packages were only read, and no installation was changed.
 - No new entry point, separate ledger, backend, domain model, interface, deployment or monitoring is needed.
-- The change is checked with `feature-risk-router` as a shared workflow that affects the final state of a write, at L2, the level that `skill-extraction-workflow` uses for a high-risk change to shared rules. The state of a handoff describes cooperation only and gives no permission to write to files.
+- The change is checked with `feature-risk-router` as a shared workflow that affects the final state of a write, at L2, the level that `skill-extraction-workflow` uses for a high-risk change to shared rules. The authorization boundary does not change: the state of a handoff describes cooperation only and gives no permission to write to files. Check that the tag can be read and that personal preferences still hold, and use the original record to trace anything unexpected.
 - `session-start.md` must not grow in bytes.
 - Reverting the change is enough to roll back, but a pending handoff still has to be checked by a person.
 
@@ -53,6 +53,6 @@ acceptance-source lookup: found, the scope of this change and the [criteria for 
 | Exploratory, main agent | In a temporary Git tree, change a tracked file and add a new one without a commit, then compare the real differences. Confirm, without writing, that the originals did not change. | pass-existing |
 
 - **Before a push.** Also run `make eval-routing`, `make test`, the slow regressions (`--heavy-only`), and the checks for shared text, leaks and review evidence.
-- **Order of work.** Review the plan, change the tests, reproduce the failure, then add the workflow text and usage notes. After a self-review come the review, its fixes and the challenge (a second independent check that tries to break the change). Review any substantial later change as a delta.
+- **Order of work.** Review the plan, change the tests, reproduce the failure, then add the workflow text and usage notes. After a self-review come a review by another model family, fixes for the findings that turn out to be real, and the challenge (a second independent check that tries to break the change). Review any substantial later change as a delta.
 - **No push** while a blocking finding is open, a check fails or a review is inconclusive.
 - **After the push.** Follow CI on the PR to `main`. Merge, release and deployment are not part of this change.

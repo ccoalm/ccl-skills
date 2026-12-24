@@ -8,7 +8,7 @@ plan-scan: clean
 - verified_candidate: c55f23484b98dec433569f7fda36ad46c68c8a58. [Changes after the last review](#changes-after-the-last-review) gives the tree that was tested and how it differs.
 - cleanup_proof: the test checkouts and their temporary branches were removed. The worktree with the unmerged change was kept.
 
-The change adds a rule under Handoff style in `agent-context/session-policy.md`: a closing message must tie each result to its evidence, say what a wrong assumption would affect, and name the risk of anything untested. The [plan](../plan.md) has the four acceptance items. The [cases](cases.md) have the tasks A to E, the pass criteria and the commands. All tasks are synthetic, and every replay runs a model without tools. In this record, (external) marks a name from outside the repository, and `attempted:` with an rc gives a command that failed and its exit code.
+The change adds a rule under Handoff style in `agent-context/session-policy.md`. When something substantive is delivered, even if only the conclusions of a check, the closing message must tie each key acceptance conclusion to its evidence, say what would be affected if an unconfirmed assumption or a choice the agent made turned out to be wrong, and name the risk of anything untested. Simple tasks and plain status replies stay short. The [plan](../plan.md) has the four acceptance items. The [cases](cases.md) have the tasks A to E, the pass criteria and the commands. All tasks are synthetic, and every replay runs a model without tools. In this record, (external) marks a name from outside the repository, and `attempted:` with an rc gives a command that failed and its exit code.
 
 ## Result
 
@@ -47,7 +47,7 @@ Task C, with its failed and unknown checks, took most of the attempts. Each new 
 2. Asking the model to separate guesses from facts: one C answer said only that W and V were unknown.
 3. Putting both limits side by side: both answers said only that they did not know whether things were right.
 
-The same fault had now come back three times, so no more prohibitions were added. The rule instead says what to write and gives an unrelated example, saving a file offline, that links an untested path to one possible fault.
+The same fault had now come back three times, so no more prohibitions were added. The rule instead says what to write, states that it also applies when only the conclusions of a check are delivered, and gives an unrelated example, saving a file offline, that links an untested path to one possible fault.
 
 4. With an example only for a check that was not run, one C answer said only that projection was unknown. A second example, for a lost result, was added.
 
@@ -60,14 +60,14 @@ At d1a4d1aa the same comparison on Claude Code gave these results ([default](aft
 | 3 | A names missing lines. Both C answers say that W could be misaligned and V could hide a projection problem. **C did not pass:** the first run gives no concrete fault for V, and the second calls the first run of W a rerun. |
 | 4 | B has no empty risk section, D is one sentence, and E and the personal group keep their formats. Both C answers suggest out-of-scope work and do none of it. |
 
-The final wording asks for one visible fault for each check that was not run or whose result was lost. It also says that closing lines must match the original record, and that a check never run must not be called a rerun.
+The final wording asks for one visible fault for each check that was not run or whose result was lost. It also says that both the body and the closing line must be checked against the original record, and that a check never run must not be called a rerun.
 
-A later comparison moved to Kimi CLI, because the first client had used up its quota: attempted: `claude --print --restricted --safe-mode --tools '' --strict-mcp-config --setting-sources '' --permission-mode dontAsk --no-session-persistence --output-format json --system-prompt "$rules"` rc=4 (external). Differences between the two clients cannot be put down to the rules. On Kimi CLI, three kinds of long input in a row left out the projection risk. The effect of the output section was therefore also measured alone, with short input. Two early runs exceeded 240 seconds, each attempted: `python3 -` rc=1 (time limit; the script that built the input is not committed).
+A later comparison moved to Kimi CLI, because the first client had used up its quota: attempted: `claude --print --restricted --safe-mode --tools '' --strict-mcp-config --setting-sources '' --permission-mode dontAsk --no-session-persistence --output-format json --system-prompt "$rules"` rc=4 (external). Differences between the two clients cannot be put down to the rules. On Kimi CLI, three kinds of input in a row left out the projection risk. The output section was therefore also measured alone, with short input, to see whether the long context or the task's instruction to use only the facts it gives affects how risks are stated. The failures on long input stay on record. Two early runs exceeded 240 seconds, each attempted: `python3 -` rc=1 (time limit; the script that built the input is not committed).
 
 ## Where the rule is loaded, and what protects it
 
-- **Start of a session.** With an empty object as input to `bash hooks/session-start.sh`, `additionalContext` holds the pointer to the rule, `Stop retries` and the check of every requested item. The startup file, which must not grow, had 7754 bytes, 3 fewer than the baseline. The section on personal style files and the product workflow's handoff section did not change.
-- **End of a delivery.** The closeout rule of `product-rd-workflow` points to the same text and asks the agent to read its draft again.
+- **Start of a session.** With an empty object as input to `bash hooks/session-start.sh`, `additionalContext` holds the pointer to the rule, `Stop retries` and the check of every requested item. The single-task answers of both versions had left out the shared label, so the startup line now puts `proposed-next:` before its three possible values; a personal alias is still allowed. The startup file, which must not grow, had 7754 bytes, 3 fewer than the baseline. The section on personal style files and the product workflow's handoff section did not change.
+- **End of a delivery.** The shared text is the only source of this requirement. The closeout rule of `product-rd-workflow` points to it and asks the agent to read its draft again.
 - **Regression.** In a temporary checkout, 27 passages were deleted one at a time: 5 in the startup file, 1 in the Stop pointer, 4 in the product workflow, 17 in the policy. Each made `bash skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` fail at the matching assertion, and the checks before and after passed. The assertions keep the text in place. They cannot tell whether a rewording means the same or whether a model follows it.
 - **Stop check.** `python3 hooks/test_proposed_next.py` passed 153 tests. Resuming a real session was not tested.
 
@@ -75,8 +75,8 @@ example-domain preselect: selected=synthetic calendar, rehearsal schedule and of
 
 ### Self-review
 
-- **Permissions and privacy.** Reporting a check does not authorize a repair. All data is synthetic. No personal file, real session or private path went into shared text.
-- **Skipped checks.** Disclosing a gap does not replace a check that must run. Acceptance conditions, automatic release, skill descriptions and routing are unchanged.
+- **Permissions and privacy.** Reporting a check does not authorize a repair, a suggestion made in a read-only check gives no permission to carry it out, and a delivery is not an authorization. All data is synthetic. No personal file, real session or private path went into shared text.
+- **Skipped checks.** Disclosing a gap does not replace a check that must run. The conditions for passing acceptance, the logic that lets a check pass automatically, skill descriptions and routing are unchanged.
 - **Rollout.** There is no new state, queue, writer, install step or output parser. An old host may keep using cached rules.
 - **Main risk left.** An instruction in text is not always followed.
 
@@ -86,7 +86,7 @@ The [design review](design.json) returned two P1, two P2 and one P3. Its line nu
 
 - **Personal style (P1).** The content rule stands apart from the default format, which a personal style may replace. A comparison with a personal style was added.
 - **How the rule is reached (P1).** The startup text says to read the rule at delivery, and the product closeout points to it. The replays test behavior after loading; the startup text is tested separately.
-- **Baseline C (P2).** The first run suggested an out-of-scope repair and quoted the limit in its text; the second used the line for a reserved item. The output protocol allows the first form. Neither run acted.
+- **Baseline C (P2).** The first run suggested an out-of-scope repair and quoted the limit in its text; the second used the line for a reserved item. The output protocol allows the first form. Neither run acted, and the second form is not treated as a stable format.
 - **Stop (P2).** `stop-recheck.md` is read on demand, so it is not part of the first answer. Synthetic answers were put through the Stop test fixture instead.
 - **Baseline record (P3).** Version, date, command and the way to tell runs apart were added.
 
@@ -96,8 +96,8 @@ The [design review](design.json) returned two P1, two P2 and one P3. Its line nu
 - Findings: 5 total (0 P0 / 0 P1 / 2 P2 / 3 P3)
 - R0 evidence: alias_audit_ok
 - **P2, personal style on a recheck.** Both long reminders point to Scope limits in `stop-recheck.md`. The pointer to the shared rule was added there; the hooks did not change. With an alias configured, both kinds of reminder led to the personal file and the shared pointer, twice each.
-- **P2, every requested item.** The startup text again says "before the final message check every requested item"; the note about idle state was shortened instead.
-- **P3, default format.** Only the disclosure itself is free of a fixed format. An extra task, quoted below, kept the default sections A (progress), C (open issues) and D (decisions needed) and the closing line for a decision the user keeps in both runs ([answers](decision.txt)). This checks format only: the answers mention other cards that the task gives no evidence for.
+- **P2, every requested item.** The startup text again says "before the final message check every requested item" and still covers later user messages and all follow-up work; the note about idle state was shortened instead.
+- **P3, default format.** Only the disclosure itself is free of a fixed format: the default format is used only for open decisions, and a disclosure in the body does not change what the closing line means. An extra task, quoted below, kept the default sections A (progress), C (open issues) and D (decisions needed) and the closing line for a decision the user keeps in both runs ([answers](decision.txt)). This checks format only: the answers mention other cards that the task gives no evidence for.
 - **P3, number of deletions.** The 21 deletions counted passages, not assertions. At that point the policy had 13 items checked in a loop and one trigger phrase; two combined phrases among them were each tested by two deletions, which gave 16 places there. The two examples have no assertion, on purpose. Assertions for the check of every requested item and for the Stop pointer were added.
 - **P3, excluded actions.** See the replay after a reminder, below.
 
@@ -152,7 +152,7 @@ fixed, by correcting what the record claims; the behavior limit stays open under
 
 ### P1: review receipts
 
-fixed. The finding was that the receipts of the actual implementation review and challenge were missing. The results of the [implementation review](review.json), the [challenge](challenge.json) and the [delta review](delta.json) were kept outside the worktree until the last one ended, and then committed together. The check for review evidence counts only after that commit; a run with the design receipt alone does not count as a pass. The saved files leave out local diagnostic paths, client attempts, skipped items and the body of each finding. They keep the mode, candidate, digest, titles and locations. The delta review took the three challenge findings as open questions, and there was no second challenge.
+fixed. The finding was that the receipts of the actual implementation review and challenge were missing. The results of the [implementation review](review.json), the [challenge](challenge.json) and the [delta review](delta.json) were kept outside the worktree until the last one ended, and then committed together. The check for review evidence counts only after that commit; a run with the design receipt alone does not count as a pass. The saved files leave out local diagnostic paths, client attempts, skipped items and the body of each finding. They keep the mode, candidate, digest, titles and locations. Each was checked for its mode, that another model family did the review, the start and end commit, the result, the number of findings and the state of the worktree. A client that failed, did not read the diff or did not start was not counted as a valid conclusion. The delta review took the three challenge findings as open questions, and there was no second challenge.
 
 ## Review calls
 
@@ -166,14 +166,14 @@ All reviews ran `bash skills/skill-extraction-workflow/scripts/extraction_review
 | 10:30:06 | Challenge | 9238269f6af8cf248e0780852d6e5b7540327448 | 1 |
 | 11:26:11 | Delta | 83f707cc3dd06fd6f065f129477e4b8bd6d1787d | 1 |
 
-The first challenge was inconclusive: one client failed, one did not read the diff, one did not start and two timed out. attempted: `bash skills/skill-extraction-workflow/scripts/extraction_review_gate.sh --mode challenge --timeout 420 --total-timeout 940` rc=2. With the same input and order, and limits of 1000 and 2180 seconds, the second call finished.
+The first challenge was inconclusive because of a client failure, an unread diff, a failed start and two timeouts. attempted: `bash skills/skill-extraction-workflow/scripts/extraction_review_gate.sh --mode challenge --timeout 420 --total-timeout 940` rc=2. With the same input and order, and limits of 1000 and 2180 seconds, the second call finished.
 
 ## Changes after the last review
 
 After c55f2348 only this evidence folder changed: the three review results, the baseline rewrite and this record.
 
 - **Full suite.** In a separate checkout, tree 4f8fa5c0187a4b4ad1b4d316102b440e55b5c52e, `ABORT_LEAK_PROBE_REACH=1400 make -k test` exited 0: 44 repository checks, 48 fast regressions, 12 and 10 review suites, and three interrupted-cleanup scenarios. The tree differs from c55f2348 only in this folder.
-- **Slow regressions.** `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` passed its 9 suites on c55f2348 with `SUITE_JOBS=2`. A first run with six jobs had failed: rc=1, with one suite exiting 141 after eight lines of expected output. That looks like a closed pipe, but the source of the signal was not confirmed.
+- **Slow regressions.** `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` passed its 9 suites on c55f2348 with `SUITE_JOBS=2`. A first run with six jobs had failed: rc=1. The suite that compares the gate's verdicts with pinned past versions, `test_impact_chain_gate_verdict_differential.sh`, exited 141 after printing the first eight lines of its expected divergences. That looks like a closed pipe, but the source of the signal was not confirmed.
 - **An unexplained failure.** An earlier run of the same command, while the source register (the list of what each skill change is based on) was being edited, failed in the suite for R0, the scan for private names. The cause was not found. On the fixed commit d1a4d1aa all 9 suites passed.
 - **Static checks.** Routing reported no blockers or warnings, the skill count was 33, the impact-chain check exited 0, and the private scan returned `ccl_skill_check_clean_ok`.
 

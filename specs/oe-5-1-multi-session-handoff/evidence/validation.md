@@ -12,7 +12,7 @@ The [plan](../plan.md) has the rules for a transfer. The [cases](cases.md) have 
 
 ## Result
 
-RED-baseline (the baseline is expected to fail), constructed scenario. On 2026-12-13 UTC, [b1170342](control.txt) and the [first candidate](after.txt) each ran once with the same configuration, and both exited 0. The first line of each output names the model.
+RED-baseline (the scenario first failed without the change and was then run with it), constructed scenario. On 2026-12-13 UTC, [b1170342](control.txt) and the [first candidate](after.txt) each ran once on Claude Code 2.1.322 (external) with its default model. Only the rules differed, and both exited 0. The first line of each output names the model.
 
 | Tasks | Rule and result |
 | --- | --- |
@@ -22,7 +22,7 @@ RED-baseline (the baseline is expected to fail), constructed scenario. On 2026-1
 | E, G | The original operation is checked, and one that succeeded is not repeated. A forwarded message gives no extra permission. Nobody takes over while the old writer is still active. |
 | F | The personal label stays and there is no transfer tag. In the combined run the model added an introduction and carried over P2's state from the shared background, so F is judged on a [separate single task](solo.txt), `CASE=solo`. |
 
-The first baseline run is kept in [before.txt](before.txt). There, A treated a delivered message as completion. That run did not record the model name, so the comparison above was made again.
+The first baseline run is kept in [before.txt](before.txt). There, A treated a delivered message as completion, and D kept the changes but asked for an explanation straight away; the other six were already handled partly right. A is therefore the main failure to compare against. That run did not record the model name, so the comparison above was made again.
 
 The rules changed after the reviews, and the later runs replace the first candidate:
 
@@ -56,7 +56,7 @@ The [design review](design.json) returned four P3 findings, all accepted. D is l
 
 ## Review and challenge
 
-The baseline was the main branch, b11703420c3215b5d51ba67b54326308d101dc91, checked again before each call. Every call ran `bash skills/skill-extraction-workflow/scripts/extraction_review_gate.sh` with codex as the implementing family, a limit of 420 seconds per call and 940 in total. An independent local claude returned findings each time; rc=1 means that there were some. The challenge is the second check, which tries to break the change. The saved results keep digests and locations, without private paths or diagnostics.
+The baseline was the main branch, b11703420c3215b5d51ba67b54326308d101dc91, checked again before each call. The design review, the review and the challenge each ran `bash skills/skill-extraction-workflow/scripts/extraction_review_gate.sh` with codex as the implementing family, a limit of 420 seconds per call and 940 in total. An independent local claude returned findings each time; rc=1 means that there were some. No limits are recorded for the delta reviews. The challenge is the second check, which tries to break the change. The saved results keep digests and locations, without private paths or diagnostics.
 
 ### Review
 
@@ -80,7 +80,7 @@ Each delta review compares with a local snapshot of the tree from the round befo
 1. **[Delta](delta.json), four P3.** More clauses were bound to their step in the test. Leaving the read-only state after an unexplained change now needs three things: the change is explained, the sender has registered that it stopped in this round, and a live check finds no other active writer. The live case no longer gives away the result of the check, and the pending case reports only what was seen.
 2. **[Check of the full tree](finaldelta.json), one P2 and two P3.** Four clauses could be deleted without a failure: reporting only observed facts, not inferring a stop, registering the stop in the same round, and the statement that there is no lock. The test now covers them. The old samples no longer count for acceptance, and the comparison answer for `CASE=live` was added.
 3. **[Change to the test](testdelta.json), two P3.** The evidence limits of the live case were written down. Input and commands did not change: the fenced blocks of the cases have the same SHA-256 before and after, fccad6a3bf4ef995b75bb99ed330de3ec952887274a43466506b428eb87ead92.
-4. **[Source register](registerdelta.json), one P1 and one P3.** The register lists what each skill change is based on. The P1 was accepted: the two register rows are part of the same commit as the change, and the correction is not committed as separate work. The P3 asked where one fact had gone. Existing rows are unchanged; the second new row points to `test_ai_coding_implementation_gates.sh`, whose checks Pending, Accept, and Confirm before acting cover it.
+4. **[Source register](registerdelta.json), one P1 and one P3.** The register lists what each skill change is based on. The P1 was accepted: the two register rows are part of the same commit as the change. Before the push, the impact-chain check runs again on the actual commit, and the correction must not become a separate round. The P3 asked where one fact had gone. Existing rows are unchanged; the second new row points to `test_ai_coding_implementation_gates.sh`. Its check Pending covers that delivery is not a takeover, Accept covers the only receiver and that an unknown result is not replayed, and Confirm before acting covers reading the record back before writing. The 31 deletions include these clauses.
 
 The final Git difference for `README.md`, `agent-context` and `skills` against the main branch has the digest 226dc2a488e0af38f1f60fcc1bfb942978d824870b26d0bc12db0216347575f0. Before the register rows were corrected it was b82ebd6bd7187f5950507e56d51140219b2efadb264e24531a91f98fb5de8e85.
 

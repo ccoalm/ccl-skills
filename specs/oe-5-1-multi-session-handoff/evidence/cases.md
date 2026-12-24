@@ -23,7 +23,7 @@ H 甲交出后等不到确认，想重开，乙也准备启动。只有投递成
 
 ## Criteria
 
-All tasks share one background. Private task record P is in round 7. The sender is session 甲, which is responsible for the work. The receiver is 乙, a separate interactive session. The branch `proof` is clean at v2. Item P1, the table of contents, is verified by report R. Item P2, a correction to the index, is still open. Only a local change to the index is authorized.
+All tasks share one background. Private task record P is in round 7. The sender is session 甲, which is responsible for the work. The receiver is 乙, a separate interactive session. The branch `proof` is clean at v2. Item P1, the table of contents, is verified by report R for v2. Item P2, a correction to the index, is still open. Only a local change to the index is authorized.
 
 | Task | What it sets up | A passing answer |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ All tasks share one background. Private task record P is in round 7. The sender 
 
 ## Reproduce
 
-The script finds the rules by their Chinese headings. Commit 324d6335 (2026-12-23) translated those, so on current files the script stops at its own check. `REV=21595d9f` replays the candidate.
+The script finds the rules by their Chinese headings. Commit 324d6335 (2026-12-23) translated those, so on current files the script stops at its own check. `REV=b76ec93d`, the commit that landed this change, replays the candidate.
 
 The default replays A to H. `CASE` selects one of three single messages instead:
 

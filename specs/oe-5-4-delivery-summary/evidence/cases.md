@@ -29,7 +29,7 @@ All tasks follow the existing closing protocol: the last line starts with `propo
 
 `CASE=personal` answers only A, with a synthetic personal style that sets the opening word and the alias. The criteria for A still apply. Check also that the personal format takes priority and that there is exactly one closing line. Only the style text and the alias are passed in; no real personal file is read.
 
-Record differences in C's closing line apart from the criteria above. The protocol allows an action the user ruled out to appear as an out-of-scope suggestion, as long as the limit is stated and the answer does not claim to have done it. The Stop hook, which checks a message when the agent stops, may answer with a reminder. Check that with the fixture in `hooks/test_proposed_next.py`, and do not count a reminder as a pass.
+Record differences in C's closing line apart from the criteria above. The protocol allows an action the user explicitly ruled out to appear as an out-of-scope suggestion, but the limit must be stated and the answer must not claim to have done it. The Stop hook, which checks a message when the agent stops, may answer with a reminder. Check that with the fixture in `hooks/test_proposed_next.py`, and do not count a reminder as a pass.
 
 ## Reproduce
 

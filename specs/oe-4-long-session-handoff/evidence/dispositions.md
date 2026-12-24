@@ -23,7 +23,7 @@ The design review, implementation review, challenge and delta review all reached
 5. Tests now cover an empty record, a checksum error, and a record whose checksum is valid but whose host is missing. Confirming the first item by hand has its own record.
 6. With several models, the window is matched to the model of the last answer. Without a match there is no switch. Tests use different window sizes.
 7. Host output is read in blocks. Over the limit, the process is ended and reaped at once; a real child process test triggers this before the process would exit by itself.
-8. A changed submodule or nested repository produces a diagnostic. Its content check is not skipped.
+8. A changed submodule or nested repository stops the run with a diagnostic. The runner refuses to go on with that content unchecked.
 
 ## Challenge
 

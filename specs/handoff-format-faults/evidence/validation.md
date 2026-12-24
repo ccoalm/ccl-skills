@@ -22,7 +22,7 @@
 - `make test` at 59d40837: attempted: `make test` rc=2. `test-regressions-fast` and `test-code-review`, run separately at 59d40837, rc=0 (`regression_fast_lane_ok: 48 suites`, `code_review_shard_2_ok`). The `test-repo-gates` steps after the parallel suites, rerun by hand, gave rc=1. Three failures, none in files this change touches:
   - `skills/skill-extraction-workflow/scripts/test_skill_paired_eval.py`: `TarFile.extractall()` has no `filter` argument on this machine's Python 3.11.2 (added in 3.11.4); with Python 3.13 the suite runs 67 tests, OK.
   - `eval.test_skill_effectiveness_trial` (expects a non-0700 directory) and `eval.test_skill_effectiveness_bridge` (expects the tracked file at 0644; this checkout wrote 0600): the shell umask here is 077. Both fail the same way on the origin/main checkout; the trial test passes under `umask 022`.
-  CI runs a fresh checkout on a current runner, so these suites are proven there.
+  CI runs a fresh checkout on a current runner, so CI is where these suites have to be proven for this change.
 - R0, the scan for private names: attempted: `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` rc=0, ending `ccl_skill_check_interim_ok` with `r0_status=public-fallback`. No private alias profile exists on this machine, so R0 is interim, pending a maintainer audit.
 
 ## Passes

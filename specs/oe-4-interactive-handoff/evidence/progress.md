@@ -8,9 +8,9 @@ The [plan](../plan.md) has the design and the acceptance items D1 to D6. The bas
 - **Other writers.** Not every outside writer can be detected, so the runner still needs an idle, separate worktree. Editors, terminal automation and commands with the same permissions are outside the lock.
 - **Changes after the pre-check.** Permissions, directories and free space can still change before the file is written back. The snapshot is therefore checked again just before that, links are never followed at any level, and a failed write leaves the task frozen for a manual check.
 - **After a timeout in the recheck** the task stays frozen, because the model call has already happened. The candidate is kept, and `resume` is refused. The user documentation explains how to verify it and handle only what is left.
-- **Two time limits.** The model turn and the offline recheck each have 300 seconds, set in two places. The turn uses the read-only runner's wait in `hooks/long_session.py`; the recheck has its own value in `hooks/codex_session.py`, which `test_offline_check_has_full_turn_budget` fixes at 300. The recheck does not follow a change to the runner's wait, and the tests do not guarantee that the two stay equal.
+- **Two time limits.** The model turn and the offline recheck each have 300 seconds, set in two places. The turn uses the read-only runner's wait in `hooks/long_session.py`; the recheck has its own value in `hooks/codex_session.py`. `test_offline_check_has_full_turn_budget` fixes that value at 300 on purpose: this command promises a budget of 300 seconds. The recheck does not follow a change to the runner's wait, and the tests do not guarantee that the two stay equal.
 - **Host versions, open.** The runner accepts only Codex CLI 0.177.3 and 0.177.4 and refuses any other build before a model call. A newer version needs new real runs.
-- **What a passed check covers.** Only the specified offline script and the content that was sent.
+- **What a passed check covers.** Only the specified offline script and the content that was tested.
 - **Private output.** Users must protect it themselves.
 - **Not tested.** A real login that expires, a power failure, an outside editor that keeps writing, and a full project build. This was a first security check; there was no independent security audit.
 
@@ -29,19 +29,19 @@ The candidate that ran has tree 8514a2ca2d3a996e4f66da61edd1fa74203aabee. Its di
 
 In all four turns the current thread reported success for the specified test, and the runner repeated it with the original script and checked the digests of the intermediate and final files. A separate copy was also checked with 5,000 levels of nesting, an empty string, a multi-byte round trip and an invalid count. One observation per cell says nothing about speed or about how often daily tasks succeed.
 
-The host updated itself from 0.177.3 to [0.177.4](https://github.com/openai/codex/releases/tag/rust-v0.177.4) during validation. The runner refused the unknown build before any model call. The exact version was then checked and added, with a test for an unknown one. Real runs on 0.177.3 belong to an earlier candidate; the final code was only tested offline for that version.
+The host moved from 0.177.3 to [0.177.4](https://github.com/openai/codex/releases/tag/rust-v0.177.4) during validation. The runner refused the unknown build before any model call. The exact version was then checked and added, with a test for an unknown one, and the real runs were repeated. Real runs on 0.177.3 belong to an earlier candidate; the final code was only tested offline for that version.
 
 ### Local gates
 
-- `make test -j2` exited 0 in an isolated environment with `requirements-test.txt`, on the same tree checked out with umask 0022 and with `CCL_SKILL_BASE_REF` set to the baseline. Passed: 44 repository checks, 48 fast regressions, 12 and 10 review suites, three interrupted-cleanup scenarios, 576 and 532 comparisons, 193 report tests and 175 evaluation tests.
+- `make test -j2` exited 0 in an isolated environment with `requirements-test.txt`, on the same tree checked out with umask 0022 and with `CCL_SKILL_BASE_REF` set to the baseline. Passed: 44 repository checks, 48 fast regressions, 12 and 10 review suites, three interrupted-cleanup scenarios, 576 and 532 comparisons, 193 report tests and 175 evaluation tests. No shared gate was relaxed.
 - `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` passed 9 suites. No npm package or release setting changed.
 - Earlier full runs are not counted. They failed because a new test was not registered, a dependency was missing, a check refused the evidence wording, a base variable overrode a compatibility default, or the umask 0077 did not fit the tests. One focused check hit its limit: attempted: `timeout 30 python3 hooks/test_long_session.py` rc=124. With 220 seconds, 34 passed.
 - All ten synthetic terminals were confirmed as exited. Two exited 1: in one a helper program of the host was missing, and the other refused the unknown host version. The other eight exited 0. The temporary repositories, checkouts, session state and probe directories were removed. No existing work session was taken over. The unmerged worktree was kept.
-- After the full run and the last delta review, only non-executable evidence changed. Without this folder, the difference from 7c9fd4df has SHA-256 86b18a85334a5c2c9ced5ac70d90f1e01a1175cec73e955c430bb27580f1dcb9. Every blocking finding has a disposition. Remote CI is judged separately.
+- After the full run and the last delta review, only non-executable evidence changed. Without this folder, the difference from 7c9fd4df has SHA-256 86b18a85334a5c2c9ced5ac70d90f1e01a1175cec73e955c430bb27580f1dcb9. Every blocking finding has a disposition. The read-only runner was not changed, and no other batch was extended. Remote CI is judged separately.
 
 ## Reviews and dispositions
 
-The reviews follow the [review gate for high-risk changes](../../../skills/skill-extraction-workflow/references/dual-track-review-gate.md). The first ones read 7c9fd4df6ae0a11cfeb6fe157c01c2af056d49be plus uncommitted changes. The saved results keep the candidate digest, conclusion and locations, without private paths, call identifiers or raw content. `findings` means exit code 1 and `passed` means 0. A challenge is a second independent check that tries to break the change. R0 is the scan for private names; its evidence is alias_audit_ok, which means that the private scan ran and passed.
+The reviews follow the [review gate for high-risk changes](../../../skills/skill-extraction-workflow/references/dual-track-review-gate.md). The first ones read 7c9fd4df6ae0a11cfeb6fe157c01c2af056d49be plus uncommitted changes. The saved results keep the candidate digest, conclusion and locations, without private paths, call identifiers or raw content. `findings` means exit code 1 and `passed` means 0. A challenge is a second independent check that tries to break the change. R0 is the scan for private names. Its evidence, alias_audit_ok, means that the private scan ran and passed. It is recorded for the review pass, the second challenge and the three checks before a write; none is recorded for the design review, the first challenge, the delta pass or the launch checks.
 
 ### Design
 
@@ -64,11 +64,11 @@ Five tests failed and two ended in errors before these fixes; 18 passed after.
 
 ### Challenge pass
 
-[First result](challenge.json): 1 P3. Difference digest 6907da6df38cc4d7a200014a64e35fa4974ff0a8e793ff9a085f320021c3d12d. The recheck had a limit of 60 seconds; it now has 300, like the model turn. The first challenge was not told to check each path that skips a trigger, so it does not count for that item.
+[First result](challenge.json): 1 P3. Difference digest 6907da6df38cc4d7a200014a64e35fa4974ff0a8e793ff9a085f320021c3d12d. The recheck had a limit of 60 seconds; it now has 300, like the model turn. The prompt of the first challenge did not explicitly ask to check, one by one, the paths that skip a trigger, so the challenge does not count as a pass for that item.
 
 ### Delta pass
 
-[Result](delta.json): 2 P3, on the snapshot 79ac7048769fad2f3141945563ab6f816131d659, digest fbe38e3f5b966fdf57061b328d60a62a294918589c0c53cb1a312aa1cf0838a9. Both concern the time limit. The freeze after a timeout and the two separate limits are kept, as described under [Accepted risk and limits](#accepted-risk-and-limits). In an injected timeout the original did not change, `resume` was refused and the model was called once.
+[Result](delta.json): 2 P3. This review compared the change with the previous candidate's snapshot, 79ac7048769fad2f3141945563ab6f816131d659, and covered only the time limit, its regression test, the documentation and the record. The delta has the digest fbe38e3f5b966fdf57061b328d60a62a294918589c0c53cb1a312aa1cf0838a9. Both findings concern the time limit. The freeze after a timeout and the two separate limits are kept, as described under [Accepted risk and limits](#accepted-risk-and-limits). In an injected timeout the original did not change, `resume` was refused and the model was called once.
 
 ### Paths that could skip a trigger
 
@@ -81,7 +81,7 @@ Both new refusals failed before the fix and pass now.
 
 ### Launch checks
 
-[Result](guard-review.json) on e75c1bafdd4aa2da23d4b5ff24d4e7039e4b3a9b, digest 58b011ee621b18a0ba4d7eeb9e1cc64cc06f0d312ba7e1969da1f92dd8c46b09: 1 P1, 1 P2, 1 P3.
+[Result](guard-review.json) of a delta review that compares with e75c1bafdd4aa2da23d4b5ff24d4e7039e4b3a9b, delta digest 58b011ee621b18a0ba4d7eeb9e1cc64cc06f0d312ba7e1969da1f92dd8c46b09: 1 P1, 1 P2, 1 P3.
 
 - **P1, who started the runner.** Accepted, see [Accepted risk and limits](#accepted-risk-and-limits).
 - **P2, fixed.** Two temporary files in the user's private directory show whether the kernel supports an atomic exchange. Without support, the run stops before the model call and leaves no placeholder. The source directory still has to be writable.
@@ -91,14 +91,14 @@ Later work is based on 2cbbc1de0535c2a676bb39a065c1a8ccb72820a8. Without this fo
 
 ### What the reviews kept returning to
 
-At that commit the design and all results were read again. Two assumptions had been mixed and are now handled apart.
+At that commit the design and all results were read again. Reaping the old thread, authorized input, the repeated test, the freeze and the limit each have their own evidence. Two assumptions that kept coming back still had to be handled apart.
 
 1. **Runners exclude each other.** With a temporary worktree and an offline host, a second start from another terminal with the same marker was tried during the first and the second item. The worktree lock refused both. The first runner saved exactly two edits, and a repeat after completion was refused by the task record. This holds only for runners that share private state and respect the lock.
 2. **What must be true before a write.** A device number describes a device, and a mount number a mount point. Whether an exchange works is tested directly with private temporary files on the same mount, never with a probe file in the user's source directory.
 
 ### Checks before a write
 
-These three reviews read local commit f4aa877a and the worktree changes of the time. Each compares with the exact snapshot of the one before.
+These three reviews read local commit f4aa877a and the worktree changes of the time. Each compares with the exact snapshot of the one before. They cover only the change made by an actual fix; the original reviews are not reopened.
 
 | Review | Compared with | Finding | Fix |
 | --- | --- | --- | --- |
@@ -108,4 +108,4 @@ These three reviews read local commit f4aa877a and the worktree changes of the t
 
 ## Before the first review
 
-The new tests failed first because the module was missing. In the first real run the host lacked a helper program: the tool reported that it found no executable, the turn ended without a change, and progress froze. With the program mounted read-only, both real tasks finished. One more test makes sure that neither an old turn's success nor an arbitrary read command in the current turn counts as having run the specified test.
+The new tests failed first because the module was missing. In the first real run the host lacked a helper program: the tool reported that it found no executable, the turn ended without a change, and progress froze. With the program mounted read-only, both groups of real tasks finished. One more test makes sure that neither an old turn's success nor an arbitrary read command in the current turn counts as having run the specified test.

@@ -1,16 +1,16 @@
 # OE-1.2: automatic handoff for long read-only tasks
 
-A long task often outlives one session, and people then carry progress across by hand and check acceptance items twice. This change adds a runner, `hooks/long_session.py`, that works through a plan and moves to a new session when the context fills up. It covers switching, turning it off, recovery and the host support it needs. The size budget for skill entry points does not change.
+A long task often outlives one session, and people then carry progress across by hand and check acceptance items twice. This change adds a runner, `hooks/long_session.py`, that works through a plan and moves to a new session when the context fills up. It covers switching, turning it off, recovery and the host support it needs. The size limit of the startup text, `session-start.md`, does not change.
 
-It covers item OE-1.2 of the [evolution plan](../oss-evolution-plan/plan.md) and replaces one decision there: automatic new sessions are on by default instead of off. Results are in the [validation record](evidence/validation.md), the [record of the limit on automatic sessions](evidence/automatic-sessions.md) and the [review dispositions](evidence/dispositions.md).
+It covers item OE-1.2 of the [evolution plan](../oss-evolution-plan/plan.md) and replaces one decision there: automatic new sessions are on by default instead of off. The other items of that plan are handled separately. Results are in the [validation record](evidence/validation.md), the [record of the limit on automatic sessions](evidence/automatic-sessions.md) and the [review dispositions](evidence/dispositions.md).
 
 ## What the hosts can guarantee
 
 - **The baseline has a gap.** At `2505e4e9` the startup index lists the path of a task. If only the open items inside the task file change, startup after a compact or a resume prints the same thing. A startup test that passes, or an index that is the same, therefore does not prove a handoff worked.
 - **A message does not stop the old session.** The delivery receipt and launch retry of the [Orca CLI](https://orca.dev/docs/cli/reference) do not prove that the old session has stopped. A [Codex Stop hook](https://developers.openai.com/codex/hooks/) alone cannot guarantee that the new turn is the only one running.
-- **Ordinary interactive sessions stay as they are.** They work in place, update the plan, recover by hand and use the host's compaction. No agent is started from a Stop hook. A run whose end state is unknown is never replayed automatically.
+- **Ordinary interactive sessions stay as they are.** They work in place, recover by hand and use the host's compaction. At a safe boundary they update the existing plan and keep its open items and what is needed to verify them. No agent is started from a Stop hook. A run whose end state is unknown is never replayed automatically.
 - **The first supported place** is [Claude Code print mode](https://code.claude.com/docs/en/cli-reference) in a POSIX terminal such as Orca. The runner is a separate Python command shipped with the plugin under `hooks/`. It is the only process that may run the task, and it takes the open items of an existing Markdown plan one by one.
-- **It is read-only.** It suits analyzing a plan or reviewing acceptance. Commands, writes, delegation, plugins and MCP are forbidden, and a handoff does not change that. Interactive code changes stay in the original session.
+- **It is read-only.** It suits analyzing a plan or reviewing acceptance. Commands, writes, delegation, plugins and MCP are forbidden, and a handoff does not change that. Interactive code changes stay in the original session. No interactive host has been shown to hand over permission to write, so starting a development agent for a session is forbidden.
 
 A handoff here means that a new host session received the next item and finished it. A startup message or a simulation does not count.
 
@@ -27,7 +27,7 @@ The branch is checked in the snapshots before and after a turn. After the design
 
 `status` shows old results after an input changed, and the item number of a turn that failed or was interrupted. To go on, confirm that the process has ended, check the result, and register a conclusion for that item with `reconcile`. Until then the task stays frozen.
 
-The runner may produce analysis, code drafts and acceptance assessments for the content of the plan. The set of tools is empty, including file and network tools, and the host's receipt is checked for that. A result from the model does not prove that a plan item is accepted, and a draft is never run automatically.
+The runner handles only the content of the plan it was given, and may produce analysis, code drafts and acceptance assessments for it. The set of tools is empty, including file and network tools, and the host's receipt is checked for that. A result from the model does not prove that a plan item is accepted, and a draft is never run automatically.
 
 ### Security four questions
 
@@ -63,10 +63,12 @@ This part adds no tools, permissions, external calls or saved task list.
 | A7 | With the threshold reached, an independent stage can be handed over. A short ending, a strong dependency or an unclear one stays. | Compared with switching at every item; synthetic tests and a real terminal |
 | A8 | Only parallel automatic handoffs are limited, 16 by default and adjustable. At the limit, work continues in place; manual starts are not limited. | Separate directory, competition across worktrees, release after a failure, change while running |
 
-- **Order of work.** After the plan review, run `python3 hooks/test_long_session.py` and A6 first, then implement state, host and commands and add them to the Makefile. The new part on limits repeats A1 to A6 as well as its own plan and implementation review.
+- **Order of work.** After the plan review, run `python3 hooks/test_long_session.py` and A6 first, then implement state, host and commands and add them to the Makefile. The new part on limits checks that manual starts are not limited, that work continues in place at the limit and that locks are released. It also tests an invalid setting, a manual confirmation and which switch wins. A1 to A6 are repeated, and this part has its own plan and implementation review.
 - **Terminal.** Standard error shows the item number, a switch or the reason for staying, the kind of failure and the time taken. Standard output has progress that can be read again later. Plain text only, usable by keyboard, with redirection and in a narrow window. Errors exit non-zero, and "nothing to do" differs from success. It does not take over color, focus, cursor or scrolling.
 - **Performance.** The reference is the startup hook's own time and its 5-second budget. The runner adds no startup scan. The cost of a progress check is measured separately on a synthetic task.
-- **Before a push.** Run the focused tests, the real host, mutation tests, `make test`, the slow regressions, and the leak and shared Git checks. Then a self-review, an independent review, fixes, a challenge (a second independent check that tries to break the change) and any delta review that is needed. No push while a blocking finding is open, required evidence is missing or a gate fails.
+- **Before a push.** Run the focused tests, the real host, mutation tests, `make test`, the slow regressions, and the leak and shared Git checks. Then a self-review of permissions, concurrency, resource limits, rollback, supported scope and missed entry points, followed by an independent review, fixes, a challenge (a second independent check that tries to break the change) and any delta review that is needed. No push while a blocking finding is open, required evidence is missing or a gate fails.
 - **After the push.** The branch targets `main`; check CI on the current commit after the PR. Deployment and release are not part of this change.
 
-There is no data migration, billing, service deployment, client interface or change to merge permissions. External skills and hosts were only read. Exclusive running, replay and changed content each need a check that can fail; what was really covered is in the validation record.
+The gates for authorization, persistent writes, external integration, agent actions and security review apply. There is no data migration, billing, service deployment, client interface or change to merge permissions. Other languages, services, mobile, release and skill routing do not change.
+
+What a host supports is decided by its own help, its official contract and real runs on synthetic tasks. External skills and hosts were only read. Older assessments without enough evidence count only as assumptions. Exclusive running, replay and changed content each need a check that can fail; what was really covered is in the validation record.
