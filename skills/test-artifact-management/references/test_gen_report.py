@@ -529,7 +529,7 @@ def test_update_lifecycle_rmw_recipes_reject_direct_info_log_and_missing_ids(mon
     exec(compile(blocks[2], "update-lifecycle-b2-full", "exec"), ns)
     upsert_payloads = [json.loads(c[c.index("--json") + 1]) for c in calls if "+record-upsert" in c]
     assert len(upsert_payloads) == 3
-    assert "[init] a\n[张三 2026-05-28] 测试通过" == upsert_payloads[0]["信息流转"]
+    assert "[init] a\n[Alex 2026-05-28] test passed" == upsert_payloads[0]["信息流转"]
 
 
 def test_default_author_and_version_scrub_poisoned_git_env(tmp_path, monkeypatch):

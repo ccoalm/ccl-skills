@@ -1,76 +1,78 @@
-# Update 生命周期细则
+# Update lifecycle in detail
 
-SKILL.md `### Update (需求变更 / 迭代补充)` 节的生命周期细则全文。正文保留变更分类表与各级硬规则摘要（级联时效、误标安全闸、键/镜像/漂移三原则）；本文件承载步骤与命令细节。何时读：执行功能废弃级联、处理无 TC ID 测试代码、误标恢复、多人编辑后的漂移检查前。
+The full lifecycle rules behind the "Update (requirement change or iteration)" section of `SKILL.md`. That section keeps the table of change types and a summary of the hard rules: when the cascade must run, the safety gate for a mistaken mark, and the three principles on key, mirror and drift. This page holds the steps and commands. Read it before you cascade a retired feature, deal with test code that has no TC ID, recover a mistaken mark, or run a drift check after several people have edited.
 
-## 功能废弃 → 测试代码级联
+Field names, option values and the log text that `gen_report.py` writes stay exactly as shown; `SKILL.md`, "Field Schema", explains them. Write the rest of the field content in the user's language.
 
-废弃一条 TC 后，立即执行以下步骤，不要留到后续迭代：
+## Retired feature → test-code cascade
 
-1. 找该 TC 关联的测试：grep sidecar `test/results/tc-map.jsonl` 取测试名/路径；同时 grep 源码里的 `tc("<TC ID>")` / `tc.Mark(t, "<TC ID>")` / `tcTest([..."<TC ID>"]` / `@pytest.mark.tc("<TC ID>")` 找到 declaration 处
-2. 判断该测试所覆盖的业务代码是否还有效（代码是否已删除或功能已下线）。用每端 dev skill 的"废弃级联：业务代码是否仍在用"段里的 import-graph 命令，不要只 grep：
-   - 业务代码已删/功能已下线 → 在同一 commit 删除该测试函数
-   - 业务代码仍有效 → 默认不处理（TC 可能是提前标废弃，代码尚未清理）
-3. 一条测试同时关联多个 TC（如 `tc("TC-SY-001", "TC-SY-002")`），且只有部分废弃 → 从 marker/`tc(...)` 参数列表里去掉废弃 ID，不删整个测试
-4. 没有 TC 关联的测试（既没 marker 也没 `tc(...)` 调用）不进入此流程（见下方「无 TC ID 测试代码」规则）
+After you mark a TC `废弃` (deprecated), carry out these steps at once. Do not leave them for a later iteration:
 
-## 无 TC ID 测试代码
+1. Find the tests linked to the TC. Grep the sidecar `test/results/tc-map.jsonl` for test names and paths, and grep the source for `tc("<TC ID>")` / `tc.Mark(t, "<TC ID>")` / `tcTest([..."<TC ID>"]` / `@pytest.mark.tc("<TC ID>")` to find where they are declared
+2. Decide whether the business code that the test covers is still in use, or has been deleted or taken offline with the feature. Use the import-graph command in the deprecation-cascade rule of the stack's dev skill ("is the business code still in use?"), not grep alone:
+   - Business code deleted or feature offline → delete the test function in the same commit
+   - Business code still in use → do nothing by default (the TC may have been deprecated early, before the code was cleaned up)
+3. When one test is linked to several TCs (such as `tc("TC-SY-001", "TC-SY-002")`) and only some are deprecated → remove the deprecated IDs from the marker or `tc(...)` arguments; do not delete the whole test
+4. A test linked to no TC (neither a marker nor a `tc(...)` call) is outside this flow; see "Test code without a TC ID" below
 
-无 TC ID 的测试代码覆盖范围更广（单元逻辑、边界条件、内部不变式），默认不受 TC 废弃影响。
-但当业务代码本身被删除或功能下线时，需额外检查：
+## Test code without a TC ID
 
-1. grep 所有测试文件，找出覆盖已删业务代码的测试函数（无 `tc(...)` 调用）
-2. 判断这些测试是否还有价值（测试目标是否已不存在）：
-   - 测试目标已不存在 → **提示用户决定是否删除**，不自动删
-   - 测试目标仍有效 → 不处理
+Test code without a TC ID covers a wider range (unit logic, boundary conditions, internal invariants). By default, deprecating a TC does not affect it.
+When the business code itself is deleted or the feature goes offline, check further:
 
-## 误标恢复（废弃 → 未测试）
+1. Grep all test files for test functions that cover the deleted business code (no `tc(...)` call)
+2. Decide whether those tests are still worth anything, that is, whether what they test still exists:
+   - It no longer exists → **ask the user whether to delete them**; never delete them automatically
+   - It still exists → do nothing
 
-`废弃` 是逻辑上的"永久终态"，但人会误标。恢复路径：
+## Recovering a mistaken mark (`废弃` → `未测试`)
+
+`废弃` is meant to be permanent, but people mark things by mistake. To recover:
 
 ```bash
 python test/scripts/gen_report.py \
   --config test/.report-config.json \
   --unfreeze "TC-SY-001,TC-SY-003" \
-  --unfreeze-reason "误标恢复：功能未下线"
+  --unfreeze-reason "the feature was never taken offline"
 ```
 
-执行结果：状态从 `废弃` → `未测试`；信息流转追加 `[<author> <date>] 误标恢复（误标恢复：功能未下线）：废弃 → 未测试`。
-**`--unfreeze-reason` 必填**（脚本会 `parser.error` 阻止空 reason），日后审计要看到为什么"永久终态"被打开。已是 `未测试`/`通过`/等其他状态的 TC 会被跳过（只对 `废弃` 生效）。
+Result: the status goes from `废弃` to `未测试` (not tested), and `信息流转` gains the entry `[<author> <date>] 误标恢复（the feature was never taken offline）：废弃 → 未测试` (recovered from a mistaken mark).
+**`--unfreeze-reason` is required** (the script refuses an empty reason with `parser.error`): a later audit has to see why a permanent state was reopened. TCs in any other state, such as `未测试` or `通过`, are skipped; the command only acts on `废弃`.
 
-**不要与 `--run-tests` 同跑** — `--unfreeze` 是 Bitable 写操作，gate 仅看 suite 命令退出码，不看测试结果内容。如果测试套件命令本身退 0 但内部有失败，`--unfreeze` 仍会执行。若需要"测红就不解冻"，先单独 `make test`，看通过后再单独 `--unfreeze`。
+**Do not run it together with `--run-tests`.** `--unfreeze` writes to the Bitable, and its gate looks only at the exit code of the suite command, not at the test results. If the suite command exits 0 although tests failed inside it, `--unfreeze` still runs. If you want "no unfreezing while tests are red", run `make test` alone first, see it pass, and then run `--unfreeze` alone.
 
-## update 操作原则
+## Principles for updates
 
-- 用例ID 是唯一稳定键，不能修改；匹配记录时以 用例ID 为准
-- 信息流转是 rolling log：先读当前值，追加 `[姓名 日期] 内容`，再写回；写回时只保留最近 N 条（默认 100，`TC_INFO_KEEP` 可配；`=0` 表示无限——只受 Bitable 单字段长度限制）
-- 状态字段修改前确认当前值，避免将「通过」误回滚为「未测试」
-- 批量更新时先列出受影响的 用例ID 清单，与用户确认后再执行
-- Bitable 是执行权威源；本地 md 是用例定义字段的可读镜像。md 只同步用例定义字段（用例ID、模块、功能点、优先级、测试层级、测试类型、前置条件、操作步骤、预期结果），不同步状态/跟进人/信息流转
-- md 同步匹配必须以 用例ID 为唯一键；模块名或功能点相同不代表是同一条记录
-- 若 md 先于 Bitable 被修改（如直接编辑文件），需将 md 变更反向同步到 Bitable，再按 update 工作流补信息流转
-- **漂移检查**：定期运行 `python gen_report.py --config test/.report-config.json --diff-md test/cases/all.md` 显示 md 与 Bitable 的 added/removed/changed；废弃记录自动排除（不在 md 里属正常）；多人编辑后必跑一次再 commit
-- **批量更新禁直写信息流转**：批量更新预检必须拒绝直写信息流转字段，仅允许通过 `信息流转追加` 走读后合并与 `TC_INFO_KEEP` 滚动保留，防止无条件 `+record-upsert` 覆盖历史审计记录
-- **版本钉扎**：当仓内测试代码/脚本按某条 TC 实现时，在实现侧记录该 TC 的修订标识——用**定义字段的规范化快照哈希**（或 Bitable 的不可变 record 修订号，若可得）；`[姓名 日期]` 不够（同人同日二次修订会撞标识，钉住旧版仍比对相等）。实现前先比对，**回写/提测前再验一次，且回写本身走与认领相同的修订条件更新**（先验后写仍是两步——验证通过与写入之间的并发修改只有条件写能挡）——哈希只有相等性判断：**任何一次不一致都视为分歧，停下、先做源对账**（更新钉扎侧并使差异可评审后再继续）；「更新/更旧」的说法仅当平台提供不可变单调修订号时才可用；发现源记录 stale/自相矛盾时**停下先修源记录**，不得按旧版实现后事后补
-- **认领防冲突**：多人/多 agent 并发按 TC 实现时，认领必须是**原子的修订条件更新**（仅当记录修订仍等于读取时的修订才写入——平台支持的 CAS/乐观锁语义）或走**串行化认领协调者**（单写入口）。「读空→写」是 TOCTOU；「写后回读」也不等价——A 回读成功后仍可被 B 顶掉、双方各自都验证通过。两种安全机制都不可得时，**并发认领在该表上不受支持：停下改走人工/单线分配，不得按回读结果继续**。字段已有他人活跃认领时不得覆盖，改为联系认领人或换条目
-- `+record-upsert --record-id` 中的 record_id 是 Bitable 内部 ID，必须先用 `get_record_index()` 从 用例ID 查出，不能直接用 用例ID 代替
+- `用例ID` is the only stable key and must not be changed; match records by `用例ID`
+- `信息流转` is a rolling log: read the current value, append `[name date] text`, and write it back, keeping only the last N entries (100 by default, configurable with `TC_INFO_KEEP`; `=0` means unlimited, bounded only by Bitable's length limit for one field)
+- Check the current value before you change `状态`, so that `通过` is not rolled back to `未测试` by mistake
+- For a batch update, list the affected `用例ID` values first, and run it only after the user has confirmed the list
+- The Bitable is the authoritative source for execution. The local md file is a readable mirror of the fields that define a test case. Sync only those definition fields to md (`用例ID`, `模块`, `功能点`, `优先级`, `测试层级`, `测试类型`, `前置条件`, `操作步骤`, `预期结果`), not `状态` / `跟进人` / `信息流转`
+- When syncing md, `用例ID` must be the only matching key; the same module name or feature does not make two records the same
+- If md was changed before the Bitable (for example, someone edited the file directly), sync the md change back to the Bitable first, then add the `信息流转` entry through the update workflow
+- **Drift check**: run `python gen_report.py --config test/.report-config.json --diff-md test/cases/all.md` regularly to see what was added, removed or changed between md and the Bitable. Deprecated records are excluded automatically (it is normal for them to be missing from md). After several people have edited, always run it once before you commit
+- **Never overwrite `信息流转` in a batch update**: the pre-check of a batch update must reject a direct write to the `信息流转` field. Only `信息流转追加` (append) is allowed, which reads the field, merges, and applies the `TC_INFO_KEEP` rolling limit. Otherwise an unconditional `+record-upsert` overwrites the audit history
+- **Pin the revision**: when test code or a script in the repository implements a TC, record that TC's revision on the implementation side. Use a **hash of a normalized snapshot of the definition fields**, or the Bitable's immutable record revision number if you can get it. `[name date]` is not enough: two revisions by the same person on the same day share it, and a pin to the old one still compares as equal. Compare before you implement, and **check once more before you write back or hand over for testing. The write-back itself must be the same revision-conditioned update as the claim**: checking and then writing is still two steps, and only a conditional write stops a concurrent change between them. A hash can only tell equal from not equal, so **treat any mismatch as a divergence: stop and reconcile the source first** (update the pinned side and make the difference reviewable before you continue). Say "newer" or "older" only when the platform provides an immutable, monotonic revision number. When you find a source record that is stale or contradicts itself, **stop and fix the source record first**; do not implement the old version and repair the record afterwards
+- **Claim without collisions**: when several people or agents implement TCs in parallel, a claim must be an **atomic, revision-conditioned update** (write only if the record's revision is still the one you read, using the CAS or optimistic locking the platform supports), or go through a **coordinator that serializes claims** (a single writer). "Read empty → write" is a TOCTOU race. "Write, then read back" is not equivalent either: B can still replace A after A's read-back succeeds, and both have then verified their claim. When neither safe mechanism is available, **this table does not support concurrent claims: stop and assign the work by hand or to a single line; do not continue on the strength of a read-back**. Never overwrite someone else's active claim in the field; contact the claimant or pick another entry
+- The record_id in `+record-upsert --record-id` is the Bitable's internal ID. Look it up from the `用例ID` with `get_record_index()` first; never pass the `用例ID` in its place
 
-### JUnit XML 异常与基线快照保护
+### Damaged JUnit XML and the baseline snapshot
 
-- **JUnit XML 损坏防覆盖**：`gen_report.py` 解析纳入门禁的套件结果（默认 `matrix_gate: true`）遇到截断、非法/不支持的多字节编码、元素或属性带 XML 命名空间或非 `testsuite`/`testsuites` 根节点 XML 时，必须按基础设施失败记录缺失套件并保留既有 `last-run.json` 基线，不得覆盖完整快照（精简模式与完整 Bitable 模式一致）；显式配置为 `matrix_gate: false` 的门禁外套件仅记入 `excluded_missing_files` 并输出 `outside matrix gate` 告警，不得计入门禁缺失套件或误阻断其余有效门禁套件更新快照
+- **Damaged JUnit XML must not overwrite the baseline**: this applies when `gen_report.py` parses the results of a suite that counts toward the gate (`matrix_gate: true`, the default) and meets XML that is truncated, has an illegal or unsupported multi-byte encoding, has an XML namespace on an element or attribute, or has a root node other than `testsuite`/`testsuites`. It must record the suite as missing, as an infrastructure failure, and keep the existing `last-run.json` baseline. It must not overwrite the complete snapshot, in minimal mode just as in full Bitable mode. A suite outside the gate, explicitly configured with `matrix_gate: false`, is only listed in `excluded_missing_files` with an `outside matrix gate` warning; it must not count as a missing gate suite or stop the remaining valid gate suites from updating the snapshot
 
-## update 工作流
+## Update workflow
 
-1. **明确变更范围** — 哪些功能点变了？哪些用例受影响？列出 用例ID 清单
-2. **拉取现有记录** — `lark-cli base +record-list` 查当前状态，见下方「Step 8: List and Search Existing Records」
-3. **分类变更** — 对照变更分类表分类每条记录的操作
-4. **执行更新** — 单条用 `+record-upsert --record-id`，批量用 Python 脚本，信息流转 rolling-append（默认保留最近 100 条）
-5. **新增记录** — 新功能点调用 `+record-upsert`（无 --record-id），ID 从现有最大序号续编
-6. **同步本地 md** — 对照变更分类表，在本地 md 对应模块中同步增/改/标废弃
-7. **验收** — 检查受影响记录的状态和信息流转是否正确；确认本地 md 与 Bitable 一致
+1. **Pin down the scope of the change**: which features changed, and which cases are affected? List the `用例ID` values
+2. **Fetch the existing records**: check their current state with `lark-cli base +record-list`; see "Step 8: List and Search Existing Records" below
+3. **Classify the changes**: decide the action for each record from the table of change types
+4. **Update**: `+record-upsert --record-id` for one record, the Python script for a batch, with a rolling append to `信息流转` (the last 100 entries are kept by default)
+5. **Add records**: for a new feature, call `+record-upsert` without --record-id, and number the ID on from the current maximum
+6. **Sync the local md**: following the table of change types, add, change or mark as deprecated in the matching module of the local md
+7. **Check the result**: confirm that the status and `信息流转` of the affected records are right and that the local md matches the Bitable
 
 ## Step 8: List and Search Existing Records
 
-需要 scope: `base:record:read`
+Required scope: `base:record:read`
 
 ```bash
 lark-cli auth login --domain base --scope "base:record:read base:record:update"
@@ -85,7 +87,7 @@ lark-cli base +record-list --base-token "<base_token>" --table-id "<table_id>" \
 
 `+record-list` uses `--limit` (max 200) and `--offset` for pagination. Default output is markdown; pass `--format json` for machine-readable output.
 
-### Python: 按 用例ID 建查找索引
+### Python: build a lookup index by 用例ID
 
 ```python
 import os, subprocess, json
@@ -180,7 +182,7 @@ def format_rolling_info_log(current, entry):
     return "\n".join(lines)
 
 def append_info_log(base_token, table_id, record_id, entry):
-    """entry: '[姓名 2026-05-25] 内容'. Precondition: single serialized writer for record_id."""
+    """entry: '[name 2026-05-25] text'. Precondition: single serialized writer for record_id."""
     fields = get_record_fields(base_token, table_id, record_id)
     new_value = format_rolling_info_log(fields.get("信息流转", ""), entry)
     result = subprocess.run(
@@ -199,9 +201,9 @@ def append_info_log(base_token, table_id, record_id, entry):
 
 ```python
 updates = [
-    {"用例ID": "TC-SY-001", "状态": "通过",  "信息流转追加": "[张三 2026-05-28] 测试通过"},
-    {"用例ID": "TC-SY-003", "状态": "失败",  "信息流转追加": "[张三 2026-05-28] 步骤2预期结果不符"},
-    {"用例ID": "TC-SY-007", "状态": "跳过",  "信息流转追加": "[李四 2026-05-28] 功能已废弃"},
+    {"用例ID": "TC-SY-001", "状态": "通过",  "信息流转追加": "[Alex 2026-05-28] test passed"},
+    {"用例ID": "TC-SY-003", "状态": "失败",  "信息流转追加": "[Alex 2026-05-28] step 2 does not match the expected result"},
+    {"用例ID": "TC-SY-007", "状态": "跳过",  "信息流转追加": "[Sam 2026-05-28] feature retired"},
 ]
 
 # Precondition: single serialized writer for TABLE_ID. Reject direct 信息流转 overwrites,
@@ -241,9 +243,9 @@ for u in updates:
 content_updates = [
     {
         "用例ID": "TC-SY-002",
-        "操作步骤": "1. 新步骤一\n2. 新步骤二",
-        "预期结果": "新预期结果",
-        "信息流转追加": "[产品 2026-05-28] 需求变更：步骤和预期结果已更新"
+        "操作步骤": "1. New step one\n2. New step two",
+        "预期结果": "New expected result",
+        "信息流转追加": "[PM 2026-05-28] requirement changed: steps and expected result updated"
     },
 ]
 # same loop as batch update above

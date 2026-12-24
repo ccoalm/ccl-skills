@@ -32,9 +32,9 @@ project-root/
 │       ├── tc.ts                 # this unit's TC helper (tc.py/tc.go/tc.ts/tc.dart)
 │       ├── cases/                # this unit's md mirror
 │       └── results/              # JUnit + tc-map.jsonl (gitignored)
-├── miniapp/                     # unit: 小程序
+├── miniapp/                     # unit: mini-program
 │   └── test/...                  # same per-unit layout
-├── admin-web/                   # unit: 运营后台前端
+├── admin-web/                   # unit: admin frontend
 │   └── test/...
 ├── app/                         # unit: cross-platform app
 │   └── test/...
@@ -109,7 +109,7 @@ target conflicts with the template's name or recipe.
 | `go.mod` | `mkdir -p test/results && go test ./... -v 2>&1 \| go-junit-report -set-exit-code > test/results/go.xml` |
 | `package.json` (jest) | `npx jest --reporters=jest-junit --outputDirectory=test/results` |
 | `package.json` (vitest) | `npx vitest run --reporter=junit --outputFile=test/results/test.xml` |
-| `pubspec.yaml` | First run only: `dart pub global activate junitreport`. Then: `mkdir -p test/results && flutter test --machine \| tojunit --output test/results/flutter.xml`（`flutter test --machine` 输出 JSON 事件流，**不是** JUnit XML，需 `tojunit` 转换；直接 `> flutter.xml` 会让 `gen_report.py` 的 ET.parse crash） |
+| `pubspec.yaml` | First run only: `dart pub global activate junitreport`. Then: `mkdir -p test/results && flutter test --machine \| tojunit --output test/results/flutter.xml`. `flutter test --machine` prints a stream of JSON events, **not** JUnit XML, so `tojunit` has to convert it; redirecting it with `> flutter.xml` makes ET.parse in `gen_report.py` crash |
 | Multiple stacks | Add one target per stack (`test-py`, `test-go`, …); `test` runs all |
 
 ## Template
@@ -127,24 +127,24 @@ export TC_SIDECAR
 
 .PHONY: help test ci report report-run report-init report-orphans
 
-help: ## 查看可用目标
+help: ## List the available targets
 	@awk 'BEGIN {FS = ":.*## "}; /^[a-zA-Z0-9_.-]+:.*## / {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # ── Test ──────────────────────────────────────────────────────────────────────
 
-test: ## 跑测试：清空 sidecar，写 JUnit XML 到 test/results/
+test: ## Run the tests: clear the sidecar, write JUnit XML to test/results/
 	mkdir -p test/results
 	rm -f $(TC_SIDECAR)
 	<stack-specific-test-command>
 
-ci: test ## 本地 CI 一键跑（lint + test；lint 目标按栈自行添加）
+ci: test ## Run CI locally in one go (lint + test; add a lint target for your stack)
 
 # ── Report ────────────────────────────────────────────────────────────────────
 
-report: ## 读 test/results/，生成/更新报告（Bitable 模式写飞书；无 Bitable 打到 stdout）
+report: ## Read test/results/ and create or update the report (Bitable mode writes to Feishu; otherwise stdout)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG)
 
-report-run: ## 跑测试 + 生成报告（gen_report.py 拥有 exit code 决策权，--fail-on）
+report-run: ## Run the tests + create the report (gen_report.py decides the exit code, --fail-on)
 	# Run tests but DON'T abort make on failure — gen_report.py reads the JUnit
 	# XML and decides exit code via --fail-on. If we let `test` failures bubble
 	# up here, gen_report.py never runs and red CI would skip Bitable sync,
@@ -152,42 +152,40 @@ report-run: ## 跑测试 + 生成报告（gen_report.py 拥有 exit code 决策�
 	-$(MAKE) test
 	python $(GEN_REPORT) --config $(REPORT_CONFIG)
 
-report-init: ## 初始化报告配置（Bitable 模式: make report-init BITABLE_URL="https://example.feishu.cn/base/BASxxxxxxxx?table=tblxxxxxxxx"；无 Bitable: make report-init）
+report-init: ## Initialize the report config (Bitable mode: make report-init BITABLE_URL="https://example.feishu.cn/base/BASxxxxxxxx?table=tblxxxxxxxx"; without a Bitable: make report-init)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --init $(if $(BITABLE_URL),--bitable-url "$(BITABLE_URL)",)
 
-report-orphans: ## 检测孤儿 TC ID（Bitable 模式专用）
+report-orphans: ## Find orphaned TC IDs (Bitable mode only)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --detect-orphans
 
-report-diff-md: ## 检查本地 md 与 Bitable 漂移（用法: make report-diff-md MD=test/cases/all.md）
+report-diff-md: ## Check the local md against the Bitable for drift (usage: make report-diff-md MD=test/cases/all.md)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --diff-md "$(MD)"
 
-report-validate-matrix: ## 只报告 test-matrix 与 Bitable 漂移，不阻断
+report-validate-matrix: ## Report drift between test-matrix and the Bitable; never blocks
 	@test -n "$(MATRIX)" || { echo "MATRIX is required, e.g. MATRIX=test/cases/test-matrix.md"; exit 1; }
 	@test -f "$(MATRIX)" || { echo "MATRIX file not found: $(MATRIX)"; exit 1; }
 	@echo "NOT A GATE: report-only MATRIX drift is printed but this target does not block"
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --validate-matrix "$(MATRIX)" --matrix-drift-gate warn
 
-report-validate-matrix-report: report-validate-matrix ## report-validate-matrix 的非阻断别名
+report-validate-matrix-report: report-validate-matrix ## Non-blocking alias of report-validate-matrix
 
-report-validate-matrix-gate: ## 跑测试 + 阻断式校验 test-matrix 与 Bitable / 层级证据
+report-validate-matrix-gate: ## Run the tests + blocking check of test-matrix against the Bitable and layer evidence
 	@test -n "$(MATRIX)" || { echo "MATRIX is required, e.g. MATRIX=test/cases/test-matrix.md"; exit 1; }
 	@echo "GATE NOTE: TC presence/Bitable sync is always gated; layer coverage is gated only after suite layer metadata is configured"
 	mkdir -p test/results
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --run-tests --validate-matrix "$(MATRIX)" --matrix-drift-gate fail
 
-inventory: ## 导出现有 TC 清单（迭代前必看；按模块分组）
+inventory: ## Print the existing TC list, grouped by module (always read it before an iteration)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --inventory
 
-inventory-md: ## 导出现有 TC 为 md 表（管道到文件后可配 --diff-md 使用）
+inventory-md: ## Print the existing TCs as an md table (pipe it to a file to use with --diff-md)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --inventory-md
 
-pr-summary: ## 输出短 PR comment（CI 用）
+pr-summary: ## Print a short PR comment (for CI)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --pr-summary
 ```
 
-**为什么 test target 必须 `rm -f $(TC_SIDECAR)`**：sidecar 是 append-only JSONL。
-被删的测试不再追加，但旧 entry 会一直存留，导致 gen_report.py 报告该测试仍存在。
-每次跑测试前清空，确保 sidecar 反映当前真实状态。
+**Why the test target must run `rm -f $(TC_SIDECAR)`**: the sidecar is append-only JSONL. A deleted test stops adding entries, but its old entry stays there forever, so gen_report.py reports that the test still exists. Clearing the file before every test run keeps the sidecar true to the current state.
 
 ## .gitignore
 

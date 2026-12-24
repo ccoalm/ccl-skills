@@ -66,7 +66,7 @@ the web unit's report. Other units stay quiet.
 
 ## `--pr-summary` output format
 
-The `--pr-summary` flag emits short Markdown suitable for a PR/MR comment:
+The `--pr-summary` flag emits short Markdown suitable for a PR/MR comment. The text is in Chinese; this example says 45 of 48 passed, 2 failed, 1 blocked, 82.3% coverage, and lists the 2 cases that newly failed or were newly blocked:
 
 ```
 ### 🧪 自动化测试结果
@@ -79,7 +79,7 @@ The `--pr-summary` flag emits short Markdown suitable for a PR/MR comment:
 - `TC-AU-003`
 ```
 
-Always under ~30 lines (long ID lists truncated to 20/10 with "另外 N 个").
+Always under ~30 lines (long ID lists truncated to 20/10 with "另外 N 个", meaning "N more").
 Safe to paste verbatim into a PR comment.
 
 ## Last-run snapshot persistence
@@ -102,7 +102,7 @@ vs-last-run section — correct behavior, not an error.
 
 `gen_report.py` reads Bitable, mutates in memory, writes back — there is **no
 CAS / ETag**. Two simultaneous runs writing to the same unit's Bitable can
-overwrite each other's status / 信息流转 entries. The templates serialize
+overwrite each other's `状态` (status) / `信息流转` (activity log) entries. The templates serialize
 same-(unit, branch) runs:
 
 - **GitHub Actions**: `concurrency: { group: tc-report-<unit>-${{ github.ref }}, cancel-in-progress: false }`

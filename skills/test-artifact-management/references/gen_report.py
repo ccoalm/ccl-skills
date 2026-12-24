@@ -20,7 +20,7 @@ Usage:
   python gen_report.py --dry-run
 
   # Override any default explicitly:
-  python gen_report.py --run-tests --author "张三" --version "v1.2.3"
+  python gen_report.py --run-tests --author "Alex" --version "v1.2.3"
 
 Config file (.report-config.json, committed to repo; no secrets):
   {
@@ -831,7 +831,7 @@ def _str(val) -> str:
 def _info_keep_count() -> int:
     """How many 信息流转 entries to retain when writing (ring buffer; oldest
     entries dropped). Default 100. Set TC_INFO_KEEP=0 for unbounded (caps at
-    Bitable's per-cell limit ~10万字符 — your problem to manage)."""
+    Bitable's per-cell limit of about 100,000 characters — your problem to manage)."""
     raw = os.environ.get("TC_INFO_KEEP", "100")
     try:
         n = int(raw)
@@ -1716,7 +1716,7 @@ RELEASE_BLOCKING = {"失败", "阻塞"}
 
 
 def aggregate(records: list[dict]) -> dict:
-    # 废弃记录不参与统计 — 计数但不计入分母
+    # 废弃 records are left out of the statistics: counted, but not in the denominator
     deprecated_count = sum(
         1 for r in records
         if (_str(r.get("fields", {}).get("状态", "")) == "废弃")
