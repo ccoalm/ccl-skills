@@ -5,7 +5,7 @@ Applicability: the principle is universal: never destroy collaborative comments.
 Before editing any collaborative doc, fetch its real title and count its comments.
 
 - 0 team comments on docs you authored: full overwrite is safe after title/body checks.
-- More than 0 team comments: never overwrite the whole doc. Rebuilding blocks orphans every comment; the platform API cannot re-anchor an existing comment, cannot set a comment's original author, and table-cell blocks cannot take API comments. Use paragraph-level `replace_range` on just the target span, return a read-only audit with `原文 -> 改法 + 位置`, or export all comments first.
+- More than 0 team comments: never overwrite the whole doc. Rebuilding blocks orphans every comment; the platform API cannot re-anchor an existing comment, cannot set a comment's original author, and table-cell blocks cannot take API comments. Use paragraph-level `replace_range` on just the target span, return a read-only audit with `original -> proposed change + location`, or export all comments first.
 - Renaming: check the real title first. Usually you only need to fix the link text in your own docs, not touch the commented doc.
 
 ## Anchor Preservation
@@ -44,15 +44,15 @@ A cross-doc term/domain rename is comment-safe work, not find/replace.
 8. For `--selection-by-title`, include the `## ` prefix.
 9. Parse `lark-cli` stdout by `raw_decode` from the first `{` because the trailing version banner breaks plain `json.loads`.
 
-## Doc-Mention Cites (引用 chip)
+## Doc-Mention Cites (the citation chip)
 
 A Feishu doc-mention `<cite type="doc" doc-id="<token>">` renders a chip showing the target doc's title. The chip's `title` is a snapshot captured when that doc-id was first mentioned. It was observed not to refresh when the target was later renamed, and re-inserting an empty cite re-reads the same stale cache.
 
 - Empty cite `<cite type="doc" doc-id="<token>"></cite>` → title comes from the stale mention cache. A doc first cited while still unnamed (placeholder title) keeps showing that placeholder even after the doc is correctly named.
-- Inner-text cite `<cite type="doc" doc-id="<token>">目标标题</cite>` → Feishu copies the text into the `title` attribute AND keeps a duplicate plain-text sibling, rendering "chip + 重复标题".
-- To force a specific chip label: explicit `title` ATTRIBUTE with empty inner — `<cite type="doc" doc-id="<token>" title="目标标题"></cite>`. Clean chip, no duplicate, still a clickable doc mention.
+- Inner-text cite `<cite type="doc" doc-id="<token>">target title</cite>` → Feishu copies the text into the `title` attribute AND keeps a duplicate plain-text sibling, rendering "chip + repeated title".
+- To force a specific chip label: explicit `title` ATTRIBUTE with empty inner — `<cite type="doc" doc-id="<token>" title="target title"></cite>`. Clean chip, no duplicate, still a clickable doc mention.
 - An explicit `title` is a PINNED label: if the target is renamed later, the chip silently shows the old hardcoded title. A later rename means finding and rewriting every inbound cite, or chips go stale-wrong.
-- One block can hold several cites (e.g. "以 A 和 B 为准"). Fix every cite in the block, not just the first match. `block_replace` rewrites the whole block, so reconstruct the entire block content preserving all surrounding text and inline markup — only mutate the cite elements — or you drop prose like "上线评审用 X 逐项确认。".
+- One block can hold several cites (e.g. "A and B are authoritative"). Fix every cite in the block, not just the first match. `block_replace` rewrites the whole block, so reconstruct the entire block content preserving all surrounding text and inline markup — only mutate the cite elements — or you drop prose like "The launch review confirms each item with X.".
 - The fix loop must re-fetch ids each iteration (`block_replace` assigns a new block id) and decide "already fixed?" by comparing PARSED semantics (cite `doc-id` + `title` + empty inner + no duplicate label sibling), never by raw serialized-string compare: the API re-normalizes attribute order / escaping, so a string compare never converges and the loop churns forever.
 - Verify after: each cite's `title` attribute equals the intended label and no copy of the label follows `</cite>`.
 
@@ -62,7 +62,7 @@ To rename a `--api-version v2` docx whose title is its title block:
 
 - `block_replace` on the title block fails; the title block is not block-replaceable.
 - `--new-title` returned `result: success` but left the title unchanged (observed no-op in v2). Do not trust it; verify the result.
-- Use `docs +update --api-version v2 --command str_replace --pattern '旧标题' --content '新标题'`: the title-block text is inline plain text, so str_replace rewrites it. `drive +inspect` then shows the new title and the wiki node-tree title syncs.
+- Use `docs +update --api-version v2 --command str_replace --pattern 'old title' --content 'new title'`: the title-block text is inline plain text, so str_replace rewrites it. `drive +inspect` then shows the new title and the wiki node-tree title syncs.
 - `str_replace` is full-doc and replaces EVERY occurrence of `--pattern`, not just the title — if the title text recurs in a heading, table, or body line it gets rewritten too. Preflight: fetch and count matches, use a pattern unique to the title, and after the edit verify only the title changed.
 - Do not change Cross-Doc Rename step 7: its `--new-title` applies only to the card-title / domain-card rename flow, not to a general v2 docx. For a general docx, verify the title actually changed.
 - Renaming the target was observed not to update cite chips pointing to it (stale snapshot, above). After a rename, rewrite each referencing chip with the explicit `title` attribute.
