@@ -89,8 +89,9 @@ is green. Set `TC_SIDECAR_STRICT=1` to change that:
 
 - The helper raises an error if it cannot write the link (permissions, full disk, read-only mount), or
   cannot tell which test it belongs to.
-- `gen_report.py` fails the run if [a link has no test](#links-without-a-test). The exceptions are
-  `--fail-on=never`, and a run in which a suite with `matrix_gate: false` has no results.
+- `gen_report.py` fails the run if [a link has no test](#links-without-a-test), except with
+  `--fail-on=never`. If a suite with `matrix_gate: false` has no results, a link whose test has no
+  result does not count, because it can belong to that suite.
 
 ```bash
 # In CI environment / Makefile / GitLab job:

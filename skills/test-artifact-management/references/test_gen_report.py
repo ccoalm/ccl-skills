@@ -164,10 +164,14 @@ def _collect(tmp_path, monkeypatch, links, **files):
      [("a.test.ts", "login"), ("a.test.ts", "login", "failure")], {"TC-1": "失败"}),
     ([_link("tests/test_a.py::test_login", "TC-1")],
      [("tests.test_a", "test_login", "failure"), ("tests.test_a", "test_login", "error")], {"TC-1": "失败"}),
+    ([_link("tests/test_a.py::test_login", "TC-1")],
+     [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")], {"TC-1": "失败"}),
     ([_link("a.test.ts::Auth login", "TC-1")], [("a.test.ts", " Auth  login")], {"TC-1": "通过"}),
     ([_link("a.test.ts::Auth\u2028login", "TC-1")], [("a.test.ts", "Auth\u2028login")], {"TC-1": "通过"}),
+    ([_link("a.test.ts::login", "TC-1", root=["/work/shop"])], [("a.test.ts", "login")], {"TC-1": "通过"}),
 ], ids=["several links of one test", "rows with the same title", "the same case in two folders",
-        "pytest: the body and the clean-up fail", "other blanks", "a line separator in the name"])
+        "pytest: the body and the clean-up fail", "pytest: a plugin runs a failed test again", "other blanks",
+        "a line separator in the name", "a folder that is not text"])
 def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch):
     found = _collect(tmp_path, monkeypatch, links, unit=results)
     assert found["linked"] == linked
@@ -177,8 +181,9 @@ def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch)
 @pytest.mark.parametrize("line", [
     '{"test": "a.test.ts::login", "root": "/work/shop", "tc_i', '{"test": "a.test.ts::login"}',
     '{"test": "a.test.ts::login", "tc_ids": []}', '{"test": "a.test.ts::login", "tc_ids": "TC-2"}',
-    '{"tc_ids": ["TC-2"]}', "7", "\udcff",
-], ids=["cut off", "no IDs", "empty IDs", "IDs that are not a list", "no test", "not a link", "not UTF-8"])
+    '{"tc_ids": ["TC-2"]}', "7", "\udcff", '{"test": "a.test.ts::log\udcffin", "tc_ids": ["TC-2"]}',
+], ids=["cut off", "no IDs", "empty IDs", "IDs that are not a list", "no test", "not a link", "not UTF-8",
+        "a name that is not UTF-8"])
 def test_line_that_cannot_be_read_is_a_lost_link(line, tmp_path, monkeypatch):
     _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
     with (tmp_path / "links.jsonl").open("a", encoding="utf-8", errors="surrogateescape") as links:
@@ -3226,15 +3231,18 @@ def test_lost_link_is_reported_and_fails_only_a_strict_run(bitable, tmp_path):
         assert (project.sh("make report-run", TC_SIDECAR_STRICT="1").returncode != 0) == lost
 
 
-@pytest.mark.parametrize("strict, fail_on, outside_the_gate, expected", [
-    ("1", "any", [], 1), ("true", "tc-failures", [], 1), ("yes", "suite-only", [], 1),
-    ("", "any", [], 0), ("0", "any", [], 0), ("1", "never", [], 0),
-    ("1", "any", ["device.xml"], 0),  # its links have no test, and it must not decide whether the run passes
+@pytest.mark.parametrize("strict, fail_on, outside_the_gate, ids, found, expected", [
+    ("1", "any", [], [B], 0, 1), ("true", "tc-failures", [], [B], 0, 1), ("yes", "suite-only", [], [B], 0, 1),
+    ("", "any", [], [B], 0, 0), ("0", "any", [], [B], 0, 0), ("1", "never", [], [B], 0, 0),
+    # A suite outside the gate has no results, and it must not decide whether the run passes. Its links have no test.
+    ("1", "any", ["device.xml"], [B], 0, 0),
+    # That is no excuse for a link with several tests, or for a line that cannot be read.
+    ("1", "any", ["device.xml"], [B], 2, 1), ("1", "any", ["device.xml"], [], 0, 1),
 ])
-def test_compute_exit_code_of_a_run_that_lost_a_link(strict, fail_on, outside_the_gate, expected, monkeypatch):
+def test_compute_exit_code_of_a_run_that_lost_a_link(strict, fail_on, outside_the_gate, ids, found, expected, monkeypatch):
     monkeypatch.setenv("TC_SIDECAR_STRICT", strict)
     results = {"linked": {A: "通过"}, "untracked": [], "missing_files": [], "excluded_missing_files": outside_the_gate,
-               "lost_links": [{"test": "web::gone", "tc_ids": [B], "found": 0}]}
+               "lost_links": [{"test": "web::gone", "tc_ids": ids, "found": found}]}
     assert g._compute_exit_code(fail_on, False, results) == expected
 
 

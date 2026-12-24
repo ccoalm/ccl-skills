@@ -155,7 +155,7 @@ def load_sidecar(sidecar_path: Path) -> list[dict]:
     if not sidecar_path.exists():
         return []
     try:
-        lines = sidecar_path.read_text(encoding="utf-8", errors="replace").split("\n")
+        lines = sidecar_path.read_bytes().split(b"\n")
     except OSError:
         return [unreadable(sidecar_path.name)]
     links: list[dict] = []
@@ -164,10 +164,10 @@ def load_sidecar(sidecar_path: Path) -> list[dict]:
             continue
         link = unreadable(f"{sidecar_path.name}:{number}")
         try:
-            entry = json.loads(line)
+            entry = json.loads(line.decode("utf-8"))
             ids = entry["tc_ids"]
             if ids and isinstance(ids, list):
-                link = {"test": str(entry["test"]), "root": entry.get("root", ""),
+                link = {"test": str(entry["test"]), "root": str(entry.get("root", "")),
                         "tc_ids": [_normalize_tc_id(tc_id) for tc_id in ids]}
         except (ValueError, LookupError, TypeError, AttributeError):
             pass
@@ -233,14 +233,14 @@ def _link_tests(links: list[dict], tests: list[dict]) -> list[dict]:
 def _is_clear(links: list[dict], results: list[dict]) -> bool:
     """Whether these results are the tests of these links, which all have the same name.
 
-    Each test wrote its link each time it ran. With fewer links than tests, one of the tests has
-    no link, and nothing tells which one. And if the tests of two folders have the same name but
-    different cases, nothing tells which folder a result comes from.
+    No test writes more links to a case than it has results. So with fewer links than results, one of
+    the tests has no link, and nothing tells which one. And if the tests of two folders have the same
+    name but different cases, nothing tells which folder a result comes from.
     """
     tests = len(results)
     if ".py::" in links[0]["test"]:
-        # pytest writes two results for a test whose body and clean-up both fail. It never gives
-        # two tests of one run the same name.
+        # pytest writes several results for one test if its body and its clean-up both fail, or if a
+        # plugin runs it again.
         tests = len({result["file"] for result in results})
     cases: dict[str, set[str]] = defaultdict(set)
     written: dict[str, int] = defaultdict(int)
@@ -2708,9 +2708,11 @@ def _compute_exit_code(fail_on: str, suite_failed: bool,
             tc_failed = True
         elif any(u.get("status") in bad for u in untracked):
             tc_failed = True
-        # A suite outside the gate that has no results must not fail the run. Its links have no test.
-        if (os.environ.get("TC_SIDECAR_STRICT", "").lower() in ("1", "true", "yes")
-                and results.get("lost_links") and not results.get("excluded_missing_files")):
+        lost = results.get("lost_links", [])
+        if results.get("excluded_missing_files"):
+            # A suite outside the gate that has no results must not fail the run. Its links have no test.
+            lost = [link for link in lost if link["found"] or not link["tc_ids"]]
+        if lost and os.environ.get("TC_SIDECAR_STRICT", "").lower() in ("1", "true", "yes"):
             return 1
     suite_or_infra = suite_failed or infra_failed
     if fail_on == "suite-only":
