@@ -176,8 +176,9 @@ def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch)
 
 @pytest.mark.parametrize("line", [
     '{"test": "a.test.ts::login", "root": "/work/shop", "tc_i', '{"test": "a.test.ts::login"}',
-    '{"test": "a.test.ts::login", "tc_ids": []}', '{"tc_ids": ["TC-2"]}', "7", "\udcff",
-], ids=["cut off", "no IDs", "empty IDs", "no test", "not a link", "not UTF-8"])
+    '{"test": "a.test.ts::login", "tc_ids": []}', '{"test": "a.test.ts::login", "tc_ids": "TC-2"}',
+    '{"tc_ids": ["TC-2"]}', "7", "\udcff",
+], ids=["cut off", "no IDs", "empty IDs", "IDs that are not a list", "no test", "not a link", "not UTF-8"])
 def test_line_that_cannot_be_read_is_a_lost_link(line, tmp_path, monkeypatch):
     _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
     with (tmp_path / "links.jsonl").open("a", encoding="utf-8", errors="surrogateescape") as links:
@@ -230,7 +231,7 @@ def test_result_file_that_belongs_to_two_suites_has_each_test_only_once(tmp_path
     assert (found["linked"], found["untracked"], found["lost_links"]) == ({"TC-1": "通过"}, [], [])
 
 
-def test_result_can_name_its_cases_itself(tmp_path):
+def test_result_can_name_its_own_cases(tmp_path):
     j = tmp_path / "j.xml"
     j.write_text("""<testsuite><testcase classname="a.spec.ts" name="login"><properties>
   <property name="tc" value="TC_SY_001"/><property name="tc" value="TC-SY-002"/>

@@ -165,9 +165,10 @@ def load_sidecar(sidecar_path: Path) -> list[dict]:
         link = unreadable(f"{sidecar_path.name}:{number}")
         try:
             entry = json.loads(line)
-            ids = [_normalize_tc_id(tc_id) for tc_id in entry["tc_ids"]]
-            if ids:
-                link = {"test": str(entry["test"]), "root": entry.get("root", ""), "tc_ids": ids}
+            ids = entry["tc_ids"]
+            if ids and isinstance(ids, list):
+                link = {"test": str(entry["test"]), "root": entry.get("root", ""),
+                        "tc_ids": [_normalize_tc_id(tc_id) for tc_id in ids]}
         except (ValueError, LookupError, TypeError, AttributeError):
             pass
         links.append(link)
