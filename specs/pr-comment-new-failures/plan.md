@@ -22,6 +22,7 @@ The comment and the report compare a run with the run before it. The comment say
 | `make report` or `make report-orphans` again on the same results | The next report or comment compares the run with itself | Same comparison every time |
 | Retried job | Once a failed attempt's snapshot is kept, the retry would be compared with that attempt | Compared with the run before the first attempt |
 | Run in which tests have no result: a suite wrote no XML, or stopped halfway | The comment says that nothing is new, even with 0 tests | The comment says that the comparison is incomplete, and what is missing |
+| Suite outside the gate (`matrix_gate: false`) without XML | The comment does not mention it | The comment says how many such suites were not compared. This is no warning, because such a suite may be left out on purpose |
 | Failing test without a case ID, Bitable mode | Not in the snapshot, but the comment says that nothing is new | The comment says how many such tests were not compared |
 | Blocking matrix check (`--matrix-drift-gate fail`) | Replaces the snapshot with results that leave out every suite with `matrix_gate: false`; the next report calls their old failures new | Does not write the snapshot |
 | A snapshot that cannot be written | Silent | Warning on stderr; the exit code stays the same |
@@ -31,9 +32,11 @@ The comment and the report compare a run with the run before it. The comment say
 
 ## Design
 
-The snapshot gets two new fields: `run`, which names the run that wrote it, and `previous`, the results that this run was compared with. If the snapshot's `run` is the current run, a command compares with `previous`; otherwise with `linked`, as before. So a run can write the snapshot any number of times without losing what it is compared with.
+The snapshot gets two new fields: `run`, with the names of the run that wrote it, and `previous`, the results that this run was compared with. If the current run wrote the snapshot, a command compares with `previous`; otherwise with `linked`, as before. So a run can write the snapshot any number of times without losing what it is compared with.
 
-- **Name of a run.** On GitHub, GitLab and Jenkins: the ID of the workflow run, pipeline or build. It stays the same when a job is retried on GitHub or GitLab, or by a `retry` step on Jenkins. Everywhere else: a hash of the result files, so two commands that read the same results belong to the same run. If two runs ever wrote identical files, the second would repeat the comparison of the first, which is harmless.
+- **Names of a run.** A run has two names, and one common name makes two commands parts of the same run.
+  - **Its ID** on GitHub, GitLab and Jenkins: the workflow run, pipeline or build. It stays the same when a job is retried on GitHub or GitLab, or by a `retry` step on Jenkins, although the retry writes new results.
+  - **A hash of its result files** and of the time when they were written. It works without a CI system, and also when only one of the two commands sees the CI variables, for example because the other one runs in a container. Two runs that write the same content still have different names.
 - **`schema_version` stays 2.** Both fields are additions. The new script reads an old snapshot as the last run, and an old script ignores the new fields. Copies of both versions can share a cache while teams update.
 - **Rejected: a second file for the older snapshot.** Every template and every copy of one would have to store two files, and a retry would still lose the older one.
 - **Rejected: let `report-run` write the comment text.** The comment is most needed when the report could not be published, and then there would be none.
@@ -44,14 +47,15 @@ The snapshot gets two new fields: `run`, which names the run that wrote it, and 
 
 ## What the reader of the comment sees
 
-The reader is a developer or reviewer on a pull request who wants to know which failures this change introduced. The comment is Markdown that GitHub and GitLab render; no program reads it. One line is new, the rest keeps its wording. It follows the comment's existing `🚨 基础设施失败` line: a symbol, what happened, the number.
+The reader is a developer or reviewer on a pull request who wants to know which failures this change introduced. The comment is Markdown that GitHub and GitLab render; no program reads it. Two lines are new, the rest keeps its wording. They follow the comment's existing `🚨 基础设施失败` line: what happened, and the number.
 
 | Situation | After the overview line |
 | --- | --- |
 | New failures or fixed tests | The lists, as before |
 | None, and everything was compared | `✅ 相比上次运行，无新增失败或修复。`, as before |
 | Something was not compared | `⚠ 与上次运行的对比不完整，没有参与对比的有：…` with the numbers, after the lists if there are any |
-| No earlier snapshot | Nothing |
+| A suite outside the gate has no XML | In addition `另有 N 个不计入门禁的套件未产出 XML，未参与对比。`, without a warning sign |
+| No earlier results | Nothing |
 
 ## Quality checks
 
@@ -63,7 +67,7 @@ The reader is a developer or reviewer on a pull request who wants to know which 
 
 ## Acceptance
 
-The first group runs the commands of all three templates in their order, with a stand-in for how each system keeps the snapshot.
+The first group goes through all three templates step by step. Commands, order, conditions, cache keys and paths come from the template; a stand-in does what the CI system would do with them.
 
 | Situation | Comment |
 | --- | --- |
@@ -71,12 +75,14 @@ The first group runs the commands of all three templates in their order, with a 
 | A test passes that failed in the last run | Lists it as fixed |
 | A test fails as it did in the last run | Says that nothing is new |
 | First run, no snapshot | Totals only |
+| First run of a new branch, `main` has a snapshot (GitHub and GitLab) | Compared with `main` |
 | One suite, or every suite, has no results | Does not say that nothing is new; lists the new failures of the finished suites; the next finished run is compared with the last finished one |
 | The job is retried and the test fails again | Still lists it as new |
 | The job is retried and the test passes | Does not call it fixed; the next run is compared with this last attempt |
+| The job fails before the tests start | The next run is compared with the last run that had results |
 | The report could not be published | Same as without that problem (GitHub template) |
 
-The second group needs no CI system: every command of a local run, tests that have no result any more, failing tests without a case ID in both modes, the matrix check, an old snapshot, a project's own `BUILD_TAG`, a snapshot that cannot be saved.
+The second group needs no CI system: every command of a local run, two runs with the same results, a report and a comment of which only one sees the CI variables, tests that have no result any more, a suite outside the gate without results, failing tests without a case ID in both modes, the matrix check, an old snapshot, a project's own `BUILD_TAG`, a snapshot that cannot be saved.
 
 Each test must fail when the behavior it names is broken. What only a real CI service can show, that it accepts the templates and keeps the file, is not part of this evidence and is said so in the pull request.
 

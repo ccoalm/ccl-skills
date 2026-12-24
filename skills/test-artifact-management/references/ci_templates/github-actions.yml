@@ -114,7 +114,7 @@ jobs:
             --body-file pr-summary.md || true
 
       - name: Save last-run snapshot
-        if: always() && hashFiles('<unit>/test/results/last-run.json') != ''
+        if: always() && steps.last_run.outcome == 'success' && hashFiles('<unit>/test/results/last-run.json') != ''
         uses: actions/cache/save@v4
         with:
           path: <unit>/test/results/last-run.json

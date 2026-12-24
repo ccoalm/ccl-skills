@@ -85,8 +85,9 @@ What follows the overview line depends on the comparison with the last run:
 |---|---|
 | Tests newly failed, were newly blocked, or were fixed | The lists `🔴 本次新增失败 / 阻塞` (new) and `🟢 本次修复` (fixed) |
 | None of these, and everything could be compared | `✅ 相比上次运行，无新增失败或修复。` (nothing new, nothing fixed) |
-| Something could not be compared | `⚠ 与上次运行的对比不完整，没有参与对比的有：…` (the comparison is incomplete), followed by the number of suites without XML, of tests that had a result last time and have none now, and, in Bitable mode, of failing or blocked tests without a TC |
-| There is no earlier snapshot | Nothing |
+| Something could not be compared | `⚠ 与上次运行的对比不完整，没有参与对比的有：…` (the comparison is incomplete), followed by the number of suites that count toward the gate and have no valid XML, of tests that had a result last time and have none now, and, in Bitable mode, of failing or blocked tests without a TC |
+| A suite with `matrix_gate: false` has no valid XML | In addition, `另有 N 个不计入门禁的套件未产出 XML，未参与对比。` (N such suites were not compared). This is no warning, because such a suite may be left out on purpose |
+| There are no earlier results | Only the totals |
 
 Always under ~30 lines (long ID lists truncated to 20/10 with "另外 N 个", meaning "N more").
 Safe to paste verbatim into a PR comment.
@@ -122,10 +123,11 @@ behavior, not an error. This happens in the very first run, and also:
   multibranch pipeline makes each of them a job of its own
 - **GitLab CI**: in the first pipeline of a merge request, if the default branch is
   protected and a Developer starts the pipeline. GitLab keeps the caches of protected
-  branches apart, and only a Maintainer's pipeline can read them (GitLab 18.4.5 or
-  later). `unprotect: true` in the cache settings would share them. But then everyone
-  who can push a branch can put files into the jobs of the protected branch, which can
-  read its secrets. Leave it off unless you trust all of these people with that
+  branches apart, and only pipelines that a Maintainer or Owner starts can read them
+  (GitLab 18.4.5 or later). `unprotect: true` in the cache settings would share them.
+  But then everyone who can push a branch can put files into the jobs of the protected
+  branch, which can read its secrets. Leave it off unless you trust all of these people
+  with that
 
 If the comment says that nothing is new although a test has just begun to fail, the
 project most likely has an old copy of the script, which compared each run with

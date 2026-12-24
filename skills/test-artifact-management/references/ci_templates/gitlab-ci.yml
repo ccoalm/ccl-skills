@@ -21,9 +21,9 @@ variables:
       paths:
         - "${UNIT}/test/results/last-run.json"
       # GitLab keeps the caches of protected branches apart. If the default branch is
-      # protected, a merge request finds its snapshot only when a Maintainer starts the
-      # pipeline (GitLab 18.4.5 or later). In every other merge request, the first pipeline
-      # has nothing to compare with.
+      # protected, a merge request finds its snapshot only when a Maintainer or Owner
+      # starts the pipeline (GitLab 18.4.5 or later). In every other merge request, the
+      # first pipeline has nothing to compare with.
       fallback_keys:
         - "tc-last-run-${UNIT}-${CI_DEFAULT_BRANCH}"
       # By default only a successful job saves its cache. The results of a failed run must
