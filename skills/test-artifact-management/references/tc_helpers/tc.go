@@ -14,14 +14,15 @@
 //	    // ... test body
 //	}
 //
-// Each Mark call appends one JSONL line to test/results/tc-map.jsonl
-// (configurable via TC_SIDECAR env). gen_report.py reads the sidecar and
-// joins by t.Name(). The Makefile test target should truncate the sidecar
-// before running tests so deleted tests don't leave stale entries.
+// Each Mark call appends one JSONL line to test/results/tc-map.jsonl in the
+// folder of the unit (configurable via TC_SIDECAR env). gen_report.py reads
+// the sidecar and joins by t.Name(). The Makefile test target should truncate
+// the sidecar before running tests so deleted tests don't leave stale entries.
 package tc
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -152,10 +153,6 @@ func MarkAt(t *testing.T, extraSkip int, ids ...string) {
 // test frame (so the package-path strip resolves to the test's package).
 func markPC(t *testing.T, pc uintptr, ids ...string) {
 	t.Helper()
-	path := os.Getenv("TC_SIDECAR")
-	if path == "" {
-		path = "test/results/tc-map.jsonl"
-	}
 	mu.Lock()
 	defer mu.Unlock()
 	strict := strictMode()
@@ -167,6 +164,11 @@ func markPC(t *testing.T, pc uintptr, ids ...string) {
 			t.Fatalf("tc.Mark: %s: %v (TC_SIDECAR_STRICT=1)", what, err)
 		}
 		t.Logf("tc.Mark: %s: %v", what, err)
+	}
+	path, err := sidecarPath()
+	if err != nil {
+		fail(err, "no link recorded")
+		return
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		fail(err, "mkdir "+filepath.Dir(path))
@@ -186,6 +188,32 @@ func markPC(t *testing.T, pc uintptr, ids ...string) {
 	}
 	if _, err := f.Write(append(line, '\n')); err != nil {
 		fail(err, "write "+path)
+	}
+}
+
+// startFolder is the folder of the package: `go test` starts its tests there.
+// It is read here because a test can change the working directory.
+var startFolder, _ = os.Getwd()
+
+// sidecarPath returns the file that gen_report.py reads. A relative path starts
+// in the folder of the unit. That is the nearest folder that has
+// test/.report-config.json, going up from startFolder.
+func sidecarPath() (string, error) {
+	path := os.Getenv("TC_SIDECAR")
+	if path == "" {
+		path = "test/results/tc-map.jsonl"
+	}
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	for dir := startFolder; ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(dir, "test/.report-config.json")); err == nil {
+			return filepath.Join(dir, path), nil
+		}
+		if dir == filepath.Dir(dir) {
+			return "", fmt.Errorf("neither %s nor a folder above it has test/.report-config.json; "+
+				"if the config of this unit is elsewhere, set TC_SIDECAR to an absolute path", startFolder)
+		}
 	}
 }
 

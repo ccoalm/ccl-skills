@@ -36,7 +36,7 @@ Config file (.report-config.json, committed to repo; no secrets):
       },
       {
         "name": "Go service",
-        "command": "go test ./... -v 2>&1 | go-junit-report -set-exit-code > results/go.xml",
+        "command": "go test -count=1 ./... -v 2>&1 | go-junit-report -set-exit-code > results/go.xml",
         "results_file": "results/go.xml"
       }
     ]
@@ -288,7 +288,7 @@ def parse_junit(results_file: str,
 
 def _sidecar_path() -> Path:
     """Default sidecar location; override via TC_SIDECAR env."""
-    return Path(os.environ.get("TC_SIDECAR", "test/results/tc-map.jsonl"))
+    return Path(os.environ.get("TC_SIDECAR") or "test/results/tc-map.jsonl")
 
 
 def _last_run_path() -> Path:

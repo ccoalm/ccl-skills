@@ -22,9 +22,10 @@ actually runs, so skipped tests are not covered:
         tc(decide_tc_id())
         ...
 
-Each registration appends one JSONL line to `test/results/tc-map.jsonl`
-(configurable via `TC_SIDECAR` env). gen_report.py joins JUnit XML against
-the sidecar by pytest nodeid (e.g. `tests/test_auth.py::test_login_success`).
+Each registration appends one JSONL line to `test/results/tc-map.jsonl` in the
+folder of the unit (configurable via `TC_SIDECAR` env). gen_report.py joins
+JUnit XML against the sidecar by pytest nodeid (e.g.
+`tests/test_auth.py::test_login_success`).
 
 ## Install
 
@@ -65,8 +66,19 @@ from pathlib import Path
 _lock = threading.Lock()
 
 
+_START = Path.cwd()  # read here, because a test can change the working directory
+
+
 def _sidecar_path() -> Path:
-    return Path(os.environ.get("TC_SIDECAR", "test/results/tc-map.jsonl"))
+    """The file that gen_report.py reads. A relative path starts in the folder of the unit.
+    That is the nearest folder that has test/.report-config.json, going up from the folder in
+    which pytest was started. If there is none, the path starts where pytest was started."""
+    path = os.environ.get("TC_SIDECAR") or "test/results/tc-map.jsonl"
+    for folder in (_START, *_START.parents):
+        # Not Path.is_file(): it raises an error if a folder on the way cannot be read.
+        if os.path.isfile(folder / "test/.report-config.json"):
+            return folder / path  # an absolute path stays as it is
+    return _START / path
 
 
 def _append_entry(test_name: str, ids: list[str]) -> None:

@@ -12,7 +12,11 @@ Rules:
 - Read-modify-write examples must fail loudly on read/write errors and preserve
   existing state.
 - Behavioral changes to report semantics need tests.
+- `run_pytestless.py` must be able to run every test of `test_gen_report.py`, on a machine without pytest.
+  If a new test uses something else of pytest, add it to the stand-in there.
 
 Validation:
 
 - `python3 -m pytest -q skills/test-artifact-management/references/test_gen_report.py`
+- After a change to `run_pytestless.py`, in this folder:
+  `python3 run_pytestless.py test_gen_report.py`

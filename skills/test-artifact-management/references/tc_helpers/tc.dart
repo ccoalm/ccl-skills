@@ -28,7 +28,8 @@
 /// }
 /// ```
 ///
-/// Sidecar path: `test/results/tc-map.jsonl` (override via TC_SIDECAR env).
+/// Sidecar path: `test/results/tc-map.jsonl` in the folder of the unit
+/// (override via TC_SIDECAR env).
 /// The Makefile `test` target truncates the sidecar before each run.
 
 import 'dart:convert';
@@ -36,8 +37,20 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-String _sidecarPath() =>
-    Platform.environment['TC_SIDECAR'] ?? 'test/results/tc-map.jsonl';
+/// The file that gen_report.py reads. A relative path starts in the folder of
+/// the unit. That is the nearest folder that has test/.report-config.json, going
+/// up from the current folder. If there is none, it starts in the current folder.
+String _sidecarPath() {
+  var path = Platform.environment['TC_SIDECAR'] ?? '';
+  if (path.isEmpty) path = 'test/results/tc-map.jsonl';
+  if (File(path).isAbsolute) return path;
+  for (var folder = Directory.current; ; folder = folder.parent) {
+    if (File('${folder.path}/test/.report-config.json').existsSync()) {
+      return '${folder.path}/$path';
+    }
+    if (folder.path == folder.parent.path) return path;
+  }
+}
 
 /// Parse StackTrace.current to find the caller test file path.
 /// Returns empty string when not derivable.

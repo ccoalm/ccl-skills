@@ -82,6 +82,14 @@ class RaisesContext:
         return True
 
 
+class Skipped(BaseException):
+    """Raised by pytest.skip() inside a test."""
+
+
+def skip(reason: str = "") -> None:
+    raise Skipped(reason)
+
+
 class Mark:
     def parametrize(
         self,
@@ -137,12 +145,13 @@ class Mark:
         raise NotImplementedError(f"pytestless runner does not support pytest.mark.{_name}")
 
 
-def install_pytest_stub() -> None:
+def pytest_stub() -> types.ModuleType:
     stub = types.ModuleType("pytest")
     stub.mark = Mark()
     stub.raises = lambda expected, match=None: RaisesContext(expected, match)
     stub.param = make_pytest_param
-    sys.modules["pytest"] = stub
+    stub.skip = skip
+    return stub
 
 
 def make_pytest_param(*values: Any, **kwargs: Any) -> ParamValue:
@@ -422,7 +431,7 @@ def main(argv: list[str]) -> int:
         print(f"usage: {Path(argv[0]).name} TEST_FILE", file=sys.stderr)
         return 2
 
-    install_pytest_stub()
+    sys.modules["pytest"] = pytest_stub()
     module = load_module(Path(argv[1]).resolve())
     tests = iter_tests(module)
     failures = 0
@@ -447,6 +456,9 @@ def main(argv: list[str]) -> int:
                     print(f"XPASS {case_name}: {xfail_reason}", file=sys.stderr)
                     continue
                 print(f"PASS {case_name}")
+            except Skipped as exc:
+                skipped += 1
+                print(f"SKIP {case_name}: {exc}")
             except KeyboardInterrupt:
                 raise
             except BaseException:
