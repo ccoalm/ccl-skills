@@ -65,8 +65,9 @@ These rules are confirmed as `[禁]`. **Do not make them rules again**:
 - A density for bold or highlights.
 - A chart density of one figure per N words.
 - "No more than 40 Chinese characters per line", citing WCAG. The original criterion asks for "a **mechanism** so that users can change it", and the CJK figure of 40 comes from halving the Latin figure of 80.
-- "No more than 25 words per sentence".
 - "White space improves comprehension by about 20%".
+
+"No more than 25 words per sentence" is no longer on this list. It is the house style of GOV.UK. You may cite it by name, but only as `[工]`, not as an industry standard.
 
 **A measured distribution within a genre is not a threshold that a draft must meet.** You can say where this draft sits among public samples of the same genre, but you cannot conclude from that that it is well written.
 
@@ -80,7 +81,7 @@ python3 skills/tighten-doc/scripts/doc-lint.py   <document.md>
 | | `figure-lint.py` | `doc-lint.py` |
 |---|---|---|
 | Input | SVG | Tables and structure of Markdown |
-| Blocking | Missing title, text overflow, ungrouped cards, deviation from the contract, invalid geometry | Fake table headers, text that refers to a missing figure, read failures |
+| Blocking | Missing title, text overflow, low contrast, ungrouped cards, a connector with no direction or with two, content that is not self-contained, a missing or invalid contract or a deviation from it, invalid geometry, read failures | Table headers with only empty or placeholder cells, text that refers to a missing figure (only references written as `图 N`), read failures |
 | Not blocking | Missing legend, unlabeled connectors, a background that cannot be resolved | Number columns without a unit, a table that should have been a figure, too much carried by tables |
 | Not covered | Whether the chart type is right, whether the caption states a claim, the independence test | Quality of the text (belongs to `tighten-doc`) |
 

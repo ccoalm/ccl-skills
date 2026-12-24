@@ -41,7 +41,7 @@ Terminal evidence has two grades by risk:
 - **Output only** (just prints text to stdout): a PTY transcript or a cell-buffer snapshot is enough.
 - **Interactive / control state** (raw mode, alt screen, cursor, focus, mouse, paste, selection, scrollback, resize, color): a string snapshot cannot prove it; you need **PTY lifecycle assertions + cleanup assertions + a smoke test in a real terminal**.
 
-An automated test proves only what its oracle actually checks. A build, DOM that exists or a component snapshot cannot replace someone judging the visuals, hierarchy or density. A visible change needs rendering evidence from the target surface, and the design owner gives the verdict on the bound candidate.
+An automated test proves only what its oracle actually checks. A build, DOM that exists or a component snapshot cannot replace someone judging the visuals, hierarchy or density.
 
 ## Key discipline
 

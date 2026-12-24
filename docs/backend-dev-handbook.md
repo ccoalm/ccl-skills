@@ -1,16 +1,17 @@
-# Backend service development (Go / Python)
+# Backend service development (Go / Python / Node.js)
 
-> This page tells you which skill to use for a backend service, and how architecture and implementation divide the work. Each language uses a pair: architecture + implementation.
+> This page tells you which skill to use for a backend service, and how architecture and implementation divide the work. One architecture skill covers all languages; each language has its own implementation skill.
 >
-> **When to come here**: you are designing or writing a Go / Python backend service, splitting service boundaries, settling contracts or data ownership, or refactoring one file or class.
+> **When to come here**: you are designing or writing a Go, Python or Node.js backend service, splitting service boundaries, settling contracts or data ownership, or refactoring one file or class.
 
-## The skills, in pairs
+## The skills
 
 | Skill | Owns |
 |---|---|
 | [`software-architecture`](../skills/software-architecture/SKILL.md) | Service / worker / batch job / package boundaries for Go, Python and Node.js/TypeScript, IDL/RPC/API contracts, data ownership, reliability, security, runtime. Defaults for Go: Kitex/Hertz/protobuf/MySQL/Redis/MQ/service discovery/dynamic config/codegen. Defaults for Python: FastAPI/Flask/Django/SQLAlchemy/Alembic/Celery/asyncio/Pydantic/OpenAPI |
 | [`go-microservice-dev`](../skills/go-microservice-dev/SKILL.md) | Go implementation: protobuf, Kitex/Hertz, Wire/DI, GORM DAL, Redis, MQ, codegen, focused tests |
 | [`python-service-dev`](../skills/python-service-dev/SKILL.md) | Python implementation: interfaces, models, Celery tasks, pytest, ruff, mypy, dependency management |
+| [`nodejs-service-dev`](../skills/nodejs-service-dev/SKILL.md) | Node.js implementation: Fastify/Express/NestJS interfaces, workers, streams, cancellation and graceful shutdown, the event loop, `node:test` |
 
 ## Where backend work goes
 
@@ -22,12 +23,12 @@ flowchart TD
   T -->|"between services: connectivity / observability / release"| PLAT["Platform infrastructure handbook"]
   T -->|"design / implementation inside a service"| K{"Will you write code?"}
   K -->|"no: design boundaries / contracts / data ownership / break up a god class"| ARCH["software-architecture"]
-  K -->|"yes: write / change / add an index / write tests / refactor locally"| DEV["*-dev (Go / Python)"]
+  K -->|"yes: write / change / add an index / write tests / refactor locally"| DEV["*-dev (Go / Python / Node.js)"]
   ARCH -->|"implement once the architecture is settled"| DEV
 ```
 
 - Default order: when the architecture is unclear, `software-architecture` first, then `*-dev`. For a new Python service, think in microservice boundaries by default; a monolith, script or package is the exception.
-- Contracts across languages: route to the architecture skill on the side whose boundary changes.
+- Contracts across languages: use `software-architecture`. The side whose boundary changes owns the contract.
 
 ## Backend values that change what a client shows or decides
 

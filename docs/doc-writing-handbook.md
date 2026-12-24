@@ -25,7 +25,8 @@ Before `tighten-doc` takes over, the substance of the document needs an owner:
 
 | What you are writing | Owner of the substance |
 |---|---|
-| PRD / requirement document / user story / acceptance criteria | `requirement-doc-writer` (if the requirement is not clear yet, `requirement-intent` first) |
+| User story / acceptance criteria | `requirement-intent` |
+| PRD / requirement document | `requirement-doc-writer`, once the requirement is settled (until then, `requirement-intent`) |
 | Launch document / release notes / release evidence | `release-doc-writer` |
 | Technical design / spec / plan / material for a delivery across stages | `product-rd-workflow` |
 | Test case document | `test-artifact-management` |

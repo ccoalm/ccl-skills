@@ -14,7 +14,7 @@
 
 ## Why
 
-The main checkout (the working tree on main) is **a clean baseline and integration point, not a place to develop**. Do each iteration in its own worktree; for two iterations in parallel, use two worktrees. Neither touches the main checkout, so they cannot overwrite (clobber) each other. Worktrees are cheap, so there is no exception.
+The main checkout (the working tree on main) is **a clean baseline and integration point, not a place to develop**. Do each iteration in its own worktree; for two iterations in parallel, use two worktrees. Neither touches the main checkout, so they cannot overwrite (clobber) each other. Worktrees are cheap, so a one-line change or working alone is no exception. The same goes for parallel work across several projects.
 
 The edit guard refuses such edits in every repository, with or without a `.worktree-only` marker, on hosts where a hook's refusal stops the edit. What it lets through, and why, is in the skill's section on refusals.
 
@@ -43,19 +43,25 @@ Principles:
 
 - **One checkout per project, one worktree per iteration**. The **default, recommended path** of a new worktree is `.work/worktrees/<iter>` under the root of that project's main checkout, and local lane metadata goes in `.work/lanes/<iter>.json` by convention. This is a convention, not a hard safety condition. If a separate feature worktree already exists outside `.work/worktrees` and meets the hard safety conditions, it is still `SAFE`. The status script only prints a non-blocking warning for it and suggests `.work/worktrees` for new lanes.
 - Do not change project B from project A's directory. For a task across projects, say explicitly which repository each part is in.
-- Several projects or iterations in parallel = several worktrees.
 - If work is long or crosses sessions or projects, keep it in a durable file (a spec or plan), not only in the conversation.
 
 ## Step 0 · Check before you start (the first step of every implementation task; do it yourself)
 
 ```bash
+bash skills/worktree-isolation/scripts/worktree-status.sh --slug <iter-or-feature>
+```
+
+Edit only when it says `SAFE`. When the script is not available, check by hand:
+
+```bash
 GIT_DIR=$(cd "$(git rev-parse --git-dir)" && pwd -P)
 GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)
+SUPER=$(git rev-parse --show-superproject-working-tree)   # not empty: you are in a submodule
 BRANCH=$(git symbolic-ref --quiet --short HEAD)
 ```
 
-- `GIT_DIR != GIT_COMMON` **and `BRANCH` is a named feature branch** (not main or the default branch, not detached) → already isolated, start working.
-- Otherwise (you are in the main checkout, or in a worktree that is still on main) → create a branch and a worktree first:
+- `GIT_DIR != GIT_COMMON` **and `BRANCH` is a named feature branch** (not main or the default branch, not detached), **and `SUPER` is empty** → already isolated, start working.
+- Otherwise (you are in the main checkout, in a submodule, or in a worktree that is still on main) → create a branch and a worktree first:
   ```bash
   PRIMARY_ROOT=$(cd "$(dirname "$(git rev-parse --git-common-dir)")" && pwd -P)
   git worktree add -b <iter-or-feature> "$PRIMARY_ROOT/.work/worktrees/<iter>" <base>
@@ -69,8 +75,8 @@ BRANCH=$(git symbolic-ref --quiet --short HEAD)
 | Start | Step 0 check → create a worktree and branch if not isolated | No development on main or in the main checkout |
 | Develop | Edit and commit in the worktree | — |
 | Before the merge | If you are behind the target branch, update first (prevents stale reverts) | See "Before the merge" below |
-| Integrate | Go through an MR; do not push straight to main | When the default branch is protected, use an MR |
-| Clean up | Remove the worktree, the local branch and the remote branch at once | Delete only after you confirm the integration |
+| Integrate | Go through an MR | Changes reach `main` or the default branch only when the platform merges an MR/PR, whether or not the branch is protected |
+| Clean up | Remove the worktree, the local branch and the remote branch at once | Delete only after you confirm the integration and that nobody still uses the tree |
 
 The table lists the stages. The chart below shows the **three decisions** you must make on the way (isolated / updated before the merge / integrated before cleanup):
 
@@ -103,6 +109,8 @@ Do this before the merge, in order: `git fetch` → pin the target SHA → check
 
 **What counts as "integrated"** (**between development branches**, either one is enough): the MR is merged; or the branch tip is an ancestor of the target branch (`git merge-base --is-ancestor <branch> <target>` exits 0). After a squash merge, the ancestor test cannot succeed → treat the branch as "not confirmed" and keep it to be safe. `main` or the default branch is stricter: only a platform MR/PR merge completed at the current head SHA counts (see the integration criteria in [merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md)).
 
+**Check that the tree is free.** Keep the tree and its branch while another session or process uses them, or while an external side effect started there is unfinished.
+
 **Look at the ignored outputs before you delete the directory.** `git worktree remove` without `--force` refuses a dirty tree and untracked files, but **gitignored files do not count as "dirty": they are deleted with the directory, git does not stop you**, and they cannot be recovered:
 
 ```bash
@@ -114,6 +122,8 @@ Decide by **what it costs to recreate a file**, not by whether it is ignored:
 - **Cheap to recreate: drop it**; you do not need to ask: `.venv`, `node_modules`, build and test outputs, caches, logs.
 - **Costly to recreate: rsync it to the main checkout first**: intermediate data that took a long run to get, collected results, training outputs.
 - If you are not sure, treat it as costly.
+
+To remove the tree your own session runs in, use `skills/worktree-isolation/scripts/worktree-self-cleanup.sh`. For any other tree:
 
 ```bash
 # Run in the main checkout, not inside the worktree you are removing
@@ -129,9 +139,9 @@ git worktree list && git branch # check that both are gone
 - If a branch stays in use, keep it, and do not set remove-source-branch for it when you create the MR: for example `dev` when you merge `dev` into `main`, or a release branch that still needs a tag or a patch.
 - If you are not sure, keep it and say why.
 
-How you delete the remote branch depends on the path. On the MR path, wait until **the user has explicitly ordered the merge** (under the merge protocol in [merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md)); the platform's remove-source-branch then deletes the branch along with the merge. Item 3 of that protocol has the recommended guarded command, and you add `--remove-source-branch` to it; this page gives no bare merge command to copy. Wanting to clean up is not an authorization to merge, and you must never set remove-source-branch for a branch that stays in use. On the local merge path, if you pushed the branch, use `git push origin --delete <branch>`.
+How you delete the remote branch depends on the path. On the MR path, wait until **the user has explicitly ordered the merge** (under the merge protocol in [merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md)); the platform's remove-source-branch then deletes the branch along with the merge. Item 3 of that protocol has the recommended guarded command, and you add `--remove-source-branch` to it; this page gives no bare merge command to copy. Wanting to clean up is not an authorization to merge. On the local merge path, if you pushed the branch, use `git push origin --delete <branch>`.
 
-**Safety limits**: delete only after you confirm the integration. Use `remove` (without `--force`) and `branch -d` (not `-D`). If git refuses, that is what protects undelivered work. Never delete the main checkout or the default branch blindly. To clear a backlog in bulk, use `skills/worktree-isolation/scripts/worktree-sweep.sh` (a dry run by default; it acts only with `--apply`).
+**Safety limits**: delete only after you confirm the integration. Use `remove` (without `--force`) and `branch -d` (not `-D`). If git refuses, that is what protects undelivered work. Never delete the main checkout or the default branch blindly. To clear a backlog in bulk, use `skills/worktree-isolation/scripts/worktree-sweep.sh` (a dry run by default; it acts only with `--apply`). The script does not check whether a tree is in use. Check every tree in the dry-run list first; if one is in use or you cannot tell, do not run `--apply` on that batch.
 
 ## Further reading
 

@@ -34,7 +34,7 @@ flowchart TD
   W -->|"can you ramp up traffic safely and roll back: gradual rollout / promotion gates / rollback / config"| REL["platform-release-engineering"]
 ```
 
-Contracts across languages: route to the architecture skill on the side whose boundary changes.
+Contracts across languages: use `software-architecture`. The side whose boundary changes owns the contract.
 
 ## The flow at a glance (releasing a change)
 
@@ -48,7 +48,7 @@ Contracts across languages: route to the architecture skill on the side whose bo
 | Shipping | Confirm the release scope, merge to main, tag, production build, pipeline evidence, reset afterwards | release-coordination |
 | Launch document | Write down the release scope, the list of changes and the verification evidence | release-doc-writer |
 
-The table lists the steps in order. The chart below adds the two **blocking gates**: nothing is released without observability, and the rollback plan comes before the gradual rollout:
+The table lists the steps in order. The chart below adds the two **blocking gates**:
 
 ```mermaid
 flowchart TD
@@ -90,10 +90,10 @@ The table shows only the rules that newcomers miss most. For the full set, read 
 - **You must be able to see a change before you release it**: if observability is missing and you cannot see how the change behaves in production, do not let it through.
 - **The rollback plan comes before the gradual rollout**: if there is no way back, do not start one.
 - **Keep dynamic and static config apart**: if a default changes behavior, or if there is a migration, go through release-engineering.
-- **Timeout budgets shrink along the call chain**: upstream timeout = the caller's deadline − a safety margin. Each hop further downstream gets less, so that one slow service does not bring down the whole chain.
+- **Timeout budgets shrink along the call chain**: timeout of a downstream call, including its retries and backoff = the caller's remaining time − a safety margin. Each hop further downstream gets less and never starts again with the full budget, so that one slow service does not bring down the whole chain.
 - **Pass the lane through every hop** (including queue boundaries): do not hard-code a cluster URL to get around lane routing, or traffic from different environments will mix.
 - **Promote on SLIs, not on time**: connect the SLI query to the promotion gate and refuse promotion when the SLI is not met. "Wait 30 minutes, then add traffic" is a guess.
-- **The edge does not trust external routing or correlation headers**: the gateway derives and checks lane and log-id from the **authenticated identity** and does not trust values from outside (otherwise anyone outside could forge a lane header and slip into the gradual rollout). The edge creates the log-id, and every hop passes it on unchanged.
+- **The edge does not trust external routing or correlation headers**: the gateway derives lane and routing keys from the **authenticated identity** and does not trust values from outside (otherwise anyone outside could forge a lane header and slip into the gradual rollout). It checks the shape of an incoming log-id and creates a new one if it is missing or malformed. Every later hop passes the log-id on unchanged.
 - **Retries need idempotence**: each retry of a cross-service call or write can repeat its side effects, so writes must be idempotent.
 - **High-risk changes** (money / permissions / data isolation / writes to a final state): once feature-risk-router has tagged them, do the scenario matrix and the drill that the high-risk resilience gate of `product-rd-workflow` asks for.
 

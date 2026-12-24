@@ -59,7 +59,7 @@ Before you can say that a lesson has landed, you must also be able to answer thr
 
 - **Conflict:** first find instructions at the same level of authority that compete, and make their priority explicit. Moving an instruction to a better place never lets it override safety and authorization constraints from a higher level.
 - **Size:** every paragraph uses part of the attention budget. Keep as little as is enough, and make each part count. Avoid both vagueness and piling up.
-- **Place:** put a key obligation at the real trigger, decision point or closing point. "It is written somewhere" does not mean it will be used when the work is done.
+- **Place:** put a key obligation at the real trigger, decision point or closing point.
 
 So it is usually safer to merge a point into the main rule than to add a clause with the same meaning at the end. That does not mean adding never works. First judge whether the problem comes from conflict, size or place, then choose the means.
 
