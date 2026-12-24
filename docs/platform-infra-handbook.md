@@ -34,7 +34,7 @@ flowchart TD
   W -->|"increasing traffic safely and rolling back: gradual rollout, promotion gates, rollback, config"| REL["platform-release-engineering"]
 ```
 
-For a contract between services in different languages, use `software-architecture`. The side whose boundary changes owns the contract.
+For a contract that crosses languages, between services or between a service and a client, use `software-architecture`. The side whose boundary changes owns the contract.
 
 ## Releasing a change
 
@@ -81,7 +81,7 @@ People go wrong here in two ways. Some build into a service what the platform al
 | Rollback | Through **the same control plane** as a release: one command, back to a steady state within minutes | Go back to the last known good version (image digest + config snapshot). If you need a separate tool to roll back, something is wrong with how you release |
 | High-impact changes | Approval is **part of the release path**, not a step before it. The deployment API does not run a production deployment, a schema migration, or a change to mesh policy or IAM without an approval record | Create the approval record first. It names the reviewers, the risk level, the rollback plan and the observability evidence they looked at |
 
-> **What a lane is.** A lane is a labeled set of running instances that you can deploy to and route to separately. A request that carries a lane's label goes to that lane's instances; where a service has none in that lane, the request falls back to the parent lane. Canary and shadow lanes get their traffic another way: a canary lane takes a share of the parent's traffic, and a shadow lane gets copies of it. So a lane is more than another name for an environment: traffic is routed across environments **by lane**, and **releases go out by lane**. A real platform has far more lanes than prod, staging and dev. Each developer's own lane, the lane for each test run, canary slices and shadow traffic are all lanes, and each has an owner and an expiry time.
+> **What a lane is.** A lane is a labeled set of running instances that you can deploy to and route to separately. A request that carries a lane's label goes to that lane's instances. Each environment documents what happens when a service has no instances in that lane: the request falls back to another lane, or it fails with a 503 where the lane is mandatory, as for the safety of a canary. A canary lane gets either the requests that carry its label or a share of all traffic, and a shadow lane gets copies. So a lane is more than another name for an environment: traffic is routed across environments **by lane**, and **releases go out by lane**. A real platform has far more lanes than prod, staging and dev. Each developer's own lane, the lane for each test run, canary slices and shadow traffic are all lanes, and each has an owner and an expiry time.
 
 These are only the rules that newcomers miss most. For all of them, read the Non-Negotiable Rules section in each skill's SKILL.md.
 

@@ -10,7 +10,7 @@
 - You are reviewing or accepting a design, designing an empty state, or wording an error that users will see.
 - Someone describes a visible interface, a user flow or a problem with how something looks or feels. Use the skill without being asked.
 
-**If the design is settled and only the implementation is left**, the matching client skill implements it, and the design is not reopened. If users can see the change in the running product, you still record where the design comes from, whether the result matches it or where it differs, which test layers you chose, and the evidence from the client. See the [client development handbook](client-dev-handbook.md).
+**If the design is settled and only the implementation is left**, the matching client skill implements it, and the design is not reopened. If users can notice the change in the running product, on the screen, with a keyboard or screen reader, or in command-line output, you still record where the design comes from, whether the result matches it or where it differs, which test layers you chose, and the evidence from the client. See the [client development handbook](client-dev-handbook.md).
 
 ## Who does what
 
@@ -29,7 +29,7 @@ A component library gives you parts and limits what you can build with them. Usi
 
 [`SKILL.md`](../skills/product-ui-ux-design/SKILL.md) is short on purpose. It covers who owns what, the main design judgments, the five steps, the hard rules and links to the rest.
 
-- **For any change that users can see in the running product**, load [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) directly.
+- **For any change that users can notice in the running product**, load [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) directly.
 - **Only when you have to combine** delivery depth, kinds of work, platforms, risks or evidence, load [`design-execution-checklist.md`](../skills/product-ui-ux-design/references/design-execution-checklist.md).
 - **If you already know which reference you need**, such as one source or one theory, go straight to it.
 
@@ -45,7 +45,7 @@ They do not prove that every way of asking for design work triggers the skill, o
 
 ### Which changes need one
 
-Every change that users can see in the running product follows [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) and has one delivery record, which all its owners share:
+Every change that users can notice in the running product follows [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) and has one delivery record, which all its owners share:
 
 - **Changes in the client**: layout, copy, states, interaction, navigation, component semantics, theme and tokens, accessibility. This holds for the web, apps, mini-programs, plain command-line output and help, full-screen terminal programs and every other client.
 - **Changes behind the client**, for example in a backend, a configuration, content, a prompt or a model, to a string, an API, event or schema, an enum, a state or progress value, a permission or capability, a default, or the shape of a result.
@@ -71,7 +71,7 @@ flowchart LR
   T1 --> V["5 Design verdict<br/>per criterion, for exactly these versions"]
 ```
 
-**1. The design owner writes first and does not wait for a "final checkpoint".** Before you change a design file, UI copy, a visual rule, design system guidance or the acceptance conditions for code, or approve such a change, write down an analysis that others can check. You need the full brief for a new screen, for work on several clients, for a change to behavior or accessibility, for high risk, for a branch or MR, and when the implementation drives the design. In it, `product-ui-ux-design` describes:
+**1. The design owner writes first and does not wait for a "final checkpoint".** Before you change a design file, UI copy, a visual rule, design system guidance or the acceptance conditions for code, or approve such a change, write down an analysis that others can check. You need the full brief for a new screen, for work on several clients, for a change to behavior or accessibility, for high risk, for a branch or MR, and for a design that an implementation will follow. In it, `product-ui-ux-design` describes:
 
 - the users and their tasks, how dense the interface should be, and what happens if something goes wrong;
 - how the information is organized and what the components mean;
