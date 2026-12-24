@@ -113,8 +113,12 @@ Each run is compared with the last *other* run that wrote a snapshot. The report
 the comment are two commands of the same run, so the snapshot records which run
 wrote it and what that run was compared with. A retried job on GitHub or GitLab
 keeps its run ID, so its earlier attempt is not another run. A Jenkins rebuild is a
-new build, and so it is another run. A run in which a suite that counts toward the
-gate has no valid XML leaves the snapshot as it was.
+new build, and so it is another run. On any other CI system the script does not know
+the run ID, and a retried job counts as another run.
+
+A run leaves the last snapshot as it was if a suite that counts toward the gate has no
+valid XML, or if the run has no results to compare, for example because the setup
+failed.
 
 If there is no snapshot yet, the report shows no vs-last-run section — correct
 behavior, not an error. This happens in the very first run, and also:

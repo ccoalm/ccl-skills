@@ -136,13 +136,14 @@ Recommended `test_type` values:
 
 **vs-last-run delta**: the report, `--pr-summary` and `--detect-orphans` write
 `test/results/last-run.json` when they finish (path overridable via `TC_LAST_RUN`
-env). They leave the file as it is with `--dry-run`, or when a suite that counts
-toward the gate has no valid JUnit XML. The matrix check never writes it. On the
-next run, the report's "vs 上次跑" (vs last run) section lists 🔴 newly-failing / 🟢 fixed /
-status flips / no-longer-seen. The file also records which run wrote it, so that the
-report and the PR comment of one run are both compared with the run before. The
-snapshot is gitignored. For CI cross-run persistence, store the file after every run,
-failed or not, keyed by branch+unit; `ci_templates/` shows how.
+env). They leave the file as it is with `--dry-run`, when a suite that counts toward
+the gate has no valid JUnit XML, or when the run has no results to compare and the
+file has some. The matrix check never writes it. On the next run, the report's
+"vs 上次跑" (vs last run) section lists 🔴 newly-failing / 🟢 fixed / status flips /
+no-longer-seen. The file also records which run wrote it, so that the report and the
+PR comment of one run are both compared with the run before. The snapshot is
+gitignored. For CI cross-run persistence, store the file after every run, failed or
+not, keyed by branch+unit; `ci_templates/` shows how.
 
 **TC ID linking**: see `tc-marker-conventions.md` for the helper files in `tc_helpers/`, their install and usage, multi-TC tests, CI integration and `TC_SIDECAR` overrides.
 

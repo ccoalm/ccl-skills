@@ -313,7 +313,7 @@ def _run_names(suites: list[dict]) -> list[str]:
         file = Path(suite.get("results_file") or "")
         try:
             # Two runs can write the same content, so the time of writing counts too.
-            written += f"{int(file.stat().st_mtime)} ".encode() + file.read_bytes()
+            written += f"{file.stat().st_mtime_ns} ".encode() + file.read_bytes()
         except OSError:
             continue  # collect_results reports a suite without results
     if written:
@@ -325,7 +325,8 @@ def load_last_run(path: Path, run: list[str] | None = None) -> dict:
     """Load previous run's snapshot. Returns {} on first run or read error.
 
     `run` has the names of the current run. If this run already saved the snapshot, its own
-    results are not the previous ones: return what it was compared with instead.
+    results are not the previous ones: return what it was compared with instead, and in `names`
+    the names under which it was saved.
 
     Reads `schema_version` if present; treats older bare-key snapshots as
     cold-start (returns {}). This avoids a false `no_longer_seen` storm
@@ -343,7 +344,7 @@ def load_last_run(path: Path, run: list[str] | None = None) -> dict:
         # Treat as cold start; the next save will write the new schema.
         return {}
     if set(run or []) & set(snap.get("run", [])):
-        return {"linked": snap.get("previous", {})}
+        return {"linked": snap.get("previous", {}), "names": snap["run"]}
     return snap
 
 
@@ -353,15 +354,16 @@ LAST_RUN_SCHEMA_VERSION = 2
 def save_last_run(path: Path, linked: dict[str, str], run: list[str] | None = None) -> None:
     """Persist this run's linked results for next time's diff, together with the results that
     this run is compared with, for later commands of the same run."""
-    previous = load_last_run(path, run).get("linked", {})
+    last = load_last_run(path, run)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         snapshot = {
             "schema_version": LAST_RUN_SCHEMA_VERSION,
             "timestamp": datetime.now().isoformat(timespec="seconds"),
-            "run": run or [],
+            # An earlier command or attempt of this run may know a name that this one does not.
+            "run": sorted({*(run or []), *last.get("names", [])}),
             "linked": linked,
-            "previous": previous,
+            "previous": last.get("linked", {}),
         }
         path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
     except OSError as exc:
@@ -2533,6 +2535,10 @@ def _exit_with_gate(args: argparse.Namespace, suite_failed: bool,
       - matrix check (save_snapshot=False) → never save
       - missing_files non-empty → INFRA HARD-FAIL:
         preserve baseline (don't overwrite incomplete/missing suite runs on top of a good snapshot)
+      - no suite has results → preserve baseline. This happens without missing_files when all
+        suites have `matrix_gate: false`, for example after a failed setup
+      - nothing to compare, but the last snapshot has results → preserve baseline, because
+        the next diff takes an empty snapshot for a first run
       - otherwise → save (even an empty `linked` from a project with no markers
         yet is a valid baseline)
     """
@@ -2543,7 +2549,12 @@ def _exit_with_gate(args: argparse.Namespace, suite_failed: bool,
                   "treating as infra failure; preserving previous last-run.json",
                   file=sys.stderr)
         elif save_snapshot:
-            save_last_run(_last_run_path(), current_snapshot, results.get("run"))
+            path = _last_run_path()
+            if results.get("parsed_suites") and (current_snapshot or not load_last_run(path).get("linked")):
+                save_last_run(path, current_snapshot, results.get("run"))
+            else:
+                print("  This run has no results to compare — preserving previous last-run.json",
+                      file=sys.stderr)
     if needs_results:
         rc = _compute_exit_code(args.fail_on, suite_failed, results)
     else:

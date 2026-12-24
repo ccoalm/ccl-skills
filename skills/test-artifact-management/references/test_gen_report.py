@@ -2584,7 +2584,8 @@ esac""")
             cases = "".join(f'<testcase classname="web" name="{name}">{"" if ok else "<failure/>"}</testcase>'
                             for name, ok in results.items())
             (written / f"{suite}.xml").write_text(f'<testsuite name="{suite}">{cases}</testsuite>')
-            os.utime(written / f"{suite}.xml", (60 * self.test_runs, 60 * self.test_runs))
+            # Two fast runs can end within the same second, so they are only 1 ms apart here.
+            os.utime(written / f"{suite}.xml", ns=(1_000_000 * self.test_runs,) * 2)
         (written / "tc-map.jsonl").write_text("".join(
             json.dumps({"test": name, "tc_ids": [name]}) + "\n" for name in tests if name.startswith("TC-")))
         failed = None in outcomes.values() or not all(tests.values())
@@ -2615,7 +2616,8 @@ class _CiJob(_Project):
         self.kept = {}  # what the CI system keeps from run to run
         template = (_REFERENCES / "ci_templates" / _TEMPLATES[ci]).read_text(encoding="utf-8")
         self.template = template.replace("<unit>", "web").replace("/tmp/", f"{self.tmp}/")
-        self._tool("npm", '[ -z "$SETUP_FAILS" ]')
+        # `npm i -g` runs before the last snapshot is restored, `npm ci` after it.
+        self._tool("npm", '[ "$1" = "$NPM_FAILS" ] && exit 1; exit 0')
         self._tool("apt-get", "exit 0")
         self._tool("jq", 'cat "$4"')  # jq -Rn --rawfile body FILE '{body:$body}'
         posted = f'"{self.tmp}/comment.md"'
@@ -2817,24 +2819,25 @@ def test_ci_comment_of_a_retried_job_compares_with_the_run_before_it(ci, tmp_pat
     assert _listed(next_run, _NEW) == [B]
 
 
+@pytest.mark.parametrize("command, in_gate", [("i", True), ("i", False), ("ci", False)])
 @_ON_EVERY_CI
-def test_ci_job_that_fails_before_the_tests_does_not_lose_the_last_run(ci, tmp_path):
+def test_ci_job_that_fails_before_the_tests_does_not_lose_the_last_run(ci, command, in_gate, tmp_path):
     job = _CiJob(ci, tmp_path)
+    job.configure(["unit"], unit={"matrix_gate": in_gate})
     job.run({"unit": {A: True, B: True}}, run=1)
-    job.run({"unit": {A: True, B: False}}, run=2, SETUP_FAILS="1")
+    job.run({"unit": {A: True, B: False}}, run=2, NPM_FAILS=command)
     comment = job.run({"unit": {A: True, B: False}}, run=3)
     assert _listed(comment, _NEW) == [B]
 
 
 def test_github_job_does_not_save_a_snapshot_that_it_never_restored(tmp_path):
     job = _CiJob("github", tmp_path)
-    job.configure(["device"], device={"matrix_gate": False})
-    job.run({"device": {A: True, B: True}}, run=1)
-    # The comment step always runs. Without a suite that counts toward the gate, it writes a
-    # snapshot although no test ran.
-    job.run({"device": {A: True, B: False}}, run=2, SETUP_FAILS="1")
-    comment = job.run({"device": {A: True, B: False}}, run=3)
-    assert _listed(comment, _NEW) == [B]
+    job.run({"unit": {A: True, B: True}}, run=1)
+    # The job stops before the restore step, so there is no key. A snapshot can be there all the
+    # same: an old copy of the script writes one even when no test ran.
+    job._tool("npm", "mkdir -p test/results; echo '{}' > test/results/last-run.json; exit 1")
+    job.run({"unit": {A: True, B: False}}, run=2)
+    assert len(job.kept) == 1
 
 
 def test_ci_comment_is_right_when_the_report_could_not_be_published(tmp_path):
@@ -2865,13 +2868,24 @@ def test_local_runs_with_the_same_results_are_different_runs(tmp_path):
     assert _NOTHING_NEW in project.comment()
 
 
+def test_local_run_that_crashes_does_not_lose_the_last_run(tmp_path):
+    project = _Project(tmp_path)
+    for outcomes in ({A: True, B: True}, None, {A: True, B: False}):
+        project.set_outcomes({"unit": outcomes})
+        project.sh("make report-run")
+    # The crashed run left the old XML in place, but no test in it was linked to a TC any more.
+    assert _listed(project.comment(), _NEW) == [B]
+
+
 def test_report_and_comment_belong_together_when_only_one_of_them_sees_the_ci(tmp_path):
     project = _Project(tmp_path)
-    for run, b_passes in (("1", True), ("2", False)):
+    comments = []
+    for run, b_passes in (("1", True), ("2", False), ("2", False)):  # run 2 is tried twice
         project.set_outcomes({"unit": {A: True, B: b_passes}})
         project.sh("make report-run", GITHUB_ACTIONS="true", GITHUB_RUN_ID=run)
-    # For example, the report runs in a container that does not get the variables, or the comment does.
-    assert _listed(project.comment(), _NEW) == [B]
+        # For example, the comment is written in a container that does not get the variables.
+        comments.append(project.comment())
+    assert [_listed(comment, _NEW) for comment in comments] == [[], [B], [B]]
 
 
 def test_pr_comment_mentions_a_suite_outside_the_gate_that_has_no_results(tmp_path):
