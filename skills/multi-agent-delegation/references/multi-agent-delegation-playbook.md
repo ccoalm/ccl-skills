@@ -1,6 +1,6 @@
 # Multi-Agent Delegation Playbook
 
-`SKILL.md` covers every delegation from start to finish. This file adds three things you need only sometimes: what splitting work costs, how to land a diff a worker wrote, and the edge cases of handing work to another session. The landing part starts before dispatch, so read it then.
+`SKILL.md` covers every delegation from start to finish. This file adds three things you need only sometimes: what splitting work costs, how to land a diff that a worker wrote or that others consume, and the edge cases of handing work to another session. The landing part starts before dispatch, so read it then.
 
 ## Is multi-agent worth the cost?
 
