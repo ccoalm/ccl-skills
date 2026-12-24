@@ -5,83 +5,103 @@ description: "Document how something works today: facts, sources, gaps. Triggers
 
 # Requirement Baseline
 
-把「现在到底怎么运作」变成一份有来源、有 freshness、缺口显式的 as-is 清单。改需求之前先弄清现状、已有能力是什么、缺口在哪里时进入本技能。
+Turn "how does this really work today" into an as-is record with sources, freshness and explicit gaps. Use this skill before a requirement changes, when you need to know the current state, the existing capabilities and the gaps.
 
-**选型与评估依赖现状事实时同样进本技能**：判断采用/扩展/替换/下线哪个组件、某能力是否已存在、某系统当下如何运作——结论落在别处（`product-rd-workflow` 的 gate），但支撑结论的事实归本技能取证，取证纪律见硬约束 1。
+**Use it as well when a selection or assessment depends on facts about the current state:** whether to adopt, extend, replace or retire a component, whether a capability already exists, how a system works right now. The conclusion lands elsewhere (the gate of `product-rd-workflow`), but this skill gathers the facts behind it, under hard rule 1.
 
-## 硬约束（先读，全程适用）
+## Hard rules (read first; they apply throughout)
 
-1. **不下产品决策。** 只描述现状，不判断「应该怎么改」。代码、数据、架构等描述性证据**不裁决 should-be**。最高频的越界形态是**拿可用性证据当选型结论**：仓库活跃度、最近提交时间、「跑得起来」「有 API」「另一个候选已停更」只说明某物存在且能用，不说明它该被采用——这类事实照记，但不得推出「所以选它」。该记而常被略过的是候选的**自述定位**（README 首句、manifest 描述）——它出自制品自身，属现状事实；查不到就记「自述定位未查到」并列出已查来源，不得代拟。**层级归属分现状与目标两栏，不可混填**：现状层级按部署配置、依赖图等有来源的现状证据照记（这是本技能的本职，不因目标架构缺失而丢弃）；目标层级仅当有来源的目标架构**明确写到该候选**时才记，架构未确认与架构未涵盖该候选要分别记明，作为证据缺口交回决策 owner，不得靠推断补齐。
-2. **三态判定，权威 baseline 不得记 N/A。** 用共享契约的 current-state 三态；新鲜权威 baseline 记 `satisfied-by-authoritative-baseline`。
-3. **`not-applicable` 的全部前置条件**：仅当是有边界的存在性检查、**且**能证明净新增、**且**不触及既有流程、权限、数据、API、规则、迁移、兼容或旧版本行为时才可判。任一条不成立即不得判。
-4. **未查到 ≠ 不存在。** 正常取证后仍未查到的能力、接口、数据、权限、审核流或模型能力，不得写成已确定字段；对应 requirement 行不得设为 `closed`。
-5. **关闭表只补自己那部分。** 唯一 canonical 是 `requirement-doc-writer/references/requirement-closure-contract.md`。本技能以 `evidence-derived` 只填 as-is 描述性事实，或有效已批准规范性来源授权范围内的字段；记录 decision_authority、source、推导、冲突处置和重开条件，**只提出行状态候选，不得把整行设为 `closed`**。
+1. **Make no product decisions.** Describe the current state only; do not judge how it should change. Descriptive evidence such as code, data and architecture **does not settle the should-be**.
+   - The most frequent overstep is **taking evidence that something works as the conclusion to select it**. Repository activity, the date of the last commit, "it runs", "it has an API" and "the other candidate is no longer maintained" show only that a thing exists and works, not that it should be adopted. Record these facts, but never derive "so choose it" from them.
+   - Record each candidate's **own statement of what it is for** (first sentence of the README, manifest description), which is often skipped. It comes from the artifact itself, so it is a fact about the current state. If you cannot find one, record "own positioning not found" and list the sources you checked. Never write one for it.
+   - **Record the layer a component belongs to in two columns, current and target, and never mix them.** Take the current layer from current-state evidence with a source, such as deployment configuration or the dependency graph; that is this skill's own job, so do not drop it because the target architecture is missing. Record a target layer only when a sourced target architecture **names that candidate explicitly**. Record "architecture not confirmed" and "architecture does not cover this candidate" separately, return them to the decision owner as evidence gaps, and never fill them by inference.
+2. **Use three states, and never record N/A for an authoritative baseline.** Use the three current-state values of the shared contract. A fresh, authoritative baseline is recorded as `satisfied-by-authoritative-baseline`.
+3. **All preconditions for `not-applicable`.** Use it only for a bounded existence check that **also** proves the behavior is net new **and** that touches no existing flow, permission, data, API, rule, migration, compatibility or old-version behavior. If any one of these fails, you must not use it.
+4. **Not found does not mean absent.** A capability, interface, piece of data, permission, review process or model capability that normal evidence gathering did not find must not be written as an established field, and its requirement row must not be set to `closed`.
+5. **Fill only your part of the closure table.** The only canonical text is `requirement-doc-writer/references/requirement-closure-contract.md`. With `evidence-derived`, this skill fills only descriptive as-is facts, or fields within the authority of a valid, approved normative source. Record decision_authority, source, derivation, how conflicts were handled and the reopen condition. **Only propose a row status; never set a whole row to `closed`.**
 
-### 安全 4 问（命中即阻断）
+### Security four questions (a match blocks)
 
-现状涉及身份、计费、配额、租户/用户隔离、权限、删除、覆盖时，盘点必须逐项记录安全 4 问的现状答案（无命中则显式记"无安全敏感输入"）。命中上述任一项时，必须先读取 `requirement-doc-writer/references/security-four-questions.md`（问题本体与现状（as-is）应用细则 canonical）再作答，并在产物中写明所依据的 canonical 文件名 `security-four-questions.md`（实测：要求一段**固定字样**的旧写法命中率仅 20.5%，而逐项作答与写明来源文件分别可达 82% / 59%——本仓无法机械校验运行时产物，故只要求可核的实质，不要求不可核的字面戳）；凭记忆或转述作答、未写明来源、或命中后仍记"无命中"，均为违规。**读取不可得时（本会话无文件读取工具 / 文件缺失 / 读取失败）走这条路径，不得声称已读**：改写 `依据: 不可得(<原因>)`；按常驻反射尽力作答、本节标 `interim` 并写出解除方式，缺口连同风险标签交 `feature-risk-router`，由风险 owner 决定是否接受**推迟**——接受的是推迟、不是关闭：本节转正式关闭仍须真实读取 canonical 后逐项重答；agent 与需求提出方均不得自行判为已关闭。always-on 常驻反射见 agent-context/session-start.md "Security four questions"；本节只定义产物落点与交接。
+When the current state touches identity, billing, quota, tenant or user isolation, permissions, deletion or overwriting, the record must answer each of the security four questions for how things work today. When nothing matches, record "no security-sensitive input" explicitly.
 
-命中后把风险标签和 gate 选择交给 `feature-risk-router`；需要研发改动时交给 `product-rd-workflow`。
+On a match:
 
-## 产出
+1. Read `requirement-doc-writer/references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says how to apply them to the current (as-is) state.
+2. Answer the questions one by one, and name in the artifact the canonical file your answers are based on, `security-four-questions.md`.
+   (Measured: an older version that demanded one **fixed phrase** was followed only 20.5% of the time, while answering one by one and naming the source file reached 82% and 59%. This repository cannot check an artifact at run time, so it asks only for substance that can be checked, not for a stamp that cannot.)
+3. Answering from memory or from a paraphrase, not naming the source, and recording "no match" after a match are all violations.
 
-| 模块 | 内容 |
+**If you cannot read the file** (no file-reading tool in this session, file missing, read failed), never claim that you read it. Do this instead:
+
+- Write `basis: unavailable (<reason>)`.
+- Answer as well as you can from the always-on reflex, mark this section `interim` and write down what would lift that.
+- Hand the gap and its risk tags to `feature-risk-router`. The risk owner decides whether to accept a **postponement**. That accepts a delay, not a closure: before this section is formally closed, the canonical file must really be read and every question answered again. Neither the agent nor whoever raised the requirement may declare it closed.
+
+The always-on reflex is in agent-context/session-start.md "Security four questions". This section only says where the answers go in this artifact and who takes over.
+
+After a match, hand the risk tags and gate selection to `feature-risk-router`. When development changes are needed, hand over to `product-rd-workflow`.
+
+## Output
+
+| Part | Content |
 | --- | --- |
-| 事实来源 | 文档、界面、代码、配置、数据样例、运营规则、访谈记录；标注新旧和可信度 |
-| 用户路径 | 用户入口、步骤、状态变化、异常/回退路径 |
-| 系统路径 | 页面/API/服务/数据/规则之间的链路；不确定处标注 |
-| 已有能力 | 已可用能力、约束、默认行为、例外规则；盘点对象是候选组件/服务时另记其自述定位（查不到就填「自述定位未查到」并列出已查来源，不得留空或代拟），层级归属分现状栏与目标栏：现状栏只填有来源的现状证据（部署配置、依赖图等），目标栏仅在目标架构明确写到该候选时填，否则按「架构未确认」与「架构未涵盖该候选」分别记明，两栏都不得填推断值 |
-| 缺口 | 与目标或问题陈述不匹配的空白、冲突、重复能力 |
-| 风险/不确定 | 事实不足、过期来源、权限/数据/删除/覆盖风险 |
-| 需求点关闭表 | 按共享契约补事实依据、freshness、冲突和证据缺口 |
+| Sources of facts | Documents, UI, code, configuration, data samples, operating rules, interview notes; mark how fresh and how reliable each is |
+| User path | Entry point, steps, state changes, error/back paths |
+| System path | The chain between pages, APIs, services, data and rules; mark where you are not sure |
+| Existing capabilities | Usable capabilities, constraints, default behavior, exception rules. When the object is a candidate component or service, also record its own positioning, and its layer in a current and a target column, as hard rule 1 says; never leave the positioning empty or write it yourself, and never put an inferred value in either column |
+| Gaps | Blanks, conflicts and duplicate capabilities that do not match the goal or the problem statement |
+| Risks / uncertainty | Not enough facts, outdated sources, permission/data/deletion/overwriting risks |
+| Requirement closure table | Factual basis, freshness, conflicts and evidence gaps, as the shared contract says |
 
 ## Workflow
 
-1. 判定 current-state 三态：记录存在性检查范围；硬约束 3 的任一前置条件不成立时，不得判 `not-applicable`。
-2. 定义盘点对象：流程、页面、API、数据、规则、角色或能力边界。
-3. 主动查证：按共享契约完成一轮有界取证 pass；记录已查类别和未查原因，不假设未授权网络、生产或客户数据访问。
-4. 核验权威性、freshness 与适用范围：同等级权威产品来源冲突时立即升级；新权威源替代旧非权威源时记录冲突处置和重开条件。
-5. 画用户路径和系统路径，列出现有行为、入口、条件、限制和例外。
-6. 标缺口、冲突和风险：事实不足、目标不匹配、重复能力、规则矛盾和安全命中项分开写。
-7. 更新 `需求点关闭表`（按硬约束 5 的字段权限）。
-8. 交接决策 owner：把完整关闭表交回 lifecycle、`requirement-intent`、`requirement-scope`、`defect-diagnosis` 或风险 gate。
+1. Decide the current-state value: record what the existence check covered. When any precondition of hard rule 3 fails, you must not use `not-applicable`.
+2. Define what to record: a flow, page, API, data, rule, role or capability boundary.
+3. Look for evidence yourself: finish one bounded evidence pass as the shared contract says. Record the categories you checked and why you did not check others. Do not assume access to a network, production or customer data that was not authorized.
+4. Verify authority, freshness and applicability. When authoritative product sources of the same rank conflict, escalate at once. When a new authoritative source replaces an old non-authoritative one, record how the conflict was handled and the reopen condition.
+5. Draw the user path and the system path, listing current behavior, entry points, conditions, limits and exceptions.
+6. Mark gaps, conflicts and risks, keeping missing facts, mismatches with the goal, duplicate capabilities, contradicting rules and security matches apart.
+7. Update the closure table (field permissions in hard rule 5).
+8. Hand over to the decision owner: return the complete closure table to the lifecycle, `requirement-intent`, `requirement-scope`, `defect-diagnosis` or the risk gate.
 
-## 不用本技能，改用谁
+## When to use another skill
 
-- 要「到底要什么」（意图、用户故事、验收标准、问题池）→ `requirement-intent`。
-- 要变更边界（in/out、切片、appetite）→ `requirement-scope`；多阶段交付 → `product-rd-workflow`。
-- 问某能力线上是否已启用、要实时指标 → `platform-observability`。**代码里存在 ≠ 已部署启用**。
-- 代码质量、架构质量、项目整体评估 → `product-rd-workflow` 分派 stack/architecture/testing/UI owner。
-- bug、线上症状、失败测试、根因定位 → `defect-diagnosis`。
-- 风险 tag / gate 选择 → `feature-risk-router`。
-- 只润色已成文的盘点报告 → `tighten-doc`。
+- What is really wanted (intent, user stories, acceptance criteria, question pool) → `requirement-intent`.
+- The boundary of the change (in/out, slices, appetite) → `requirement-scope`; multi-stage delivery → `product-rd-workflow`.
+- Whether a capability is enabled in production, or live metrics → `platform-observability`. **Present in the code does not mean deployed and enabled.**
+- Code quality, architecture quality, assessment of a whole project → `product-rd-workflow`, which assigns the stack, architecture, testing and UI owners.
+- Bugs, production symptoms, failing tests, root cause → `defect-diagnosis`.
+- Choice of risk tags and gates → `feature-risk-router`.
+- Only polishing a finished baseline report → `tighten-doc`.
 
-## 完成标准
+## Completion criteria
 
-逐条可核，缺一条即为 `interim` 而非完成：
+Each item can be checked. If one is missing, the result is `interim`, not complete:
 
-- 每条现状结论都有具名来源，并标了 freshness 与可信度；无来源的结论标为未确认。
-- 已查类别与**未查类别及其原因**都写出来了；未解析来源单独列出。
-- 盘点对象含候选组件/服务时，每个候选都记了自述定位、或记了「未查到」并列出已查来源；层级归属分现状与目标两栏——现状层级凡有来源现状证据的都记了，目标层级只在目标架构明确写到该候选时才记，另两种缺口（架构未确认／架构未涵盖该候选）分别记明而非留空或臆测。没有任何结论由活跃度、可运行性或「另一候选已停更」单独推出。
-- 三态判定已记录；若判 `not-applicable`，硬约束 3 的每条前置条件都逐条写明成立依据。
-- 缺口、冲突、风险三者分开列，未混进「已有能力」。
-- 关闭表只填了 `evidence-derived` 允许的字段，且没有任何整行被设为 `closed`。
-- 安全 4 问：记了「无命中」，或四项逐条答案 + 写明所依据的 canonical 文件名；读取不可得时写了 `不可得(<原因>)` 并把本节标 interim。
+- Every conclusion about the current state has a named source with its freshness and reliability. A conclusion without a source is marked unconfirmed.
+- The categories checked and **the categories not checked, with the reason**, are both written down. Unresolved sources are listed separately.
+- When the object includes a candidate component or service, every candidate has its own positioning recorded, or "not found" with the sources checked. Layers are in two columns: every current layer with sourced evidence is recorded, a target layer only where the target architecture names the candidate, and the two gaps (architecture not confirmed, architecture does not cover this candidate) are recorded separately instead of being left empty or guessed. No conclusion rests only on activity, on the fact that something runs, or on "the other candidate is no longer maintained".
+- The current-state value is recorded. If it is `not-applicable`, the basis for every precondition of hard rule 3 is written down one by one.
+- Gaps, conflicts and risks are listed separately and are not mixed into the existing capabilities.
+- Only fields that `evidence-derived` allows were filled in the closure table, and no row was set to `closed`.
+- Security four questions: "no match" is recorded, or all four answers are given and the canonical file they are based on is named. If the file could not be read, `unavailable (<reason>)` is written and the section is marked interim.
 
-## 输出模板
+## Output template
+
+Fill it in in the user's language.
 
 ```text
-现状盘点
-- 盘点对象：
-- 事实来源：
-- 用户路径：
-- 系统路径：
-- 已有能力：
-- 缺口 / 冲突：
-- 风险 / 不确定：
-- 未解析来源 / 未查类别及原因：
-- 需求点关闭表：
-- 安全 4 问：无命中 / <逐项作答四项>
-- 依据来源：<读到了写 `security-four-questions.md`；没读到写 `不可得(<原因>)` 并把本节标 interim。不得留空>
-- 下一步 owner：
+Current state
+- Object:
+- Sources of facts:
+- User path:
+- System path:
+- Existing capabilities:
+- Gaps / conflicts:
+- Risks / uncertainty:
+- Unresolved sources / categories not checked, and why:
+- Requirement closure table:
+- Security four questions: no match / <all four answers>
+- Basis: <if you read it, write `security-four-questions.md`; if not, write `unavailable (<reason>)` and mark this section interim. Never leave it empty>
+- Next owner:
 ```

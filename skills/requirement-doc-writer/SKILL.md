@@ -5,126 +5,143 @@ description: "Write the PRD once requirements are settled. Triggers: 写 PRD, �
 
 # Requirement Doc Writer
 
-在 lifecycle 判定 `PRD Ready` 之后，把已关闭的需求组装成一份人能读懂、能评审的 PRD。已有澄清、现状盘点与范围关闭材料、所有需求点已有确定口径时进入本技能。
+After the lifecycle has issued `PRD Ready`, assemble the closed requirements into a PRD that people can understand and review. Use this skill once the clarification, baseline and scope closure material exists and every requirement point has a settled decision.
 
-## 硬约束（先读，全程适用）
+## Hard rules (read first; they apply throughout)
 
-1. **Ready 是门，不是措辞。** 只消费带 `product`、`version`、`scope`、`closure_table_revision`、`behavior_inventory_revision`、`issued_at` 绑定的 lifecycle-issued `PRD Ready`；绑定不匹配或输入变化时回 lifecycle 重判。任一 P0 行不是 `closed`、或 Ready 条件任一不满足，**不得生成 PRD**。用语本身不决定状态，关闭表语义才是门。
-2. **`PRD Not Ready` 时不得输出 PRD 标题、目录、骨架、模板或正文**；WIP、讨论稿、会议材料也不得命名为 PRD。此时只输出产品决策视图并保留机器账本引用，不删底层审计字段。
-3. **writer 不改事实。** 不得修改推导、决策权、决策证据或行状态；不得把 `human-decision` 字段改成自动确定（关闭契约第 4 档 `requester-default` 是请求者授权，不属于自动确定）；不得设置整行 `closed`。
-4. **writer 不做技术设计。** 不得设计 Agent 技术 schema、prompt/model policy、tool contract 或 eval 实现——分别转 `llm-inference-integration`、架构/技术栈 owner 与 `testing-strategy`；writer 只检查命名引用、适用版本、owner 和逐条可追踪性在机器侧是否完整。
-5. **不冒充设计 owner。** UI/用户可见产品的 IA、交互、页面状态和原型由 `product-ui-ux-design` 产出或审核，writer 只转写已确认内容。
+1. **Ready is a gate, not a wording.** Accept only a lifecycle-issued `PRD Ready` bound to `product`, `version`, `scope`, `closure_table_revision`, `behavior_inventory_revision` and `issued_at`. If a binding does not match or an input changed, return to the lifecycle for a new verdict. If any P0 row is not `closed`, or any Ready condition is not met, **never produce a PRD**. The words used do not decide the status; the meaning of the closure table is the gate.
+2. **While the verdict is `PRD Not Ready`, output no PRD title, table of contents, skeleton, template or text.** Do not name WIP, a discussion draft or meeting material a PRD either. Output only the product decision view and keep the references to the machine register. Do not delete the underlying audit fields.
+3. **The writer does not change facts.** Never change a derivation, decision authority, decision evidence or row status. Never turn a `human-decision` field into an automatic one (`requester-default`, level 4 of the closure contract, is authorized by the requester and does not count as automatic). Never set a whole row to `closed`.
+4. **The writer does no technical design.** Never design an agent's technical schema, prompt/model policy, tool contract or eval implementation. Those go to `llm-inference-integration`, the architecture or stack owner, and `testing-strategy`. The writer only checks that on the machine side the named references, applicable versions, owners and item-by-item traceability are complete.
+5. **The writer does not stand in for the design owner.** For a product with a UI or anything users can see, `product-ui-ux-design` produces or reviews the IA, interaction, page states and prototype. The writer only transfers confirmed content.
 
-### 安全 4 问（命中即阻断）
+### Security four questions (a match blocks)
 
-PRD 涉及身份、计费、配额、租户/用户隔离、权限、删除、覆盖时，文档必须有"安全与滥用"小节，逐条写安全 4 问的答案；无命中则显式记"无安全敏感输入"，命中后仍记"无命中"为违规。作答前必须先读取 `references/security-four-questions.md`（问题本体与落点细则 canonical），并在产物中写明所依据的 canonical 文件名 `security-four-questions.md`（实测：要求一段**固定字样**的旧写法命中率仅 20.5%，而逐项作答与写明来源文件分别可达 82% / 59%——本仓无法机械校验运行时产物，故只要求可核的实质，不要求不可核的字面戳）；凭记忆或转述作答、未写明来源、或命中后仍记"无命中"，均为违规。**读取不可得时（本会话无文件读取工具 / 文件缺失 / 读取失败）走这条路径，不得声称已读**：改写 `依据: 不可得(<原因>)`；按常驻反射尽力作答、本节标 `interim` 并写出解除方式，缺口连同风险标签交 `feature-risk-router`，由风险 owner 决定是否接受**推迟**——接受的是推迟、不是关闭：本节转正式关闭仍须真实读取 canonical 后逐项重答；agent 与需求提出方均不得自行判为已关闭。always-on 常驻反射见 agent-context/session-start.md "Security four questions"；本节只定义产物落点与交接。
+When the PRD touches identity, billing, quota, tenant or user isolation, permissions, deletion or overwriting, the document must have a "Security and abuse" section with the answer to each of the security four questions. When nothing matches, record "no security-sensitive input" explicitly.
 
-命中后 PRD 只完成需求表达；风险标签/gate 交给 `feature-risk-router`，研发生命周期交给 `product-rd-workflow`。
+On a match:
 
-## 产出
+1. Read `references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where the answers go.
+2. Answer the questions one by one, and name in the artifact the canonical file your answers are based on, `security-four-questions.md`.
+   (Measured: an older version that demanded one **fixed phrase** was followed only 20.5% of the time, while answering one by one and naming the source file reached 82% and 59%. This repository cannot check an artifact at run time, so it asks only for substance that can be checked, not for a stamp that cannot.)
+3. Answering from memory or from a paraphrase, not naming the source, and recording "no match" after a match are all violations.
 
-生成前读取 `references/requirement-closure-contract.md`。通过门后组装人读 PRD：**先帮读者建立产品认知，再表达已关闭的产品决定、业务规则、边界和验收。** 正文先回答三问：
+**If you cannot read the file** (no file-reading tool in this session, file missing, read failed), never claim that you read it. Do this instead:
 
-1. **这是什么产品**：区分目标/非目标用户、触发问题/一般愿望、可观察结果/宣传口号，并写出价值、P0 结果和至少一个明确非目标。只替换产品名仍适用于大量无关产品的句子不合格。
-2. **有哪些产品模块或等价结构**：模块按稳定产品能力、业务责任或价值流定义，参与端到端状态或结果变化，并说明作用、输入、输出、上游和下游。不得按路由、菜单、页面或弹窗定义模块；页面必须映射到模块，删掉页面名后说不清产品责任或结果的不是模块。非页面型产品可用能力地图、价值流、角色责任或状态流，但必须说明责任边界、关系和端到端运行，不得虚构模块或页面。
-3. **产品如何端到端运行**：主链路，以及关键异常、纠错和回退。
+- Write `basis: unavailable (<reason>)`.
+- Answer as well as you can from the always-on reflex, mark this section `interim` and write down what would lift that.
+- Hand the gap and its risk tags to `feature-risk-router`. The risk owner decides whether to accept a **postponement**. That accepts a delay, not a closure: before this section is formally closed, the canonical file must really be read and every question answered again. Neither the agent nor whoever raised the requirement may declare it closed.
 
-正文推荐按以下顺序组织；可按读者需要调整，但**产品认知必须先于规则明细**：
+The always-on reflex is in agent-context/session-start.md "Security four questions". This section only says where the answers go in this artifact and who takes over.
 
-| 章节 | 内容 |
+After a match, the PRD only finishes expressing the requirement. Risk tags and gates go to `feature-risk-router`, and the delivery lifecycle goes to `product-rd-workflow`.
+
+## Output
+
+Read `references/requirement-closure-contract.md` before you write. Once the gate is passed, assemble the reader-facing PRD: **first help the reader understand the product, then state the closed product decisions, business rules, boundaries and acceptance.** The text answers three questions first:
+
+1. **What product is this?** Distinguish target users from non-target users, the problem that triggers use from a general wish, and observable results from slogans. State the value, the P0 results and at least one explicit non-goal. A sentence that would still fit many unrelated products after you swap the product name does not qualify.
+2. **What are its modules, or an equivalent structure?** Define a module by a stable product capability, business responsibility or value stream that takes part in an end-to-end change of state or result, and describe its purpose, input, output, upstream and downstream. Never define a module by route, menu, page or dialog. Pages must map to modules; if you cannot state the product responsibility or result without the page name, it is not a module. A product without pages may use a capability map, value stream, role responsibilities or state flow, but must state the boundaries of responsibility, the relationships and how it runs end to end. Never invent modules or pages.
+3. **How does the product run end to end?** The main chain, and the key errors, corrections and ways back.
+
+This order is recommended for the text. You may adapt it to the reader, but **understanding of the product must come before the details of the rules**:
+
+| Section | Content |
 | --- | --- |
-| 产品全景 | 用户、问题、价值、P0 结果、非目标 |
-| 模块地图 | 每个产品模块的作用、输入、输出、上下游及模块关系 |
-| 核心运行流程 | 端到端主链路、关键状态变化和结果；用户可见/UI 产品还须写流程明细与关键分支 |
-| 模块 / 页面体验与原型 | 模块到页面的映射、信息架构、界面关系、页面状态及设计 owner 产出或审核的原型 |
-| 关键业务规则 | 已关闭的产品决定、阈值、约束和适用条件 |
-| 异常与恢复 | 关键异常、取消、纠错、重试、恢复和回退 |
-| 角色 / 安全边界 | 角色、权限、信任边界及安全 4 问命中项 |
-| 端到端验收场景 | 按主场景、负向场景、边界场景或能力级组织；不逐条复制机器追踪表 |
-| 范围 / 依赖 / 发布边界 | in/out scope、版本切片、依赖、发布条件和不承诺事项 |
+| Product overview | Users, problem, value, P0 results, non-goals |
+| Module map | Purpose, input, output, upstream and downstream of each product module, and how the modules relate |
+| Core flow | End-to-end main chain, key state changes and results; for a product with a UI or anything users can see, also the flow detail and key branches |
+| Module / page experience and prototype | Mapping of modules to pages, information architecture, relationships between screens, page states, and the prototype that the design owner produced or reviewed |
+| Key business rules | Closed product decisions, thresholds, constraints and when they apply |
+| Errors and recovery | Key errors, cancel, correction, retry, recovery and rollback |
+| Roles / security boundary | Roles, permissions, trust boundary and matches of the security four questions |
+| End-to-end acceptance scenarios | Organized by main, negative and boundary scenario or by capability; do not copy the machine trace table item by item |
+| Scope / dependencies / release boundary | In/out scope, version slices, dependencies, release conditions and what is not promised |
 
-流程明细与原型合同、验收场景拆分、反向投影对账、独立陌生读者复述门、以及分层不丢内容的规则，见 `references/prd-composition-contract.md`——组装正文前读它。
+`references/prd-composition-contract.md` holds the contract for flow detail and prototypes, how to split acceptance scenarios, the coverage check against the closure table, the cold-reader retelling gate, and the rule that splitting into layers must not lose content. Read it before you assemble the text.
 
 ## Workflow
 
-1. 校验 Ready 判定：确认 lifecycle 已完成 behavior inventory 对账、复合字段子项检查、合法人类决策证据和逐项安全/合规检查，并已把所有 P0 行设为 `closed`。
-2. `PRD Not Ready`：按硬约束 2 输出产品决策视图，停在这里。
-3. `PRD Ready`：确定文档目标和读者，以关闭表为生成输入和证据，组装人读 PRD，不重新解释或重签决策，也不直接投影完整关闭表。
-4. 按上面的三问与章节合同组装正文，细则按 `references/prd-composition-contract.md`。
-5. 用户可见/UI 产品：检查 `product-ui-ux-design` 的 IA、流程、页面状态和原型产出或审核；涉及 Agent/LLM/RAG/自动判断：检查独立 Agent/Machine Spec 引用。缺口转对应 owner。
-6. 建最小引用：机器账本、设计产物、Agent/Machine Spec 和测试证据的名称、位置、版本与 owner。
-7. 填依据并按场景拆分规则写验收：无来源不得写成确定结论。
-8. 运行 `tighten-doc`，得到 post-tighten 最终候选。
-9. 对最终候选跑反向投影对账，生成机器侧派生覆盖索引；任一适用 facet 无正文落点即失败。
-10. 对同一最终候选跑独立陌生读者复述门；保存结果和遗漏项。
-11. 交接：研发计划回 `product-rd-workflow`；TC 转 `test-artifact-management`；技术规格与评估工具转对应 owner。**反向对账和独立复述均通过后才可发布、分享、同步或提交。**
+1. Verify the Ready verdict: confirm that the lifecycle reconciled the behavior inventory, checked the sub-items of compound fields, has valid evidence of human decisions, checked security and compliance item by item, and set all P0 rows to `closed`.
+2. `PRD Not Ready`: output the product decision view as hard rule 2 says, and stop here.
+3. `PRD Ready`: fix the document's goal and readers. Use the closure table as input and evidence for the reader-facing PRD. Do not reinterpret or re-sign decisions, and do not project the full closure table into the text.
+4. Assemble the text by the three questions and the section contract above, with the details in `references/prd-composition-contract.md`.
+5. For a product with a UI or anything users can see, check that `product-ui-ux-design` produced or reviewed the IA, flows, page states and prototype. If the product involves an agent, an LLM, RAG or automatic judgment, check the reference to a separate Agent/Machine Spec. Hand gaps to the owner concerned.
+6. Build the minimal references: name, location, version and owner of the machine register, design artifacts, Agent/Machine Spec and test evidence.
+7. Fill in the basis, and write acceptance by the scenario-splitting rule. Never write something without a source as a settled conclusion.
+8. Run `tighten-doc` to get the final post-tighten candidate.
+9. Run the coverage check against the closure table on the final candidate and generate the derived coverage index on the machine side. If any applicable facet has no place in the text, it fails.
+10. Run the cold-reader retelling gate on the same final candidate, and save the result and the omissions.
+11. Hand over: the development plan returns to `product-rd-workflow`, TCs go to `test-artifact-management`, and technical specifications and evaluation tools go to their owners. **Publish, share, sync or commit only after both the coverage check and the independent retelling have passed.**
 
-## 不用本技能，改用谁
+## When to use another skill
 
-- 需求实质未澄清 → `requirement-intent`。
-- Current-state 未满足共享契约三态及证据要求 → `requirement-baseline`；权威 baseline 不能写成 N/A。
-- 范围、版本切片、开放决策未关闭 → `requirement-scope`。
-- UI/用户可见产品的 IA、交互、页面状态和原型 → `product-ui-ux-design`；具体实现 → 相应 web/app/miniapp 技术栈 owner。
-- 只润色已定稿文档、去废话、改结构表达 → `tighten-doc`。
-- 测试用例文档、Feishu/Bitable TC → `test-artifact-management`；测试层/覆盖策略 → `testing-strategy`。
-- 多阶段研发交付、技术方案、实现/发布计划 → `product-rd-workflow`。
+- The substance of the requirement is not clarified → `requirement-intent`.
+- The current state does not meet the three-value and evidence requirements of the shared contract → `requirement-baseline`. Never write an authoritative baseline as N/A.
+- Scope, version slices or open decisions are not closed → `requirement-scope`.
+- IA, interaction, page states and prototypes of a product with a UI or anything users can see → `product-ui-ux-design`; the implementation → the owner of the web, app or miniapp stack.
+- Only polishing a finished document, cutting filler or restructuring → `tighten-doc`.
+- Test case documents, Feishu/Bitable TC → `test-artifact-management`; test layers and coverage strategy → `testing-strategy`.
+- Multi-stage delivery, technical solution, implementation or release plan → `product-rd-workflow`.
 
-## 完成标准
+## Completion criteria
 
-逐条可核，缺一条即为 `interim` 而非完成：
+Each item can be checked. If one is missing, the result is `interim`, not complete:
 
-- Ready 绑定的六个字段都已核对，且当前 `version` / `scope` 的全部 P0 行为 `closed`。
-- 正文三问都答了，且「这是什么产品」经得起替换产品名的检验。
-- 每个模块写了作用、输入、输出、上下游；没有按页面或菜单定义的伪模块。
-- 反向投影对账已跑，覆盖索引已生成，无任一适用 facet 缺正文落点。
-- 独立陌生读者复述门已跑（reviewer 未参与起草、fresh context、只看正文），遗漏项已记录且无实质遗漏。
-- `tighten-doc` 已在最终候选上跑过，且对账与复述是在 post-tighten 候选上跑的。
-- 安全 4 问：记了「无命中」，或四项逐条答案 + 写明所依据的 canonical 文件名；读取不可得时写了 `不可得(<原因>)` 并把本节标 interim。
+- All six fields that Ready is bound to were checked, and every P0 row of the current `version` / `scope` is `closed`.
+- The text answers all three questions, and "What product is this?" survives swapping the product name.
+- Every module has a purpose, input, output, upstream and downstream. No pseudo-module is defined by a page or menu.
+- The coverage check against the closure table was run, the coverage index was generated, and no applicable facet lacks a place in the text.
+- The cold-reader retelling gate was run (the reviewer took no part in drafting, had a fresh context and saw only the text), the omissions are recorded, and none is substantive.
+- `tighten-doc` was run on the final candidate, and the coverage check and the retelling were run on the post-tighten candidate.
+- Security four questions: "no match" is recorded, or all four answers are given and the canonical file they are based on is named. If the file could not be read, `unavailable (<reason>)` is written and the section is marked interim.
 
-## 输出模板
+## Output template
 
-### 仅 PRD Ready
+Fill it in in the user's language.
+
+### Only when PRD Ready
 
 ```text
-PRD / 需求文档
-1. 产品全景（用户 / 问题 / 价值 / P0 结果 / 非目标）
-2. 模块地图或等价结构（责任 / 输入 / 输出 / 上下游）
-3. 核心运行流程与流程明细（端到端主链路 / 动作 / 响应 / 状态 / 分支）
-4. 模块 / 页面体验、信息架构与原型（非 UI 时写 N/A 依据）
-5. 关键业务规则
-6. 异常与恢复（异常 / 纠错 / 回退）
-7. 角色与安全边界
-   - 安全 4 问：无命中 / <逐项作答四项>
-   - 依据来源：<读到了写 `security-four-questions.md`；没读到写 `不可得(<原因>)` 并把本节标 interim。不得留空>
-8. 端到端验收场景
-9. 范围、依赖与发布边界
+PRD / requirements document
+1. Product overview (users / problem / value / P0 results / non-goals)
+2. Module map or equivalent structure (responsibility / input / output / upstream and downstream)
+3. Core flow and flow detail (end-to-end main chain / actions / responses / states / branches)
+4. Module / page experience, information architecture and prototype (without a UI, write the basis for N/A)
+5. Key business rules
+6. Errors and recovery (errors / correction / rollback)
+7. Roles and security boundary
+   - Security four questions: no match / <all four answers>
+   - Basis: <if you read it, write `security-four-questions.md`; if not, write `unavailable (<reason>)` and mark this section interim. Never leave it empty>
+8. End-to-end acceptance scenarios
+9. Scope, dependencies and release boundary
 
-最小引用
-- 产物 / 位置 / 版本 / owner
+Minimal references
+- artifact / location / version / owner
 
-Agent/Machine Spec 引用（仅在涉及 Agent/LLM/RAG/自动判断时）
-- 产物 / 位置 / 版本 / owner
+Agent/Machine Spec reference (only when an agent, an LLM, RAG or automatic judgment is involved)
+- artifact / location / version / owner
 ```
 
 ### PRD Not Ready
 
 ```text
-产品决策视图
-- 待决定问题：
-- 候选 / 推荐：
-- 代价：
-- accountable_owner：<具名且有权限的人类 owner；请求者即唯一负责人时写「请求者」>
-- 受影响 requirement / P0：
+Product decision view
+- Question to decide:
+- Candidates / recommendation:
+- Cost:
+- accountable_owner: <a named human owner with the authority; when the requester is the only person accountable, write "requester">
+- Affected requirement / P0:
 
-下一动作
-- <最小取证、授权或决策动作>
+Next action
+- <the smallest evidence, authorization or decision action>
 
-机器账本
-- <关闭表引用或附录；保留全部逐字段审计元数据>
+Machine register
+- <reference to the closure table, or an appendix; keep all per-field audit metadata>
 ```
 
 ## Reference Loading
 
-- `references/requirement-closure-contract.md`：唯一 canonical 需求点关闭表，生成前必读。
-- `references/security-four-questions.md`：安全 4 问本体与各 owner 落点细则，命中时必读。
-- `references/prd-composition-contract.md`：流程明细与原型合同、验收场景拆分、反向投影对账、独立复述门、分层不丢内容。
+- `references/requirement-closure-contract.md`: the only canonical requirement closure table. Always read it before you write.
+- `references/security-four-questions.md`: the security four questions and where each owner's answers go. Always read it on a match.
+- `references/prd-composition-contract.md`: contract for flow detail and prototypes, splitting acceptance scenarios, coverage check against the closure table, cold-reader retelling gate, and layers without lost content.
