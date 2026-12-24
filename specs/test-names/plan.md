@@ -139,7 +139,8 @@ Four more cases are not reported:
   and the helper forbid this use.
 - Two folders of a project have a test file with the same path and a test with the same name, only one
   of the two is linked, and exactly this one has no result. Then the link counts for the other test. The
-  result file does not say in which folder its tool was started.
+  result file does not say in which folder its tool was started. If both have the same case, one without
+  a result is noticed, unless pytest ran the other one twice.
 - pytest gives the tests of `tests/a/b/test_x.py` and of `tests/a.b/test_x.py` the same name, if it can
   run both files at all. The case of one of them then gets the worse result of the two.
 - Two Dart or Flutter tests in one file have the same full name and the same case, and only one of them

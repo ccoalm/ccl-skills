@@ -12,12 +12,12 @@ One small project for each tool was run with the real tool: once with the helper
 
 | Tool | Cases | Before | Before, with plain folder names | Now |
 | --- | --- | --- | --- | --- |
-| pytest 9.2.0 | 8 | 0 | 3 | 8 |
+| pytest 9.2.0 | 10 | 0 | 3 | 10 |
 | Go 1.26.7, `go-junit-report` 2.1.0 | 5 | 0 | 0 | 5 |
-| Vitest 5.1.2 | 12 | 2 | 9 | 12 |
-| Jest 30.5.2, `jest-junit` 17.0.0 | 12 | 2 | 2 | 12 |
-| Dart 3.14.5, `junitreport` 2.0.2 | 8 | 0 | 0 | 8 |
-| Flutter 3.50.4, `junitreport` 2.0.2 | 9 | 0 | 0 | 9 |
+| Vitest 5.1.2 | 15 | 2 | 11 | 15 |
+| Jest 30.5.2, `jest-junit` 17.0.0 | 15 | 2 | 2 | 15 |
+| Dart 3.14.5, `junitreport` 2.0.2 | 11 | 0 | 0 | 11 |
+| Flutter 3.50.4, `junitreport` 2.0.2 | 12 | 0 | 0 | 12 |
 | Playwright 1.66.1 | 4 | 1 | 1 | 4 |
 
 - The projects have the kinds of tests that the plan lists as lost, and the folder of the tests has a dot, a space or a hyphen in its name. The column "with plain folder names" leaves the last part out.
@@ -42,6 +42,8 @@ Each project has tests with the same name in several groups, with different resu
 - **Other folders:** Vitest was started in nine ways with each version, with `--root`, `--dir`, projects and names. Seven link everything. The two others are under "Known limits" in the plan: all links are lost and reported, and none is wrong. Jest was started in five ways with 29.7.0 and 30.5.2, and all link everything.
 - **`tc()` in the body of concurrent tests:** Vitest does not link them, says so, and fails in strict mode. With `jest-circus` 29.5.0, the link of one test counted for another. The function that prevents this came with 29.6.0, and with 29.7.0 and 30.5.2 all links are right. The page and the helper say not to do this.
 - **A test that names its case twice:** in Vitest 1.6.1, 3.2.7 and 5.1.2 and in Jest 29.7.0 and 30.5.2, a test named its case in the marker and in the body, or twice in the body, or once in a body that failed at first and ran again. A second test had the same name, no case and another result. In all 15 runs, the helper wrote one link, the report listed it as unclear, and the case got no result. In pytest 9.2.0 with `pytest-rerunfailures`, a test that ran three times and names its case in the marker and in the body has one link.
+- **Blanks in names:** each of these projects has eleven names, among them two that differ only in the number of blanks, and names with a tab, a line break, a blank at the start or at the end, and a no-break space. Each test has a case of its own. pytest 7.4.4 and 9.2.0, Dart and Flutter link every test to its case. In Vitest 1.6.1, 3.2.7 and 5.1.2 and in Jest 29.7.0 and 30.5.2, 18 of 22 tests are linked. The other four are a name with a line break and the same name with a blank instead, once outside and once inside of a group. The result file makes the two equal, so the report lists their links as unclear.
+- **Runs that stop early:** a file has two tests with the same name and the same case. In the same five versions of Vitest and Jest, the run stopped because of `--bail=1`, because a test ended the whole process, or because a test never ended. The result file always had the results of both tests, or no result of this file. Dart and Flutter with `--fail-fast` leave out the tests after the failure. If that is only one of the two, nothing reports it, see "Known limits" in the plan.
 - **Two pytest runs in one program:** each run writes its own links.
 - **Only listing the tests, as editors do:** `pytest --collect-only` writes no links, with 7.4.4, 8.4.2 and 9.2.0. `vitest list` writes none with 5.1.2, because it only reads the files. With 2.1.9, 3.2.7 and 4.1.12 it writes the links of all tests, see "Known limits" in the plan.
 - **Options of a group in Dart and Flutter:** `testOn`, `timeout`, `tags`, `onPlatform`, `skip` and `retry` on `tcGroup` give the same tests and results as on `group`. Flutter's `group` only knows `skip` and `retry`; with another option, the test file does not load, and the run fails.
@@ -68,24 +70,25 @@ A project has one test for the same case in each of Python, Go, TypeScript, Play
 
 ## The tests fail without the fix
 
-This change adds 73 tests, or gives them a new name. With the script and the helpers of commit `eee92f05`, 60 of them fail. The other 13 cover behavior that already worked, for example runs that must not fail, and `make test` deleting the old links. Of the older tests, four were adapted to the new format of the links, and two were replaced by the case "several links of one test".
+This change adds 86 tests, or gives them a new name. With the script and the helpers of commit `eee92f05`, 73 of them fail. The other 13 cover behavior that already worked, for example runs that must not fail, and `make test` deleting the old links. Of the older tests, four were adapted to the new format of the links, and two were replaced by the case "several links of one test".
 
 All seven tests with recorded results fail if the results were recorded with the earlier helpers, and for Playwright as the earlier guide said.
 
-| How the 352 tests of the report script were run | Passed | Skipped | Failed |
+| How the 365 tests of the report script were run | Passed | Skipped | Failed |
 | --- | --- | --- | --- |
-| Python 3.12.13 with pytest and Go | 352 | 0 | 0 |
-| The same without Go | 332 | 20, "needs Go" | 0 |
-| Python 3.11.2 without pytest, with `run_pytestless.py` | 335 | 17, "needs pytest" | 0 |
+| Python 3.12.13 with pytest and Go | 365 | 0 | 0 |
+| The same without Go | 345 | 20, "needs Go" | 0 |
+| Python 3.11.2 without pytest, with `run_pytestless.py` | 348 | 17, "needs pytest" | 0 |
 
-Each of the following 57 breaks, made one at a time in a copy of the folder, makes at least one test fail. Without a break, the same tests pass. For the eight breaks in the TypeScript and Dart helpers, the results of the tools were recorded again first.
+Each of the following 69 breaks, made one at a time in a copy of the folder, makes at least one test fail. Without a break, the same tests pass. For the ten breaks in the TypeScript and Dart helpers, the results of the tools were recorded again first.
 
 **In the script:**
 
 - a link counts although several tests have its name and not all of them have a link
-- links from two folders count although they name different cases
-- pytest: two results of one test count as two tests, the same test in two result files counts as one, the class is missing, or the brackets of parameters are read as part of the name
-- Dart: hyphens stay, or the full path that Flutter writes is not known
+- links from two folders count although they name different cases, or although only one of the folders has a result
+- names that differ only in blanks count as the same, a tab and a line break stay in a name although the XML reader makes blanks of them, or a Windows line break becomes two blanks
+- pytest: two results of one test count as two tests, the same test in two result files counts as one, the class is missing, the brackets of parameters are read as part of the name, or a merged result file with the tests of two folders is not clear
+- Dart: hyphens stay, the full path that Flutter writes is not known, or the short name counts although the results have the full one
 - Jest: the blank in front of a name counts
 - the IDs that a tool writes itself are ignored, or every property counts as an ID
 - a result file that belongs to two suites is read twice
@@ -93,13 +96,14 @@ Each of the following 57 breaks, made one at a time in a copy of the folder, mak
 - a suite outside the gate that has no results makes the run fail, or it hides all lost links, only the unclear ones, or a line that cannot be read
 - the matrix check reports the links of suites that it leaves out
 - the section lists all links, gives the same reason for all, or does not say that a line cannot be read
-- a line that cannot be read is dropped, a line without IDs is dropped, IDs that are not a list are taken apart letter by letter, a file that cannot be read says nothing, a line that is not UTF-8 stops the script or is taken with other letters, a folder that is not text stops the script, or a line separator in a name cuts the line
+- a line that cannot be read is dropped, a line without IDs is dropped, a line with an empty name or an empty ID counts as a link, IDs that are not a list are taken apart letter by letter, a file that cannot be read says nothing, a line that is not UTF-8 stops the script or is taken with other letters, a folder that is not text stops the script, or a line separator in a name cuts the line
 - `--run-tests` keeps the old links, or goes on if it cannot delete them
 
 **In the helpers:**
 
 - Python: tests that the command leaves out are recorded, a call in the body stops at a blank in the name, a call outside of a test says nothing, a test that names its case again has two links, another worker of `pytest-xdist` links the markers or links them again in the body, the first worker is not known if the command names it, a run that only lists the tests writes links, or a second run in the same program has no links
 - Go: the folder of the package is missing, an unknown package says nothing, a test that names its case again has two links, a test that runs twice has only one, or a comment in `go.mod` becomes part of the path
+- Python, Go and TypeScript (in Vitest and in Jest): an ID written once as `TC_SY_001` and once as `TC-SY-001` gives two links to one case
 - TypeScript: a test that names its case again has two links (in Vitest and in Jest), `$0` is taken from the object in the first place, or the name of a group stays after the group (in Jest; Vitest calls the groups later)
 - Dart: a group does not pass on `onPlatform`, `timeout` or `skip`, or gives no reason for `skip`
 
