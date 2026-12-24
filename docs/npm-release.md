@@ -45,7 +45,7 @@ First look at the version in the files, the versions on npm and the tags. If the
 
 If the content changes after the review, it needs a new review, a new package and new checks, even if the version stays the same.
 
-Do not write a version into the files named `plugin.json` in `.claude-plugin/`, `.codex-plugin/` and `.antigravity-plugin/`. The build adds it to the packaged Antigravity plugin and its catalog.
+Do not write a version into the files named `plugin.json` in `.claude-plugin/`, `.codex-plugin/` and `.antigravity-plugin/`, or into `packages/orca-plugin/orca-plugin.json`. The build adds it to the packaged plugins for Antigravity and Orca, and to Antigravity's catalog.
 
 ### 3. Write the release notes
 
@@ -104,10 +104,10 @@ The workflow has already compared the package on npm, and the title, the text an
 ```bash
 gh release view "$tag" --json name,isDraft,url,assets  # not a draft, with four files
 npm view @ccoalm/ccl-skills dist-tags.latest            # the new version
-git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" refs/heads/stable  # stable is at the commit of the tag
+git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" refs/heads/stable "refs/tags/v$version"  # stable is at the commit of $tag
 ```
 
-If your Git signs or annotates tags, the commit of the tag is in the line that ends with `^{}`.
+If your Git signs or annotates tags, the commit of the tag is in the line that ends with `^{}`. The tag `v$version` for Orca must be there too, but it points to a commit of its own.
 
 Do more if the release changes how something is built, published or installed: see [Test the published files](#test-the-published-files).
 
@@ -171,19 +171,19 @@ Check the name, the version, the number of skills, and the hooks. If this is the
 
 ## Orca plugin
 
-Orca installs a plugin from the newest tag `vX.Y.Z` of a repository, and accepts at most 2,000 files. This repository has more. So the workflow builds a commit that contains only the [plugin](../packages/orca-plugin/README.md), the skills and the hooks, and tags this commit. It has no parent and is on no branch. Its message names the commit of the release.
+Orca installs a plugin from the newest tag `vX.Y.Z` of a repository, and accepts at most 2,000 files and 50 MiB. This repository has more files. So the workflow builds a commit that contains only the [plugin](../packages/orca-plugin/README.md), the skills and the hooks, and tags this commit. It has no parent and is on no branch. Its message names the commit of the release.
 
 The workflow does this last, when npm's `latest`, the latest release on GitHub and `stable` all have the new version. If it fails, those three stay as they are.
 
 - Orca lists a repository only if it has the topic `orca-plugin` on GitHub.
 - Never move a tag `vX.Y.Z`, and never use it again for another commit. Orca remembers the first commit that it has seen for each version.
 
-Before anything is published, `npm test` builds the same commit, and finds a missing file or too many files. It does not check whether Orca accepts `packages/orca-plugin/orca-plugin.json`. If you change this file, commit the change, build the plugin into a temporary folder, and let Orca check it:
+Before anything is published, the workflow runs the tests of the npm package. They build the same commit, and fail if a file is missing or the plugin is over one of these limits. They do not check whether Orca accepts `packages/orca-plugin/orca-plugin.json`. If you change this file, commit the change. Then run these commands in the root of the repository. They build the plugin into a temporary folder, and let Orca check it:
 
 ```bash
 commit=$(node --input-type=module -e '
   import { buildCommit } from "./packages/ccl-skills-npm/scripts/orca-plugin.mjs";
-  console.log(buildCommit("HEAD", "0.0.1"));')
+  console.log(buildCommit("HEAD", "0.0.1", "."));')
 folder=$(mktemp -d)
 git archive "$commit" | tar -x -C "$folder"
 orca plugin inspect "$folder"

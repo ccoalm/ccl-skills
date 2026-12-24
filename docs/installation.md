@@ -100,15 +100,17 @@ Antigravity does not tell a plugin when it compacts a conversation or when a sub
 
 ### Install in Orca
 
-New releases are also published as a plugin for [Orca](https://orca.dev), a desktop app that runs several agents. In Orca, open **Settings → Plugins**, search for **CCL Skills**, and check that the publisher is `ccoalm`. Or run this command:
+New releases are also published as a plugin for [Orca](https://orca.dev), a desktop app that runs several agents. The plugin adds the skills and hooks to Claude Code terminals that Orca starts on the same computer, on macOS or Linux.
+
+It does not cover Orca's chats, sessions that Orca restores, other agents such as Codex, or agents on another machine. For those, install with npm or from a checkout. If CCL Skills is already installed in Claude Code, the plugin does nothing, even if CCL Skills is turned off there.
+
+First read [what to know before you install it](../packages/orca-plugin/README.md#before-you-install). For example, the hooks apply to every project that you open in these terminals, and your code may go to another AI provider for a review. Then open **Settings → Plugins** in Orca, search for **CCL Skills**, and check that the publisher is `ccoalm`. Or run this command:
 
 ```bash
 orca plugin install ccoalm/ccl-skills
 ```
 
-Orca shows what the plugin may do, and prints the command that approves it.
-
-The plugin adds the skills and hooks to Claude Code terminals that Orca starts on the same computer. It does not cover Orca's chats, other agents such as Codex, or agents on another machine. For those, install with npm or from a checkout. If Claude Code already has CCL Skills, the plugin does nothing. Its [README](../packages/orca-plugin/README.md) lists what it needs and what to know before you install it.
+Orca shows what the plugin may do, and asks you to approve it. After the command, it prints a second command for this.
 
 ## Update
 
@@ -146,7 +148,7 @@ This installs the latest release from the branch `stable`, but only if the relea
 | OpenCode | `make update` leaves the folder `~/.agents/skills` alone, which other tools read too. `make update-opencode` updates it as well, `make update-opencode-no-agent` updates OpenCode without it |
 | Antigravity | `make update-antigravity` updates only this tool |
 | dsh | dsh also reads `~/.agents/skills`. If the skills are already there, do not install them into dsh as well, and use `make update-opencode`. `make update` covers dsh if you installed it from a checkout |
-| Orca | To get a new version right away, click **Update** on the page of the plugin, or run `orca plugin update ccoalm.ccl-skills`. Then restart the Claude Code terminals that are open |
+| Orca | If you installed the plugin from Orca's plugin directory, Orca updates it by itself, 12 hours or more after the new version is listed. If you installed it with `orca plugin install ccoalm/ccl-skills`, or do not want to wait, click **Update** on the page of the plugin, or run `orca plugin update ccoalm.ccl-skills`. After an update, restart the Claude Code terminals that are open |
 
 If the update of one tool fails, the others are still updated, and the command ends with an error. Check the result for each tool. Before you try again, find out which install method the conflicting files came from. Save your own changes, and any backup that an interrupted update left behind.
 
@@ -154,7 +156,7 @@ The [latest release](https://github.com/ccoalm/ccl-skills/releases/latest) says 
 
 ### Update automatically
 
-Nothing updates itself unless you turn it on, except for Claude Code after `make install`, OpenCode after `opencode plugin add`, and in some cases the plugin in Orca.
+Nothing updates itself unless you turn it on, except for Claude Code after `make install`, OpenCode after `opencode plugin add`, and the plugin from Orca's plugin directory.
 
 - **macOS:** there is a daily job for each tool. It works for OpenCode, Antigravity and dsh if you installed with npm, and for Codex if you installed from Git. See [Automatic CCL updates](../packages/ccl-skills-npm/README.md#automatic-ccl-updates).
 - **Codex from a checkout, also on Linux:** `make install-codex-cron` adds a daily cron job. It needs the checkout, so leave the folder where it is. Do not use it together with the macOS job.
