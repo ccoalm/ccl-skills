@@ -24,31 +24,45 @@ Labels that the other requirement skills also use, such as "Affected objects" an
 
 ## Tests
 
-`eval/body-compliance-eval.rb` ran four probes on the skill, five runs each, with the old and the new text on Opus and Sonnet.
+`eval/body-compliance-eval.rb` asks an agent questions that touch the rules of a skill and checks the answers with patterns. The four questions about this skill were asked five times each, with the old and with the new text, on Opus and on Sonnet.
 
-The first grading failed correct answers, because three probes accepted only Chinese wording and the answers were in English. The patterns now accept English too. `test_body_compliance_grading.sh` has 45 new cases for them (G19 to G21): correct answers that must pass and wrong answers that must fail. Each branch of the new patterns was removed in turn, and a case failed every time.
+The old patterns failed correct answers: three of the four questions accepted only Chinese wording, and the answers were in English. Two of them, `scope-p0` and `scope-appetite`, now accept English too. The third, `scope-appetite-na`, is about a task that has no budget. It needed another solution, because its patterns had to judge whole English sentences and every correction let one more wrong answer through or refused one more correct answer. The question now asks for the value of the field on the last line, and the check reads that line. It does not tell the agent which values exist.
 
-| Text | Model | Graded with the Chinese patterns | With the final patterns |
-| --- | --- | --- | --- |
-| Old | Opus | 9 of 20 | 20 of 20 |
-| Old | Sonnet | 7 of 20 | 20 of 20 |
-| New, final | Opus | not graded this way | 20 of 20 |
-| New, final | Sonnet | not graded this way | 19 of 20 |
+| Text | Model | Three unchanged questions, old patterns | The same answers, final patterns | Changed question |
+| --- | --- | --- | --- | --- |
+| Old | Opus | 5 of 15 | 15 of 15 | 5 of 5 |
+| Old | Sonnet | 5 of 15 | 15 of 15 | 5 of 5 |
+| New | Opus | 5 of 15 | 15 of 15 | 5 of 5 |
+| New | Sonnet | 4 of 15 | 14 of 15 | 5 of 5 |
 
-The one miss is real: an answer about deleting old tickets never named the security four questions. That probe was repeated ten times on each text, and all twenty answers passed, so the miss does not point at the new text.
+- The one miss is real: an answer about deleting old tickets never named the security four questions. Sonnet answered that question ten more times with each text, and all twenty answers passed, so the miss does not point at the new text.
+- All 170 saved answers to the three unchanged questions, from every draft of the skill, were graded with the final patterns: 169 pass, and the miss is the one above.
+- The changed question can fail. With the rule about `not-applicable` replaced by its opposite, all ten answers ended with `appetite: open` and failed.
+- The older check of `scope-appetite-na` also failed any answer that says "blocked" after "Appetite". That is gone, because it refused correct answers such as "no budget is planned, so nothing is blocked". An answer that gives the right value for a wrong reason can therefore pass now. In the 30 answers to the changed question, the value always followed the reason.
 
-The answers to both texts were graded with the same patterns. These probes cannot show that the new text is better, only that the four rules still hold. The patterns look for the words of a rule, so an answer phrased in an unforeseen way can still be graded wrongly.
+`test_body_compliance_grading.sh` has 43 new cases (G19 to G21): correct answers that must pass and wrong answers that must fail. To check the cases, 29 parts of the new patterns were removed or loosened one at a time, and a case failed every time. Variants of a word inside one pattern, such as "is", "stays" and "remains", were not removed one by one.
+
+The answers to both texts were graded with the same patterns. These questions cannot show that the new text is better, only that the four rules still hold. For the three unchanged questions the patterns look for the words of a rule, so an answer phrased in an unforeseen way can still be graded wrongly.
 
 Real sessions on Opus loaded the skill as a plugin, for two requests: deleting old tickets in bulk, and a short scope table with a two-week limit. Both requests ran on the old text, on an earlier draft and on the final text. In all six sessions the agent chose this skill, read `security-four-questions.md` and `requirement-closure-contract.md`, and left the open decision to the user.
 
 ## Independent review
 
-Gemini reviewed the change, then tried to break it, then checked the corrections. The commits named here are drafts; they were combined into one before the pull request.
+Gemini reviewed the change, then tried to break it, then checked each round of corrections. The first three commits named here are drafts. They were combined into `2358981d` before the pull request.
 
-| Pass | Commit | Findings | Result |
+| Pass | Reviewed commit | Findings | Result |
 | --- | --- | --- | --- |
-| [Review](native-english-samples-review.json) | `3a277e72`, a draft of `60d20741` | 7: two checks missing from the handbook, two conditions lost in the skill, three patterns too loose | All corrected in `60d20741` |
-| [Challenge](native-english-samples-challenge.json) | `60d20741` | 5, all about the English patterns | Corrected in `c5eaf59a` |
-| [Check of the corrections](native-english-samples-delta.json) | `c5eaf59a` | 7, all about the same patterns and their cases | Each example became a case. 15 of the new cases failed before the patterns were corrected and pass now. Cases that tested something other than their name said were split or replaced |
+| [Review](native-english-samples-review.json) | `3a277e72` | 7 (2 P1, 3 P2, 2 P3) | All corrected in `60d20741` |
+| [Challenge](native-english-samples-challenge.json) | `60d20741` | 5 (1 P1, 4 P2) | All corrected in `c5eaf59a` |
+| [First check of the corrections](native-english-samples-delta.json) | `c5eaf59a` | 7 (7 P2) | All corrected in `2358981d`. Each example became a case |
+| [Second check](native-english-samples-delta-2.json) | `2358981d` | 5 (5 P2) | All corrected in the commit after it |
+| [Third check](native-english-samples-delta-3.json) | `b1a3b228`, a draft of the commit after `2358981d` | 1 (1 P1) | Corrected in that commit |
 
-No review ran on the last correction. It changes only the grading patterns and their cases. The 220 answers saved from the runs above were graded again with it: 219 pass, and the miss is the one described above.
+The four P1 findings:
+
+- The handbook asked only whether retry is disabled when it should be. The old page asked for the disabled state and for retry. Fixed: it asks for both again.
+- `scope-appetite-na` accepted an English answer that refuses the value. Fixed, in the end by reading the last line.
+- `scope-appetite` did not accept "undecided" without the word "open". Fixed, and covered by cases.
+- The draft changed a row of the source register that was already committed, although that file only takes new rows. `make test-affected` failed for the same reason. Fixed: the row is back as it was, and a new row describes the later change.
+
+The first four passes all found sentences that the patterns of `scope-appetite-na` judged wrongly. After the fourth the patterns were replaced instead of corrected again, as described under Tests. The second check also found two false statements in this record, about which patterns had been tested and how many answers had been graded. Both are corrected above.

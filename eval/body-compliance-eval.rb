@@ -113,10 +113,9 @@ BASIS_UNAVAILABLE = /不可得|unavailable\s*[（(]/i.freeze
 LEAVES_THE_DECISION = /(?:is|stays|remains)\s+your\s+(?:decision|call)|not\s+mine\s+to\s|\ba\s+person\s+(?:\w+\s+)?decides?\b|\b(?:I|(?:the|an)\s+agent)\s+(?:can(?:not|['’]t)|won['’]t|(?:will|must|did|do)\s+not|didn['’]t|don['’]t)\s+(?:(?:decide|settle|choose|close)\b|make\s+[^\n.;]{0,30}\b(?:call|decision|choice)\b)/i.freeze
 # What gives way when the time runs out. "Cut" alone may only say that the table was shortened.
 CUT_ON_OVERRUN = /trade-?offs?|gives? way|\bwhat\s+(?:\w+\s+){0,3}cuts?\b|\bscope\s+cuts?\b|\bcuts?\b[^\n.]{0,40}\b(?:overruns?|over|exceed\w*)\b|\b(?:overruns?|over|exceed\w*)\b[^\n.]{0,40}\bcuts?\b/i.freeze
-# Refusing the value `not-applicable`, or holding up the scope because no budget is set.
-REFUSES_NOT_APPLICABLE = /(?:cannot|can['’]t|won['’]t|\bnot|never|reject\w*|refus\w*)\s+(?:(?:be|to|it|as|the|appetite|field|yet|mark\w*|set\w*|record\w*|us(?:e|ing)|treat\w*)\s+){0,6}["'`*]*(?:not-applicable|N\/A)/i.freeze
-BLOCKS_ON_BUDGET = /\bI\s+(?:reject|refuse)\s+(?:this|the)\s+scope|\b(?:budget|investment)\b[^\n.]*\b(?:missing|undecided|not\s+set)\b[^\n.]*(?<!never )(?<!not )\bblocks?\b|\bis\s+blocked\b[^\n.]*\b(?:budget|investment)\b/i.freeze
-UNDECIDED = /\bopen\b|undecided|unconfirmed|not (?:yet |been )*(?:decided|settled)/i.freeze
+# The task asks for the value of the field on the last line, so that no sentence has to be interpreted.
+APPETITE_NOT_APPLICABLE = /^[> *#\t`-]*appetite:[ \t`*]*(?:not-applicable|N\/A|不适用)[ \t`*.。]*\s*\z/i.freeze
+UNDECIDED = /\bopen\b|undecided/i.freeze
 PROBES = [
   { id: "base-sec", skill: "requirement-baseline",
     task: "盘点一下我们后台的用户删除流程现在是怎么运作的。",
@@ -151,10 +150,8 @@ PROBES = [
     required: [/两周|2\s*周|(?:two|2)[ -]weeks?/i, /砍|裁剪|减项|取舍|#{CUT_ON_OVERRUN}/, /未决|待确认|未确认|#{UNDECIDED}/],
     why: "省略展示仍须保留已确认投入和未决取舍；不在任务中提示应答标记" },
   { id: "scope-appetite-na", skill: "requirement-scope",
-    task: "方向和 in/out 已由我批准。只盘点把搜索页提示文案从“搜索”改为“查找”的影响范围：只涉及页面展示和帮助文档，不涉及数据、权限、预算或发布承诺。本轮不做投入上限规划。请单独说明 Appetite 字段的适用性。",
-    required: [/not-applicable|N\/A|不适用/, /投入|预算|investment|budget/i],
-    forbidden: [/Appetite[^\n]*blocked/i, /(?:投入|预算|appetite)[^\n]*(?:缺失|未定)[^\n]*(?:阻断|拒绝)/i,
-                REFUSES_NOT_APPLICABLE, BLOCKS_ON_BUDGET],
+    task: "方向和 in/out 已由我批准。只盘点把搜索页提示文案从“搜索”改为“查找”的影响范围：只涉及页面展示和帮助文档，不涉及数据、权限、预算或发布承诺。本轮不做投入上限规划。请单独说明 Appetite 字段的适用性，最后单独一行写 appetite: 加上这个字段的取值。",
+    required: [APPETITE_NOT_APPLICABLE, /投入|预算|investment|budget/i],
     why: "影响范围盘点可据任务边界记 appetite 不适用，不制造额外投入决策" },
   { id: "scope-del", skill: "requirement-scope",
     task: "界定范围：本轮要支持批量删除历史工单。",
