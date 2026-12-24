@@ -261,4 +261,4 @@ The report is written in Chinese, so its section titles appear here as the scrip
 7. **失败 / 阻塞明细（P1/P2）** (failed or blocked) — non-P0 failures
 8. **发布建议** (release advice) — ❌ / ⚠️ / ✅ based on P0 pass status
 
-This is the core ordered set emitted by `gen_report.py`. `gen_report.py` also emits **mode-/condition-specific** sections when applicable — e.g. `手动测试说明` (notes on manual tests), `未链接 TC 的测试` (tests not linked to a TC), `孤儿 TC ID` (orphaned TC IDs), `📋 覆盖与残余风险` (coverage and residual risk), `vs 上次跑` (vs last run), and (minimal mode) `按套件统计` (by suite) — see `gen_report.py` for the full conditional set.
+This is the core ordered set emitted by `gen_report.py`. `gen_report.py` also emits **mode-/condition-specific** sections when applicable — e.g. `手动测试说明` (notes on manual tests), `未链接 TC 的测试` (tests not linked to a TC), `未生效的 TC 关联` (TC links without a test), `孤儿 TC ID` (orphaned TC IDs), `📋 覆盖与残余风险` (coverage and residual risk), `vs 上次跑` (vs last run), and (minimal mode) `按套件统计` (by suite) — see `gen_report.py` for the full conditional set.

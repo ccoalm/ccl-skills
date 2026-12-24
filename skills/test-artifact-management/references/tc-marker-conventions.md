@@ -1,21 +1,24 @@
 # TC Marker Conventions
 
-Tests link to Bitable TC IDs via a tiny per-stack helper. Each call appends one
-JSON line to `test/results/tc-map.jsonl`; `gen_report.py` joins JUnit XML against
-that sidecar by test name.
+Tests link to Bitable TC IDs via a tiny per-stack helper. The helper appends one
+JSON line for each link to `test/results/tc-map.jsonl`. `gen_report.py` then looks
+for the test of each link in the JUnit XML, by its file (in Go, its package) and its name.
+
+Playwright needs no helper: [the test names its case itself](#playwright).
 
 The function name stays clean — TC linking is metadata, not coupling.
 
 ## Sidecar format
 
-`test/results/tc-map.jsonl` — line-delimited JSON, append-only, one entry per
-`tc(...)` call:
+`test/results/tc-map.jsonl` — line-delimited JSON, append-only, one entry per link:
 
 ```jsonl
-{"test": "tests/test_auth.py::test_login_success", "tc_ids": ["TC-SY-001"]}
-{"test": "tests/test_auth.py::test_bulk_import", "tc_ids": ["TC-SY-001", "TC-SY-002"]}
-{"test": "TestLoginSuccess", "tc_ids": ["TC-SY-001"]}
+{"test": "tests/test_auth.py::test_login_success", "root": "/work/shop", "tc_ids": ["TC-SY-001"]}
+{"test": "tests/test_auth.py::TestImport::test_bulk", "root": "/work/shop", "tc_ids": ["TC-SY-001", "TC-SY-002"]}
+{"test": "example.test/shop/auth::TestLoginSuccess", "root": "/work/shop", "tc_ids": ["TC-SY-001"]}
 ```
+
+`root` is the folder in which the path of the test file starts. In Go, it is the folder of the module.
 
 Truncate before each test run (the Makefile template does this automatically).
 Stale entries from deleted tests must not survive a clean run.
@@ -30,38 +33,64 @@ If no folder on the way has that file, the Go helper records nothing and says wh
 `TC_SIDECAR_STRICT=1` the test fails, otherwise only `go test -v` shows the reason. The other
 helpers then use the folder in which the tests run.
 
-## Test-name conventions per stack
+## How a link finds its test
 
-Each helper writes a sidecar key that survives collisions across files/packages
-by prefixing the file (or package, for Go) path.
+The helper records the test as the test tool knows it. `gen_report.py` knows how each tool writes
+that name into its result file:
 
-| Stack | Sidecar key the helper writes | Matching JUnit attrs |
-|---|---|---|
-| pytest | nodeid from `PYTEST_CURRENT_TEST` (e.g. `tests/test_auth.py::test_login`) | `classname="tests.test_auth"` `name="test_login"` |
-| Go (`go test`) | `<package-path>::<t.Name()>` via `runtime.FuncForPC` (e.g. `github.com/foo/pkg::TestLogin` or `…::TestParent/sub`) | `classname="<package path>"` `name="TestLogin"` |
-| Vitest / Jest | `<file relative to cwd>::<full nested name>` via Error.stack (e.g. `test/auth.test.ts::Auth > login success`) | `classname="<file>"` `name="<full nested name>"` |
-| Dart / Flutter | `<file relative to cwd>::<description>` via StackTrace.current (e.g. `test/auth_test.dart::login success`) | varies by reporter |
+| Tool | The helper records | `classname` in the JUnit XML | `name` in the JUnit XML |
+|---|---|---|---|
+| pytest | `tests/test_auth.py::TestLogin::test_ok` | `tests.test_auth.TestLogin` | `test_ok` |
+| Go, `go-junit-report` | `example.test/shop/auth::TestLogin/empty` | `example.test/shop/auth` | `TestLogin/empty` |
+| Vitest | `src/auth.test.ts::Auth > login` | `src/auth.test.ts` | `Auth > login` |
+| Jest, `jest-junit` | `src/auth.test.ts::Auth login` | `src/auth.test.ts` | `Auth login` |
+| Dart, `junitreport` | `test/auth_test.dart::Auth login` | `test.auth` | `Auth login` |
+| Flutter, `junitreport` | the same | `.work.shop.test.auth` (the full path) | `Auth login` |
 
-`gen_report.py` builds candidate keys for each JUnit `<testcase>` (`name`,
-`classname::name`, `classname.name`, etc.) and looks them up in the sidecar.
-Multiple sidecar entries for the same key are MERGED (union of TC IDs) — so the
-marker form and the in-body form may register the same test without losing IDs
-from either. Tests not registered at all are silently excluded from Bitable sync.
+Jest needs `JEST_JUNIT_CLASSNAME="{filepath}"` in the test command. Without it, the result file does
+not say in which file a test is, and no link finds its test.
+
+A test can have several links, for example from the marker and from a call in its body. It then gets
+the IDs of all of them. Tests without a link are left out of the Bitable sync.
+
+**A link is used only if it is clear which test it means.** Otherwise it could write a wrong status
+into a test case. It is not clear if
+
+- a test without a link has the same file and name
+- two folders of the unit have a test with the same path and name, but the two tests have different IDs
+
+### Links without a test
+
+`gen_report.py` lists every link that it did not use: in the report under `未生效的 TC 关联`, and as a
+number in the comment on the pull request. With `TC_SIDECAR_STRICT=1`, such a link fails the run. The
+status of its case does not change. Usual causes:
+
+- The run stopped early, or the test command selects only some of the tests. In Dart and Flutter, a
+  test that `--name` or `--exclude-tags` leaves out still has a link.
+- No suite in `test_suites` reads the result file.
+- Jest runs without `JEST_JUNIT_CLASSNAME="{filepath}"`, or pytest runs with `--junit-prefix`.
+- `tcTest` is inside a plain `describe` or `group`. Use `tcDescribe` or `tcGroup`.
+- The helper and `gen_report.py` are not from the same version. Copy both again.
+- Vitest runs with `--root` together with projects in folders of their own, or with a `name` in its
+  config. Change the folder first (`cd web && npx vitest run`) instead of using `--root`.
 
 ### Strict mode (recommended in CI)
 
-By default, sidecar write failures (permissions, full disk, read-only mount)
-are best-effort — the test still passes, but the TC mapping is missing, so
-Bitable goes stale while CI reports green. Set `TC_SIDECAR_STRICT=1` so the
-helper fails the test on a write error instead:
+By default, a link that gets lost fails nothing, so the test case keeps an old status while CI
+is green. Set `TC_SIDECAR_STRICT=1` to change that:
+
+- The helper raises an error if it cannot write the link (permissions, full disk, read-only mount), or
+  cannot tell which test it belongs to.
+- `gen_report.py` fails the run if [a link has no test](#links-without-a-test). The exceptions are
+  `--fail-on=never`, and a run in which a suite with `matrix_gate: false` has no results.
 
 ```bash
 # In CI environment / Makefile / GitLab job:
 export TC_SIDECAR_STRICT=1
 ```
 
-All four helpers honor this env var. Recommended for CI; leave off locally so
-a developer's permission/disk hiccup doesn't fail their inner-loop tests.
+Recommended for CI. Leave it off locally: a full disk, or a run of only some tests, should not
+fail there. Set it for the test command and for `gen_report.py`.
 
 ## Per-stack install
 
@@ -124,6 +153,8 @@ a developer's permission/disk hiccup doesn't fail their inner-loop tests.
    sidecar only when the body actually runs; skipped tests are NOT registered
    via this form.
 
+Tests that `-k` or `-m` leaves out get no link.
+
 ### Go
 
 1. Copy `tc.go` from `tc_helpers/` into a shared test-only package, e.g.
@@ -159,26 +190,18 @@ a developer's permission/disk hiccup doesn't fail their inner-loop tests.
 **Run the tests with `-count=1`.** Without it, Go can reuse the result of an earlier run,
 and a test that does not run records nothing.
 
-**Wrapping `Mark` in a project helper:** the package-path detection reads the
-caller's PC, so a naïve wrapper like `func Smoke(t, ids){ Mark(t, ids...) }`
-would record `<wrapper-pkg>::<test>` instead of `<test-pkg>::<test>` and never
-join JUnit. Use `tc.MarkAt(t, extraSkip, ids...)` and tell it how many frames
-sit between MarkAt and the user's test:
+**A helper of your project can call `Mark` too.** The link always belongs to the test of the `t` that
+you pass:
 
 ```go
-// Single-level wrapper:
 func Smoke(t *testing.T, ids ...string) {
     t.Helper()
-    tc.MarkAt(t, 1, ids...)   // skip Smoke → user test
+    tc.Mark(t, ids...)
 }
 ```
 
-If `extraSkip` is wrong, the resolved function will not contain a
-`Test*`/`Benchmark*`/`Example*`/`Fuzz*` segment; the helper warns via
-`t.Logf` (visible only with `go test -v`) and — under `TC_SIDECAR_STRICT=1`
-— fails the test with `t.Fatalf`. **CI templates set `TC_SIDECAR_STRICT=1`
-so misattribution fails the build there**; locally, run with `-v` to see
-the warning before pushing.
+If `Mark` cannot record the link, `go test -v` shows the reason. With `TC_SIDECAR_STRICT=1`, the test
+fails.
 
 ### Vitest / Jest
 
@@ -212,21 +235,17 @@ the warning before pushing.
    tcTest('TC-SY-007', 'standalone', () => { /* ... */ })
    ```
 
-   **Use `tcDescribe` (not plain `describe`) so the helper can build the full
-   nested path** ("Auth > nested > deep test"). Vitest emits this exact string
-   in JUnit `<testcase name>`, so sidecar key = JUnit name → exact match.
+   **Use `tcDescribe`, not plain `describe`.** Only then does the helper know the full name of a test,
+   for example "Auth > nested > deep test".
 
-**`.each` limitations**:
-- Only the array-table form `tcTest.each(table)(ids, name, fn)` is supported.
-  Vitest 1.6+ tagged-template form (`tcTest.each\`a | b\n${1} | ${2}\``) is NOT
-  wrapped — use the array form for parameterised tests, or fall back to plain
-  `test.each` + in-body `tc(...)` (skipped rows won't register that way).
-- Name template substitution covers the common cases: printf-style `%s` `%d`
-  `%i` `%f` `%j` `%o` `%#`, and object-row `$key` (missing key → literal
-  `"undefined"` matching Vitest/Jest output). NOT covered: positional `$0`
-  (array-row index), nested `$a.b`, and `%$` — if your name template uses
-  these advanced forms, sidecar keys may diverge from JUnit names; register
-  each row individually with plain `tcTest(...)`.
+   With Jest, `tcTest.todo` registers a skipped test, because `jest-junit` writes a `todo` test as
+   passed.
+
+   **`tcTest.each` takes an array of rows:** `tcTest.each(table)(ids, title, fn)`. For a template
+   string it throws an error. The helper fills in the title itself and registers one test for each
+   row, so the name is the same in every version of Vitest and Jest. It knows `%s` `%d` `%i` `%f` `%j`
+   `%o` `%O` `%p` `%#` `%$` `%%`, and `$key`, `$key.key`, `$0` and `$#`. All rows have the same TC IDs. If a row
+   needs its own ID, register that row with plain `tcTest`.
 
 3. For TC IDs computed at runtime (rare — derived from test input):
 
@@ -244,6 +263,24 @@ the warning before pushing.
    sidecar only when the body actually runs; skipped tests are NOT registered
    via this form.
 
+   Never call `tc()` in the body of `test.concurrent`. Vitest does not say which of these tests is
+   running, so the helper reports the link as lost. Jest before 29.6 names another test, and then the
+   link counts for that one. Use `tcTest.concurrent` instead.
+
+### Playwright
+
+Do not use `tc.ts` here. Name the case in an annotation of the test (Playwright 1.42 or later).
+Playwright writes it into its JUnit file, so there is no link that could get lost:
+
+```typescript
+test('login', { annotation: { type: 'tc', description: 'TC-SY-001' } }, async ({ page }) => {
+  // ... assertions
+})
+```
+
+Add one annotation for each ID: `annotation: [{ … }, { … }]`. An annotation on `test.describe` counts
+for all tests of the group. Skipped tests keep their case.
+
 ### Dart / Flutter
 
 `test()` does not expose the current test name inside the body, so the helper
@@ -257,8 +294,10 @@ skipped tests register correctly by design** (no extra setup needed).
    import 'tc.dart';
 
    void main() {
-     tcTest(['TC-SY-001'], 'login success', () {
-       // ... assertions
+     tcGroup('Auth', () {
+       tcTest(['TC-SY-001'], 'login success', () {
+         // ... assertions
+       });
      });
 
      tcTest(['TC-SY-001', 'TC-SY-002'], 'bulk import partial failure', () {
@@ -273,16 +312,34 @@ skipped tests register correctly by design** (no extra setup needed).
    }
    ```
 
-For Flutter widget tests, uncomment the `tcTestWidgets` block in `tc.dart`
-(it requires `package:flutter_test/flutter_test.dart`).
+**Use `tcGroup`, not plain `group`.** Only then does the helper know the full name of a test.
+
+- The tests must be in files named `*_test.dart`.
+- Give a reason for `skip`. `junitreport` writes a skipped test without a reason as passed, so for
+  `skip: true` the helper fills in `no reason given`.
+- The helper needs `sh` to write its lines. Without it, as on most Windows machines, the links are lost.
+
+For Flutter, change `tc.dart`: import `package:flutter_test/flutter_test.dart` instead of
+`package:test/test.dart`, and remove the `//` in front of `tcTestWidgets`.
+
+### Other tools
+
+For a tool without a helper, such as Cypress or Espresso, there are two ways:
+
+- If the tool can write a property for each test into its JUnit file, write
+  `<property name="tc" value="TC-SY-001"/>` into the `<properties>` of the `<testcase>`.
+- Otherwise, append the lines to the sidecar yourself. `test` is `<classname>::<name>`, both exactly as
+  in the JUnit file. Write one line for each test, also for skipped tests. Read
+  [Overriding the sidecar path](#overriding-the-sidecar-path) to find the file.
 
 ## Multi-TC tests
 
 Pass all relevant TC IDs in a single call:
 
 ```python
+@pytest.mark.tc("TC-SY-001", "TC-SY-002", "TC-SY-003")
 def test_bulk_import_partial_failure():
-    tc("TC-SY-001", "TC-SY-002", "TC-SY-003")
+    ...
 ```
 
 The report fans out the test's status to each TC ID; if the test fails,

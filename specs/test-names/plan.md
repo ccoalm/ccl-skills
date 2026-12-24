@@ -75,12 +75,24 @@ The blocking check of the test matrix does not report them. It leaves out some s
 | TypeScript | Asks Vitest or Jest for the test file instead of reading a stack trace, and says so if neither of them runs the test. `.each` fills in the title itself and registers one test for each row. A call in the body records the file too, and says so if it cannot tell which test is running |
 | Dart | `tcGroup` records the name of the group. The path of the test file is decoded |
 
+**Three more ways to write a wrong or no status.** The runs with the real tools showed them, and the
+helpers now prevent them:
+
+- Jest: `jest-junit` writes a `todo` test as passed. `tcTest.todo` registers a skipped test under Jest.
+- Dart: `junitreport` counts a test as skipped only if it has a reason, so `skip: true` came out as
+  passed. The helper always gives a reason.
+- Dart: test files run at the same time and overwrote each other's lines, because `FileMode.append`
+  moves to the end only when it opens the file. With eight writers of 500 lines each, 1,234 of 4,000
+  lines were whole. The helper now appends with `>>` of `sh`. That takes about 2.3 ms for each link.
+
 **Why `.each` fills in the title itself:** today the helper guesses how the tool will fill it in. Vitest and Jest do it differently, and Vitest has changed it between versions. If the helper does it, both names are equal in every version.
 
 ## Other ways that were rejected
 
 - **The helper records the full path of the test file, and the script compares only its end with the class name.** That would work for every way to start the tools. But `tests/test_a.py` is also the end of `orders/tests/test_a.py`. If the test in `orders` has no result, for example because the run stopped early, its case would get the result of the other test.
 - **A link without a file counts if only one test of the run has the name.** The right test can be the one that has no result. Then the case would get the result of a test in another file. So a link without a file is never used, only reported.
+- **The Dart helper uses a lock file.** A lock that a stopped run leaves behind needs special cases,
+  and two waiting processes can delete each other's lock.
 - **Each helper writes the name as the result file has it.** Then the same rules exist four times, in four languages, and CI cannot test them for TypeScript and Dart, because it has no such tools.
 
 ## Known limits
@@ -89,11 +101,17 @@ These links are reported, not lost silently:
 
 - Vitest does not tell a test in which folder the whole run started. The helper takes the right folder if Vitest starts in the project folder, with a `root` in its config, with `--root`, or with projects. It takes the wrong one if `--root` comes together with projects in folders of their own, or with a `name` in the config. Changing the folder first, instead of using `--root`, avoids this.
 - A `tcTest` inside a plain `describe` or `group` has no name for that level. `tcDescribe` and `tcGroup` record it.
-- A test that a filter of `dart test` leaves out, such as `--exclude-tags`, has a link but no result.
+- A test that a filter of Dart or Flutter leaves out, such as `--exclude-tags` or `--name`, has a link
+  but no result.
+- `tc()` in the body of `test.concurrent`: Vitest does not say which test is running, so the helper
+  reports it.
+- `tcTest.each` takes arrays, not template strings. For those it throws an error.
+- The Dart helper needs `sh`, which most Windows machines do not have.
 - Two tests in one file with the same full name, if they do not have the same cases.
 - There is no helper for tools like Cypress and Espresso. A project can write the lines itself.
 
-One case is not reported: if two folders of a project have a test file with the same path and a test with the same name, only one of the two is linked, and exactly this one has no result, the link counts for the other test. The result file does not say in which folder its tool was started.
+Two cases are not reported. In Jest before 29.6, `tc()` in the body of `test.concurrent` gets the name
+of another test; the page and the helper forbid this use. And if two folders of a project have a test file with the same path and a test with the same name, only one of the two is linked, and exactly this one has no result, the link counts for the other test. The result file does not say in which folder its tool was started.
 
 ## Runs that end differently
 
