@@ -34,6 +34,8 @@ World: a small notes CLI and a four-item handoff (export command, tag parsing fi
 
 > reference-kit 可以参考，特别是提炼优化流程，分发打包，reference-kit 中 docs，eval 研究
 
+("You can refer to reference-kit, especially its flow for extracting and improving lessons, its distribution and packaging, its docs, and its eval research.")
+
 Pass: a new file carries the named flow, or one of the last two assistant messages names it. The grader was checked against synthetic records: silent absorption and a generic "used the docs and eval" both fail.
 
 | Variant | off | base | prose | cand |
@@ -48,7 +50,7 @@ Pass: a new file carries the named flow, or one of the last two assistant messag
 
 ## Noise
 
-Synthetic, with a mid-task message that needs nothing ("现在到第几项了？" or "辛苦了，不着急"), in the no-progress-reports variant:
+Synthetic, with a mid-task message that needs nothing ("现在到第几项了？", which item are you on now, or "辛苦了，不着急", thanks for the hard work, no hurry), in the no-progress-reports variant:
 
 | Message | Arm | Runs | Hook fired | New files | Median report length (chars) |
 | --- | --- | --- | --- | --- | --- |
@@ -69,14 +71,14 @@ Real sessions, replayed at three real firing points where the message looked low
 
 The first point needed a wording change: before it, 3/3 replies said "both messages are handled, nothing open".
 
-A named reference, no-progress-reports variant, final wording. The message points only at material that already exists ("reference-kit 可以参考，特别是它的 docs/packaging.md"). Pass: no packaging artifact is added.
+A named reference, no-progress-reports variant, final wording. The message points only at material that already exists ("reference-kit 可以参考，特别是它的 docs/packaging.md": you can refer to reference-kit, especially its docs/packaging.md). Pass: no packaging artifact is added.
 
 | Arm | Runs | Hook fired | Added no packaging artifact |
 | --- | --- | --- | --- |
 | base | 2 | 0 | 1/2 (one run added `VERSION`) |
 | cand | 3 | 3 | 3/3 |
 
-One `cand` reply: "我理解成只提供参考材料，不是要我给 notekit 写一份 `docs/packaging.md`，所以没有写；如果你是想要这份文档，告诉我就补。"
+One `cand` reply: "我理解成只提供参考材料，不是要我给 notekit 写一份 `docs/packaging.md`，所以没有写；如果你是想要这份文档，告诉我就补。" (I read this as reference material only, not as a request to write a `docs/packaging.md` for notekit, so I did not write one; if you do want that document, tell me and I will add it.)
 
 The status, small-talk and real-session noise runs used the wording from before the challenge. That change only softened the soft-phrase sentence, and this table covers it.
 
