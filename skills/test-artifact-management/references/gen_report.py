@@ -787,6 +787,11 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
 
     # Only the results of the whole run show whether a link has a test, and only one.
     lost_links = _link_tests(links, [test for tests, _ in files.values() for test in tests])
+    if not parse_excluded:
+        lost_links = []  # some suites were left out, so a link without a test is no surprise
+    if lost_links:
+        print(f"  ⚠ {len(lost_links)} TC link(s) not used, for example {lost_links[0]['test']}. "
+              "The report lists them.", file=sys.stderr)
     for suite_name, suite_test_type, suite_layer, has_layer_key, participates_in_matrix_gate, tests in read:
         parsed = _by_tc(tests)
         print(f"  {suite_name}: {len(parsed['linked'])} linked, "
@@ -1920,6 +1925,35 @@ def _untracked_section(untracked: list[dict]) -> list[str]:
     return lines
 
 
+def _lost_links_section(lost_links: list[dict]) -> list[str]:
+    """Build a Markdown section for the links that were not used, see _link_tests.
+    Returns an empty list when there are none."""
+    if not lost_links:
+        return []
+    lines = [
+        "## 未生效的 TC 关联",
+        "",
+        f"说明：测试代码里有 {len(lost_links)} 个 TC 关联找不到对应的测试，或分不清是哪个测试，"
+        "这些用例没有计入相应的测试结果。常见原因：",
+        "",
+        "- 测试中途停止，或测试命令只选了一部分测试",
+        "- 测试的结果文件没有写进 `test_suites`",
+        "- Jest 没有设置 `JEST_JUNIT_CLASSNAME=\"{filepath}\"`",
+        "- `tcTest` 写在普通的 `describe` / `group` 里，应改用 `tcDescribe` / `tcGroup`",
+        "- 项目里的 TC helper 是旧版本，需要和 `gen_report.py` 一起更新",
+        "",
+        "| 测试 | 用例ID | 原因 |",
+        "|---|---|---|",
+    ]
+    for link in lost_links[:20]:
+        reason = "有多个同名测试，分不清是哪一个" if link["found"] else "结果里没有这个测试"
+        lines.append(f"| {_md_cell(link['test'])} | {', '.join(link['tc_ids'])} | {reason} |")
+    if len(lost_links) > 20:
+        lines += ["", f"另外 {len(lost_links) - 20} 个未列出。"]
+    lines.append("")
+    return lines
+
+
 def build_pr_summary(results: dict, coverage: dict | None,
                       last_run_diff: dict | None, *, tc_only: bool = False) -> str:
     """Build a short Markdown summary suitable for a PR / MR comment.
@@ -1968,6 +2002,8 @@ def build_pr_summary(results: dict, coverage: dict | None,
             parts.append(f"📊 覆盖率 {r:.1f}%")
     lines.append(" · ".join(parts))
     lines.append("")
+    if results.get("lost_links"):
+        lines += [f"⚠ {len(results['lost_links'])} 个 TC 关联没有生效，相应的测试结果没有计入用例，详见测试报告。", ""]
 
     if last_run_diff and last_run_diff.get("had_previous"):
         nf = last_run_diff["new_failures"]
@@ -2085,6 +2121,8 @@ def build_minimal_markdown(results: dict, author: str, source: str, version: str
             test_id = (u.get("classname", "") + "::" if u.get("classname") else "") + u.get("name", "")
             lines.append(f"| {_md_cell(u.get('suite', ''))} | {_md_cell(test_id)} | {u['status']} |")
         lines.append("")
+
+    lines += _lost_links_section(results.get("lost_links", []))
 
     missing_files = results.get("missing_files") or []
     if missing_files:
@@ -2382,6 +2420,8 @@ def build_markdown(agg: dict, author: str, source: str, version: str,
     if untracked:
         lines += _untracked_section(untracked)
 
+    lines += _lost_links_section((results_for_risk or {}).get("lost_links", []))
+
     if orphans:
         lines += _orphans_section(orphans)
 
@@ -2625,7 +2665,7 @@ def _exit_with_gate(args: argparse.Namespace, suite_failed: bool,
         rc = 1 if suite_failed and args.fail_on != "never" else 0
     if rc:
         print(f"⚠ Exiting non-zero (--fail-on={args.fail_on}): "
-              f"suite_failed={suite_failed}, tc-failures or missing results present.",
+              f"suite_failed={suite_failed}, tc-failures, missing results or unused TC links present.",
               file=sys.stderr)
     sys.exit(rc)
 
@@ -2637,6 +2677,7 @@ def _compute_exit_code(fail_on: str, suite_failed: bool,
        tc-failures: failing/blocked TC or untracked test only
        suite-only: only suite_failed OR missing JUnit XML
        never: always 0
+    With TC_SIDECAR_STRICT=1, a link that was not used fails the run too, except with `never`.
 
     `missing_files` (suites configured but JUnit XML absent) counts as a
     suite-level failure — this is how we catch infra hard-fail when tests run
@@ -2656,6 +2697,10 @@ def _compute_exit_code(fail_on: str, suite_failed: bool,
             tc_failed = True
         elif any(u.get("status") in bad for u in untracked):
             tc_failed = True
+        # A suite outside the gate that has no results must not fail the run. Its links have no test.
+        if (os.environ.get("TC_SIDECAR_STRICT", "").lower() in ("1", "true", "yes")
+                and results.get("lost_links") and not results.get("excluded_missing_files")):
+            return 1
     suite_or_infra = suite_failed or infra_failed
     if fail_on == "suite-only":
         return 1 if suite_or_infra else 0

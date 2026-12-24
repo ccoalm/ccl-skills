@@ -2034,7 +2034,7 @@ def test_collect_results_manual_layer_is_not_unlabeled_evidence(tmp_path, monkey
 
 def test_collect_results_tracks_test_type_breakdown(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "m::t_api", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "svc::t_api", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     api = tmp_path / "api.xml"
     api.write_text(
@@ -2056,7 +2056,8 @@ def test_collect_results_tracks_test_type_breakdown(tmp_path, monkeypatch):
 
 def test_collect_results_conflicting_test_types_are_not_normal_buckets(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "m::t_shared", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "svc::t_shared", "tc_ids": ["TC-SY-001"]}\n'
+                       '{"test": "web::t_shared", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     api = tmp_path / "api.xml"
     api.write_text('<testsuite name="api"><testcase classname="svc" name="t_shared"/></testsuite>')
@@ -3175,6 +3176,65 @@ def test_matrix_check_does_not_replace_the_last_run(tmp_path):
     project.sh("make report-run")
     # C failed in the last run too. The check in between looked only at the unit suite.
     assert "状态与上次完全一致" in project.report()
+
+
+# ── Links that were not used ──────────────────────────────────────────────────
+
+def _lose_a_link(project, tc):
+    """The next run also records a link of a test that gets no result."""
+    with (project.tmp / "tc-map.jsonl").open("a", encoding="utf-8") as links:
+        links.write(json.dumps({"test": "web::gone", "tc_ids": [tc]}) + "\n")
+
+
+@pytest.mark.parametrize("bitable", [True, False])
+def test_lost_link_is_reported_and_fails_only_a_strict_run(bitable, tmp_path):
+    project = _Project(tmp_path, bitable)
+    project.set_outcomes({"unit": {A: True}})
+    for lost in (False, True):
+        if lost:
+            _lose_a_link(project, B)
+        done = project.sh("make report-run")
+        assert done.returncode == 0
+        assert ("web::gone" in done.stderr) == lost
+        report = project.report() if bitable else done.stdout
+        assert (f"| web::gone | {B} | 结果里没有这个测试 |" in report) == lost
+        assert sum("TC 关联" in line for line in project.comment().splitlines()) == lost
+        assert (project.sh("make report-run", TC_SIDECAR_STRICT="1").returncode != 0) == lost
+
+
+@pytest.mark.parametrize("strict, fail_on, outside_the_gate, expected", [
+    ("1", "any", [], 1), ("true", "tc-failures", [], 1), ("yes", "suite-only", [], 1),
+    ("", "any", [], 0), ("0", "any", [], 0), ("1", "never", [], 0),
+    ("1", "any", ["device.xml"], 0),  # its links have no test, and it must not decide whether the run passes
+])
+def test_compute_exit_code_of_a_run_that_lost_a_link(strict, fail_on, outside_the_gate, expected, monkeypatch):
+    monkeypatch.setenv("TC_SIDECAR_STRICT", strict)
+    results = {"linked": {A: "通过"}, "untracked": [], "missing_files": [], "excluded_missing_files": outside_the_gate,
+               "lost_links": [{"test": "web::gone", "tc_ids": [B], "found": 0}]}
+    assert g._compute_exit_code(fail_on, False, results) == expected
+
+
+def test_matrix_check_does_not_call_the_links_of_suites_that_it_leaves_out_lost(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"layer": "e2e", "matrix_gate": False})
+    (project.unit / "matrix.md").write_text(
+        f"| 模块 | unit | contract | integration | e2e | manual | blocked |\n|---|---|---|---|---|---|---|\n"
+        f"| web | {A} | — | — | — | {B}, {C} | — |\n", encoding="utf-8")
+    project.set_outcomes({"unit": {A: True}})
+    _lose_a_link(project, C)
+    done = project.sh("make report-validate-matrix-gate MATRIX=matrix.md", TC_SIDECAR_STRICT="1")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "web::gone" not in done.stderr
+
+
+def test_lost_links_section_gives_the_reason_and_shortens_a_long_list():
+    lost = [{"test": f"a.test.ts::row {i}", "tc_ids": [A, B], "found": i % 2} for i in range(25)]
+    section = "\n".join(g._lost_links_section(lost))
+    assert "25 个 TC 关联" in section
+    assert f"| a.test.ts::row 0 | {A}, {B} | 结果里没有这个测试 |" in section
+    assert f"| a.test.ts::row 1 | {A}, {B} | 有多个同名测试，分不清是哪一个 |" in section
+    assert section.count("a.test.ts::") == 20
+    assert "另外 5 个" in section
 
 
 # ── Links of tests that do not run in the folder of the unit ──────────────────
