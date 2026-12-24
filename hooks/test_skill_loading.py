@@ -1414,15 +1414,15 @@ class RestoredSkillTests(HookFixture):
         self.assertEqual(self.decision(result), 'deny')
         return result['hookSpecificOutput']['permissionDecisionReason']
 
-    def assert_passes(self, payload, hook='owner-dispatch-guard.sh'):
-        result = self.run_hook(payload, hook)
-        self.assertIsNone(self.decision(result))
-        # A check that fails lets the call through as well. It says so, or it crashes, and
-        # then only its own exit code shows it: the wrapper drops that.
-        self.assertNotIn('systemMessage', result)
-        direct = subprocess.run(['python3', str(ROOT / 'hooks/skill-loading.py')], input=json.dumps(payload),
+    def assert_passes(self, payload):
+        # Asks the check itself: when it crashes, the wrappers let the call through and drop the error.
+        result = subprocess.run(['python3', str(ROOT / 'hooks/skill-loading.py')], input=json.dumps(payload),
                                 text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10)
-        self.assertEqual((direct.returncode, direct.stderr), (0, ''))
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        answer = json.loads(result.stdout) if result.stdout else {}
+        self.assertIsNone(self.decision(answer))
+        # A check that could not decide lets the call through as well, but says so.
+        self.assertNotIn('systemMessage', answer)
 
     def test_a_skill_put_back_in_full_lets_the_first_edit_through(self):
         for session in ('without-saved-position', 'synthetic'):
@@ -1439,7 +1439,7 @@ class RestoredSkillTests(HookFixture):
     def test_a_skill_put_back_in_full_lets_a_shell_write_and_a_helper_through(self):
         self.append(self.COMPACTED, self.restored(self.GO, self.DELEGATION))
         self.assert_passes(self.shell())
-        self.assert_passes(self.dispatch(), 'guard-delegation-owner.sh')
+        self.assert_passes(self.dispatch())
         self.assertEqual(self.attempts(), 0)
 
     def test_a_text_the_host_cut_does_not_count(self):
@@ -1452,8 +1452,9 @@ class RestoredSkillTests(HookFixture):
 
     def test_a_name_counts_as_it_does_in_a_skill_call(self):
         # A skill installed on its own has no prefix. A skill of another plugin has a different one.
+        # The check before the first helper agent takes only the name with our prefix.
         for name, counts in ((self.PYTHON.upper(), True), ('python-service-dev', True),
-                             ('other:python-service-dev', False)):
+                             ('other:python-service-dev', False), ('multi-agent-delegation', False)):
             for way in ('called', 'put-back'):
                 with self.subTest(name=name, way=way):
                     self.log.write_text('')
@@ -1462,8 +1463,12 @@ class RestoredSkillTests(HookFixture):
                         self.skill_loaded(name, 'load')
                     else:
                         self.append(self.restored(name))
-                    check = self.assert_passes if counts else self.assert_stopped
-                    check(self.edit('a.py', session=name + way))
+                    if name == 'multi-agent-delegation':
+                        self.assert_stopped(dict(self.dispatch(), session_id=way), 'guard-delegation-owner.sh')
+                    elif counts:
+                        self.assert_passes(self.edit('a.py', session=name + way))
+                    else:
+                        self.assert_stopped(self.edit('a.py', session=name + way))
 
     def test_only_the_last_line_marks_a_cut(self):
         # Arguments of the call follow the skill's text and may quote the host's words.
