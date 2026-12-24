@@ -9,6 +9,9 @@ Rules:
 - Do not collapse failed, skipped, blocked, unlinked, and deprecated cases into
   one status.
 - Keep helpers dependency-light and portable across target repos.
+- All helpers must find the sidecar by the same rule: a relative path starts in the
+  nearest folder that has `test/.report-config.json`, going up from the folder in
+  which the tests start. Change that rule in all of them, or in none.
 - Add focused tests for marker parsing or report-shape changes.
 - Target repos copy `tc.ts` into their own source, so it must pass a strict
   consumer type-check: `strict`, `noUncheckedIndexedAccess`,

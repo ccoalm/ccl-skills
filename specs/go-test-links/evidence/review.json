@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve environment TC_SIDECAR and unset it cleanly in the special-case Makefile rule",
+      "file": "skills/test-artifact-management/references/tc-marker-conventions.md",
+      "line": 314,
+      "body": "`tc-marker-conventions.md:314` instructs units whose config is not at `test/.report-config.json` or that run tests outside their folder to set `TC_SIDECAR := $(CURDIR)/test/results/tc-map.jsonl`, which unconditionally overwrites any `TC_SIDECAR` from the environment (unlike the main template's `$(or $(TC_SIDECAR),...)`). If CI or a caller sets `TC_SIDECAR=test/results/custom.jsonl` per lines 304-307 (or inherits a CI/runner variable), `make report-run` writes and reads `<unit>/test/results/tc-map.jsonl` while the standalone `--pr-summary` step reads `test/results/custom.jsonl`, finds no sidecar, and reports every test as untracked with an incomplete vs-last-run diff. In addition, line 317 tells such a Makefile to invoke another unit with `TC_SIDECAR= $(MAKE) -C ../app test` (\"an empty value, which counts as none\"), which exports a defined-but-empty `TC_SIDECAR` instead of unsetting it; if `../app/Makefile` still uses `TC_SIDECAR ?= test/results/tc-map.jsonl`, GNU Make's `?=` does not override an empty environment variable, leaving `$(TC_SIDECAR)` empty so `clean-results` fails to delete `../app/test/results/tc-map.jsonl` while the updated helpers keep appending to it (and any target that starts another unit without clearing `TC_SIDECAR`, such as `cd ../app && python test/scripts/gen_report.py --run-tests`, still leaks the outer unit's absolute path via the global `export TC_SIDECAR`)."
+    },
+    {
+      "severity": "P2",
+      "title": "Add upgrade rows for TC_SIDECAR ?= and unquoted rm -f $(TC_SIDECAR) to When to Apply",
+      "file": "skills/test-artifact-management/references/makefile-template.md",
+      "line": 97,
+      "body": "`ci_templates/README.md:155` states that the \"When to Apply\" table in `makefile-template.md:93-102` lists what an older Makefile can lack and instructs upgraders to follow every matching row, while the table ends with `Makefile is fully up to date | No action`. Because the table has no row for replacing an older Makefile's `TC_SIDECAR ?= test/results/tc-map.jsonl` with `TC_SIDECAR := $(or $(TC_SIDECAR),test/results/tc-map.jsonl)` or quoting `rm -f \"$(TC_SIDECAR)\"`, an existing project following the upgrade steps leaves both unchanged. When that unit later runs with an empty `TC_SIDECAR=\"\"` (for example from `TC_SIDECAR= $(MAKE) -C ../app test` in `tc-marker-conventions.md:317` or a CI environment variable), `?=` leaves `TC_SIDECAR` empty and `clean-results` runs `rm -f  <result-files>` without deleting `test/results/tc-map.jsonl`, so removed TC IDs and deleted tests remain linked forever. Likewise, if that Makefile adopts `TC_SIDECAR := $(CURDIR)/test/results/tc-map.jsonl` per `tc-marker-conventions.md:314` in a checkout path containing spaces, unquoted `rm -f $(TC_SIDECAR)` splits the path on whitespace, leaves `tc-map.jsonl` undeleted, and calls `rm -f` on split path fragments."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "cd00cb01c5ab4f78b2d4632c004838ea3dc052e4",
+  "head": "b93a551e65d449314cd26ae46f0181a0966ad2d4",
+  "candidate_digest": "11c8451248eab3e8b9c41126a318e1e25a77b55ca1d2cf0a7a089a2d4bbb35c6",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "473ea4c47fe32a0a5fe813dd8b40d6e9b3e9368752a56d62ebb1fa69ca9951d2",
+  "elapsed_seconds": 523.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 523.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T14:59:03+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T145903Z-review-2735414.txt"
+}

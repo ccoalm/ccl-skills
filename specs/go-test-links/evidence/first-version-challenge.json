@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Scope TC_SIDECAR export so outer units do not corrupt child units",
+      "file": "skills/test-artifact-management/references/makefile-template.md",
+      "line": 191,
+      "body": "`makefile-template.md:191-192` still sets `TC_SIDECAR := $(CURDIR)/test/results/tc-map.jsonl` with a global `export TC_SIDECAR`, and `makefile-template.md` itself (the reference `SKILL.md` directs agents to apply) never warns about chained units. If an updated outer unit invokes an un-updated child unit (`TC_SIDECAR ?= test/results/tc-map.jsonl`) via `$(MAKE) -C <child> test`, the child inherits the outer unit's absolute path, deletes the outer unit's `tc-map.jsonl` in `clean-results` (or splits on whitespace in old unquoted `rm -f $(TC_SIDECAR)` and deletes wrong paths when the workspace path contains spaces), and writes its links into the outer unit's file while leaving its own sidecar missing. Even when all files are fully updated, if an outer Makefile target invokes another unit without `make` (for example `cd <child> && python test/scripts/gen_report.py --run-tests`) or via a child Makefile that omits `TC_SIDECAR`, the global export still leaks the outer unit's absolute path into the child (whereas the previous relative path resolved inside `<child>`), causing the child to append to and read the outer unit's sidecar."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep TC_SIDECAR aligned between make report-run and CI --pr-summary steps",
+      "file": "specs/go-test-links/plan.md",
+      "line": 25,
+      "body": "`specs/go-test-links/plan.md:25` claims the three CI templates need no change because their PR/MR comment command calls `gen_report.py` without `make` and therefore reads the default path matching the Makefile template. In fact, `make report-run` now ignores environment `TC_SIDECAR` (due to `:=`), whereas all three CI templates (`github-actions.yml:101`, `gitlab-ci.yml:62`, `jenkins.Jenkinsfile:94`) invoke `python test/scripts/gen_report.py --pr-summary` directly and therefore still obey environment `TC_SIDECAR`. If `TC_SIDECAR` is configured outside the CI file itself—such as in GitLab CI/CD project or group variables, GitHub repository variables, Jenkins global environment, or a shared shell runner left over from an older `?=` setup—`ci_templates/README.md:164` (\"if `TC_SIDECAR` is set there, remove it\") does not catch it: `make report-run` ignores the variable and writes `<unit>/test/results/tc-map.jsonl`, while `--pr-summary` reads the environment path, misses the sidecar, and posts a PR/MR comment showing `通过 0 / 总 0` (in Bitable mode) and unlinked failures."
+    },
+    {
+      "severity": "P2",
+      "title": "Fix Go path and quoting hazards in the upgrade checklist",
+      "file": "skills/test-artifact-management/references/ci_templates/README.md",
+      "line": 164,
+      "body": "Step 3 (`ci_templates/README.md:164-166`) tells projects that want a custom sidecar path to keep `TC_SIDECAR` in the CI file \"and then set the same path in the Makefile\" without warning that the Makefile value must be absolute and that `$(CURDIR)` is Make-only syntax. An existing CI file with a relative `TC_SIDECAR` (as pre-change docs recommended) followed literally into `TC_SIDECAR := <relative>` makes every Go test fail under `TC_SIDECAR_STRICT=1`, while copying `$(CURDIR)/...` from the Makefile into the CI file fails to expand in GitHub Actions `env:` (or triggers shell command substitution for `CURDIR`), breaking `--pr-summary`. In addition, Step 2's bulleted minimum (`ci_templates/README.md:155-158`) switches `TC_SIDECAR` to `$(CURDIR)/test/results/tc-map.jsonl` without mentioning quoting `rm -f \"$(TC_SIDECAR)\"`, so an older Makefile copied from the previous template (which had unquoted `rm -f $(TC_SIDECAR)`) leaves stale sidecar entries behind and runs `rm -f` on whitespace-split path fragments whenever the checkout or Jenkins workspace path contains spaces."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid crashing run_pytestless.py when Go is unavailable",
+      "file": "skills/test-artifact-management/references/test_gen_report.py",
+      "line": 3135,
+      "body": "`_GoProject.__init__` calls `pytest.skip(\"needs Go\")` when `shutil.which(\"go\")` is `None` outside CI, and `specs/go-test-links/plan.md:69` and \u0060specs/go-test-links/evidence/validation.md:89,133\u0060 state that all tests pass under `run_pytestless.py` and skip outside CI when Go is missing. However, `run_pytestless.py:130-135` (`install_pytest_stub`) only defines `pytest.mark`, `pytest.raises`, and `pytest.param`—not `pytest.skip`—and `run_pytestless.py:main()` has no runtime skip-exception handler. Running `python3 skills/test-artifact-management/references/run_pytestless.py skills/test-artifact-management/references/test_gen_report.py` outside CI on a machine without `go` installed raises `AttributeError: module 'pytest' has no attribute 'skip'` and fails all 13 `_GoProject` test cases instead of skipping them."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "8afd5145ed81151430e471044e5cbc31fffadf12",
+  "head": "125577be98f59c2f576bb765f5c41c2157c92438",
+  "candidate_digest": "45c5a3670d0df03ca23873fee9a00456c3e77326d93f1d2c380dcd5762c2b969",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "b81401abfc5a04fae728a5e01508c5323e78f5bb59152e1f6c9b22457c02010d",
+  "elapsed_seconds": 433.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 433.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T13:46:37+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T134637Z-challenge-602123.txt"
+}

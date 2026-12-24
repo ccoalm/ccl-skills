@@ -6566,7 +6566,10 @@ command = "ambient-hook"
                         "    int(signum)",
                         "    for signum in signal.pthread_sigmask(signal.SIG_BLOCK, [])",
                         ")",
-                        "Path(sys.argv[1]).write_text(str(blocked), encoding='utf-8')",
+                        # The driver signals as soon as the file exists, so it appears complete.
+                        "partial = Path(sys.argv[1] + '.tmp')",
+                        "partial.write_text(str(blocked), encoding='utf-8')",
+                        "partial.replace(sys.argv[1])",
                         "time.sleep(30)",
                     )
                 ),

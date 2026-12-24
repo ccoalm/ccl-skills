@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Specify unit directory for Jenkins `rm -rf test/results` in the upgrade guide",
+      "file": "skills/test-artifact-management/references/ci_templates/README.md",
+      "line": 159,
+      "body": "Step 3 instructs projects updating older Jenkins files to add `rm -rf test/results` at the start of the setup stage without mentioning `dir(\"${UNIT}\")` (or `rm -rf \"${UNIT}/test/results\"`). In `jenkins.Jenkinsfile`, `Setup` wraps its steps in `dir(\"${UNIT}\")` solely for this relative path (the other commands in `Setup`, `npm i -g` and `lark-cli config init`, are global, and `Restore last-run snapshot` right below runs at workspace root). Because this review has no shell or git history access, I could not confirm whether older copies of `jenkins.Jenkinsfile` omitted `dir(\"${UNIT}\")` in `Setup`, but in any multi-unit Jenkinsfile (`UNIT` set to a subdirectory like `web`) where `Setup` runs in `${WORKSPACE}`, following the README literally deletes `${WORKSPACE}/test/results` instead of `${WORKSPACE}/${UNIT}/test/results`, leaving stale XML in `${UNIT}/test/results` to be reported when a subsequent build fails before `make report-run`."
+    },
+    {
+      "severity": "P2",
+      "title": "Cover `report-run: test` and missing `TC_SIDECAR` in the README Makefile upgrade step",
+      "file": "skills/test-artifact-management/references/ci_templates/README.md",
+      "line": 151,
+      "body": "Step 2 tells projects updating older copies only to add `clean-results` from `../makefile-template.md`, list their result files, and make `clean-results` the first prerequisite of `test` and a prerequisite of `report-run`. For older Makefiles in two states explicitly handled by `makefile-template.md`'s \"When to Apply\" table, following step 2 leaves the project broken: a Makefile that still has `report-run: test` becomes `report-run: clean-results test`, which still aborts on test failure before `gen_report.py` runs (skipping Bitable sync, Feishu publishing, and `last-run.json` saving on red CI); and a Makefile without `TC_SIDECAR ?= test/results/tc-map.jsonl` expands `rm -f $(TC_SIDECAR) <result-files>` with an empty `$(TC_SIDECAR)`, never deleting `test/results/tc-map.jsonl` so removed TC IDs stay linked."
+    },
+    {
+      "severity": "P2",
+      "title": "Clean up `pr-summary.md` in `jenkins.Jenkinsfile` on reused workspaces",
+      "file": "skills/test-artifact-management/references/ci_templates/jenkins.Jenkinsfile",
+      "line": 97,
+      "body": "Moving `pr-summary.md` from `/tmp/pr-summary.md` to `${WORKSPACE}/${UNIT}/pr-summary.md` writes an untracked, non-gitignored file (`.gitignore` only ignores `test/results/`) directly into the unit directory. Unlike GitHub Actions (fresh runner) and GitLab CI (`git clean -ffdx` by default), Jenkins reuses the workspace across builds, which is why `Setup` runs `rm -rf test/results`. Because neither `Setup` nor `post` deletes `pr-summary.md`, Build 1 leaves `${UNIT}/pr-summary.md` in the working tree during Build 2's `Test + Report` stage, breaking any project test or linter that checks for a clean git worktree or scans `*.md` files."
+    },
+    {
+      "severity": "P2",
+      "title": "Record only the initial cwd in `MonkeyPatch.chdir` and undo monkeypatches before removing `tmp_path`",
+      "file": "skills/test-artifact-management/references/run_pytestless.py",
+      "line": 200,
+      "body": "`MonkeyPatch.chdir` appends a separate `os.chdir(old)` callback on every call, and `call_test` runs fixture cleanups in reverse parameter order. If a test takes `(monkeypatch, tmp_path)` and calls `monkeypatch.chdir(sub1)` then `monkeypatch.chdir(sub2)` under `tmp_path` (or even with `(tmp_path, monkeypatch)` deletes `sub1` before returning), `tmp.cleanup()` or the test deletes `sub1` before `mp.undo()` runs `os.chdir(sub1)`, raising `FileNotFoundError` in teardown, aborting restoration of the original cwd, and leaving the process in a deleted directory so subsequent tests fail (real pytest records the initial cwd once and restores directly to it). Even with a single `monkeypatch.chdir(tmp_path)` and parameter order `(monkeypatch, tmp_path)`, `tmp.cleanup()` deletes `tmp_path` before `mp.undo()` leaves it, failing on platforms that forbid deleting an in-use directory and breaking `os.getcwd()` for any undo callback registered after `chdir`; `test_runner_without_pytest_returns_to_the_folder_it_came_from` only tests a single `chdir` with `(tmp_path, monkeypatch)` and does not catch this."
+    },
+    {
+      "severity": "P3",
+      "title": "Validate suite commands before deleting existing result files in `--run-tests`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 2741,
+      "body": "A project's `test/.report-config.json` can include a suite that runs separately (such as a `matrix_gate: false` device suite) without a `command` field. If `gen_report.py --run-tests` is invoked on such a config, `_delete_old_results(suites)` unlinks that suite's `results_file` and `coverage_file` before `run_suite` crashes with an unhandled `KeyError: 'command'`, deleting still-needed results from the separate run before failing on the missing `command`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "83064e08c7330fc311b4fb817082349b4a0393ac",
+  "head": "33d804fff06552ea11993eb8905be011bb791214",
+  "candidate_digest": "96b148ccb8350b5637c931f4204f571e283db7969e29443595f2338de79d5183",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "6963cb5b5d0161f52f4672f9a904a08db4c958d5b93d48b645964702438305ca",
+  "elapsed_seconds": 649.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 648.9,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T12:08:18+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T120818Z-review-1718039.txt"
+}

@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve `last-run.json` when no configured suite produces XML even if all suites set `matrix_gate: false`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 2540,
+      "body": "When a unit configures only `matrix_gate: false` suites (such as a `device` or slow `e2e` unit, as in `test_github_job_does_not_save_a_snapshot_that_it_never_restored`), `collect_results` places missing XML only in `excluded_missing_files` and leaves `missing_files` empty with `parsed_suites == 0`. If Run 2 fails before tests execute—`Install dependencies` (`npm ci`) failing after `Restore last-run snapshot` on GitHub Actions (where `steps.last_run.outcome == 'success'`), `before_script` or `npm ci` failing on GitLab CI, `Setup` or `npm ci` failing on Jenkins, or a suite crashing locally before writing XML—the always-run `--pr-summary` step (or `make report-run`) passes `_exit_with_gate`'s `if missing:` check and overwrites `last-run.json` with `linked: {}`, which all three templates then persist (`actions/cache/save@v4`, `cache: when: always`, `archiveArtifacts` + `lastWithArtifacts()`). On Run 3, `diff_vs_last_run` sees an empty `prev_linked` (`had_previous: False`) and misses all new failures; locally (or on CI systems outside `_CI_RUN_VARS`), Run 2's own `make pr-summary` after `make report-run` also computes `run: []`, fails to match `set([]) & set([])` in `load_last_run`, reads `linked: {}` instead of `previous`, and drops both `⚠ 与上次运行的对比不完整` and `另有 N 个不计入门禁的套件未产出 XML`."
+    },
+    {
+      "severity": "P2",
+      "title": "Use nanosecond mtime and recognize remaining CI run IDs in `_run_names`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 316,
+      "body": "Outside GitHub Actions, GitLab CI, and Jenkins—including local runs and CircleCI, Buildkite, Azure Pipelines, and AWS CodeBuild (which `_CI_ENV_VARS` recognizes as CI)—`_run_names` identifies a run only by hashing `int(file.stat().st_mtime)` (whole-second precision) plus raw XML bytes. If a fast suite emitting byte-identical JUnit XML (for example, `jest-junit` default output without timestamps or fast tests with identical rounded `time`) runs twice within the same wall-clock second—Run 1 passes `{A, B}`, Run 2 fails `B` at `t=101.1s`, and Run 3 still fails `B` at `t=101.7s`—Run 3 computes the exact same SHA-256 hash as Run 2, so `load_last_run` compares Run 3 against Run 1 (`snap[\"previous\"]`) and falsely reports the old failure `B` as new again (and symmetrically repeats `🟢 本次修复` on consecutive passing runs within one second after a fix); `test_local_runs_with_the_same_results_are_different_runs` (`skills/test-artifact-management/references/test_gen_report.py:2859`) masks this because `_Project.set_outcomes` (`skills/test-artifact-management/references/test_gen_report.py:2586`) forces `os.utime` forward by 60 seconds per run."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve existing run names when updating the same run's snapshot in `save_last_run`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 362,
+      "body": "When `make report-run` runs with CI variables (saving `run: [\"GITHUB_RUN_ID=2\", H_2_1]`, `linked: {A: 通过, B: 失败}`, `previous: Run 1`) and a second command in the same run (`--pr-summary`) runs without CI variables—for example in a container that omits CI env vars, the scenario explicitly supported by `_run_names` and `test_report_and_comment_belong_together_when_only_one_of_them_sees_the_ci` (`skills/test-artifact-management/references/test_gen_report.py:2869`)—`load_last_run` matches `H_2_1`, but `_exit_with_gate` then calls `save_last_run` with `run=[H_2_1]`, which replaces `snap[\"run\"]` with `[H_2_1]` and erases `\"GITHUB_RUN_ID=2\"` from `last-run.json`. When that CI run is subsequently retried (`attempt=2`) and produces fresh XML (`H_2_2`), `load_last_run` finds no overlap between `[\"GITHUB_RUN_ID=2\", H_2_2]` and `[H_2_1]`, compares attempt 2 against attempt 1 instead of Run 1, and falsely prints `✅ 相比上次运行，无新增失败或修复。` if `B` still fails or `🟢 本次修复` if `B` passes on retry."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "26ef6d36c4ec7b68134dd8bff850f03676aaed26",
+  "head": "a37e688415ca02f36be9326a0da4c15fc461cd71",
+  "candidate_digest": "ef4418b7a3dff2f59692f4303240b11043c4c5a0a8ee52eb6f99d1002238cea5",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "6d7d50fc72f6e89cff3787f617afe72c6e4e02e82555e886d70ebc092c08d771",
+  "elapsed_seconds": 482.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 482.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T10:50:50+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T105050Z-challenge-3692000.txt"
+}

@@ -153,49 +153,7 @@ addopts = ["-p", "tc"]
 > ⚠️ **Implicit contract**: `test_suites[].command` must write its JUnit XML to the path in `results_file`. The XML path produced by the `test` target in the Makefile must match it too. Otherwise `make report-run` reports an infrastructure failure (`基础设施失败`).
 > `test_suites[].layer` is used to validate the matrix, and `test_suites[].test_type` to group the report's statistics by how the tests run. Write both from the first version of the config, so you do not have to add them later.
 
-**Several stacks in one repository (Python + Go + TS in one unit)**: configure one suite per stack, and give each its own sidecar by pointing `TC_SIDECAR` to a different file. After the run, join the sidecars with cat for gen_report.py. Example:
-
-```json
-{
-  "test_suites": [
-    {
-      "name": "py-unit",
-      "layer": "unit",
-      "test_type": "api-automation",
-      "command": "TC_SIDECAR=test/results/tc-map.py.jsonl pytest tests/ --junit-xml=test/results/py.xml",
-      "results_file": "test/results/py.xml"
-    },
-    {
-      "name": "go-unit",
-      "layer": "unit",
-      "test_type": "api-automation",
-      "command": "mkdir -p test/results && TC_SIDECAR=test/results/tc-map.go.jsonl go test ./... -v 2>&1 | go-junit-report > test/results/go.xml",
-      "results_file": "test/results/go.xml"
-    },
-    {
-      "name": "ts-unit",
-      "layer": "unit",
-      "test_type": "ui-automation",
-      "command": "TC_SIDECAR=test/results/tc-map.ts.jsonl npx vitest run --reporter=junit --outputFile=test/results/ts.xml",
-      "results_file": "test/results/ts.xml"
-    }
-  ]
-}
-```
-
-Add a step to the Makefile that merges the sidecars (gen_report.py reads only one file):
-
-```makefile
-test:
-	mkdir -p test/results
-	rm -f test/results/tc-map.*.jsonl test/results/tc-map.jsonl
-	$(MAKE) test-py test-go test-ts
-	cat test/results/tc-map.*.jsonl > test/results/tc-map.jsonl
-
-test-py:  ; TC_SIDECAR=test/results/tc-map.py.jsonl pytest ...
-test-go:  ; TC_SIDECAR=test/results/tc-map.go.jsonl go test ...
-test-ts:  ; TC_SIDECAR=test/results/tc-map.ts.jsonl npx vitest run ...
-```
+**Several stacks in one unit** (Python + Go + TS): configure one suite per stack, and give each stack a target of its own in the Makefile. All stacks add their links to the same mapping file. The Makefile page has an [example](../skills/test-artifact-management/references/makefile-template.md#several-stacks-in-one-unit).
 
 **Several units in one repository** (a monorepo) work differently: each unit has its own config, Bitable and Feishu report. The root Makefile delegates with `$(MAKE) -C <unit> ...` and does not merge reports.
 
@@ -367,7 +325,7 @@ For **how to write e2e tests, what to assert, the smoke tests for each client, a
 make report-run
 ```
 
-It runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing).
+It deletes the results of the last run → runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing).
 
 ### 4.2 GitLab CI
 
@@ -525,7 +483,7 @@ A: `make report-init BITABLE_URL=...` only parses the URL and creates no fields.
 
 **Q: `make report-run` reports `基础设施失败` (infrastructure failure): N test suites produced no JUnit XML?**
 
-A: The XML path that the Makefile's `test` target writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
+A: The tests stopped before they wrote their results, for example because of a build error. The output of `make test` shows where. Or the XML path that the Makefile's `test` target writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
 
 **Q: Every test is reported as not linked to a TC?**
 
@@ -533,7 +491,9 @@ A: The mapping file could not be matched to the JUnit results. Check:
 - Python: does `pyproject.toml` have `addopts = ["-p", "tc"]`?
 - Go: with a wrapper, use `tc.MarkAt(t, n, ids...)`, where n = how many function layers you put between the test and `MarkAt` (one wrapper function → n=1; one more → n=2)
 - Vitest: you must use `createTcSuite(test, describe)` (pass describe), not only `createTcTest(test)`
-- All stacks: does the `test` target in the Makefile have `rm -f $(TC_SIDECAR)`? Stale entries from the last run keep this run from matching
+- Go, and tests that a command starts in a subfolder (`cd web && …`): is your helper the current one? Older copies wrote the links into the folder in which the tests ran. [How to update](../skills/test-artifact-management/references/ci_templates/README.md#updating-a-project-that-copied-these-files-earlier)
+- Is the config of the unit at `test/.report-config.json`? The helper looks for that file to find the folder of the unit. If yours is elsewhere, [set `TC_SIDECAR`](../skills/test-artifact-management/references/tc-marker-conventions.md#overriding-the-sidecar-path)
+- All stacks: does a command set a `TC_SIDECAR` of its own? The script reads only one mapping file, so all stacks must write to that one
 
 ### 6.3 Project structure
 

@@ -25,7 +25,7 @@ they come from the Bitable URL and are populated automatically via `--init`.
       "name": "Go service",
       "layer": "unit",
       "test_type": "api-automation",
-      "command": "go test ./... -coverprofile=test/results/go.cov -v 2>&1 | go-junit-report -set-exit-code > test/results/go.xml",
+      "command": "go test -count=1 ./... -coverprofile=test/results/go.cov -v 2>&1 | go-junit-report -set-exit-code > test/results/go.xml",
       "results_file": "test/results/go.xml"
     }
   ]
@@ -134,12 +134,16 @@ Recommended `test_type` values:
 | `llm-eval` | replay/eval/model/prompt/inference harness checks |
 | `manual-verification` | human-only evidence or manually executed acceptance |
 
-**vs-last-run delta**: after each non-dry-run, gen_report.py writes
-`test/results/last-run.json` (path overridable via `TC_LAST_RUN` env). On the
-next run, the report's "vs 上次跑" (vs last run) section lists 🔴 newly-failing / 🟢 fixed /
-status flips / no-longer-seen. The snapshot is gitignored. For CI cross-run
-persistence, use the cache action (GitHub Actions `actions/cache`, GitLab
-`cache:paths`) keyed by branch+unit so the diff survives ephemeral runners.
+**vs-last-run delta**: the report, `--pr-summary` and `--detect-orphans` write
+`test/results/last-run.json` when they finish (path overridable via `TC_LAST_RUN`
+env). They leave the file as it is with `--dry-run`, when a suite that counts toward
+the gate has no valid JUnit XML, or when the run has no results to compare and the
+file has some. The matrix check never writes it. On the next run, the report's
+"vs 上次跑" (vs last run) section lists 🔴 newly-failing / 🟢 fixed / status flips /
+no-longer-seen. The file also records which run wrote it, so that the report and the
+PR comment of one run are both compared with the run before. The snapshot is
+gitignored. For CI cross-run persistence, store the file after every run, failed or
+not, keyed by branch+unit; `ci_templates/` shows how.
 
 **TC ID linking**: see `tc-marker-conventions.md` for the helper files in `tc_helpers/`, their install and usage, multi-TC tests, CI integration and `TC_SIDECAR` overrides.
 
@@ -193,6 +197,15 @@ python test/scripts/gen_report.py --run-tests
 Defaults: `--config test/.report-config.json` (falls back to `.report-config.json`), author from `git config user.name`,
 source auto-detected as `本地` (local), version from `git describe --tags --always --dirty`.
 First run creates the Feishu doc and saves its URL into config. Subsequent runs replace in place.
+
+`--run-tests` first deletes the `results_file` and `coverage_file` of every suite. A suite that
+crashes is then reported without results, never with those of the last run. If something else
+wrote these files, such as an earlier CI stage, leave `--run-tests` out. The matrix gate
+moves the files away instead, as described above.
+
+`--run-tests` does not delete the sidecar. The matrix gate leaves out suites with
+`matrix_gate: false`, and the links of their tests must stay. A TC ID that you removed from
+a test therefore stays linked until the next `make test`.
 
 ### CI (GitHub Actions example)
 

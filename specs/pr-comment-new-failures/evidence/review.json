@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Account for `excluded_missing_files` in `build_pr_summary`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 1922,
+      "body": "When a project configures a suite with `matrix_gate: false` (such as a `device` or slow `e2e` suite), `collect_results` includes its passing/failing results in `results[\"linked\"]` and `last-run.json` when XML exists, but puts missing or corrupt XML for that suite only in `results[\"excluded_missing_files\"]`, leaving `results[\"missing_files\"]` empty. Because `build_pr_summary` only checks `missing_files`, a run where the `matrix_gate: false` suite fails to produce XML does not report `N 个未产出 XML 的套件` (contradicting `ci_templates/README.md`, which says the comment lists the number of suites without XML), and `_exit_with_gate` overwrites `last-run.json` without that suite's TCs. On the next run where that suite still produces no XML (or on any run where the suite only has untracked tests or was newly added), `missing_files`, `no_longer_seen`, `new_failures`, and `fixed` are all empty, so the PR comment falsely prints `✅ 相比上次运行，无新增失败或修复。`."
+    },
+    {
+      "severity": "P2",
+      "title": "Guard `Save last-run snapshot` against an empty `cache-primary-key`",
+      "file": "skills/test-artifact-management/references/ci_templates/github-actions.yml",
+      "line": 116,
+      "body": "`Save last-run snapshot` uses `if: always() && hashFiles('<unit>/test/results/last-run.json') != ''` and passes `key: ${{ steps.last_run.outputs.cache-primary-key }}`, without checking that `Restore last-run snapshot` actually ran and populated `cache-primary-key`. If an earlier step (such as `Install lark-cli + auth`) fails, `Restore last-run snapshot` is skipped so `cache-primary-key` is empty; on a reused self-hosted runner workspace where `<unit>/test/results/last-run.json` already exists, or in a unit with only `matrix_gate: false` suites (or empty `test_suites`) where the `if: always()` `Build PR comment summary` step still writes `last-run.json`, `actions/cache/save@v4` runs with an empty `key` and fails with a required-input error (not confirmed on live GitHub Actions because this review has no network or execution)."
+    },
+    {
+      "severity": "P2",
+      "title": "Distinguish runs in `_run_key` fallback when XML is identical or sidecar changes",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 301,
+      "body": "Outside GitHub Actions, GitLab CI, and Jenkins (including local runs and CircleCI, Buildkite, Azure Pipelines, and CodeBuild, which `_CI_ENV_VARS` recognizes), `_run_key` hashes only the raw bytes of configured `results_file` XMLs and ignores `_sidecar_path()`. If a JUnit reporter emits byte-identical XML across consecutive runs (for example, `jest-junit` default output without wall-clock timestamps and fast tests with identical rounded `time`), Run 2 failing `TC-B` saves `{run: H2, linked: {TC-B: 失败}, previous: Run 1}` and Run 3 still failing `TC-B` with the same XML bytes computes `H2 == snap[\"run\"]`, so `load_last_run` compares Run 3 against Run 1 and calls the old failure `TC-B` new again (and after fixing `TC-B`, subsequent passing runs with identical XML repeat `🟢 本次修复`). Likewise, if a developer links a previously untracked failing test in `tc-map.jsonl` while XML bytes stay unchanged, `_run_key` matches the prior run and loads `snap[\"previous\"]` (`{}` on Run 1), hiding the newly linked failure; `_Project.set_outcomes` masks this by injecting an incrementing `time` attribute on every run."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate template step order and save/cache/archive configuration in `_CiJob`",
+      "file": "skills/test-artifact-management/references/test_gen_report.py",
+      "line": 2606,
+      "body": "`_CiJob` hardcodes the execution sequence `clean_up -> restore -> test_step -> comment_step -> save` instead of verifying the actual order and wiring in the three CI templates. For GitHub Actions, it reads `cache_key` from the `Restore` step and checks `\"always()\" in s.get(\"if\", \"\")`, never verifying that `Save last-run snapshot` references `steps.last_run.outputs.cache-primary-key`, targets the same `path`, uses a valid `hashFiles` expression, appears after `Build PR comment summary`, or has matching `restore-keys`; breaking `Save`'s key, path, `if:` guard (e.g. `if: false && always()`), or step placement would still pass all tests. For Jenkins, `self.keeps_failed = \"selector: lastWithArtifacts()\" in text` matches even inside a comment and never verifies that `archiveArtifacts` is in `post { always {} }` or that `rm -rf test/results` runs before `copyArtifacts`; for GitLab, only `cache[0].when` is checked without verifying `paths`, `key`, or `fallback_keys`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "bef4ff4871cc7ba96f6f979efd985c8ec377ef84",
+  "head": "9596d9f9089e2f5ad915b53d52cca337b1a2568a",
+  "candidate_digest": "22d7cadf0d07875206f7df2b2dd78babff855db0d0d0468205041135b7c0813b",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "25917556d9ccc6ac1586cd4d3a2a882e3508fd551ee5b1abdacf617e38e31186",
+  "elapsed_seconds": 590.2,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 590.1,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T10:17:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T101727Z-review-2420110.txt"
+}

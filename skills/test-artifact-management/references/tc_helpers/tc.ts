@@ -39,13 +39,13 @@
  * Set `TC_SIDECAR_STRICT=1` in CI so sidecar write failures fail the test
  * (otherwise a permission/disk error silently leaves Bitable stale).
  *
- * Each registration appends one JSONL line to `test/results/tc-map.jsonl`
- * (override via `TC_SIDECAR`). The Makefile `test` target truncates the
- * sidecar before each run.
+ * Each registration appends one JSONL line to `test/results/tc-map.jsonl` in
+ * the folder of the unit (override via `TC_SIDECAR`). The Makefile `test`
+ * target truncates the sidecar before each run.
  */
 
-import { appendFileSync, mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 
 type TestFn = (...args: any[]) => unknown | Promise<unknown>
 
@@ -66,8 +66,19 @@ interface RunnerTest {
 
 type RunnerDescribe = (name: string, cb: () => void) => unknown
 
+const startFolder = process.cwd() // read here, because a test can change the working directory
+
+/** The file that gen_report.py reads. A relative path starts in the folder of the unit. That is
+ *  the nearest folder that has test/.report-config.json, going up from the folder in which the
+ *  test runner was started. If there is none, the path starts where the runner was started. */
 function sidecarPath(): string {
-  return process.env.TC_SIDECAR ?? 'test/results/tc-map.jsonl'
+  const path = process.env.TC_SIDECAR || 'test/results/tc-map.jsonl'
+  let folder = startFolder
+  while (!existsSync(resolve(folder, 'test/.report-config.json'))) {
+    if (folder === dirname(folder)) return resolve(startFolder, path)
+    folder = dirname(folder)
+  }
+  return resolve(folder, path) // an absolute path stays as it is
 }
 
 function _record(testKey: string, ids: string[]): void {

@@ -62,15 +62,18 @@ jobs:
               --app-secret-stdin \
               --brand feishu
 
-      # Cache key includes run_id so each run produces a NEW cache entry that
-      # actions/cache will save (otherwise an exact-key hit prevents the save).
+      # Restore and save are two steps because actions/cache saves only when the job
+      # succeeds. The results of a failed run must be kept too: without them the next
+      # run cannot tell which tests were fixed.
+      # A saved cache entry never changes, so every attempt of a run needs its own key.
       # restore-keys falls back to the most recent prior cache for this branch,
       # then to main.
       - name: Restore last-run snapshot (for vs-last-run diff)
-        uses: actions/cache@v4
+        id: last_run
+        uses: actions/cache/restore@v4
         with:
           path: <unit>/test/results/last-run.json
-          key: tc-last-run-<unit>-${{ github.ref_name }}-${{ github.run_id }}
+          key: tc-last-run-<unit>-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             tc-last-run-<unit>-${{ github.ref_name }}-
             tc-last-run-<unit>-main-
@@ -109,6 +112,13 @@ jobs:
         run: |
           gh pr comment "${{ github.event.pull_request.number }}" \
             --body-file pr-summary.md || true
+
+      - name: Save last-run snapshot
+        if: always() && steps.last_run.outcome == 'success' && hashFiles('<unit>/test/results/last-run.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: <unit>/test/results/last-run.json
+          key: ${{ steps.last_run.outputs.cache-primary-key }}
 
       - name: Upload JUnit + sidecar (for debugging)
         if: always()

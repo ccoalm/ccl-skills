@@ -10,7 +10,7 @@
 // Committed in <unit>/test/.report-config.json: base_token, table_id, report_doc_url
 //
 // Requires plugins: github-pullrequest (or similar for PR detection),
-// Pipeline: Stage View, Credentials Binding.
+// Pipeline: Stage View, Credentials Binding, JUnit, Copy Artifact 1.42 or later.
 
 pipeline {
   agent any
@@ -24,6 +24,9 @@ pipeline {
     stage('Setup') {
       steps {
         dir("${UNIT}") {
+          // Jenkins may keep the workspace of the last build. If the tests stop before they
+          // write results, the old ones must not count as the results of this build.
+          sh 'rm -rf test/results pr-summary.md'
           // Install lark-cli
           withCredentials([
             string(credentialsId: 'lark-bot-app-id', variable: 'LARK_BOT_APP_ID'),
@@ -46,13 +49,15 @@ pipeline {
     stage('Restore last-run snapshot') {
       steps {
         // Use Jenkins Artifact Manager or external storage to persist last-run.json
-        // across builds. Simplest: copyArtifacts from the last successful build.
+        // across builds. Simplest: copyArtifacts from the last build that has artifacts,
+        // failed or not. Without the results of a failed build, the next one cannot tell
+        // which tests were fixed.
         script {
           try {
             copyArtifacts(
               projectName: env.JOB_NAME,
               filter: "${UNIT}/test/results/last-run.json",
-              selector: lastSuccessful(),
+              selector: lastWithArtifacts(),
               optional: true
             )
           } catch (Exception e) {
@@ -89,9 +94,9 @@ pipeline {
             withCredentials([string(credentialsId: 'github-token', variable: 'GH_TOKEN')]) {
               sh '''
                 python test/scripts/gen_report.py \
-                  --config test/.report-config.json --pr-summary --fail-on=never > /tmp/pr-summary.md || true
-                if [ -s /tmp/pr-summary.md ]; then
-                  gh pr comment "${CHANGE_ID}" --body-file /tmp/pr-summary.md \
+                  --config test/.report-config.json --pr-summary --fail-on=never > pr-summary.md || true
+                if [ -s pr-summary.md ]; then
+                  gh pr comment "${CHANGE_ID}" --body-file pr-summary.md \
                     --repo "${CHANGE_URL%/pull/*}" || true
                 fi
               '''

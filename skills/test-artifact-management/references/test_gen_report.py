@@ -2492,3 +2492,957 @@ def test_build_markdown_renders_layer_and_test_type_sections():
     assert "| 测试层级 | 总数 | 通过 | 失败 | 阻塞 | 跳过 | 未测试 | 通过率 |" in md
     assert "ui-automation" in md
     assert "api-automation" in md
+
+
+# ── PR comment: the CI templates, run step by step ────────────────────────────
+
+import re  # noqa: E402
+import shutil  # noqa: E402
+import string  # noqa: E402
+import subprocess  # noqa: E402
+import time  # noqa: E402
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+
+_REFERENCES = Path(__file__).resolve().parent
+_TEMPLATES = {"github": "github-actions.yml", "gitlab": "gitlab-ci.yml", "jenkins": "jenkins.Jenkinsfile"}
+
+# What each CI system tells a job about the run it belongs to.
+_CI_ENV = {
+    "github": {"GITHUB_ACTIONS": "true", "GITHUB_RUN_ID": "{run}"},
+    "gitlab": {"GITLAB_CI": "true", "CI_PIPELINE_ID": "{run}"},
+    "jenkins": {"JENKINS_HOME": "/var/jenkins_home", "BUILD_TAG": "jenkins-web-{run}"},
+}
+_ON_EVERY_CI = pytest.mark.parametrize("ci", sorted(_TEMPLATES))
+
+A, B, C = "TC-WEB-001", "TC-WEB-002", "TC-WEB-003"
+_BITABLE = json.dumps({"data": {
+    "fields": ["用例ID", "模块", "功能点", "优先级", "状态", "测试层级", "测试类型", "信息流转"],
+    "data": [[tc, "web", "login", "P0", "未测试", "unit", "api-automation", ""] for tc in (A, B, C)],
+    "record_id_list": ["r1", "r2", "r3"], "has_more": False}}, ensure_ascii=False)
+
+
+def _from_the_conventions_page(pattern):
+    return re.search(pattern, (_REFERENCES / "tc-marker-conventions.md").read_text(encoding="utf-8"))[1]
+
+
+class _Project:
+    """A project set up from the templates of this skill: its Makefile, config and script."""
+
+    def __init__(self, root, bitable=True):
+        self.root = root
+        self.unit = root / "web"
+        self.results = self.unit / "test/results"
+        self.bin = root / "bin"
+        self.tmp = root / "tmp"
+        self.bitable = bitable
+        self.test_runs = 0
+        for folder in (self.unit / "test/scripts", self.bin, self.tmp):
+            folder.mkdir(parents=True)
+        # Starts the script of this folder. Python compiles an imported file only once, a copy every time.
+        (self.unit / "test/scripts/gen_report.py").write_text(
+            f"import sys\nsys.path.insert(0, {str(_REFERENCES)!r})\nimport gen_report\ngen_report.main()\n",
+            encoding="utf-8")
+        page = (_REFERENCES / "makefile-template.md").read_text(encoding="utf-8")
+        self.makefile = re.search(r"```makefile\n(SHELL .*?)```", page, re.S).group(1)
+        self.configure(["unit"])
+        self._tool("python", f'exec "{sys.executable}" "$@"')
+        (self.tmp / "bitable.json").write_text(_BITABLE, encoding="utf-8")
+        self._tool("lark-cli", f"""case "$*" in
+  *+record-list*) cat "{self.tmp}/bitable.json" ;;
+  *+record-upsert*) echo >> "{self.tmp}/case-updates"; echo '{{}}' ;;
+  *"docs +update"*) [ -z "$PUBLISHING_FAILS" ] || exit 1
+    for report; do :; done; printf '%s' "$report" > "{self.tmp}/report.md" ;;
+  *) echo '{{}}' ;;
+esac""")
+        ci_vars = {name for env in _CI_ENV.values() for name in env} | set(g._CI_ENV_VARS)
+        self.env = {k: v for k, v in os.environ.items() if k not in ci_vars and not k.startswith("TC_")}
+        self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
+
+    def _tool(self, name, body):
+        tool = self.bin / name
+        tool.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        tool.chmod(0o755)
+
+    def configure(self, suites, **settings):
+        """Configure these suites, with extra settings per suite."""
+        config = {
+            "base_token": "BAS0123456789" if self.bitable else "",
+            "table_id": "tbl0123456789" if self.bitable else "",
+            "report_doc_url": "https://example.feishu.cn/docx/DOC0123456789" if self.bitable else "",
+            "test_suites": [{"name": s, "layer": "unit", "command": "sh run_tests.sh",
+                             "results_file": f"test/results/{s}.xml", **settings.get(s, {})} for s in suites],
+        }
+        (self.unit / "test/.report-config.json").write_text(json.dumps(config), encoding="utf-8")
+        makefile = self.makefile
+        for placeholder, value in {
+            "<stack-specific-test-command>": "sh run_tests.sh",
+            "<result-files>": " ".join(suite[name] for suite in config["test_suites"]
+                                       for name in ("results_file", "coverage_file") if name in suite),
+        }.items():
+            assert placeholder in makefile
+            makefile = makefile.replace(placeholder, value)
+        (self.unit / "Makefile").write_text(makefile, encoding="utf-8")
+
+    def set_outcomes(self, outcomes, unlinked=()):
+        """Let the project's test command write these results: {suite: {test: passed}}.
+        None instead of the tests: the suite crashes before it writes anything.
+        A test whose name is a TC ID is linked to that TC, except the `unlinked` ones."""
+        self.test_runs += 1
+        written = self.tmp / "written"
+        shutil.rmtree(written, ignore_errors=True)
+        written.mkdir()
+        tests = {}
+        for suite, results in outcomes.items():
+            if results is None:
+                continue
+            tests.update(results)
+            cases = "".join(f'<testcase classname="web" name="{name}">{"" if ok else "<failure/>"}</testcase>'
+                            for name, ok in results.items())
+            (written / f"{suite}.xml").write_text(f'<testsuite name="{suite}">{cases}</testsuite>')
+            # Two fast runs can end within the same second, so they are only 1 ms apart here.
+            os.utime(written / f"{suite}.xml", ns=(1_000_000 * self.test_runs,) * 2)
+        # Like the TC helpers, this adds its lines to those that are already there.
+        (self.tmp / "tc-map.jsonl").write_text("".join(
+            json.dumps({"test": name, "tc_ids": [name]}) + "\n"
+            for name in tests if name.startswith("TC-") and name not in unlinked))
+        failed = None in outcomes.values() or not all(tests.values())
+        (self.unit / "run_tests.sh").write_text(
+            f'ls . test/results > "{self.tmp}/found-by-the-tests"\ncp -p "{written}"/*.xml test/results/\n[ ! -s "{self.tmp}/tc-map.jsonl" ] || '
+            f'cat "{self.tmp}/tc-map.jsonl" >> "${{TC_SIDECAR:-test/results/tc-map.jsonl}}"\nexit {int(failed)}\n')
+
+    def sh(self, script, cwd=None, **env):
+        return subprocess.run(["bash", "-e", "-c", script], cwd=cwd or self.unit, env={**self.env, **env},
+                              capture_output=True, text=True, encoding="utf-8")
+
+    def report(self):
+        """The report that was published last."""
+        return (self.tmp / "report.md").read_text(encoding="utf-8")
+
+    def links(self):
+        """The TC IDs in every mapping file of the repository."""
+        return {str(file.relative_to(self.root)): [tc for line in file.read_text(encoding="utf-8").splitlines()
+                                                   for tc in json.loads(line)["tc_ids"]]
+                for file in self.root.rglob("tc-map*.jsonl") if file.parent.name == "results"}
+
+    def use_an_absolute_path(self):
+        """Put the line for units that the helper cannot find into the Makefile."""
+        makefile = self.unit / "Makefile"
+        line = _from_the_conventions_page(r"`(TC_SIDECAR := .*?)`")
+        text, changed = re.subn(r"(?m)^TC_SIDECAR .*", line, makefile.read_text(encoding="utf-8"))
+        assert changed == 1
+        makefile.write_text(text, encoding="utf-8")
+
+    def case_updates(self):
+        """How often a run has written to a test case in the Bitable."""
+        log = self.tmp / "case-updates"
+        return len(log.read_text().splitlines()) if log.exists() else 0
+
+    def comment(self):
+        """What `make pr-summary` prints, without the command line that make echoes first."""
+        done = self.sh("make -s pr-summary")
+        assert "自动化测试结果" in done.stdout, done.stderr
+        return done.stdout
+
+
+class _CiJob(_Project):
+    """The job of one CI template. The commands, their order, the conditions, the cache keys and
+    the paths come from the template. Only what the CI system does with them is a stand-in."""
+
+    def __init__(self, ci, root, machine_tmp=None):
+        super().__init__(root)
+        self.ci = ci
+        self.kept = {}  # what the CI system keeps from run to run
+        template = (_REFERENCES / "ci_templates" / _TEMPLATES[ci]).read_text(encoding="utf-8")
+        self.template = template.replace("<unit>", "web").replace("/tmp/", f"{machine_tmp or self.tmp}/")
+        # `npm i -g` runs before the last snapshot is restored, `npm ci` after it.
+        self._tool("npm", '[ "$1" = "$NPM_FAILS" ] && exit 1; exit 0')
+        self._tool("apt-get", "exit 0")
+        # The first tool that reads the text of the comment can be told to wait for a file before it does.
+        wait = '''[ -z "$WAIT_FOR" ] || { touch "$WAIT_FOR.asked"; until [ -e "$WAIT_FOR" ]; do sleep 0.01; done; }'''
+        self._tool("jq", f'{wait}\ncat "$4"')  # jq -Rn --rawfile body FILE '{body:$body}'
+        posted = f'"{self.tmp}/comment.md"'
+        self._tool("gh", f'{wait}\nwhile [ "$1" != --body-file ]; do shift; done; cat "$2" > {posted}')
+        self._tool("curl", f"""while [ "$1" != --data ]; do shift; done; printf '%s\\n' "$2" > {posted}""")
+
+    def run(self, outcomes, run, attempt=1, branch="topic", **env):
+        """Run the job and return the comment that it posts. On main, it posts none."""
+        self.set_outcomes(outcomes)
+        posted = self.tmp / "comment.md"
+        posted.unlink(missing_ok=True)
+        if self.ci != "jenkins":  # Jenkins may keep the workspace of the last build
+            shutil.rmtree(self.results, ignore_errors=True)
+        env.update({name: value.format(run=run) for name, value in _CI_ENV[self.ci].items()})
+        getattr(self, f"_run_on_{self.ci}")(env, run, attempt, branch)
+        return posted.read_text(encoding="utf-8") if posted.exists() else None
+
+    def _put(self, path, content):
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_bytes(content)
+
+    def _run_on_github(self, env, run, attempt, branch):
+        import yaml  # local: only these tests read YAML
+        # The names that the template uses in ${{ }} and in its conditions.
+        known = {"github.event_name": "push" if branch == "main" else "pull_request",
+                 "github.ref_name": branch, "github.run_id": str(run), "github.run_attempt": str(attempt)}
+        succeeded = True
+
+        def fill_in(text):
+            return re.sub(r"\$\{\{ (.*?) \}\}", lambda m: known.get(m[1], ""), text)
+
+        def applies(condition):
+            for term in condition.split(" && "):
+                if term in ("always()", "success()"):
+                    continue
+                name, operator, value = re.fullmatch(r"(\S+) (==|!=) '(.*)'", term).groups()
+                file = re.fullmatch(r"hashFiles\('(.*)'\)", name)
+                actual = ("a hash" if (self.root / file[1]).exists() else "") if file else known.get(name, "")
+                if (actual == value) != (operator == "=="):
+                    return False
+            return succeeded or "always()" in condition
+
+        for step in yaml.safe_load(self.template)["jobs"]["test"]["steps"]:
+            if not applies(step.get("if", "success()")):
+                continue
+            action, given = step.get("uses", "").split("@")[0], step.get("with", {})
+            if action == "actions/cache/restore":
+                key = fill_in(given["key"])
+                known.update({f"steps.{step['id']}.outcome": "success",
+                              f"steps.{step['id']}.outputs.cache-primary-key": key})
+                found = [entry for start in (key, *fill_in(given["restore-keys"]).split())
+                         for entry in reversed(self.kept) if entry.startswith(start)]
+                if found:
+                    self._put(given["path"], self.kept[found[0]])
+            elif action == "actions/cache/save":
+                key = fill_in(given["key"])
+                assert key, "actions/cache/save fails without a key"
+                # An entry in GitHub's cache never changes.
+                self.kept.setdefault(key, (self.root / given["path"]).read_bytes())
+            elif "run" in step:
+                step_env = {name: fill_in(value) for name, value in step.get("env", {}).items()}
+                done = self.sh(fill_in(step["run"]), **{**env, **step_env})
+                succeeded = succeeded and (done.returncode == 0 or step.get("continue-on-error", False))
+
+    def _run_on_gitlab(self, env, run, attempt, branch):
+        import yaml  # local: only these tests read YAML
+        pipeline = yaml.safe_load(self.template)
+        job = pipeline[".tc_report_template"]
+        env = {"CI_COMMIT_REF_SLUG": branch, "CI_DEFAULT_BRANCH": "main",
+               "CI_MERGE_REQUEST_IID": "" if branch == "main" else "7",
+               **pipeline["variables"], **job["variables"], **env}
+        (cache,) = job["cache"]
+        key, path, *fallbacks = [string.Template(text).substitute(env)
+                                 for text in (cache["key"], *cache["paths"], *cache["fallback_keys"])]
+        found = [entry for entry in (key, *fallbacks) if entry in self.kept]
+        if found:
+            self._put(path, self.kept[found[0]])
+        done = self.sh("\n".join(job["before_script"] + job["script"]), self.root, **env)
+        self.sh("\n".join(job["after_script"]), self.root, **env)
+        if (done.returncode == 0 or cache.get("when") == "always") and (self.root / path).exists():
+            self.kept[key] = (self.root / path).read_bytes()
+
+    def _run_on_jenkins(self, env, run, attempt, branch):
+        env = {"CHANGE_ID": "7", "CHANGE_URL": "https://example.com/pull/7", **env}
+        pipeline = re.sub(r"^\s*//.*\n", "", self.template, flags=re.M).replace("${UNIT}", "web")
+        stages, post = pipeline.split("\n  post {\n    always {\n")
+        steps = re.compile(r"sh '''(?P<script>.*?)'''|sh '(?P<line>.*?)'|copyArtifacts\((?P<copy>.*?)\n\s*\)"
+                           r'|archiveArtifacts artifacts: "(?P<archive>.*?)\*\*"', re.S)
+        succeeded = True
+        for step in steps.finditer(stages):
+            if step["copy"]:
+                (wanted,) = re.findall(r'filter: "(.*?)"', step["copy"])
+                any_result = "selector: lastWithArtifacts()" in step["copy"]
+                archives = [files for good, files in self.kept.values() if files and (good or any_result)]
+                if archives and wanted in archives[-1]:
+                    self._put(wanted, archives[-1][wanted])
+            elif self.sh(step["script"] or step["line"], **env).returncode != 0:
+                succeeded = False
+                break
+        for step in steps.finditer(post):
+            if step["archive"]:
+                self.kept[run, attempt] = succeeded, {
+                    str(file.relative_to(self.root)): file.read_bytes()
+                    for file in (self.root / step["archive"]).rglob("*") if file.is_file()}
+            else:
+                self.sh(step["script"], **env)
+
+
+def _listed(comment, title):
+    """The tests that the comment lists under a title."""
+    found = re.search(rf"\*\*\S* {title}（\d+）\*\*：\n\n((?:- `.*`\n)+)", comment)
+    return re.findall(r"`(.*)`", found.group(1)) if found else []
+
+
+_NEW, _FIXED = "本次新增失败 / 阻塞", "本次修复"
+_NOTHING_NEW, _INCOMPLETE = "无新增失败或修复", "对比不完整"
+
+
+@_ON_EVERY_CI
+def test_ci_comment_lists_a_new_failure(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    comment = job.run({"unit": {A: True, B: False}}, run=2)
+    assert "失败 **1**" in comment
+    assert _listed(comment, _NEW) == [B]
+    assert _NOTHING_NEW not in comment
+
+
+@_ON_EVERY_CI
+def test_ci_comment_lists_a_fixed_test_after_a_failed_run(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.run({"unit": {A: True, B: False}}, run=1)
+    comment = job.run({"unit": {A: True, B: True}}, run=2)
+    assert _listed(comment, _FIXED) == [B]
+    assert _NOTHING_NEW not in comment
+
+
+@_ON_EVERY_CI
+def test_ci_comment_does_not_call_an_old_failure_new(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    job.run({"unit": {A: True, B: False}}, run=2)
+    comment = job.run({"unit": {A: True, B: False}}, run=3)
+    assert "失败 **1**" in comment
+    assert _listed(comment, _NEW) == []
+    assert _NOTHING_NEW in comment
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab"])  # on Jenkins, every branch is a job of its own
+def test_ci_comment_of_a_new_branch_compares_with_main(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    assert job.run({"unit": {A: True, B: True}}, run=1, branch="main") is None
+    comment = job.run({"unit": {A: True, B: False}}, run=2)
+    assert _listed(comment, _NEW) == [B]
+
+
+@_ON_EVERY_CI
+def test_ci_comment_makes_no_comparison_on_the_first_run(ci, tmp_path):
+    comment = _CiJob(ci, tmp_path).run({"unit": {A: True, B: False}}, run=1)
+    assert "失败 **1**" in comment
+    assert "上次运行" not in comment
+
+
+@_ON_EVERY_CI
+def test_ci_comment_of_a_run_without_results_does_not_say_nothing_is_new(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.configure(["unit", "api"])
+    job.run({"unit": {A: True, B: True}, "api": {C: True}}, run=1)
+
+    no_results = job.run({"unit": None, "api": None}, run=2)
+    assert "总 **0**" in no_results
+    assert _NOTHING_NEW not in no_results
+    assert _INCOMPLETE in no_results
+
+    half = job.run({"unit": {A: True, B: False}, "api": None}, run=3)
+    assert _listed(half, _NEW) == [B]
+    assert _INCOMPLETE in half
+
+    # Runs 2 and 3 did not replace the snapshot, so this one is compared with run 1.
+    finished = job.run({"unit": {A: True, B: True}, "api": {C: False}}, run=4)
+    assert _listed(finished, _NEW) == [C]
+    assert _INCOMPLETE not in finished
+
+
+@_ON_EVERY_CI
+def test_ci_comment_of_a_retried_job_compares_with_the_run_before_it(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    job.run({"unit": {A: True, B: False}}, run=2)
+    still_failing = job.run({"unit": {A: True, B: False}}, run=2, attempt=2)
+    assert _listed(still_failing, _NEW) == [B]
+
+    passing_again = job.run({"unit": {A: True, B: True}}, run=2, attempt=3)
+    assert _listed(passing_again, _FIXED) == []
+    assert _NOTHING_NEW in passing_again
+
+    # The next run is compared with the last attempt, in which B passed.
+    next_run = job.run({"unit": {A: True, B: False}}, run=3)
+    assert _listed(next_run, _NEW) == [B]
+
+
+@pytest.mark.parametrize("command, in_gate", [("i", True), ("i", False), ("ci", False)])
+@_ON_EVERY_CI
+def test_ci_job_that_fails_before_the_tests_does_not_lose_the_last_run(ci, command, in_gate, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.configure(["unit"], unit={"matrix_gate": in_gate})
+    job.run({"unit": {A: True, B: True}}, run=1)
+    stopped = job.run({"unit": {A: True, B: False}}, run=2, NPM_FAILS=command)
+    assert "总 **0**" in stopped
+    comment = job.run({"unit": {A: True, B: False}}, run=3)
+    assert _listed(comment, _NEW) == [B]
+
+
+@_ON_EVERY_CI
+def test_two_builds_on_one_machine_each_post_their_own_comment(ci, tmp_path):
+    first, second = (_CiJob(ci, tmp_path / name, machine_tmp=tmp_path) for name in ("first", "second"))
+    go = tmp_path / "go"
+    with ThreadPoolExecutor() as pool:
+        posted = pool.submit(first.run, {"unit": {A: True, B: True}}, run=1, WAIT_FOR=str(go))
+        while not (tmp_path / "go.asked").exists() and not posted.done():
+            time.sleep(0.01)
+        try:  # the first build has written its comment, but not posted it yet
+            comment_of_second = second.run({"unit": {A: False}}, run=1)
+        finally:
+            go.touch()
+    assert "通过 **2** / 总 **2**" in posted.result()
+    assert "通过 **0** / 总 **1**" in comment_of_second
+
+
+def test_jenkins_build_does_not_find_files_of_the_last_one(tmp_path):
+    job = _CiJob("jenkins", tmp_path)
+    for run in (1, 2):
+        job.run({"unit": {A: True}}, run=run)
+    found = (job.tmp / "found-by-the-tests").read_text().split()
+    assert "last-run.json" in found
+    assert not {"pr-summary.md", "unit.xml", "tc-map.jsonl"} & set(found)
+
+
+def test_github_job_does_not_save_a_snapshot_that_it_never_restored(tmp_path):
+    job = _CiJob("github", tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    # The job stops before the restore step, so there is no key. A snapshot can be there all the
+    # same: an old copy of the script writes one even when no test ran.
+    job._tool("npm", "mkdir -p test/results; echo '{}' > test/results/last-run.json; exit 1")
+    job.run({"unit": {A: True, B: False}}, run=2)
+    assert len(job.kept) == 1
+
+
+def test_ci_comment_is_right_when_the_report_could_not_be_published(tmp_path):
+    job = _CiJob("github", tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    comment = job.run({"unit": {A: True, B: False}}, run=2, PUBLISHING_FAILS="1")
+    assert _listed(comment, _NEW) == [B]
+
+
+def test_every_command_of_a_local_run_compares_with_the_run_before_it(tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    project.sh("make report-run")
+    project.set_outcomes({"unit": {A: True, B: False}})
+    project.sh("make test || make report-orphans")
+    for _ in range(2):
+        project.sh("make report")
+        assert f"### 🔴 新增失败 / 阻塞（1）\n\n- {B}\n" in project.report()
+        assert _listed(project.comment(), _NEW) == [B]
+
+
+def test_local_runs_with_the_same_results_are_different_runs(tmp_path):
+    project = _Project(tmp_path)
+    for b_passes in (True, False, False):
+        project.set_outcomes({"unit": {A: True, B: b_passes}})
+        project.sh("make report-run")
+    # B failed in the last run too.
+    assert _NOTHING_NEW in project.comment()
+
+
+def test_local_run_that_crashes_does_not_lose_the_last_run(tmp_path):
+    project = _Project(tmp_path)
+    for outcomes in ({A: True, B: True}, None, {A: True, B: False}):
+        project.set_outcomes({"unit": outcomes})
+        project.sh("make report-run")
+    assert _listed(project.comment(), _NEW) == [B]
+
+
+def test_run_without_links_does_not_lose_the_last_run(tmp_path):
+    project = _Project(tmp_path)
+    # In the second run, for example, the TC helper is not loaded.
+    for b_passes, unlinked in ((True, ()), (True, (A, B)), (False, ())):
+        project.set_outcomes({"unit": {A: True, B: b_passes}}, unlinked)
+        project.sh("make report-run")
+    assert _listed(project.comment(), _NEW) == [B]
+
+
+_RUN_TESTS = "python test/scripts/gen_report.py --config test/.report-config.json --run-tests"
+
+
+@pytest.mark.parametrize("command", ["make report-run", "make test || true; make report", _RUN_TESTS])
+def test_run_that_crashes_reports_nothing_of_the_last_run(command, tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit"], unit={"coverage_file": "test/results/coverage.xml"})
+    project.results.mkdir(parents=True)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    (project.tmp / "written/coverage.xml").write_text('<coverage lines-covered="8" lines-valid="10"/>')
+    assert project.sh(command).returncode == 0
+    assert "通过 **2** / 总 **2** · 📊 覆盖率 80.0%" in project.comment()
+    updates = project.case_updates()
+    assert updates == 2
+
+    project.set_outcomes({"unit": None})
+    assert project.sh(command).returncode != 0
+    assert "通过 **0** / 总 **0**" in project.comment()
+    assert "覆盖率" not in project.comment()
+    assert project.case_updates() == updates
+
+
+@pytest.mark.parametrize("command", ["make report-run", "make test || true; make report"])
+def test_run_that_stops_before_the_tests_reports_nothing_of_the_last_run(command, tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    project.sh("make report-run")
+    makefile = project.unit / "Makefile"
+    with_build, changed = re.subn(r"(?m)^(test:[^#\n]*)", r"\1build ", makefile.read_text(encoding="utf-8"))
+    assert changed == 1
+    makefile.write_text(with_build + "\nbuild: ; exit 1\n", encoding="utf-8")
+    assert project.sh(command).returncode != 0
+    assert "通过 **0** / 总 **0**" in project.comment()
+
+
+@pytest.mark.parametrize("path", [None, "", "{unit}/test/results/tc-map.jsonl"],
+                         ids=["no path", "empty path", "absolute path"])
+def test_tc_id_removed_from_a_test_is_not_linked_any_more(path, tmp_path):
+    project = _Project(tmp_path / "a folder")
+    if path is not None:
+        project.env["TC_SIDECAR"] = path.format(unit=project.unit)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    project.sh("make report-run")
+    updates = project.case_updates()
+    assert updates == 2
+    project.set_outcomes({"unit": {A: True, B: False}}, unlinked=(B,))
+    project.sh("make report-run")
+    assert project.case_updates() == updates + 1  # only A
+
+
+def test_run_keeps_results_that_the_command_of_another_suite_has_just_written(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "api"], api={"command": "true"})
+    project.results.mkdir(parents=True)
+    project.set_outcomes({"unit": {A: True}, "api": {B: True}})  # the command of `unit` writes both files
+    assert project.sh(_RUN_TESTS).returncode == 0
+    assert "通过 **2** / 总 **2**" in project.comment()
+
+
+def test_run_that_cannot_start_deletes_nothing(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"])
+    project.set_outcomes({"unit": {A: True}, "device": {C: True}})
+    project.sh("make test")
+    config = project.unit / "test/.report-config.json"
+    settings = json.loads(config.read_text())
+    del settings["test_suites"][1]["command"]
+    config.write_text(json.dumps(settings))
+    done = project.sh(_RUN_TESTS)
+    assert done.returncode != 0
+    assert "device" in done.stderr and "Traceback" not in done.stderr
+    assert (project.results / "unit.xml").exists() and (project.results / "device.xml").exists()
+
+
+@pytest.mark.parametrize("command", ["make report-run", _RUN_TESTS])
+def test_run_that_cannot_delete_the_old_results_reports_nothing(command, tmp_path):
+    project = _Project(tmp_path)
+    (project.results / "unit.xml").mkdir(parents=True)  # a folder: neither rm -f nor unlink deletes it
+    project.set_outcomes({"unit": {A: True}})
+    done = project.sh(command)
+    assert done.returncode != 0
+    assert "test/results/unit.xml" in done.stderr and "Traceback" not in done.stderr
+    assert not (project.tmp / "report.md").exists()
+    assert project.case_updates() == 0
+
+
+def test_report_and_comment_belong_together_when_only_one_of_them_sees_the_ci(tmp_path):
+    project = _Project(tmp_path)
+    comments = []
+    for run, b_passes in (("1", True), ("2", False), ("2", False)):  # run 2 is tried twice
+        project.set_outcomes({"unit": {A: True, B: b_passes}})
+        project.sh("make report-run", GITHUB_ACTIONS="true", GITHUB_RUN_ID=run)
+        # For example, the comment is written in a container that does not get the variables.
+        comments.append(project.comment())
+    assert [_listed(comment, _NEW) for comment in comments] == [[], [B], [B]]
+
+
+def test_pr_comment_mentions_a_suite_outside_the_gate_that_has_no_results(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"matrix_gate": False})
+    for _ in range(2):
+        project.set_outcomes({"unit": {A: True, B: True}, "device": None})
+        project.sh("make report-run")
+    comment = project.comment()
+    assert _NOTHING_NEW in comment
+    assert "另有 1 个不计入门禁的套件未产出 XML，未参与对比。" in comment
+
+
+@pytest.mark.parametrize("passed_last_time", [True, False])
+def test_suite_outside_the_gate_that_crashes_does_not_decide_whether_the_run_passes(passed_last_time, tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"matrix_gate": False})
+    project.set_outcomes({"unit": {A: True}, "device": {C: passed_last_time}})
+    project.sh("make report-run")
+    project.set_outcomes({"unit": {A: True}, "device": None})
+    assert project.sh("make report-run").returncode == 0
+    comment = project.comment()
+    assert "通过 **1** / 总 **1**" in comment
+    assert "另有 1 个不计入门禁的套件未产出 XML" in comment
+
+
+@pytest.mark.parametrize("cut_short", [{A: True}, {}])
+def test_pr_comment_counts_tests_that_have_no_result_any_more(cut_short, tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    project.sh("make report-run")
+    project.set_outcomes({"unit": cut_short})
+    project.sh("make report-run")
+    comment = project.comment()
+    assert _NOTHING_NEW not in comment
+    assert f"{2 - len(cut_short)} 个上次有结果但本次没有结果的测试" in comment
+
+
+def test_pr_comment_does_not_hide_a_failing_test_without_a_tc(tmp_path):
+    before, after = {A: True, "helper": True}, {A: True, "helper": False}
+    comments = {}
+    for bitable in (True, False):
+        project = _Project(tmp_path / str(bitable), bitable)
+        for outcome in (before, after):
+            project.set_outcomes({"unit": outcome})
+            project.sh("make report-run")
+        comments[bitable] = project.comment()
+    # With a Bitable, the snapshot holds only tests with a TC.
+    assert _NOTHING_NEW not in comments[True]
+    assert "1 个未链接 TC 的失败 / 阻塞测试" in comments[True]
+    assert _listed(comments[False], _NEW) == ["test::web::helper"]
+    assert _INCOMPLETE not in comments[False]
+
+
+def test_matrix_check_does_not_replace_the_last_run(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"layer": "e2e", "matrix_gate": False})
+    (project.unit / "matrix.md").write_text(
+        f"| 模块 | unit | contract | integration | e2e | manual | blocked |\n|---|---|---|---|---|---|---|\n"
+        f"| web | {A}, {B} | — | — | — | {C} | — |\n", encoding="utf-8")
+    outcomes = {"unit": {A: True, B: True}, "device": {C: False}}
+    project.set_outcomes(outcomes)
+    project.sh("make report-run")
+    project.set_outcomes({"unit": outcomes["unit"]})
+    checked = project.sh("make report-validate-matrix-gate MATRIX=matrix.md")
+    assert "device: skipped outside matrix gate" in checked.stderr
+    assert (project.results / "device.xml").exists()
+    project.set_outcomes(outcomes)
+    project.sh("make report-run")
+    # C failed in the last run too. The check in between looked only at the unit suite.
+    assert "状态与上次完全一致" in project.report()
+
+
+# ── Links of tests that do not run in the folder of the unit ──────────────────
+
+_LINKS = "web/test/results/tc-map.jsonl"
+_GO_TEST = """package auth
+
+import (
+	"os"
+	"testing"
+
+	"example.test/shop/%stestkit/tc"
+)
+
+func TestMain(m *testing.M) {
+	_ = os.Chdir(os.TempDir()) // tests can change the folder
+	os.Exit(m.Run())
+}
+
+func TestLogin(t *testing.T) {
+	tc.Mark(t, "%s")
+}
+"""
+_PYTHON_TEST = f"""from tc import tc
+
+def test_login(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    tc("{A}")
+"""
+_GO_LAYOUTS = {  # the folder of go.mod, and how the unit `web` starts its Go tests
+    "the unit is one module": ("web", lambda go_test: go_test),
+    "one module for several units": (".", lambda go_test: go_test),
+    "a module in a subfolder": ("web/api", lambda go_test: f"(cd api && {go_test})"),
+    "a workspace": ("web/api", lambda go_test: go_test.replace("./...", "./api/...")),
+}
+
+
+def _skip_without(tool, found):
+    if not found:
+        assert not os.environ.get("CI"), f"{tool} is missing, and CI must not skip these tests"
+        pytest.skip(f"needs {tool}")
+
+
+class _GoProject(_Project):
+    """A project with a real Go test, the real helper and the Go command of the Makefile page.
+    Only the tool that turns the output of Go into JUnit XML is a stand-in."""
+
+    def __init__(self, root, layout="the unit is one module", tc=A):
+        _skip_without("Go", shutil.which("go"))
+        super().__init__(root)
+        self.configure(["go"])
+        module, start = _GO_LAYOUTS[layout]
+        code, prefix = (self.unit, "web/") if module == "." else (root / module, "")
+        for file, text in {
+            root / module / "go.mod": "module example.test/shop\n\ngo 1.18\n",
+            code / "testkit/tc/tc.go": (_REFERENCES / "tc_helpers/tc.go").read_text(encoding="utf-8"),
+            code / "auth/login_test.go": _GO_TEST % (prefix, tc),
+        }.items():
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text, encoding="utf-8")
+        if layout == "a workspace":
+            (self.unit / "go.work").write_text("go 1.18\n\nuse ./api\n")
+        page = (_REFERENCES / "makefile-template.md").read_text(encoding="utf-8")
+        command = re.search(r"^\| `go\.mod` \| `(.*?)` \|", page, re.M)[1].replace("\\|", "|")
+        go_test = re.search(r"go test .* -v", command)[0]
+        (self.unit / "run_tests.sh").write_text(command.replace(go_test, start(go_test)))
+        self._tool("go-junit-report", """awk '/^--- PASS/ { test = $3 } /^ok/ { package = $2 }
+END { printf "<testsuite><testcase classname=\\"%s\\" name=\\"%s\\"/></testsuite>", package, test }'""")
+        self.env.update(GOFLAGS="", GOPROXY="off", GOTOOLCHAIN="local", GOWORK="",
+                        TMPDIR=str(self.tmp), TC_SIDECAR_STRICT="1")
+
+
+class _PythonProject(_Project):
+    """A project with a real Python test in a subfolder, the real helper and pytest itself."""
+
+    def __init__(self, root):
+        _skip_without("pytest", subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True).returncode == 0)
+        super().__init__(root)
+        self.configure(["python"])
+        (self.unit / "api").mkdir()
+        (self.unit / "api/test_login.py").write_text(_PYTHON_TEST, encoding="utf-8")
+        shutil.copy(_REFERENCES / "tc_helpers/tc.py", self.unit / "test")
+        (self.unit / "run_tests.sh").write_text(
+            "mkdir -p test/results && cd api && python -m pytest -p tc --junit-xml=../test/results/python.xml\n")
+        self.env.update(PYTHONPATH=str(self.unit / "test"), TC_SIDECAR_STRICT="1")
+
+
+@pytest.mark.parametrize("layout", _GO_LAYOUTS)
+def test_go_test_is_linked_to_its_case(layout, tmp_path):
+    project = _GoProject(tmp_path / "a folder", layout)
+    for run in (1, 2):  # the second time, Go could reuse the result of the first
+        done = project.sh("make report-run")
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert project.links() == {_LINKS: [A]}
+        assert project.case_updates() == run
+
+
+@pytest.mark.parametrize("path, file", [
+    (None, _LINKS), ("", _LINKS), ("other/results/tc-map.jsonl", "web/other/results/tc-map.jsonl"),
+], ids=["no path", "empty path", "relative path"])
+@pytest.mark.parametrize("command", ["make report-run", _RUN_TESTS])
+@pytest.mark.parametrize("language", [_GoProject, _PythonProject])
+def test_test_in_a_subfolder_is_linked_whatever_path_the_environment_has(language, command, path, file, tmp_path):
+    project = language(tmp_path)
+    (tmp_path / "test").mkdir()
+    (tmp_path / "test/.report-config.json").write_text("{}")  # the folder above is a unit too
+    if path is not None:
+        project.env["TC_SIDECAR"] = path
+    done = project.sh(command)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert project.links() == {file: [A]}
+    assert project.case_updates() == 1
+    # A CI job writes the comment with a command of its own.
+    assert "1 linked, 0 untracked" in project.sh(_RUN_TESTS.replace("--run-tests", "--pr-summary")).stderr
+
+
+@pytest.mark.parametrize("start", ["$(MAKE) -C services/web test", f"cd services/web && {_RUN_TESTS}", None],
+                         ids=["with make", "without make", "from a unit with an absolute path"])
+def test_units_that_run_together_keep_their_links_apart(start, tmp_path):
+    outer, inner = _GoProject(tmp_path), _GoProject(tmp_path / "web/services", tc=B)
+    if start is None:
+        outer.use_an_absolute_path()
+        start = _from_the_conventions_page(r"`([^`]*\$\(MAKE\) -C) \.\./app test`") + " services/web test"
+    with (outer.unit / "Makefile").open("a", encoding="utf-8") as makefile:
+        makefile.write(f"\nall: test\n\t{start}\n")
+    done = outer.sh("make all")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert outer.links() == {_LINKS: [A], "web/services/web/test/results/tc-map.jsonl": [B]}
+
+
+def test_go_test_is_linked_in_the_unit_that_it_is_part_of(tmp_path):
+    """Two units can use the same TC ID, so a link in the wrong file could update a wrong case."""
+    project = _GoProject(tmp_path)
+    for file, text in {"test/.report-config.json": "{}", "shelf_test.go": _GO_TEST % ("", A)}.items():
+        (project.unit / "stock" / file).parent.mkdir(parents=True, exist_ok=True)
+        (project.unit / "stock" / file).write_text(text, encoding="utf-8")
+    assert project.sh("make test").returncode == 0
+    assert project.links() == {_LINKS: [A], "web/stock/test/results/tc-map.jsonl": [A]}
+
+
+def test_go_test_outside_of_a_unit_says_that_it_is_not_linked(tmp_path):
+    project = _GoProject(tmp_path)
+    (project.unit / "test/.report-config.json").unlink()
+    strict = project.sh("go test ./...")
+    assert strict.returncode != 0 and "test/.report-config.json" in strict.stdout
+    lenient = project.sh("go test -v ./...", TC_SIDECAR_STRICT="")
+    assert lenient.returncode == 0 and "test/.report-config.json" in lenient.stdout
+    assert project.links() == {}
+    project.use_an_absolute_path()
+    assert project.sh("make test").returncode == 0
+    assert project.links() == {_LINKS: [A]}
+    # A path in the environment still counts. The other commands of a CI job use it too.
+    assert project.sh("make test", TC_SIDECAR=str(project.unit / "own/results/tc-map.jsonl")).returncode == 0
+    assert project.links() == {_LINKS: [A], "web/own/results/tc-map.jsonl": [A]}
+
+
+def test_pytest_outside_of_a_unit_writes_the_links_where_it_starts(tmp_path):
+    project = _PythonProject(tmp_path / "shop")
+    (project.unit / "test/.report-config.json").unlink()
+    private = tmp_path / "test"  # like the home folder of a user named "test"
+    private.mkdir(mode=0)
+    done = project.sh("python -m pytest -p tc api")
+    private.chmod(0o700)
+    assert done.returncode == 0, done.stdout
+    assert project.links() == {_LINKS: [A]}
+
+
+class _SeveralStacks(_Project):
+    """A project set up from the example for several stacks. Each test tool is a stand-in that adds
+    its link to the mapping file and writes its result."""
+
+    def __init__(self, root):
+        super().__init__(root)
+        page = (_REFERENCES / "makefile-template.md").read_text(encoding="utf-8")
+        example = page.split("### Several stacks in one unit")[1]
+        suites = json.loads(re.search(r"```json\n(.*?)```", example, re.S)[1])
+        targets = re.search(r"```makefile\n(.*?)```", example, re.S)[1]
+        for suite in suites["test_suites"]:
+            placeholder = f"<command of {suite['name']}>"
+            assert placeholder in targets
+            targets = targets.replace(placeholder, suite["command"])
+        config = self.unit / "test/.report-config.json"
+        config.write_text(json.dumps({**json.loads(config.read_text()), **suites}))
+        # The example has its own `clean-results` and `test`.
+        template = re.sub(r"(?m)^(clean-results|test):.*\n(\t.*\n)*", "", self.makefile)
+        (self.unit / "Makefile").write_text(template + targets, encoding="utf-8")
+        for tool, tc, result in ("pytest", A, '"$last"'), ("go", B, "/dev/stdout"), ("npx", C, '"$last"'):
+            link = json.dumps({"test": tc, "tc_ids": [tc]})
+            self._tool(tool, f"""for option; do last="${{option#*=}}"; done
+echo '{link}' >> "${{TC_SIDECAR:-test/results/tc-map.jsonl}}"
+echo '<testsuite><testcase classname="web" name="{tc}"/></testsuite>' > {result}
+[ "$FAILS" != {tool} ]""")
+        self._tool("go-junit-report", "cat")
+
+
+def test_blocking_matrix_check_finds_the_links_of_several_stacks_in_a_fresh_checkout(tmp_path):
+    project = _SeveralStacks(tmp_path)
+    (project.unit / "matrix.md").write_text(
+        "| 模块 | unit | contract | integration | e2e | manual | blocked |\n|---|---|---|---|---|---|---|\n"
+        f"| web | {A}, {B}, {C} | — | — | — | — | — |\n", encoding="utf-8")
+    done = project.sh("make report-validate-matrix-gate MATRIX=matrix.md")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("failing", ["none", "pytest"])
+def test_report_has_the_results_of_all_stacks(failing, tmp_path):
+    project = _SeveralStacks(tmp_path)
+    for run in (1, 2):
+        project.sh("make report-run", FAILS=failing)
+        assert sorted(project.links()[_LINKS]) == [A, B, C]
+        assert project.case_updates() == 3 * run
+
+
+def test_build_pr_summary_names_what_was_not_compared():
+    results = {"linked": {"TC-A": "通过"}, "untracked": [{"name": "helper", "status": "失败"}],
+               "missing_files": ["test/results/api.xml"]}
+    diff = {"had_previous": True, "new_failures": [], "fixed": [], "flips": [],
+            "newly_seen": [], "no_longer_seen": ["TC-B", "TC-C"]}
+    assert ("⚠ 与上次运行的对比不完整，没有参与对比的有：1 个未产出 XML 的套件、"
+            "2 个上次有结果但本次没有结果的测试、1 个未链接 TC 的失败 / 阻塞测试。"
+            ) in g.build_pr_summary(results, None, diff, tc_only=True)
+
+
+def test_run_names_do_not_trust_a_build_tag_outside_jenkins(tmp_path, monkeypatch):
+    for names in g._CI_RUN_VARS:
+        for name in names:
+            monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("BUILD_TAG", "web-1.2")
+    results = tmp_path / "unit.xml"
+    names = []
+    for seconds in (1, 2):
+        results.write_text(f'<testsuite time="{seconds}"/>')
+        names.append(set(g._run_names([{"results_file": str(results)}, {"results_file": None}])))
+    assert not names[0] & names[1]
+
+
+def test_runs_without_any_results_have_no_name_in_common(tmp_path, monkeypatch):
+    for names in g._CI_RUN_VARS:
+        for name in names:
+            monkeypatch.delenv(name, raising=False)
+    assert g._run_names([{"results_file": str(tmp_path / "unit.xml")}]) == []
+
+
+def test_load_last_run_accepts_a_snapshot_of_an_older_script(tmp_path):
+    p = tmp_path / "lr.json"
+    p.write_text(json.dumps({"schema_version": 2, "timestamp": "x", "linked": {"TC-A": "通过"}}))
+    assert g.load_last_run(p, run=["GITHUB_RUN_ID=2"])["linked"] == {"TC-A": "通过"}
+
+
+def test_exit_with_gate_reports_a_snapshot_that_cannot_be_saved(tmp_path, monkeypatch, capsys):
+    (tmp_path / "file").write_text("")
+    monkeypatch.setenv("TC_LAST_RUN", str(tmp_path / "file/lr.json"))
+    args = type("Args", (), {"run_tests": False, "dry_run": False, "fail_on": "any"})
+    results = {"linked": {"TC-A": "通过"}, "untracked": [], "missing_files": [], "parsed_suites": 1}
+    with pytest.raises(SystemExit) as ei:
+        g._exit_with_gate(args, False, results, {"TC-A": "通过"})
+    assert ei.value.code == 0
+    assert "Could not save" in capsys.readouterr().err
+
+
+# ── run_pytestless.py: the runner for machines without pytest ─────────────────
+
+def _run_without_pytest(sample, code):
+    sample.write_text(code, encoding="utf-8")
+    return subprocess.run([sys.executable, str(_REFERENCES / "run_pytestless.py"), str(sample)],
+                          capture_output=True, text=True, encoding="utf-8")
+
+
+def test_runner_without_pytest_returns_to_the_folder_it_came_from(tmp_path):
+    done = _run_without_pytest(
+        tmp_path / "test_sample.py",
+        "import os\n"
+        "BEFORE = os.getcwd()\n"
+        "def test_changes_the_folder_twice(monkeypatch, tmp_path):\n"
+        "    for name in ('first', 'second'):\n"
+        "        (tmp_path / name).mkdir()\n"
+        "        monkeypatch.chdir(tmp_path / name)\n"
+        "        assert os.path.samefile(os.getcwd(), tmp_path / name)\n"
+        "def test_changes_are_undone_before_the_folder_is_deleted(monkeypatch, tmp_path):\n"
+        "    class Target:\n"
+        "        value = 'old'\n"
+        "        def __setattr__(self, name, value):\n"
+        "            assert tmp_path.exists()\n"
+        "    monkeypatch.setattr(Target(), 'value', 'new')\n"
+        "def test_is_back():\n"
+        "    assert os.getcwd() == BEFORE\n")
+    assert "passed=3 failed=0" in done.stdout, done.stderr
+
+
+def test_runner_without_pytest_skips_a_test_that_calls_skip(tmp_path):
+    done = _run_without_pytest(
+        tmp_path / "test_sample.py",
+        "import pytest\n"
+        "def test_needs_a_tool():\n"
+        "    try:\n"
+        "        pytest.skip('needs Go')\n"
+        "    except Exception:\n"
+        "        assert False, 'pytest does not let a test catch the skip like this'\n"
+        "def test_other():\n"
+        "    pass\n")
+    assert "SKIP test_needs_a_tool: needs Go" in done.stdout, done.stderr
+    assert "passed=1 failed=0 skipped=1" in done.stdout
+    assert done.returncode == 0
+
+
+def test_runner_without_pytest_knows_everything_used_here():
+    import run_pytestless
+    code = Path(__file__).read_text(encoding="utf-8")
+    for name, stand_in in {"capsys": run_pytestless.CaptureFixture, "monkeypatch": run_pytestless.MonkeyPatch,
+                           "pytest": run_pytestless.pytest_stub()}.items():
+        used = set(re.findall(rf"\b{name}\.(\w+)", code))
+        assert used, name
+        assert used <= set(dir(stand_in)), name
+
+
+def test_runner_without_pytest_can_start_every_test_of_this_file():
+    # In a process of its own, because the stand-in takes the place of pytest there.
+    done = subprocess.run([sys.executable, "-c", """
+import functools, pathlib, sys
+import run_pytestless as runner
+sys.modules["pytest"] = runner.pytest_stub()
+for _, test in runner.iter_tests(runner.load_module(pathlib.Path("test_gen_report.py").resolve())):
+    @functools.wraps(test)
+    def empty(**fixtures):
+        pass
+    for _, params in runner.expand_cases(test):
+        runner.call_test(empty, params)
+"""], cwd=_REFERENCES, capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == 0, done.stderr

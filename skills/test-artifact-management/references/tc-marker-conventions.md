@@ -20,6 +20,16 @@ The function name stays clean — TC linking is metadata, not coupling.
 Truncate before each test run (the Makefile template does this automatically).
 Stale entries from deleted tests must not survive a clean run.
 
+**All tests of a unit write to one file in the unit's folder.** The helper finds that folder
+itself: it starts in the folder in which the tests run and goes up until it finds
+`test/.report-config.json`. A command can therefore change the folder first, as in
+`cd web && npx vitest run`. Go tests always depend on this search, because `go test` runs the
+tests of each package in that package's folder.
+
+If no folder on the way has that file, the Go helper records nothing and says why: under
+`TC_SIDECAR_STRICT=1` the test fails, otherwise only `go test -v` shows the reason. The other
+helpers then use the folder in which the tests run.
+
 ## Test-name conventions per stack
 
 Each helper writes a sidecar key that survives collisions across files/packages
@@ -145,6 +155,9 @@ a developer's permission/disk hiccup doesn't fail their inner-loop tests.
    ```
 
 `Mark` is safe under `t.Parallel()`. No `TestMain` needed; each call appends.
+
+**Run the tests with `-count=1`.** Without it, Go can reuse the result of an earlier run,
+and a test that does not run records nothing.
 
 **Wrapping `Mark` in a project helper:** the package-path detection reads the
 caller's PC, so a naïve wrapper like `func Smoke(t, ids){ Mark(t, ids...) }`
@@ -278,30 +291,38 @@ merge is pessimistic (`失败 > 阻塞 > 跳过 > 通过`).
 
 ## CI
 
-- The Makefile `test` target truncates `test/results/tc-map.jsonl` before
-  each run. CI inherits this for free when using `make test`.
+- The Makefile target `clean-results` deletes `test/results/tc-map.jsonl` and
+  the results of the last run before each run. CI inherits this for free when
+  using `make test` or `make report-run`.
 - For non-Makefile CI runners, add `rm -f test/results/tc-map.jsonl` (or
-  `rm -f "$TC_SIDECAR"` if overridden) before the test command.
+  `rm -f "$TC_SIDECAR"` if overridden) before the test command, and delete the
+  JUnit XML and coverage files that the test command writes too.
 - The sidecar file is generated output; add `test/results/` to `.gitignore`.
 
 ## Overriding the sidecar path
 
-Set `TC_SIDECAR` to redirect (e.g. for multi-stack repos that run suites
-from different working directories):
+Set `TC_SIDECAR` to use another file. A relative path starts in the unit's folder, also for
+tests that run in a subfolder. Set the variable for every command that uses the file: `make`, a
+test command that you run without `make`, and `gen_report.py`. In CI, set it for the whole job,
+because the command that writes the comment on the pull request reads the file too.
 
-```bash
-TC_SIDECAR=test/results/tc-map.go.jsonl go test ./...
-TC_SIDECAR=test/results/tc-map.py.jsonl pytest tests/
-```
+Use an absolute path in two cases, because the helper cannot find the unit's folder there:
 
-`gen_report.py` reads only one sidecar at a time. For multi-stack repos
-that want one Feishu report, merge fragments first:
+- The config of the unit is not at `test/.report-config.json`.
+- The unit runs tests that are outside its folder, as in `go test ../../pkg/...`.
 
-```bash
-cat test/results/tc-map.*.jsonl > test/results/tc-map.jsonl
-```
+In both cases:
 
-(Append-only JSONL concatenates safely.)
+- Replace the `TC_SIDECAR` line in the unit's Makefile with
+  `TC_SIDECAR := $(or $(TC_SIDECAR),$(CURDIR)/test/results/tc-map.jsonl)`. This is still the default
+  file, so the command that writes the comment finds it without a setting.
+- If this Makefile also starts the tests of another unit, the other unit must not get this path.
+  Otherwise both units write to one file. Take the variable away for that command:
+  `env -u TC_SIDECAR $(MAKE) -C ../app test`.
+
+Use one file for all stacks of a unit. `gen_report.py` reads only one, and the helpers only append
+to it. Do not give each stack its own file and join them in `make test`: the blocking matrix check
+runs the suites without `make test` and would not find the links.
 
 ## Discovery (grep-friendly)
 
