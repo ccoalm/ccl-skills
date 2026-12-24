@@ -13,6 +13,7 @@ Use `npx` to run the package without installing it globally. If the registry sti
 | OpenCode | `npx @ccoalm/ccl-skills@latest install --host opencode` or `make install`; [`scripts/install-opencode.sh --project`](../scripts/install-opencode.sh) installs only inside the checkout |
 | dsh (optional Skills) | `npx @ccoalm/ccl-skills@latest install --host dsh` or `make install-dsh` |
 | Antigravity (`agy` CLI, IDE, app) | `npx @ccoalm/ccl-skills@latest install --host antigravity` or `make install-antigravity` |
+| Claude Code terminals in the Orca desktop app | The [Orca plugin](#install-in-orca), if CCL Skills is not installed in Claude Code |
 
 On Antigravity, `agy plugin validate` reports warnings and no errors: the manifest has no `version` (it is needed only for marketplace listing), the root `AGENTS.md` and `hooks/hooks.json` serve other hosts, and some skill bodies exceed the 24,000-byte activation cap. Agents still read the whole `SKILL.md` with `read_file`; the skill-loading checkpoint counts a load only when those reads cover every line of the bundled file. Antigravity has no compaction or subagent-stop event, so those two backstops do not run there.
 
@@ -86,6 +87,18 @@ Validation checks the archive checksum and leaves your installation unchanged. I
 dsh users can install the Skills from the [custom plugin index](../packages/ccl-skills-npm/README.md#dsh-plugin-index) once a package with the index is published. Select one installation method per profile.
 
 Run `make help` for every install, update, and evaluation target. The unified npm package lives in `packages/ccl-skills-npm` and requires Node.js 20 or later.
+
+## Install in Orca
+
+Versions after 0.27.0 are also published as an [Orca](https://orca.dev) plugin. In Orca, open **Settings → Plugins**, search for **CCL Skills** and check that the publisher is `ccoalm`. Or run:
+
+```bash
+orca plugin install ccoalm/ccl-skills
+```
+
+Orca shows the access the plugin asks for and prints the command that approves it.
+
+The plugin covers Claude Code terminals that Orca starts on the same computer. It does not cover Orca chats, other agents or agents on another machine, and it does nothing if CCL Skills is already installed in Claude Code. Its [README](../packages/orca-plugin/README.md) has the details. For everything else, use the npm or Git install.
 
 ## Update
 
