@@ -146,8 +146,8 @@ def load_sidecar(sidecar_path: Path) -> list[dict]:
       {"test": "<test file>::<name of the test>", "root": "<folder>", "tc_ids": ["TC-XX-NNN", ...]}
     `root` is the folder in which the path of the test file starts.
 
-    Missing file → no links (not an error). A file or a line that cannot be read, or a line with an
-    empty name or ID, gives a link without IDs. It has no test, so it is reported like every link
+    Missing file → no links (not an error). A file or a line that cannot be read, or a line with a
+    blank name or ID, gives a link without IDs. It has no test, so it is reported like every link
     that gets lost.
     """
     def unreadable(place: str) -> dict:
@@ -167,8 +167,8 @@ def load_sidecar(sidecar_path: Path) -> list[dict]:
         try:
             entry = json.loads(line.decode("utf-8"))
             test, ids = entry["test"], entry["tc_ids"]
-            if isinstance(ids, list) and all([test, ids, *ids]):
-                link = {"test": str(test), "root": str(entry.get("root", "")),
+            if ids and isinstance(ids, list) and all(text.strip() for text in [test, *ids]):
+                link = {"test": test, "root": str(entry.get("root", "")),
                         "tc_ids": [_normalize_tc_id(tc_id) for tc_id in ids]}
         except (ValueError, LookupError, TypeError, AttributeError):
             pass
@@ -212,7 +212,7 @@ def _link_tests(links: list[dict], tests: list[dict]) -> list[dict]:
     only if it is clear which test it means.
     """
     def key(classname: str, name: str) -> tuple[str, str]:
-        return classname, name.lstrip()  # jest-junit writes a blank before a test outside of all groups
+        return classname, name.lstrip(" ")  # jest-junit writes a blank before a test outside of all groups
 
     results: dict[tuple, list[dict]] = defaultdict(list)
     for test in tests:
@@ -230,7 +230,7 @@ def _link_tests(links: list[dict], tests: list[dict]) -> list[dict]:
             for test in found:
                 test["tc_ids"] += [tc_id for link in linking for tc_id in link["tc_ids"]]
         else:
-            lost.update({(link["test"], *link["tc_ids"]):
+            lost.update({(link["test"], *link["tc_ids"], len(found)):
                          {"test": link["test"], "tc_ids": link["tc_ids"], "found": len(found)} for link in linking})
     return list(lost.values())
 

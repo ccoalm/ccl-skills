@@ -41,7 +41,7 @@ The script knows what each tool makes of it:
 | Dart, `junitreport` | `test/my-app/auth_test.dart::Auth login` | `test.my_app.auth` | `Auth login` |
 | Flutter, `junitreport` | the same | `.work.shop.test.my_app.auth` (the full path) | `Auth login` |
 
-The helper joins the names of the groups in the same way as its tool. The script compares the names exactly, because two tests can have names that differ only in blanks. It knows two exceptions: `jest-junit` writes a blank in front of a test outside of all groups, and a tab or a line break in a Vitest or Jest name becomes a blank when the XML file is read.
+The helper joins the names of the groups in the same way as its tool. The script compares the names exactly, because two tests can have names that differ only in blanks. It knows two exceptions: `jest-junit` writes a blank in front of a test outside of all groups, so blanks at the start of a name do not count, and a tab or a line break in a Vitest or Jest name becomes a blank when the XML file is read. If this makes the names of two tests equal, their links are reported as unclear.
 
 **A link is used only if it is clear.** It is not clear if
 
@@ -66,8 +66,8 @@ This works since Playwright 1.42, also for skipped tests, for groups, with sever
 - in the comment on the pull request, with one line
 - by the exit code: with `TC_SIDECAR_STRICT=1`, the run fails, except with `--fail-on=never`. A suite with `matrix_gate: false` that has no results must not make the run fail. So in such a run, links whose test has no result do not count
 
-A line of the links file that cannot be read, or that has an empty ID or name, is a lost link too, and so
-is a file that cannot be read. Until now, all of them were skipped without a word, except for an empty
+A line of the links file that cannot be read, or that has a blank ID or name, is a lost link too, and so
+is a file that cannot be read. Until now, all of them were skipped without a word, except for a blank
 ID: it counted as a case of its own.
 
 **The links must come from the run that wrote the results.** The script counts how often a test has
@@ -140,7 +140,8 @@ Four more cases are not reported:
 - Two folders of a project have a test file with the same path and a test with the same name, only one
   of the two is linked, and exactly this one has no result. Then the link counts for the other test. The
   result file does not say in which folder its tool was started. If both have the same case, one without
-  a result is noticed, unless pytest ran the other one twice.
+  a result is noticed, unless the other one has several results: from rows with the same title, or
+  because pytest ran it again.
 - pytest gives the tests of `tests/a/b/test_x.py` and of `tests/a.b/test_x.py` the same name, if it can
   run both files at all. The case of one of them then gets the worse result of the two.
 - Two Dart or Flutter tests in one file have the same full name and the same case, and only one of them

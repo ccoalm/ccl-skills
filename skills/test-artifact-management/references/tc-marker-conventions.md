@@ -69,7 +69,7 @@ status of its case does not change. The report gives one of these reasons:
 
 - `结果里没有这个测试`: no result has this file and name.
 - `有多个同名测试，分不清是哪一个`: several could be meant, see above.
-- `无法读取`: this line of the sidecar, or the whole file, cannot be read, or an ID in the line is empty.
+- `无法读取`: this line of the sidecar, or the whole file, cannot be read, or an ID in the line is blank.
 
 Usual causes:
 

@@ -186,7 +186,7 @@ def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch)
 
 @pytest.mark.parametrize("file, classname, name, other_name", [
     ("tests/test_a.py", "tests.test_a", "test_row[a b]", "test_row[a  b]"), ("a.test.ts", "a.test.ts", "a b", "a  b"),
-    ("test/a_test.dart", "test.a", "a b", "a\tb")])
+    ("test/a_test.dart", "test.a", "a b", "a\tb"), ("test/a_test.dart", "test.a", "a b", "\ta b")])
 def test_names_that_differ_only_in_blanks_belong_to_different_tests(
         file, classname, name, other_name, tmp_path, monkeypatch):
     links = [_link(f"{file}::{name}", "TC-1"), _link(f"{file}::{other_name}", "TC-2")]
@@ -197,10 +197,10 @@ def test_names_that_differ_only_in_blanks_belong_to_different_tests(
 @pytest.mark.parametrize("line", [
     '{"test": "a.test.ts::login", "root": "/work/shop", "tc_i', '{"test": "a.test.ts::login"}',
     '{"test": "a.test.ts::login", "tc_ids": []}', '{"test": "a.test.ts::login", "tc_ids": "TC-2"}',
-    '{"test": "a.test.ts::login", "tc_ids": ["TC-2", ""]}', '{"tc_ids": ["TC-2"]}', '{"test": "", "tc_ids": ["TC-2"]}',
-    '{"test": null, "tc_ids": ["TC-2"]}', "7", "\udcff", '{"test": "a.test.ts::log\udcffin", "tc_ids": ["TC-2"]}',
-], ids=["cut off", "no IDs", "empty IDs", "IDs that are not a list", "one ID is empty", "no test", "an empty name",
-        "a name that is null", "not a link", "not UTF-8", "a name that is not UTF-8"])
+    '{"test": "a.test.ts::login", "tc_ids": ["TC-2", " "]}', '{"tc_ids": ["TC-2"]}', '{"test": "", "tc_ids": ["TC-2"]}',
+    '{"test": 7, "tc_ids": ["TC-2"]}', "7", "\udcff", '{"test": "a.test.ts::log\udcffin", "tc_ids": ["TC-2"]}',
+], ids=["cut off", "no IDs", "empty IDs", "IDs that are not a list", "one ID is blank", "no test", "an empty name",
+        "a name that is not text", "not a link", "not UTF-8", "a name that is not UTF-8"])
 def test_line_that_cannot_be_read_is_a_lost_link(line, tmp_path, monkeypatch):
     _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
     with (tmp_path / "links.jsonl").open("a", encoding="utf-8", errors="surrogateescape") as links:
@@ -257,6 +257,12 @@ def test_link_counts_for_no_test_if_its_own_is_missing_or_not_clear(links, resul
 def test_tests_of_dart_and_flutter_with_the_same_name_are_told_apart(links, linked, tmp_path, monkeypatch):
     found = _collect(tmp_path, monkeypatch, links, dart=[("test.a", "login")], flutter=[(".work.app.test.a", "login", "failure")])
     assert (found["linked"], found["lost_links"]) == (linked, [])
+
+
+def test_links_of_two_folders_can_get_lost_for_different_reasons(tmp_path, monkeypatch):
+    links = [_link("test/a_test.dart::login", "TC-1", root=folder) for folder in ("/work/web", "/work/app")]
+    found = _collect(tmp_path, monkeypatch, links, flutter=[(".work.web.test.a", "login")] * 2)
+    assert [link["found"] for link in found["lost_links"]] == [2, 0]
 
 
 @pytest.mark.parametrize("links, linked", [(1, {}), (2, {"TC-1": "通过"})])
