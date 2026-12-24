@@ -16,17 +16,17 @@ Later, both passes on another change failed the same way with Codex (inputs `6d6
 
 Calling the tools directly did not help. `codex exec` announced which skill it would use and stopped, or returned nothing with exit code 0, even outside the repository. `kimi -p` used its whole answer to discuss which skill the task belonged to and was then cut off. All three tools were installed and logged in (`codex-cli 0.147.0`, `kimi 0.34.0`, `opencode 1.18.15`).
 
-While it lasted, no change to a shared skill could get the independent review the rules require.
+While it lasted, changes to shared skills landed without the independent review that the rules require.
 
 ## The explanation that was wrong
 
 The report blamed the ccl-skills plugin. Its hooks add routing instructions to every session, so a reviewer would treat "review this diff" as a task to route and would answer with a routing statement.
 
-That cannot be the mechanism. `codex_review.sh`, the script that ran Codex at the time and has since been removed, already started the reviewer with `codex exec --disable hooks`. It refused to run (`codex_hook_disable_unavailable`) when Codex did not support switching hooks off. That code was there from the first commit, `fb5da95`, so it was active when the failures happened.
+That cannot be the mechanism. `codex_review.sh`, the script that ran Codex at the time and has since been removed, already started the reviewer with `codex exec --disable hooks`. It refused to run (`codex_hook_disable_unavailable`) when Codex did not support switching hooks off. That code was already there when the failures happened; the first commit of this repository, `206facb3`, contains it.
 
 ## What the check on 2026-08-10 showed
 
-The report itself said when it could be closed: with same-family reviewers excluded, `review_gate.sh` returns a result that matches the schema, with `findings` as a list and a status other than `inconclusive`. On commit `f3b18cf` it did:
+The report itself said when it could be closed: with same-family reviewers excluded, `review_gate.sh` returns a result that matches the schema, with `findings` as a list and a status other than `inconclusive`. On 2026-08-10 it did:
 
 | Input | Mode | Result |
 | --- | --- | --- |
@@ -55,4 +55,4 @@ The third was a defect: the default was `0`, which challenge mode never accepts.
 
 ## Fixes that were considered
 
-None turned out to be needed. Three were proposed: switch hooks off when starting the reviewer (already in place), have the wrapper set an environment variable that keeps the hook from injecting anything, or add a sentence to the injected text that exempts reviewers. The last was considered the weakest, because a reviewer that follows injected text by mistake cannot be trusted to follow one more sentence of it.
+None turned out to be needed. Three were proposed: switch hooks off when starting the reviewer (already in place), have the wrapper set an environment variable that keeps the hook from injecting anything, or add a sentence to the injected text that exempts reviewers. The second was considered the easiest to control, because the script decides which sessions are exempt, not the host's configuration. The last was considered the weakest, because a reviewer that follows injected text by mistake cannot be trusted to follow one more sentence of it.
