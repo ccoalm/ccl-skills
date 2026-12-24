@@ -19,7 +19,7 @@ Three or more shards were not worth it: the longest single suite, `init_policy_m
 
 Splitting a job removes its old name, and branch protection lists jobs by name. The final list for `main` is `repository-gates`, `npm-packages`, `regression-heavy`, `regression-fast`, `code-review-regressions-1` and `code-review-regressions-2`; `code-review-regressions` goes away.
 
-**Replace the whole list in one PATCH request and read it back before `dev` is merged into `main`.** Adding and removing names in separate steps leaves a window in which a red shard could be merged. If an old name stays in the list by mistake, the merge waits forever, which is inconvenient but safe. The change to the repository setting was left to the user; `main` requires all six today. PR #25 went into `dev`, which was not protected, so it did not depend on the setting.
+**Replace the whole list in one PATCH request and read it back before `dev` is merged into `main`.** Adding and removing names in separate steps leaves a window in which a red shard could be merged. If an old name stays in the list by mistake, the merge waits forever, which is inconvenient but safe. The change to the repository setting was left to the user; `main` required all six on 2026-12-24. PR #25 went into `dev`, which was not protected, so it did not depend on the setting.
 
 A temporary job under the old name was suggested twice and rejected. A stale name can only block a merge, and the extra job would have to wait for both shards and be removed again later.
 
