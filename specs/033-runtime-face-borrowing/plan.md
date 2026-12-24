@@ -1,6 +1,6 @@
 # 033: What to borrow from the runtime architecture of a product repository built by agents
 
-Status: closed. Tier 1 landed in 05a5b65, tier 2 in b586b40, and every tier 3 item has a recorded outcome (table below). The full list of candidates and the pointers to the source are kept in a private archive on the maintainer's machine; no source name enters the shared tree.
+Status: closed. Tier 1 landed in 05a5b65, tier 2 in c54eba3f, and every tier 3 item has a recorded outcome (table below). The full list of candidates and the pointers to the source are kept in a private archive on the maintainer's machine; no source name enters the shared tree.
 
 ## Background
 
@@ -46,14 +46,14 @@ Recorded on 2026-08-22.
 | Item | Outcome | Where it is recorded, or why |
 | --- | --- | --- |
 | Rolling change of provider at the application layer | Deferred. It is only a hypothesis: one source, which calls itself observational | `skills/platform-release-engineering/references/canary-and-rollout-strategy.md` § Topic-extension backlog. Adopt it only with ≥2 independent external sources. It comes up at that owner's next design round on provider transition, blue-green or in-process traffic switching |
-| A registry of runtime invariants owned by a package | Weak keep. Whether it generalizes is left to an architecture round | Go: `skills/go-microservice-architecture/references/cross-cutting-concerns.md` § Topic-extension backlog. Python: `skills/python-service-architecture/references/packaging-runtime-readiness.md` § Topic-extension backlog. Both record a candidate, not guidance to adopt it |
+| A registry of runtime invariants owned by a package | Weak keep. Whether it generalizes is left to an architecture round | Go: `skills/go-microservice-architecture/references/cross-cutting-concerns.md` § Topic-extension backlog. Python: `skills/python-service-architecture/references/packaging-runtime-readiness.md` § Topic-extension backlog. Both record a candidate, not guidance to adopt it. These files are now in `skills/software-architecture/references/`, under the same names |
 | A snapshot that traces each layer of the launch environment | Discarded, final | Too narrow: one observation from one source, and no release or config owner has a gap that needs it. If a real gap in tracing configuration appears, open a new candidate on the new evidence instead of reviving this one |
 | The chapters on the theoretical calculus | No new lesson, final | What can be acted on is already in tier 1 (05a5b65). The calculus itself does not become an agent rule |
 | Details of writing text for a model to read | Confirmation only, final | A second independent observation of the rule from round 023 that wording a model sees is behavior. No new rule and no change to the owner's text |
 
 The three final outcomes rest on the tiering in this plan, which the user approved by merging PR #17.
 
-## Rules every tier followed
+## Rules for every round, whatever the tier
 
 1. A new session, a fresh load of `skill-extraction-workflow`, and a charter for each round.
 2. A worktree first; no edits in a `main` or `dev` checkout.

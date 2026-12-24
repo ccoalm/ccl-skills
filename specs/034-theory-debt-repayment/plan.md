@@ -8,9 +8,9 @@
 | 2, platform rules for UI and UX | **interim**. Mechanical gates green, all 5 review rounds used | Accept two corrections to the record made after the last round, or extend the review |
 | 3, a second reading of known theory | **interim**. Mechanical gates green, 5 review rounds used without converging | Accept the change of scope and the fixes made after the last round, or freeze the scope again and extend the review |
 
-For batches 2 and 3, merging means accepting the difference. Refusing means running the review again until it converges. PR #24 later merged batch 2 (e645ea97).
+For batches 2 and 3, merging means accepting the difference. Refusing means running the review again until it converges. PR #24 later merged batch 2 (e645ea97) and PR #27 merged batch 3 (5146b3b3), so both differences were accepted.
 
-One follow-up is open: harden the impact-chain gate in the next change to the gate tools of `skill-extraction-workflow`. The section "Open: gaps in the impact-chain gate" lists what it must catch.
+The follow-up from this plan, hardening the impact-chain gate, was done in `specs/038-impact-chain-attribution` (PR #30). The section "Gaps found in the impact-chain gate" lists what it started from.
 
 ## The three gaps
 
@@ -52,7 +52,7 @@ The scope was locked to first-hand sources for the line on boundaries and contra
 
 The deliverable was criteria that a reviewer can pass or fail, not a list of links. Only rules that touch the existing main line were borrowed: complete states, accessibility and platform conventions. What could not become a criterion was dropped on the record.
 
-**What landed.** `product-ui-ux-design/references/external-ui-ux-quality-benchmarks.md` has a Platform Convention Walkthrough with 25 pass/fail criteria: 9 on complete states, 12 on accessibility and 4 on platform conventions. Each names its one source, (HIG) or (Material). `ui-ux-audit.md` has step 10 as the way in.
+**What landed.** `product-ui-ux-design/references/external-ui-ux-quality-benchmarks.md` got a Platform Convention Walkthrough with 25 pass/fail criteria: 9 on complete states, 12 on accessibility and 4 on platform conventions. Each named its one source, (HIG) or (Material). Step 10 of `ui-ux-audit.md` led to it. The walkthrough has since been removed, and step 10 now warns against using one combined checklist for all platforms.
 
 **Dropped, five classes:** the taxonomy of media accessibility; platform integration and the chapters on watchOS and visionOS; the state-layer token mechanism; the full list of ARIA landmarks; and visual style.
 
@@ -96,7 +96,7 @@ Two hashes in the record cover different things. The controller's candidate_sha2
 | Theory | Result |
 | --- | --- |
 | Double-loop learning, organizational defenses | Landed. An explanation that blames the host, a tool, a reviewer or the user must meet the same standard of testable evidence as any other. If an analysis is challenged and only repeats itself more firmly, it is protecting itself, and that counts as a repeated correction |
-| Safety-II | Three rules landed. (1) A runbook or SOP describes work as imagined. Pair it with at least one trace of work as done, or mark the rule WAI-only. (2) In a bounded retrospective, choose what to study by frequency too, not only by severity; severe incidents are still investigated. (3) In an interaction too tangled for a stable counterfactual, do not force a verdict of necessary or sufficient; mark it probabilistic, and only after recording which counterfactuals were tried and why they failed. Studying everyday success was already covered, and the tradeoff between efficiency and thoroughness (ETTO) gave no new lesson |
+| Safety-II | Three rules landed. (1) A runbook or SOP describes work as imagined. Pair it with at least one trace of work as done, or mark the rule WAI-only. (2) In a bounded retrospective, choose what to study by frequency too, not only by severity; severe incidents are still investigated. (3) In an interaction too tangled for a stable counterfactual, do not force a verdict of necessary or sufficient; mark it probabilistic, state the control as a condition that must hold, and do so only after recording which counterfactuals were tried and why they failed. Studying everyday success was already covered, and the tradeoff between efficiency and thoroughness (ETTO) gave no new lesson |
 | Checklist Manifesto, "killer items" | Landed in `rule-consolidation.md` as limits for a walkthrough checklist: include an item only if it is critical and nothing else covers it, 5–9 items per section, one confirmation per item, test before rolling out, and do not drop an item because it keeps failing. The existing DO-CONFIRM card (7 items) already complied |
 
 **Sources.** Read in full or in the relevant part: Argyris, "Teaching Smart People How to Learn" (HBR 1991, from an academic mirror checked against reprint 91301); Hollnagel and others, *From Safety-I to Safety-II: A White Paper* (EUROCONTROL 2013); and the WHO *Implementation Manual: WHO Surgical Safety Checklist 2009* (ISBN 9789241598590). Gawande's book could not be fetched. All criteria are therefore tied to the WHO text, and nothing is claimed about the book.
@@ -124,22 +124,22 @@ Two hashes in the record cover different things. The controller's candidate_sha2
 | r1, review | 1 P1, 1 P2 | Accepted: behavior evidence added per clause; the record had unfilled placeholders |
 | r2, challenge | 3 P1, 1 P2 | Accepted: "no new lesson" needs an exact mapping to an existing rule, an index may only point to an action, the trigger is not "mechanical", and filling in a verdict after the review changes the candidate's hash |
 | r3, challenge (v3) | 4 P1 | Accepted. Two "no new lesson" verdicts (frequency, tangled interactions) did not hold, so both rules landed. The remaining clauses got probes. One checklist item may confirm a compound duty if it names where that duty lives, as in WHO's own list |
-| r4, challenge (v4) | 4 P1 | Three accepted: wording kept to what the source claims, the exception for compound items narrowed to one confirmation of one connected set, and separate anchors where possible. The fourth went to the person merging: the frozen acceptance expected three "no new lesson" results, and there was no budget to freeze the scope again |
+| r4, challenge (v4) | 4 P1 | Three accepted: wording kept to what the source claims, the exception for compound items narrowed to one confirmation of one connected set, and separate anchors where possible. The fourth went to the person merging: the frozen acceptance expected "no new lesson" for three sub-questions of Safety-II, and there was no budget to freeze the scope again |
 | r5, last round (v5) | 3 P1, 1 P2 | **Not converged within the budget.** Fixed afterwards as v6: the three anchor probes rerun after the last edit; discarded or not applicable added as a third outcome; the requirement to record failed counterfactuals first; and the frequency rule split into the three claims the source really makes |
 
-From r2 on, the verdict of a round goes into this file before the next round starts. The last verdict is not copied in. It is kept outside the repository as a read-only file, keyed by the sha256 of the final candidate's bare diff.
+From r2 on, the verdict of a round goes into this file before the next round starts. The last verdict is not copied in. It is kept outside the repository as a read-only file, keyed by the sha256 of the final candidate's bare diff (`git diff 5fcc211..HEAD`).
 
 **Integration into dev (2026-08-22).** Merging dev into the branch conflicted at the end of the register. Keeping both sides lost no row (190+2+5=197), but the merge commit turned the gate red: dev's changes to `skill-extraction-workflow/SKILL.md` now counted as part of this round, while their register rows belonged to another. The red state was not merged. The single commit was rebased onto dev at b9de138 instead. After that, the four files other than the register were byte-identical to the reviewed candidate 2572b58, all gates were green, and the three anchor probes were red and green again.
 
-## Open: gaps in the impact-chain gate
+## Gaps found in the impact-chain gate
 
-All of these belong to the next change to the gate tools of `skill-extraction-workflow`.
+These were left to the next change to the gate tools. `specs/038-impact-chain-attribution/plan.md` closed the first gap and most of the second. It decided not to fix the third: rebase instead of merging.
 
 - **An owner restored to its base (P1-a).** When a conflict resolution, a rebase or a partial cherry-pick returns an owner's file to its base state, that owner leaves the changed set. Its register row and its claim stay, the gate stays green, and the landed text can disappear unnoticed. The fix is to check the firing path of every new or changed register row, whether or not the owner is in the changed set, with a regression fixture for an owner restored to base.
 - **A row that is never evaluated.** If the evidence cell of a register row does not mention the owner key (`<owner>/SKILL.md`), the gate skips the row without saying so. Two mutations stayed green until the key was added.
 - **A merge that creates a new round.** As in the integration above, a merge can separate an owner's change from the register row that declares it.
 
-## Rules every batch followed
+## Rules for every batch
 
 1. A fresh load of `skill-extraction-workflow` and a charter for each batch.
 2. A worktree first; no edits in a `main` or `dev` checkout.

@@ -21,7 +21,7 @@ Checking the citations against the original sources (2026-08-28) also found erro
 | Smells are divided into code, behavior and project | same | Matches |
 | "Fowler-style test pyramid" (`scenario-testing.md`:133) | martinfowler.com/articles/practical-test-pyramid.html | **Wrong.** The idea is Mike Cohn's, from *Succeeding with Agile*. That article is by Ham Vocke and published on martinfowler.com |
 | Marick's paper is from 1999 | exampler.com/testing-com/writings/coverage.pdf, copyright page; Semantic Scholar | The copyright page says 1997, some indexes say 1999. Corrected to 1997 with a note |
-| Fowler's "Mocks Aren't Stubs" separates behavior from state | From memory, plus an earlier check of the year | Low risk. To be compared with the original when Batch A landed |
+| Fowler's "Mocks Aren't Stubs" separates behavior from state | From memory, plus an earlier check of the year | Low risk. To be compared with the original when Batch A landed; the record does not say whether that was done |
 | North 2006, Pryce 2007, Osherove 2013, Freeman and Pryce 2009, Go wiki | Not checked | Bibliography entries, low risk, recorded as not-run |
 
 ## 1. Scope and limits
@@ -46,22 +46,22 @@ The examples come from neutral domains (library loans, a weather cache, shipping
 
 Each fixture ran 10 rounds on haiku through headless `claude -p`. A baseline of ≥8/10 means agents already do this, so less is invested in that pattern. A baseline of ≤5/10 makes it worth the effort and serves as its `RED-baseline`.
 
-**Departure from the plan.** The plan called for a temporary HOME to keep global instructions out. That would have broken the CLI's login, so the runs used the method of round 023: the skill text as the prompt, a neutral temporary directory and `--tools ""`. Contamination was checked afterwards by searching every answer (0 hits). Both arms ran in the same environment, so the comparison holds, but the absolute scores may be affected. The limits are in `evidence/AGENTS.md`.
+**Departure from the plan.** The plan called for a temporary HOME to keep global instructions out. That would have broken the CLI's login, so the runs used the method of round 023: the skill text as the prompt, a neutral temporary directory and `--tools ""`. Contamination was checked afterwards by searching the first 400 characters of every answer (0 hits). Both arms ran in the same environment, so the comparison holds, but the absolute scores may be affected. The limits are in `evidence/AGENTS.md`.
 
 ### Batch A: correct the attributions
 
-The errors in the table above were corrected in `test-code-authoring-patterns.md` §3 and in `scenario-testing.md`, each with its original source.
+The errors in the table above were corrected in `scenario-testing.md` (the test pyramid) and in `test-code-authoring-patterns.md`: the smells in §3, and the year of Marick's paper in the list of sources and in §6. Each names its original source.
 
 ### Batch C: put the pointer where it is needed
 
 - Workflow step 4 (data and dependency policy): when fixtures repeat or are complex, use the quick decision table in `test-code-authoring-patterns.md` to choose §4 or §7.
 - Workflow step 5 (assertions and evidence): choose the structure and names of assertions from the same table (§1, §2, §5, §8).
 
-The pointers lead to the table, ten rows by symptom, and not to the whole page. The bytes were to come from two nearly identical sentences in step 1 and, if needed, from the list under Reference Loading. Patterns that agents already applied got no pointer.
+The pointers led to the table, ten rows by symptom, and not to the whole page. The entry has been shortened since and no longer has them in these steps. The bytes were to come from two nearly identical sentences in step 1 and, if needed, from the list under Reference Loading. Patterns that agents already applied got no pointer.
 
 ### Batch D: a self-check after writing tests
 
-Five questions stand next to the decision table, each marked with its section: does the test assert a result and not only a call; does the name describe behavior; is the body free of if and loops; is repeated construction in a factory or builder; is the same logic with several inputs parameterized? In `SKILL.md` this is half a sentence in the step 5 pointer.
+Five questions stand next to the decision table, each marked with its section: does the test assert a result and not only a call; does the name describe behavior; is the body free of if and loops; is repeated construction in a factory or builder; is the same logic with several inputs parameterized? In `SKILL.md` this was half a sentence in the step 5 pointer; it is now part of the entry's Quick Path.
 
 ### Batch E: measure again
 
@@ -69,7 +69,7 @@ The same protocol, 10 rounds per fixture, was used for the fixtures at ≤5/10. 
 
 ### Deferred to slice 2
 
-Both items start only if Batch E shows a positive difference.
+Both items were to start only if Batch E showed a positive difference. It did, and both landed in PR #71 (f71a701e).
 
 - A pointer to the decision table in all six stack skills, in one change, with an updated or unchanged verdict for each.
 - Smells that a linter can detect (conditional logic, sleep, tests without assertions), after checking what each stack's linter already does.
@@ -89,7 +89,7 @@ Both items start only if Batch E shows a positive difference.
 | --- | --- | --- |
 | `testing-strategy` | updated | Batches A, C, D and E |
 | eval fixtures | updated | Batch 0, advisory |
-| Six stack skills | deferred | Slice 2, once a positive difference is shown |
+| Six stack skills | deferred here, updated in slice 2 (PR #71) | Batch E met the condition |
 | `skill-extraction-workflow` | unchanged | No defect in that workflow appeared |
 | `product-rd-workflow`, `test-artifact-management`, `llm-inference-integration`, `code-review`, `tighten-doc` | unchanged | No change to lifecycle gates, test-case documents, eval rules or review |
 | External packages such as `superpowers:test-driven-development` | reference only | `testing-strategy` already owns the rule to see a test fail first |

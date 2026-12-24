@@ -8,6 +8,8 @@
 | `bash skills/tighten-doc/scripts/mutation_probe.sh` | 0 | `differential_sensitivity=37/37` and `mutation_probe_ok`, with no `DERIVATION-GAP` line |
 | `make test-repo-gates` | 0 | `alias_audit_ok`, `r0_status=private-ok` |
 
+The counts are those of the recorded run. Checks added later make them higher.
+
 The success line of the first script was in Chinese at the time. It says that every check and all five contract states behaved as expected.
 
 The first two depend **only on files in the package**: the scripts, the fixtures and the checkers are all in the diff. The third needs the maintainer's private alias file. It passed locally but **cannot be verified independently from the package**, and it is not counted as verified.

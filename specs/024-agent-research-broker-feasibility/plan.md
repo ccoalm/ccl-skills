@@ -77,7 +77,7 @@ The browser entry and the browser worker are two separate identity domains:
 - With no quota, no calculable maximum exposure or no way to verify usage, dispatch is forbidden.
 - If a root task enters `FAILED` or `CANCELLED` before it gets a lease, because dispatch failed, the adapter was disabled or the lease deadline passed, the whole reservation is released as zero usage.
 - When a task that had a lease reaches any final state, it is settled on authenticated usage, or on the maximum exposure if there is none.
-- A bill that arrives later can only correct the amount downwards, and only once. It cannot raise a settled amount or change the final state.
+- A bill that arrives later can only correct the amount downwards, and applying the same bill twice changes nothing. It cannot raise a settled amount or change the final state.
 - If a bill exceeds the calculated limit, record `BILLING_INVARIANT_BREACH`, disable the adapter and hand the case to a person. The tenant's quota must not grow silently.
 
 ## 5. Task protocol
@@ -177,7 +177,7 @@ Cancellation:
 `UNKNOWN_FINALITY` must carry a persisted `finality_deadline`, a durable sweep entry and a renewable reconciler lease. Reaching a final state does not depend on any one reconciler staying alive:
 
 - The durable sweep, a `task.status` read or any broker instance can make the overdue transition with a CAS.
-- When a reconciler lease expires, the task must go back into the queue.
+- When a reconciler lease expires, the reconciliation work must be queued again; the task itself does not run again.
 - If there is still no evidence at the deadline, the task becomes `RESOLVED_FAILED_UNVERIFIED` and its execution lock is released.
 - `USER_CLI` causes no cost action in the broker. `MANAGED_API` is settled by the rule for final states.
 

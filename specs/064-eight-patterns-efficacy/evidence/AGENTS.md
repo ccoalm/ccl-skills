@@ -43,7 +43,7 @@ The difference appears only in the two patterns that the change targeted.
 ## Fourth review round, the last in the budget
 
 - **2×P1:** a rerun without ONLY overwrote the canonical files, and an ONLY merge did not check the experiment contract. This was the third finding of the same kind, on overwriting and mixing results. The mutable output and every implicit merge were removed. Each run now writes one immutable file with its own run id and the experiment contract (arm, model, rounds, slice sha), and O_EXCL refuses to overwrite. ROUNDS must be a positive integer. The frozen `probe-064-<arm>.json` files stay as historical evidence, and the script no longer writes them. This replaces an earlier decision to keep one file behind a lock.
-- **2×P2:** the reviewer asked the graders to check that assertions exist, that every scenario and both sides of each boundary are covered, and the case ids. This was **left out of scope, and the user, as risk owner, approved it on 2026-08-28**. The keyword checks show size of effect and do not judge meaning. Whoever cites T2 or T3 must also cite this limit. The user also authorized one more challenge, limited to the fixes in the probe and regrade scripts.
+- **2×P2:** the reviewer asked the graders to check that assertions exist, that every scenario and both sides of each boundary are covered, and the case ids. This was **left out of scope, and the user, as risk owner, approved it on 2026-08-28**. The keyword checks show size of effect and do not judge meaning. This repository has already rejected turning keyword graders into judges of meaning. Whoever cites T2 or T3 must also cite this limit. The user also authorized one more challenge, limited to the fixes in the probe and regrade scripts.
 
 ## Final challenge (2026-08-28, limited to those fixes)
 
@@ -59,4 +59,4 @@ Checked afterwards: the self-test passes; regrading the frozen files gives the s
 
 ## Contamination check
 
-Every head answer from the discarded first run and from the scored base and head arms was searched for `CodeGraph|context-mode|ctx_|lark-cli|ccl-skills`. There were 0 hits.
+The first 400 characters of every answer (`ans_head`), from the discarded first run and from the scored base and head arms, were searched for `CodeGraph|context-mode|ctx_|lark-cli|ccl-skills`. There were 0 hits.

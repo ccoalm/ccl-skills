@@ -4,7 +4,7 @@
 
 Round 058 added a scan of every document in the repository to the gate, but put the script that lists them in the root `scripts/` directory. The npm package is built from `.claude-plugin / .codex-plugin / agent-context / skills / hooks / packages/opencode-plugin / scripts/owner-dispatch`, so **the root `scripts/` directory is not in it**.
 
-The release after v0.5.0 therefore contained only 18 new lines: 17 lines describing the gate and 1 register row. The gate itself, a 180-line checker with 338 lines of tests, was missing. Someone who installed the package read the path in §10 and found nothing there.
+Since v0.5.0, the content that ships had therefore grown by only 18 lines: 17 describing the gate and 1 register row. The gate itself, a 180-line checker with 338 lines of tests, was missing. Someone who installed the package read the path in §10 and found nothing there.
 
 `doc-lint.py` and `figure-lint.py` already lived in `skills/tighten-doc/scripts/` and were shipped. The scanner was in the wrong place; there was no reason to leave it out.
 
@@ -27,6 +27,8 @@ The last two rows are two halves of one rule: the script no longer assumes that 
 | `python3 skills/tighten-doc/scripts/doc-lint-repo.py .` | 0 | `doc_structure_check_ok: <N> tracked doc(s), 0 ERROR, <M> WARN` |
 | `CCL_SKILL_BASE_REF=origin/main make test` | 0 | `alias_audit_ok`, `r0_status=private-ok` |
 | `cd packages/ccl-skills-npm && npm ci && npm test` | 0 | `shipped-doc-lint-repo.test.mjs` 5 pass |
+
+The counts are those of the recorded run. Tests added later make them higher.
 
 The first two depend only on files in the package, so anyone can rerun them. The third needs the maintainer's private alias file and **cannot be verified independently from the package**.
 

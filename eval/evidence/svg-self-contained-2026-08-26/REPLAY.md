@@ -53,7 +53,7 @@ We borrow theory from outside packages and not their implementation. Copying a n
 1. **`lname()` dropped the namespace unconditionally** (found by both reviewers, from opposite sides). A `<dc:title>` in RDF metadata, very common in exports from Inkscape and Illustrator, then passed as the figure's title and hid a missing one, and an `<ext:script>` was blocked as a script. **Supporting a missing xmlns does not require accepting any foreign namespace.** Only the SVG namespace or none is accepted now.
 2. **A title at any depth was accepted.** The original `root.find` saw only direct children. The change to `iter` let a `<title>` inside a `<g>`, which is only a tooltip for that element, satisfy C4. Only direct children count again.
 3. **`@import` got around the check.** It is valid CSS and does not use `url()`. It now has its own pattern.
-4. **Event handlers and `javascript:` URLs.** The check claimed to cover injection but looked only at `<script>`, **the second time that a claim and its implementation disagreed**. It now covers every `on*` attribute and `javascript:` URLs.
+4. **Event handlers and `javascript:` URLs.** The check claimed to cover injection but looked only at `<script>`, **once again a claim and its implementation disagreed**. It now covers every `on*` attribute and `javascript:` URLs.
 
 A related fix: `parse_css` did not recognize at-rules. An `@import` or `@media` spoiled the real rule after it, so text lost its style, fell back to defaults, and produced contract errors that had nothing to do with this defect.
 
