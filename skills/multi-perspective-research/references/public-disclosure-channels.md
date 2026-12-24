@@ -1,99 +1,99 @@
-# 组织调研场景：披露渠道的起点清单与三个数据陷阱
+# Researching an organization: where to look, and three data traps
 
-配套 `SKILL.md` 的覆盖预检与硬规则。
+This page supports the coverage preflight and the hard rules in `SKILL.md`.
 
-**本文只覆盖“具体组织”这一种调研场景，不是 `multi-perspective-research` 的能力边界。** 主题、政策、技术、市场等其他场景必须按自己的载重主张枚举来源类别，不能照抄本文清单。
+**It covers only one kind of research, that on a specific organization. It does not mark the limits of `multi-perspective-research`.** Research on a topic, policy, technology, market or anything else must list its source classes from its own load-bearing claims and must not copy the list below.
 
-**本文不定义状态、不定义闭合、不裁决穷尽。** 闭合与降级全部归 `SKILL.md` 的覆盖矩阵——那里问的是"哪条载重主张 × 哪类证据"。本文只提供两样东西：一份**用来防"没想到"的组织披露渠道起点清单**，和三个**已实证的数据处理陷阱**。
+**This page defines no statuses, defines no closing condition and never decides that a search is exhaustive.** Closing and downgrading belong entirely to the coverage matrix in `SKILL.md`, which asks which load-bearing claim needs which class of evidence. This page gives only two things: a starting list of disclosure channels, **so that no class goes unconsidered**, and three **data-handling traps seen in real work**.
 
-这条边界是刻意的：在这里另立任何一套状态词或闭合语义，都会与覆盖矩阵冲突，并给"表填满了所以走完了"提供借口。
+The limit is deliberate. Any second set of status words or closing rules here would conflict with the coverage matrix, and would offer the excuse that "the table is full, so we are done".
 
-## 一、渠道起点清单
+## 1. Starting list of channels
 
-调研对象是一个具体组织时，四类证据（用户线索 / 一手官方 / 独立外部 / 反例）问的是"证据是什么种类"，不问"渠道有没有走过"。只查官网与年报**可以正当关闭"一手/官方"那一格**，而信息量更大的几类渠道一次都没被想到。
+When the object of research is a specific organization, the four evidence classes (user leads, first-hand or official, independent external, counterexamples) ask what kind of evidence you have. They do not ask which channels you tried. Reading only the official site and the annual report **can legitimately close the "first-hand or official" cell**, while several channel classes that hold far more information never come to mind.
 
-失效形状：调研者连续多轮自行宣布"公开渠道挖完了"，每次被追问后都命中一个**此前没想到的渠道类别**（不是同类里的又一个来源）。这不是勤奋问题——是类别维度从未被过一遍。
+How this fails: over several rounds the researcher declares that the public channels are mined out, and each time someone pushes back, the next hit comes from a **channel class nobody had thought of**, not from one more source in a known class. The cause is not a lack of effort. Nobody had ever gone through the classes themselves.
 
-**这是起点清单，不是全集**——按常见的营利性组织与常见辖区归纳。别的类别是否存在取决于对象类型与所涉辖区：公共采购与补贴披露、游说与政治献金披露、非营利组织税务申报、行业许可与检查记录、集体协商与工会申报、信息公开申请、认证与审计报告、调查报道等。**走完这 10 类不构成任何终局判断。**
+**This is a starting list, not the full set.** It was drawn from common for-profit organizations in common jurisdictions. Whether other classes exist depends on the type of object and the jurisdictions involved: public procurement and subsidy disclosures, lobbying and political donation disclosures, tax filings of non-profits, industry licenses and inspection records, collective bargaining and union filings, freedom-of-information requests, certification and audit reports, investigative journalism and so on. **Walking all 10 classes does not amount to any final judgment.**
 
-| # | 渠道类别 | 典型内容 | 判断要点 |
+| # | Channel class | Typical content | What to judge |
 |---|---|---|---|
-| 1 | **组织自述** | 官网、年报、董事会材料、招聘站、技术博客、官方讲座 | 最易得也最易止步于此；招聘站与官方讲座常含组织结构的一手信号 |
-| 2 | **证券／投资者法定披露** | 年报、股东会材料、法定高管申报、结构化财务标签接口 | 标签定义与申报口径经过核验时，结构化接口比 PDF 更便于跨年跨主体对比 |
-| 3 | **强制披露制度** | 达阈值的集中裁员通知、用工构成报送、薪酬差距报告、环境与安全报送 | **最常被漏掉的一类**；法定义务，覆盖面与可比性都强；部分由组织自愿公开在自己站点上 |
-| 4 | **劳动力与移民监管数据** | 用工许可申报、职位分级与薪酬报送、批准量逐年统计 | 常有逐案明细；只覆盖受该制度约束的人群 |
-| 5 | **他国／多辖区法定登记** | 各辖区工商登记的法定账目；**部分**辖区对达到规模阈值的主体要求披露平均员工数与人力成本明细 | 命中时是拿到单一法人实体人数与成本构成的少数途径；义务、门槛、可得性与费用逐辖区差异极大 |
-| 6 | **知识产权与技术产出** | 专利、论文、标准提案 | 部分接口需密钥或注册；实体消歧质量是前提（见陷阱三） |
-| 7 | **归档／历史快照** | 网页归档站 | 用途限于**官方已下架、已替换或需要历史版本**；某源仍在提供该文件、只是拒绝自动访问时**不得改走归档规避**——那属于绕过访问限制（见 `public-data-acquisition.md` §1.2、§1.4） |
-| 8 | **开放数据门户** | 各级政府的数据集接口 | 常有无需密钥的查询接口；用目录检索比逐个猜网址高效 |
-| 9 | **司法与监管处置** | 诉讼卷宗、处罚决定、监管问询 | 命中率低但单条信息量可能很大；通常需要确切案号 |
-| 10 | **第三方聚合与社区** | 商业数据库、点评与社区平台 | 按 provenance、方法透明度、覆盖与偏差、可复算性分级——不按"第三方"身份一律封顶 |
+| 1 | **The organization about itself** | Official site, annual report, board materials, careers site, engineering blog, official talks | The easiest to get and the easiest to stop at. Careers sites and official talks often carry first-hand signals about the organization's structure |
+| 2 | **Statutory securities and investor disclosures** | Annual report, shareholder meeting materials, statutory filings on executives, interfaces to structured financial tags | Once you have checked the tag definitions and the filing basis, a structured interface suits comparison across years and entities better than PDFs |
+| 3 | **Mandatory disclosure regimes** | Notices of mass layoffs above a threshold, workforce composition reports, pay gap reports, environment and safety reports | **The class most often missed.** Being a legal duty, it is strong in both coverage and comparability. Some organizations publish part of it voluntarily on their own site |
+| 4 | **Labor and immigration regulatory data** | Work authorization filings, job level and pay reports, yearly approval counts | Often has case-level detail. Covers only the people subject to that regime |
+| 5 | **Statutory registers in other or multiple jurisdictions** | Statutory accounts in each jurisdiction's company register. **Some** jurisdictions require entities above a size threshold to disclose the average number of employees and a breakdown of staff costs | When it hits, one of the few ways to get the headcount and cost structure of a single legal entity. Duties, thresholds, availability and fees differ enormously between jurisdictions |
+| 6 | **Intellectual property and technical output** | Patents, papers, standards proposals | Some interfaces need a key or registration. Good entity resolution is a precondition (see trap 3) |
+| 7 | **Archives and historical snapshots** | Web archives | Only for material that is **officially taken down, replaced, or needed in a historical version**. If a source still serves the file and only refuses automated access, you **must not switch to an archive to get around that**; it counts as bypassing an access restriction (see `public-data-acquisition.md` §1.2 and §1.4) |
+| 8 | **Open data portals** | Dataset interfaces of governments at every level | Often have query interfaces that need no key. Searching the catalog is more efficient than guessing URLs one by one |
+| 9 | **Judicial and regulatory action** | Court files, penalty decisions, regulatory inquiries | A low hit rate, but a single item can carry a lot of information. Usually needs the exact case number |
+| 10 | **Third-party aggregators and communities** | Commercial databases, review sites and community platforms | Grade them by provenance, transparency of method, coverage and bias, and whether the figures can be recomputed. Do not cap them all just for being third parties |
 
-**一份材料只算一个证据来源。** 同一份年报可以同时被"组织自述"和"证券法定披露"引用，从归档站取回也不额外增加一个来源——记录时写清底层 artifact、发布者与取得路径，别让一份材料在渠道维度上刷出四个命中，制造广度与独立性的错觉。
+**One document counts as one source of evidence.** The same annual report can be cited under both "the organization about itself" and "statutory securities disclosures", and retrieving it from an archive adds no source either. Record the underlying artifact, its publisher and how you got it, so that one document does not produce four hits across the channel classes and create an illusion of breadth and independence.
 
-**先说清目标是谁。** 单一法人、合并集团、品牌或业务单元、还是某个网络？依据与截至日期是什么？依据不足时只能称"有界的工作口径"，且人数与比例类结论不得进入承重结论——把品牌、母集团、单一法人与历史子组织混成"这家组织"，之后每张表都可能形式正确而 estimand 从一开始就被偷换。
+**First say who the target is.** Is it a single legal entity, the consolidated group, a brand or business unit, or a network? What is the basis, and what is the as-of date? If the basis is weak, call it only a "bounded working definition", and keep headcounts and ratios out of load-bearing conclusions. If you blend a brand, its parent group, a single legal entity and historical sub-organizations into "this organization", every later table may be correct in form while the estimand was swapped from the start.
 
-**写事实，不写"穷尽"。** 不要对渠道集合使用"穷尽 / 挖完了 / 已无更多"，也不要写"查过了确实没有"——后者读起来像不存在证明，实际只能支持**"在所声明的检索边界内未命中"**。改成逐条写：走了哪些类别、各自的检索边界（登记机关或数据库、用了哪些别名、时间窗、有没有翻页或结果上限）、哪些没走、哪些走不动及原因。这两种写法的差别可检验：前者不可证伪，后者逐条可核。
+**Write facts, not "exhausted".** Do not call a set of channels "exhausted", "mined out" or "with nothing more to find", and do not write "we checked and there is none". The last one reads like proof of absence, but all it can support is **"no match within the stated search boundary"**. Go item by item instead: which classes you walked; the search boundary of each (register or database, aliases used, time window, whether you paged and whether there was a result cap); which you did not try; and which you could not get through, and why. The difference can be tested: the first wording cannot be falsified, and the second can be checked line by line.
 
-**清单走完不等于没得找——沿五个维度把已走过的类别再实例化一遍。** 上面回答"有哪些类别"，这一条回答"类别走完之后怎么继续产生候选"。实证的增量几乎都来自**在同一类别上换一个维度取值**，而不是发明第 11 类：
+**Finishing the list does not mean there is nothing left to find: apply the classes you have already walked again along five dimensions.** The list above answers which classes exist. This table answers how to keep producing candidates once the classes are done. In practice, nearly every gain came from **changing one dimension within a known class**, not from inventing an 11th class:
 
-| 维度 | 换法 | 为什么有增量 |
+| Dimension | How to change it | Why it adds something |
 |---|---|---|
-| **辖区** | 同一类披露义务换一个国家／州／省 | 义务、阈值、登记机关逐辖区不同；类别 5 尤其如此，命中时是拿到**单一法人口径**的少数途径 |
-| **制度** | 同一主题往往受多个独立法定报送覆盖 | 集中裁员通知、用工构成报送、薪酬差距报告各是独立制度，口径与阈值互不相同，不能互相替代 |
-| **载体** | 同一份材料换可机读程度 | 结构化接口 > 带文本层的 PDF > 仅图像的 PDF；**仅图像的 PDF 自行 OCR 仍是正当取回**，与绕过访问限制无关（后者见 `public-data-acquisition.md` §1.2） |
-| **实体主键** | 同一组织在不同数据集里主键不同 | 法人登记号、雇主名、专利权人、学术机构标识、招聘主体——换主键即换数据集，但换完必须重做实体消歧（见陷阱三） |
-| **聚合层** | 母体拿不到就分别取子实体再配平；反之亦然 | 阈值型披露常只对子实体生效；聚合方向变了，配平与边界核对要重做（见陷阱一） |
+| **Jurisdiction** | The same kind of disclosure duty in another country, state or province | Duties, thresholds and registers differ by jurisdiction. This matters most for class 5, one of the few ways to get figures **for a single legal entity** when it hits |
+| **Regime** | One subject is often covered by several independent statutory reports | Mass layoff notices, workforce composition reports and pay gap reports are separate regimes with different definitions and thresholds. None can stand in for another |
+| **Format** | The same document in a form that is easier for a machine to read | Structured interface > PDF with a text layer > image-only PDF. **Running your own OCR on an image-only PDF is still legitimate retrieval** and has nothing to do with bypassing access restrictions (for those, see `public-data-acquisition.md` §1.2) |
+| **Entity key** | The same organization has different keys in different datasets | Company registration number, employer name, patent assignee, academic institution identifier, hiring entity. A new key means a new dataset, but you must redo entity resolution after the change (see trap 3) |
+| **Aggregation level** | If the parent is not available, get the sub-entities separately and reconcile, or the other way round | Threshold-based disclosure often applies only to sub-entities. When the direction of aggregation changes, redo the reconciliation and the bounds check (see trap 1) |
 
-两条约束：**每换一个维度取值都是一次新的检索边界**，按上一条逐条记录，不得合并成一句"已扩展检索"；沿维度轮换取回的新源**同样要过 §二 的三个陷阱**，不因为"是补充来源"而降低处理标准。
+Two constraints apply. **Every changed dimension is a new search boundary**: record each one as the previous paragraphs require, and never merge them into "the search was extended". New sources found this way **must also pass the three traps in §2**; being "supplementary" does not lower the standard.
 
-**启动时点是自己认为"没得找了"的那一刻，不是被追问之后。** 本节开头记的失效形状——连续多轮自行宣布挖完了，每次被追问后都命中一个此前没想到的类别——反过来说明方法本身有效、只是不自启动。把"我认为挖完了"当作本轮换的触发条件，而不是结论。
+**Start this rotation at the moment you think there is nothing left to find, not after someone pushes back.** The failure at the start of this section, where each push after a "mined out" declaration hit an unconsidered class, also shows that the method works and only fails to start by itself. Treat "I think we have mined it out" as the trigger for this rotation, not as a conclusion.
 
-## 二、三个数据陷阱
+## 2. Three data traps
 
-三者的共同点：**即使 `grounded` 的全部条件都满足**（来源链接、实际取回的摘录、会话内可回查的调用位置），错误依然存在——它发生在**取到之后的处理**。
+What the three have in common: the error remains **even when every condition for `grounded` is met** (source link, excerpt actually retrieved, a call that can be found in the session). It happens in **what you do with the data after you have it**.
 
-### 陷阱一：把配平当成验证
+### Trap 1: taking reconciliation for verification
 
-法定报表里，一行常同时含分项与该行合计；把整行数字全加一遍就得到 2 倍值。
+A row in a statutory report often contains both the components and the row total. Add up every number in the row and you get twice the value.
 
-**失效形状**：把某报表每行的分项与行合计一起求和，得出的"某国用工人数"比该组织**全球总人数**还大。反向也发生过：一个看不懂来源的数被判为"解析噪声"丢弃，实际它是几个子项的合计。
+**How this fails:** the components and the row totals of a report were summed together, and the resulting "employees in country X" exceeded the organization's **global headcount**. The reverse has happened too: a number of unclear origin was discarded as "parsing noise", when it was in fact the total of several sub-items.
 
-**配平只证明"我没读错这张表"，不是独立验证**——分项与合计常出自同一口径、同一生成程序，必然相等。而且它只在存在**与派生值同 estimand、同范围、同期间、同单位，且分类互斥可加**的控制总数时才可比；不满足这些条件的"总数"拿来配平，会逼人把非互斥分类硬加总，或错误否决一个本来合法的派生值。
+**Reconciliation proves only that you did not misread the table. It is not independent verification.** Components and totals often come from the same definition and the same program, so they are bound to agree. Reconciliation is also possible only against a control total with **the same estimand, scope, period and unit as the derived value, and with categories that are mutually exclusive and additive**. Using a "total" that fails these conditions forces you to add up categories that overlap, or makes you wrongly reject a legitimate derived value.
 
-配平通过之后仍要单独看：单位、期间、法人与地理范围、唯一键重复、缺失分区是真零还是未填报。
+After the figures reconcile, still check separately: the unit, the period, the legal and geographic scope, duplicate unique keys, and whether a missing partition is a true zero or was not reported.
 
-配不上时先查解析、单位、舍入、版本——**有来源格式或模式证据支持的解析修正是正当的**（括号负数、千分位、脚注单位），留下改前改后的差异与依据。被禁止的是**为了得到目标数字而反复调参**。仍不能解释就如实报告冲突，不让它以确定值的形态进入结论。
+When they do not reconcile, first look at parsing, units, rounding and versions. **A parsing fix that the source's format or schema supports is legitimate** (negative numbers in parentheses, thousands separators, units in footnotes); keep the difference before and after, and the basis. What is forbidden is **tuning parameters again and again to reach a target number**. If you still cannot explain the difference, report the conflict as it is and do not let the figure enter a conclusion as a definite value.
 
-### 陷阱二：跨期不可比被当成"数据坏了"
+### Trap 2: taking periods that cannot be compared for broken data
 
-**失效形状**：跨不同性质的申报期直接相加比较，得出"该字段填报不一致、不可用"的结论；实际是干净的周期性，只需同期比同期。
+**How this fails:** filing periods of different kinds were added and compared directly, and the conclusion was that "this field is reported inconsistently and is unusable". The data was cleanly periodic; it only needed like periods compared with like.
 
-**形式同口径不等于可比**：并购或重组改变了法人范围，同财季对同财季仍是假趋势。至少看一眼期间、字段定义、单位、币种与价格基准、地理与法人范围、覆盖阈值、修订版本、测量方法。
+**The same form does not make figures comparable.** If a merger or reorganization changed which legal entities are included, comparing a fiscal quarter with the same fiscal quarter still gives a false trend. At the very least, look at the period, the field definition, the unit, the currency and price basis, the geographic and legal scope, the coverage threshold, the revision and the method of measurement.
 
-有官方 bridge／映射表时要**评估**它能不能用（覆盖是否完整、是否多对多、误差能否量化、是不是为监管过渡而非本分析设计），不能无理由忽略；评估后拒绝 harmonize 是正当结论。
+If there is an official bridge or mapping table, **assess** whether it can be used: whether its coverage is complete, whether it is many-to-many, whether the error can be quantified, and whether it was designed for a regulatory transition rather than for this analysis. You must not ignore it without a reason, but declining to harmonize after the assessment is a legitimate conclusion.
 
-一个字段塌到接近零而另一字段同期跳升，**提出编码迁移这个待验证假设**——但合并成一个语义桶要凭字段定义、申报说明、版本变更记录或正式映射。**数值上"两列之和跨期守恒"只是信号不是依据**：语义不同的两列一降一升而其和恰好稳定完全可能。缺语义依据时并列报告。
+When one field collapses to near zero and another jumps in the same period, **raise a change of coding as a hypothesis to test**. Merging the two into one semantic bucket, however, needs a basis in field definitions, filing instructions, change records or a formal mapping. **That "the sum of the two columns is constant across periods" is only a signal, not a basis**: two columns with different meanings can easily rise and fall while their sum happens to stay stable. Without a semantic basis, report them side by side.
 
-期间长度不同时按测量语义选同期值、单位暴露率、年化值或占比——"改用占比"不普遍正确（存量类分母、强季节性流量、分子分母覆盖期不同时，占比一样不可比）。
+When periods differ in length, choose by the meaning of the measure: the value for the same period, a rate per unit of exposure, an annualized value or a share. "Switch to shares" is not always right. With a stock as the denominator, a strongly seasonal flow, or a numerator and denominator that cover different periods, shares are no more comparable.
 
-口径修复要落成**后续步骤会复用的东西**（本次分析里可复算的转换、查询或版本化映射即可，不要求改共享规则）；只写进交付物脚注时，同一次调研的后半段会再犯一次。
+A fix to a definition must become **something the later steps reuse**. A conversion, query or versioned mapping that can be recomputed within this analysis is enough; you do not have to change shared rules. If it exists only as a footnote in the deliverable, the second half of the same research will make the mistake again.
 
-### 陷阱三：信任数据集自带的实体消歧
+### Trap 3: trusting the dataset's own entity resolution
 
-聚合型数据集会把名称相近的组织或同名个人合并成同一个实体条目。用实体 ID 过滤会一次性引入整批无关记录。
+Aggregated datasets merge organizations with similar names, or people who share a name, into one entity entry. Filtering by the entity ID then brings in a whole batch of unrelated records at once.
 
-**失效形状**：某学术库的组织条目挂着与该组织业务完全无关领域的文献；某作者条目挂着上千个机构、数千篇论文（同名个人被合并）。
+**How this fails:** an academic database's entry for an organization carried literature from fields that had nothing to do with its business. An author entry carried over a thousand institutions and several thousand papers, because people with the same name had been merged.
 
-- 用实体 ID 过滤前先抽样核对原始字段（原始署名串、原始机构名）。**抽样框、选择方法与接受条件要在看结果之前定**，否则"样本量 1"也形式合规；便利样本只能用来发现错误，不能授权总体聚合
-- 两个方向都查：**merge**（不同对象被并成一个）与 **split**（同一对象被拆成多个），带上别名与历史沿革
-- **只报精确率是最常见的假安全**：挑几条明显正确的记录能得到 100% 精确率，而目标实体可能被拆成多个 ID、旧名或子组织，召回只有一半，样本全对而总量系统性低估
-- **召回率的分母不好来**：只在该 ID 已返回的记录里抽样看不到没被返回的那些；两条"互不依赖"路径取并集只能给出**观测到的唯一对象数**，它是总体规模下界而不是召回率下界——召回是比例，分母未知时可以任意接近 0，而且两条入口还可能共享同一上游索引或同样的语言、时间、地域、收录偏差。拿不出有完备性依据的候选全集或经验证的 gold set 时记"召回未知"，**不存在可报告的召回下界，也不要发布总体规模与比例**
-- 换一条实现路径重算，若两条路径读的是同一份预处理结果，那只是**一致性复算**，共同上游的错误发现不了
-- 消歧不可靠时不得用该数据估算原总体的比率；人工逐条确认过的子集仍可支持**重新定义 estimand 并明示选择偏差后**的窄结论，但要写清它估的已不是原总体
+- Before you filter by entity ID, sample the raw fields and check them (the original signature string, the original institution name). **Fix the sampling frame, the selection method and the acceptance condition before you see the results**; otherwise even "sample size 1" complies in form. A convenience sample can only find errors. It cannot authorize an aggregate over the population.
+- Check both directions, **merge** (different objects combined into one) and **split** (one object broken into several), with aliases and the history of the organization.
+- **Reporting only precision is the most common false assurance.** Pick a few records that are obviously right and you get 100% precision, while the target may be split across several IDs, former names or sub-organizations. Recall is then only half: the sample is all correct and the total is systematically too low.
+- **The denominator of recall is hard to get.** Sampling only the records that an ID already returned cannot show those it did not return. The union of two "independent" paths gives only the **number of unique objects observed**, which is a lower bound on the size of the population, not on recall. Recall is a ratio, and with an unknown denominator it can be arbitrarily close to 0. The two paths may also share an upstream index, or the same bias in language, time, region or inclusion. Without a candidate set whose completeness has a basis, or a validated gold set, record "recall unknown". **There is then no lower bound on recall that you can report, and you must not publish the population size or ratios either.**
+- Recomputing along a second path that reads the same preprocessed result is only a **consistency check**. It cannot find an error the two share upstream.
+- When entity resolution is unreliable, you must not use the data to estimate ratios of the original population. A subset that a person has confirmed record by record can still support a narrow conclusion **after you redefine the estimand and state the selection bias**, but say clearly that it no longer estimates the original population.
 
-## 三、走过而无产出的渠道要留下原因
+## 3. When a channel yields nothing, record why
 
-写清是哪一种：**在声明的检索边界内未命中**、**取到但不足以关闭**（只有标题摘要、正文删节、字段范围不足、版本冲突、真实性无法核验）、**被挡住**（需要密钥或账号、接口下线、被反爬拦截）、还是**没走**。只写"无产出"会把后三种伪装成第一种。这四种都不是闭合判断——按 `SKILL.md` 的覆盖矩阵去裁决哪条主张还差什么。
+Say which kind it was: **no match within the stated search boundary**; **retrieved but not enough to close** (only a title and abstract, redacted text, too few fields, conflicting versions, authenticity that cannot be checked); **blocked** (needs a key or account, interface taken down, stopped by anti-bot protection); or **not tried**. Writing only "no result" disguises the last three as the first. None of the four is a judgment that something is closed. Use the coverage matrix in `SKILL.md` to decide which claim still lacks what.
 
-**反过来，把某条渠道写进「下一轮最高性价比」之前，先小成本抽样验它到底产出什么。** 入口的价值由**它实际给出什么**决定，不由它的强制力、权威性或可达性决定——「有强制披露义务」「链接打得开」都不是产出证据。判据：能不能举出该渠道上**已取到的、与本轮载重主张同类**的一条内容；举不出就先抽样几份看内容，再决定要不要为它开一轮。这条防的是把同一个高权威、零产出的入口连续两轮写进建议清单，走完才发现不成立。
+**The reverse also holds: before you list a channel as "the best value for the next round", take a small, cheap sample to see what it really yields.** The value of an entry point is set by **what it actually gives you**, not by its legal force, its authority or whether you can reach it. "There is a mandatory disclosure duty" and "the link opens" are not evidence of yield. The test is whether you can name one item **already retrieved from that channel and of the same class as this round's load-bearing claim**. If you cannot, sample a few documents and read them before you decide to spend a round on it. This prevents recommending the same authoritative but empty entry point two rounds in a row and finding out only after walking it.
