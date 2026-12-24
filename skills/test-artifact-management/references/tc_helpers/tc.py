@@ -61,7 +61,6 @@ import os
 import threading
 from pathlib import Path
 
-import pytest
 
 _lock = threading.Lock()
 

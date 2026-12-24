@@ -71,7 +71,7 @@ def parse(completed):
     return json.loads(lines[0])
 
 
-# 本校验器**真正求值**的关键字。
+# The schema keywords this checker evaluates.
 _EVALUATED_KEYWORDS = frozenset(
     {
         "const",
@@ -85,8 +85,9 @@ _EVALUATED_KEYWORDS = frozenset(
     }
 )
 
-# 明确记录在案的**收窄型**缺口：它们只在已定型的值内部再收紧，忽略是有文档的已知
-# 取舍，不会让节点恒真；连同纯元数据一并放行。组合/引用关键字不在此列。
+# Keywords this checker skips on purpose. The first group only narrows a value whose
+# type is already checked, so skipping one cannot make a node accept everything. The rest
+# is metadata. Keywords that combine or reference schemas must never be added here.
 _NARROWING_IGNORED_KEYWORDS = frozenset(
     {
         "pattern",
@@ -114,10 +115,10 @@ _NARROWING_IGNORED_KEYWORDS = frozenset(
 
 
 def schema_evaluability_errors(schema, path="$"):
-    """**文档无关**地遍历 schema 结构，报出本校验器无法求值的节点。
+    """List the schema nodes this checker cannot evaluate, without using a document.
 
-    只拿一份样本文档去验证「schema 仍可完整求值」是空转的：藏在未出现的可选属性、
-    未选中的 oneOf 分支或 $defs 下的 unsupported 节点根本不会被访问到。独立评审命中该点。
+    Checking one sample document would miss an unsupported node inside an optional
+    property the sample leaves out, a oneOf branch it does not take, or $defs.
     """
 
     if not isinstance(schema, dict):
@@ -140,9 +141,12 @@ def schema_evaluability_errors(schema, path="$"):
 
 
 def _json_equal(left, right):
-    """JSON 语义的相等。Python 的 ``True == 1`` 在 JSON 里为假，故必须先比布尔身份，
-    否则 ``{"type": "integer", "const": 1}`` 会接受 ``true``——而 runtime_manifest 的
-    ``schema_version`` 正是 ``{"const": 1}``，这条路径真实可达。"""
+    """Compare two values as JSON does.
+
+    In Python ``True == 1``, but JSON ``true`` is not ``1``. Without the boolean check,
+    ``{"const": 1}`` would accept ``true``, and the request schema declares
+    runtime_manifest.schema_version exactly that way.
+    """
 
     if isinstance(left, bool) != isinstance(right, bool):
         return False
@@ -150,23 +154,23 @@ def _json_equal(left, right):
 
 
 def schema_conformance_errors(document, schema, path="$"):
-    """闭集一致性检查（**不是**完整的 JSON Schema 校验器）。
+    """List where a document breaks its schema.
 
-    只覆盖本协议实际使用、且历史上真正漂移过的那一类约束：
-    ``additionalProperties: false`` 的对象不得出现未声明的键、``required`` 必须齐全、
-    ``const``/``enum`` 必须命中、``oneOf`` 至少命中一支、数组逐项递归。
-    pattern/format/数值边界不在此实现，由各自的专项断言覆盖。
+    This is not a full JSON Schema validator. It covers the constraints this protocol
+    uses: no undeclared keys under ``additionalProperties: false``, every ``required`` key
+    present, ``const`` and ``enum`` matched, exactly one ``oneOf`` branch matched, and
+    every array item checked. Other tests cover patterns, formats and numeric limits.
 
-    存在的理由：既有的 test_protocol_schemas_match_the_implemented_contract 只逐条比对
-    schema 的片段（const、enum、顶层 additionalProperties），从不拿一份**真实响应**去校验
-    整份 schema。interpreter.user_site_disabled 正是从这个缺口漂进去的——桥发出了自己
-    发布的 schema 不允许的字段，任何忠于 schema 的消费者都会拒掉每一次真实响应。
+    test_protocol_schemas_match_the_implemented_contract compares only parts of the
+    schema and never checks a real response against the whole of it. That is how the
+    bridge once came to send interpreter.user_site_disabled, a field its own schema did
+    not allow, so any client that followed the schema would have rejected every response.
     """
 
     errors = []
-    # 未实现的**组合/引用**关键字会让该节点变成恒真，于是本门静默放行一个合规
-    # 消费者会拒绝的文档——与 oneOf 同一失败类，由第一性自审发现。故先 fail-closed：
-    # 不认识的约束性关键字一律报错，逼后来者扩展本校验器而不是无声通过。
+    # Ignoring a keyword that combines or references schemas would make this node accept
+    # everything, including documents a compliant client rejects. Report any keyword this
+    # checker does not know, so that whoever adds one has to extend the checker.
     unsupported = sorted(set(schema) - _EVALUATED_KEYWORDS - _NARROWING_IGNORED_KEYWORDS)
     if unsupported:
         return [
@@ -179,8 +183,8 @@ def schema_conformance_errors(document, schema, path="$"):
             f"and refuses to pass it silently"
         ]
 
-    # const/enum/oneOf 不再提前返回：同级关键字（type、additionalProperties 等）必须
-    # 一并求值，否则本门会放行一个合规消费者会拒绝的文档。独立评审命中该缺陷。
+    # Do not return after const, enum or oneOf: the other keywords on the same node, such
+    # as type and additionalProperties, still apply.
     if "const" in schema and not _json_equal(document, schema["const"]):
         errors.append(f"{path}: expected const {schema['const']!r}, got {document!r}")
     if "enum" in schema and not any(
@@ -188,9 +192,8 @@ def schema_conformance_errors(document, schema, path="$"):
     ):
         errors.append(f"{path}: {document!r} is outside the closed set {schema['enum']}")
     if "oneOf" in schema:
-        # oneOf 是「恰好命中一支」，不是 anyOf。用 any() 会让同时命中两支的文档
-        # 通过本门，而一个真正合规的消费者会拒绝它——对一个准备被依赖的共享门来说，
-        # 这是静默放行。独立评审命中该语义错误。
+        # oneOf means exactly one branch. With any(), a document that matches two branches
+        # would pass here and be rejected by a compliant client.
         matched = sum(
             1
             for branch in schema["oneOf"]
@@ -278,8 +281,7 @@ class BridgeContractTest(unittest.TestCase):
         completed.stdout.encode("utf-8")
 
     def test_the_conformance_checker_enforces_exactly_one_oneof_branch(self):
-        # 校验器本身是共享门，其 oneOf 语义必须是「恰好一支」。分支重叠的文档
-        # 必须被拒，否则本门会放行一个合规消费者会拒绝的响应。
+        # "x" matches both overlapping branches, so it must be rejected.
         overlapping = {"oneOf": [{"type": "string"}, {"enum": ["x"]}]}
         self.assertNotEqual([], schema_conformance_errors("x", overlapping))
         self.assertEqual([], schema_conformance_errors("y", overlapping))
@@ -291,9 +293,8 @@ class BridgeContractTest(unittest.TestCase):
         self.assertNotEqual([], schema_conformance_errors(7, disjoint))
 
     def test_the_conformance_checker_fails_closed_on_keywords_it_cannot_evaluate(self):
-        # 第一性自审发现：未实现的**组合/引用**关键字会让该节点变成恒真，于是本门
-        # 静默放行一个合规消费者会拒绝的文档——与外部 challenge 抓到的 oneOf 同一
-        # 失败类。$ref 在请求 schema 里真的在用（pinned_manifest）。
+        # Ignoring one of these keywords would make the node accept everything. This is a
+        # real case: pinned_manifest in the request schema uses $ref.
         for keyword, schema, document in [
             ("$ref", {"$ref": "#/$defs/runtime_manifest"}, "anything at all"),
             ("allOf", {"allOf": [{"type": "string"}]}, 12345),
@@ -303,11 +304,11 @@ class BridgeContractTest(unittest.TestCase):
             ("tuple items", {"type": "array", "items": [{"type": "string"}]}, [1]),
         ]:
             errors = schema_conformance_errors(document, schema)
-            self.assertNotEqual([], errors, f"{keyword} 必须 fail-closed 而不是静默放行")
+            self.assertNotEqual([], errors, f"{keyword} must be reported, not ignored")
             self.assertIn("unsupported", " ".join(errors), keyword)
 
-        # 明确记录在案的**收窄型**缺口不 fail-closed：它们只在已定型的值内部再收紧，
-        # 忽略是有文档的已知取舍，不会让节点恒真。
+        # Keywords that only narrow a value whose type is already checked are skipped on
+        # purpose, so they must not be reported.
         for narrowing in [
             {"type": "string", "pattern": "^sha256:"},
             {"type": "string", "minLength": 4},
@@ -319,14 +320,15 @@ class BridgeContractTest(unittest.TestCase):
                     1 if narrowing.get("type") == "integer" else ["a"]
                 ), narrowing))
 
-        # 真实响应 schema 必须**文档无关地**完整可求值：只验一份样本文档会漏掉藏在
-        # 未出现的可选属性/未选中分支/$defs 下的节点（独立评审命中该空转点）。
+        # The checker must be able to evaluate every node of the response schema, including
+        # those a sample response never reaches.
         response_schema = json.loads(RESPONSE_SCHEMA_PATH.read_text(encoding="utf-8"))
         self.assertEqual([], schema_evaluability_errors(response_schema))
         probe = parse(invoke(request_envelope("probe", {"phase": "manifest"})))
         self.assertEqual([], schema_conformance_errors(probe, response_schema))
 
-        # 遍历必须真的文档无关：藏在从不出现的可选属性下的 unsupported 节点也要报出。
+        # An unsupported node inside an optional property is reported even when no document
+        # contains that property.
         hidden = {
             "type": "object",
             "properties": {"never_present": {"allOf": [{"type": "string"}]}},
@@ -334,8 +336,8 @@ class BridgeContractTest(unittest.TestCase):
         self.assertNotEqual([], schema_evaluability_errors(hidden))
         self.assertEqual([], schema_conformance_errors({}, hidden))
 
-        # 请求 schema 的不可求值节点必须是**已知且被钉住**的那一个，而不是未知状态：
-        # pinned_manifest 用了 $ref。新增任何一个都会让这条断言 RED。
+        # The request schema has one node the checker cannot evaluate: the $ref in
+        # pinned_manifest. A second one must fail this test.
         request_schema = json.loads(REQUEST_SCHEMA_PATH.read_text(encoding="utf-8"))
         request_gaps = schema_evaluability_errors(request_schema)
         self.assertEqual(1, len(request_gaps), request_gaps)
@@ -343,8 +345,8 @@ class BridgeContractTest(unittest.TestCase):
         self.assertIn("$ref", request_gaps[0])
 
     def test_the_conformance_checker_is_json_typed_and_evaluates_sibling_keywords(self):
-        # Python 的 True == 1，但 JSON 里 true 不是 1。runtime_manifest.schema_version
-        # 就是 {"const": 1}，所以这条路径真实可达。
+        # In Python True == 1, but JSON true is not 1. The request schema declares
+        # runtime_manifest.schema_version as {"const": 1}, so the difference matters.
         self.assertNotEqual(
             [], schema_conformance_errors(True, {"type": "integer", "const": 1})
         )
@@ -352,7 +354,7 @@ class BridgeContractTest(unittest.TestCase):
         self.assertNotEqual([], schema_conformance_errors(True, {"enum": [1, 0]}))
         self.assertEqual([], schema_conformance_errors(True, {"enum": [True, False]}))
 
-        # const/enum/oneOf 不得提前返回而吞掉同级关键字。
+        # A match on const, enum or oneOf must not hide the other keywords on the node.
         self.assertNotEqual(
             [], schema_conformance_errors(7, {"type": "string", "enum": [7]})
         )
@@ -366,8 +368,8 @@ class BridgeContractTest(unittest.TestCase):
         self.assertEqual([], schema_conformance_errors({}, both))
 
     def test_the_bridge_really_emits_the_required_user_site_evidence(self):
-        # 兼容性证据必须在包内可核验，而不是只写在说明里：本仓是该 v1 响应的唯一
-        # 生产者，这条断言证明它确实无条件发出该必填字段；停发即 RED。
+        # The response schema requires this field, and this bridge is the only producer of v1
+        # responses. If the bridge stops sending it, this test fails.
         probe = parse(invoke(request_envelope("probe", {"phase": "manifest"})))
         interpreter = probe["runtime_binding"]["interpreter"]
         self.assertIn("user_site_disabled", interpreter)
@@ -376,8 +378,8 @@ class BridgeContractTest(unittest.TestCase):
         self.assertIn("\"user_site_disabled\": bool(sys.flags.no_user_site)", source)
 
     def test_every_real_response_validates_against_the_published_response_schema(self):
-        # 片段比对不等于一致性：必须拿真实响应整份过 schema，否则桥可以合法地
-        # 发出自己 schema 不允许的字段，而所有忠于 schema 的消费者都会拒收。
+        # Check whole responses. Comparing parts of the schema would not notice a field that
+        # the bridge sends and its schema forbids.
         response_schema = json.loads(RESPONSE_SCHEMA_PATH.read_text(encoding="utf-8"))
         cases = [
             ("manifest probe", request_envelope("probe", {"phase": "manifest"}), None, 0),

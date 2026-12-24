@@ -7,7 +7,6 @@ import argparse
 import contextlib
 import copy
 import hashlib
-import importlib.util
 import io
 import json
 import os

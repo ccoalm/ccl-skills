@@ -7,7 +7,6 @@ import json
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
-import sys
 import tarfile
 
 

@@ -142,11 +142,11 @@ class HostInputTests(unittest.TestCase):
                 self.assertEqual(self.decision(value), expected)
 
     def test_unparseable_patch_denies_and_patch_text_is_never_executed(self):
-        for patch in ('not a patch', '*** Begin Patch\n*** Add File: \n+x\n*** End Patch',
-                      '*** Begin Patch\n*** Delete File: src/file.py'):
-            with self.subTest(patch=patch):
+        for patch_text in ('not a patch', '*** Begin Patch\n*** Add File: \n+x\n*** End Patch',
+                           '*** Begin Patch\n*** Delete File: src/file.py'):
+            with self.subTest(patch=patch_text):
                 self.assertEqual(self.decision(self.run_hook('hooks/guard-edit-isolation.sh',
-                                                            self.patch(patch))), 'deny')
+                                                            self.patch(patch_text))), 'deny')
         marker = self.root / 'executed'
         body = f'*** Begin Patch\n*** Add File: $(touch {marker})\n+x\n*** End Patch'
         self.run_hook('hooks/guard-edit-isolation.sh', self.patch(body))
