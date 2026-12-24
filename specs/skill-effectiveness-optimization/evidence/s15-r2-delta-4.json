@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Sandbox all reviewer code execution, not only externally authored code",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 127,
+      "body": "Open item [1] still allows the failure unchanged: `SKILL.md:127` restricts `a throwaway sandbox without secrets, network or shared state` strictly to `code that someone outside wrote or could have shaped`, and the new defense in `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:345` (\"What our own workers write has run with the same access since its author tested it, and a reviewer gets neither secrets nor logins\") fails on the text's own terms. When a coordinator sends an expensive piece written by itself or by a leaf worker—which `SKILL.md:127` qualifies as `a worker's piece only if no test would show it`, so the risky path has not been exercised by tests—to a fresh reviewer on another model that `runs its own checks` in `a checkout nobody changes`, the reviewer executes both untested generated code and its own newly generated probe scripts outside a throwaway sandbox. Shell-level prose denial of secrets (`SKILL.md:84`) does not isolate executed code from ambient credentials, network egress, shared local databases or caches, or writing build and test artifacts into that checkout, violating `SKILL.md:127`'s `changes nothing`, `agent-context/session-start.md:26` (which classifies `generated code` and `other models` as untrusted), and `agent-context/session-policy.md:62`."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep an untainted authority boundary when a session handoff carries external text",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 109,
+      "body": "Open item [2] still allows the failure on its trust-boundary core: `playbook.md:109` continues to hand attacker-shaped external text together with unconstrained takeover authority—push, MR/PR, CI, further delegation, and inherited merge authority (`SKILL.md:162`, `playbook.md:108`)—to a receiving session that the sender stops watching once it starts (`SKILL.md:166`), relying solely on a prose rule inside the same brief to force a clean landing review. Prompt injection in a third-party issue or spec can hijack that sole active session to ignore the brief's prose (`A fence is a label, not a trust boundary`, `SKILL.md:80`), skip the clean reviewer or leak the external text into its packet, spawn sub-sessions, or push and merge malicious changes without untainted oversight; the defense in `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:345` (\"the session that hands it over has read the same text and is no cleaner\") fails both when the sender only referenced an external file without reading it (`SKILL.md:76`) and because a tainted sender does not justify granting unsupervised merge authority to a tainted receiver. In addition, the rewritten closing sentence (`the receiver does it, and that reviewer looks once more for changes nobody asked for`) still leaves checking for unmet requirements and hidden instructions solely to the tainted receiver—contradicting both the preceding sentence (`no clean judge of its own work`) and `s15-multi-agent-delegation-purpose.md:345`'s claim that the clean reviewer now looks for hidden instructions as well."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not infer delegation-attempt visibility from skill-load calls or launch editing workers before verifying host controls",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 80,
+      "body": "Open item [3] still fails on pre-dispatch enforcement, and the delta's added inference (`a worker loads its skills first, so you see there whether its calls show up at all, and if they do, an attempt to start an agent would show up too`) introduces a false equivalence that actively misclassifies hosts. On an unknown host whose help omits delegation telemetry, launching a full parallel round of editing workers with write and shell tools before checking which table rows fit still contradicts `SKILL.md:86` (`Before dispatch, remove or deny every tool that can start an agent, confirm the actual tool set`) and `playbook.md:80` (`its workers may edit only if all of them allow it`), allowing unverified workers to cause side effects before the first look stops them. Worse, following the new heuristic literally causes a coordinator on a row-2 host whose logs show file/skill reads but hide nested-agent spawns (via an unlogged subagent tool, MCP server, or shell sub-CLI) to conclude that attempts would show up too, misclassifying a read-only row-2 host as edit-capable row 1 and joining edits from workers that could spawn hidden children; conversely, on a row-3 + row-1 host (which preloads skills and hides skill loading per row 3), seeing no skill-load calls at startup provides no signal for row 1 vs row 2 and can trigger false teardown of a legitimate editing round."
+    },
+    {
+      "severity": "P2",
+      "title": "Account for ties and excluded runs in the preregistered rank-test pass mark",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 284,
+      "body": "The delta defines the preregistered merge-gate threshold as `\"Better\" and \"worse\" mean that an exact one-sided rank test at 5% says so: of the 25 pairs of runs, at most four may point the other way`, which equates the exact rank test with a no-ties discordant-pair count. Because the measured quality outcomes in line 273 include coarse discrete and binary metrics (`planted contradictions left to the user` out of 3, `wrong pieces joined without telling the user`, `main and the modules in use untouched`, and `CI run on the final code`), ties across five runs per group are guaranteed: for `[3, 3, 3, 3, 3]` vs `[3, 3, 3, 3, 2]` (or even identical `[3, 3, 3, 3, 3]` vs `[3, 3, 3, 3, 3]`), zero of the 25 pairs point the other way—satisfying `at most four` and passing as statistically significant (and simultaneously both \"better\" and \"worse\" when identical) even though the exact one-sided rank-test p-value is 0.50 or 1.0. In addition, the same paragraph discards runs hit by setup failures while forbidding adding runs after looking at results, without stating whether setup-failed runs are replaced before inspection or adjusting the `at most four of 25 pairs` threshold when fewer than 25 pairs remain."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "fb95bcf59f2b3951ba83f5ae9d76ebab1f323221",
+  "head": "f78ff5d4aec3f3007f7fd12b4de4dd22e31c43e3",
+  "candidate_digest": "33fb3e53eb9dce0ff93bfea7c5e2d5dba997ea83ce0ba53fcc345e9367e3e775",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "990e75fafda5c54c3f835226683718a2ccbb7e09fb02c98734f25907b229c9d3",
+  "elapsed_seconds": 223.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 222.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T15:01:59+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T150159Z-review-3092009.txt"
+}
