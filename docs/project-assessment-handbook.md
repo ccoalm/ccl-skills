@@ -31,7 +31,7 @@ flowchart TD
   G -->|"no, you only have the map"| M["Give each part to its owner (see the table below)"]
   M --> F["Record findings with evidence: severity (P1 to P3) and confidence (verified, likely or speculative), with files and commands"]
   F --> NEXT{"Will you also fix things?"}
-  NEXT -->|"no"| OUT["Close with the 4 outputs: findings, verification by layer, risk register, lessons for the skills"]
+  NEXT -->|"no"| OUT["Close with the 4 outputs: findings, verification by layer, risk register, decisions on what to reuse"]
   NEXT -->|"yes"| PLAN["Plan first: a separate worktree, the findings to fix, the tests, when to stop. An assessment is not permission to patch"]
   PLAN --> OUT
 ```
@@ -61,12 +61,12 @@ flowchart TD
 
 ## What you hand over
 
-A completed assessment has four outputs:
+A completed assessment must provide four outputs:
 
 1. The project findings, ranked and with evidence.
 2. The verification evidence for each layer: what ran, what does not apply and what was blocked.
 3. A register of problems and risks.
-4. Decisions about lessons for the skills. Look at what failed and at what works reliably, and ask whether either teaches something that other projects can reuse. You can keep, merge, delete or move what the skills already say; add something only where there is a real gap.
+4. Decisions on what to reuse. Look at what failed and at what works reliably, and decide whether either contains a method that is worth reusing. What already exists can be kept, merged, deleted or moved; add something only where there is a real gap. If the decision means changing a skill, hand it to `skill-extraction-workflow` instead of editing the skill as part of the assessment.
 
 For the default report format, see `product-rd-workflow/references/existing-project-assessment-report.md`.
 

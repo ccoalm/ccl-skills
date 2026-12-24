@@ -1,6 +1,6 @@
 # Reviewing a technical design
 
-> Asking a clever model to pick holes in a design is not a review. **Find out which concerns the design touches, and check each one against the skill that owns it.** The person or agent who wrote the design does this first and keeps going until nothing new turns up. Then a second model, such as Codex or Claude, challenges it independently. The gates themselves are defined in the owner skills; this handbook shows how to use them.
+> Asking a clever model to pick holes in a design is not a review. **Find out which concerns the design touches, and check each one against the skill that owns it.** The person or agent who wrote the design does this first and keeps going until nothing new turns up. Then a second model, such as Codex or Claude, challenges it independently. The gates themselves are defined in the owner skills; this handbook shows how to use them. If this page and a skill differ, follow the skill.
 
 ## When to use it
 
@@ -19,7 +19,7 @@
 ```mermaid
 flowchart TD
   S["A technical design needs a review"] --> E["① List the concerns it touches"]
-  E --> L["② Find the smallest set of owner skills that covers all of them, and load them as needed. Do this while designing, not only for the review"]
+  E --> L["② Find the smallest set of owner skills that covers all of them, and load it before you draft the design, not only for the review"]
   L --> R["③ The author checks the design against each owner's criteria and each risk until nothing new turns up"]
   R --> X["④ Freeze this version and hand it to code-review for an independent review and challenge"]
   X --> F["⑤ Check each finding against the code or other direct evidence. Each fix creates a new version, which the author reviews again"]
@@ -47,24 +47,24 @@ flowchart TD
 
 ## Four firm rules
 
-1. **List the concerns first, then find the smallest set of owners that covers all of them.** You do not need every skill, and you load the relevant SKILL.md files or sections as you need them. Do not discover owners one at a time along the way or patch one area after another. If you miss one, the review is incomplete: for example, the design uses a mesh and you never loaded the connectivity skill.
+1. **List the concerns first, then find the smallest set of owners that covers all of them.** You do not need every skill, and of each owner you load only the SKILL.md and the sections that matter for the design. But load the whole set before you start drafting. Do not discover owners one at a time along the way or patch one area after another. If you miss one, the review is incomplete: for example, the design uses a mesh and you never loaded the connectivity skill.
 2. **The author reviews first, until nothing new turns up, and only then hands over.** Follow the real change through every branch, state and failure path it affects, using the owners' criteria. Also check security, privacy, authority (who may decide or do each thing) and data loss as far as the risk requires, and run the checks until they pass as expected. "I think it is fine" is not a review. The author's review also never replaces, shortens or softens the independent one that follows.
-3. **The owner skill is the gate; a second model adds to it.** The check against the owners' criteria comes first and counts for more. The second model's review follows it and never replaces it. This is about its role as second reviewer: a model that does the work itself follows the owner skills like anyone else.
+3. **The owner skill is the gate; a second model only adds to it.** The second model's review comes after the check against the owners' criteria and is never the gate itself. This is about its role as second reviewer: a model that does the work itself follows the owner skills like anyone else.
    - [`code-review`](../skills/code-review/SKILL.md) decides which client to use and makes sure the reviewer comes from another model family. Do not put CLI commands together by hand.
-4. **Owners shape the design as well as review it.** Calling `product-rd-workflow` does not bring in the owners. Load their skills while you design, to produce the content, and not only when you review.
+4. **Owners shape the design as well as review it.** Calling `product-rd-workflow` does not bring in the owners. You must load their skills while you design, to produce the content, and not only when you review.
 
 > These rules are defined in the technical design gate of [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md), in how [`code-review`](../skills/code-review/SKILL.md) binds a review to the exact content it covered, and in the delegation rules of [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md).
 
 ## What a review needs
 
-- **A design detailed enough to review.** A spec and a plan are not enough, and starting implementation with only those is a process defect. The design contains:
+- **A design detailed enough to review.** A spec and a plan are not enough, and starting implementation with only those is a process defect. The design must contain:
   - interfaces, contracts and data flow;
   - the key decisions and the options you rejected;
   - what can fail, and how high-risk parts are handled: idempotence, server-side quotas, concurrency, rollback;
   - acceptance items for each owner: release plan, metrics, test strategy, rollback drill.
-- **A risk level.** Set one every time, not only when the risk is unclear. Put a technical design through [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) first to get its risk tags and the gates it needs. Money, permissions, data isolation and contracts with external consumers are high risk.
+- **A risk level.** Set one by default, not only when the risk is unclear: put a technical design through [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) first to get its risk tags and the gates it needs. Money, permissions, data isolation and contracts with external consumers are high risk.
 - **A record of the author's own review that others can check**: which files and which exact version you covered, which owners and risks, which key paths you walked, and which verification commands you actually ran, with their results. Fix the problems you find until nothing new turns up, and only then freeze the version for the independent review. Do not hand over unfinished work so that an external model finds the main problems for you.
-- **A written record of the result.** Each finding gets a severity, an owner, the evidence it rests on and what was done about it. Also record what is still open and who or what did the review. For high risk, add whether it was signed off and by whom. Save the record as a file; telling someone is not enough.
+- **A written record of the result.** Each finding gets a severity, an owner, the evidence it rests on and what was done about it. Also record what is still open and who or what did the review. For high risk, add whether it was signed off and by whom. Keep the record as an artifact, such as a commit or a page with a version history; telling someone is not enough.
 - **Human sign-off for high risk.** This covers money, permissions, data isolation, and contract or API changes for external consumers, in all three stages: design, implementation and launch. The independent adversarial review comes first. Then the person responsible signs off, before the merge or launch.
 - **A clean document.** Every time you rewrite the whole document or sync it to another copy, such as a wiki page, run the final checks of [`tighten-doc`](../skills/tighten-doc/SKILL.md). Say which copy is the source of truth, and check that the copies match. Keep the review history and the document's own version notes out of it.
 - **Evidence behind the conclusion.** Every review conclusion must name the owners, their findings and what was done about each one. Without that, do not say that the design passed.

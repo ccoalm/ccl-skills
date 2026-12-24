@@ -1,6 +1,6 @@
 # Delivering features and refactors
 
-> Start with [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md). It does not write code. It decides which skill handles design, architecture, development, testing and release, and it sets the checks, called gates, that the work must pass along the way. The gates and their templates are defined in the skill; this handbook shows how to use them.
+> Start with [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md). It does not write code. It decides which skill handles design, architecture, development, testing and release, and it sets the checks, called gates, that the work must pass along the way. The gates and their templates are defined in the skill; this handbook shows how to use them. If the two differ, follow the skill.
 
 ## When to use it
 
@@ -29,9 +29,9 @@ flowchart TD
 | Stage | What you do | Before you go on |
 |---|---|---|
 | 1 Classify | Decide what this is: a new requirement, a refactor, a project analysis or a high-risk change | If you are restarting or starting over, recover the old spec or explicitly replace it. Never work from memory |
-| 2 Shape the requirement | Settle the user workflow, success criteria, non-goals, constraints and acceptance checks. The table under "If the requirement is still vague" names the skill for each kind of product document | The acceptance criteria are clear. Without them, nothing gets implemented |
+| 2 Shape the requirement | Settle the user workflow, success criteria, non-goals, constraints and acceptance checks. The section "If the requirement is still vague" names the skill for each kind of product document | The acceptance criteria are clear. Without them, nothing gets implemented |
 | 3 Set the risk level | Use `feature-risk-router` to get the risk tags, the gates that must run and the ones you can skip | The risk level is set if the work touches money, permissions, data isolation, writes that set a final state, or high-impact AI |
-| 4 Design | For a visible interface, write the full design record, or the light one if only the wording changes, as [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) describes. Then get testing Phase 0, where `testing-strategy` plans the tests. For work across repositories, clients or contracts, get a technical design reviewed | Visible UI has a record with criteria you can test, an owner and a plan for the evidence. High-risk work, and any contract with external consumers, has a technical design. Going on without these is a process defect |
+| 4 Design | For a visible interface, write the full design record. A low-risk change that only affects wording may use the light record if [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) allows it. Then get testing Phase 0, where `testing-strategy` plans the tests. For work across repositories, clients or contracts, get a technical design reviewed | Visible UI has a record with criteria you can test, an owner and a plan for the evidence. High-risk work, and any contract with external consumers, has a technical design. Going on without these is a process defect |
 | 5 Plan | Break down the tasks, write the test cases first, and list the verification commands and the conditions for stopping | A change with several steps has a plan. Without one, do not touch the code |
 | 6 Implement | Use the skill for your stack (see below) | The work is in its own worktree, not on main |
 | 7 Verify | Review your own work first, going through each owner's criteria and each risk until nothing new turns up. Report the evidence from unit, integration, E2E and manual checks and from the build. Then `code-review` runs an independent review | The independent review is done. Your own review does not replace, shorten or soften it. Every claim that something is complete has evidence, and changed behavior has tests |
@@ -81,17 +81,17 @@ For example:
 
 ## From spec to implementation, in one repository or several
 
-Write the **goal** of a feature in one place, its spec, and do not copy it into each repository. **A contract that several repositories share is different.** It does not belong to the feature's spec. Keep it in a neutral repository or publish it as an artifact. Each consumer depends on an explicit version and compatibility policy, and no implementation repository owns it.
+Write the **goal** of a feature in one place, its spec, and do not copy it into each repository. For the goal, the spec is the only authority. **A contract that several repositories share is different.** It does not belong to the feature's spec. Keep it in a neutral repository or publish it as an artifact. Each consumer depends on an explicit version and compatibility policy, and no implementation repository owns it.
 
 Add a **technical design or ADR** only when the work spans repositories or clients, touches an external contract or carries high risk. (An ADR is a dated, traceable record of one architecture decision. The decision in it is never rewritten: you may only update its status and links, or append what was actually built.) It gets an independent review that tries to break it. High-risk paths for money, permissions or data also need human sign-off.
 
 ```mermaid
 flowchart TD
-  R["Shaped requirement + coverage matrix"] --> S["Spec: the only place that defines this feature"]
+  R["Shaped requirement + coverage matrix"] --> S["Spec: the only authority on the goal of this feature"]
   S --> Q{"Several repositories or clients, an external contract, or high risk?"}
   Q -->|"no"| IMPL["Implement"]
   Q -->|"yes"| TD["Technical design or ADR + independent adversarial review"]
-  TD --> X["Coordinate the repositories: one spec, an integration branch, central E2E tests, linked PRs"]
+  TD --> X["Coordinate the repositories: one spec as the authority, an integration branch, central E2E tests, linked PRs"]
   X --> IMPL
   IMPL --> SYNC["If a stable boundary or contract changed, update the spec or ADR and the nearest AGENTS.md in the same slice"]
 ```
@@ -142,8 +142,9 @@ Do not start the whole lifecycle yet. Use one of these skills to find out what i
 | You want your direction tested, one question at a time | `grill-me` |
 | You do not know what the system can do today | `requirement-baseline` |
 | You need to set the scope of the change, the MVP or the version slices | `requirement-scope` |
-| You need a written PRD | `requirement-doc-writer`, once `product-rd-workflow` has issued `PRD Ready` |
 | You want to research a topic or field before discussing a solution | `multi-perspective-research` |
+
+A written PRD comes after this. Once the open questions are closed, `product-rd-workflow` decides whether the requirement is ready for a PRD. Only then does `requirement-doc-writer` write it.
 
 ## One agent or several
 
@@ -166,10 +167,12 @@ flowchart TD
 
 - **Test case first.** When behavior changes, the default is to write the case, see it RED, then write the code. If you notice that you changed the code first, stop, add the case and say what happened. Never claim that you did TDD.
 - **Make sure the tests pass before you push.** This includes changes without UI. The required test layers must pass on the exact state you push, before you push to a shared branch or open an MR. The completion evidence gate above says what "done", "fixed" and "passed" require.
-- **Accept visible UI in three steps.** Until they are done, you may hand over a commit or draft MR that is clearly labeled `pre-runtime-test-ready`. They must be done before `complete`, MR-ready, merge-ready or a merge:
-  1. Every producer (whatever supplies what the UI shows or decides, such as a backend, an event, a schema, a configuration, a prompt or a model) that changed, or that a claim relies on, returns its own record. So does every affected client. Each record belongs to one exact version that can no longer change, called its binding. The client's record names the producer member and version it actually ran.
+- **Accept visible UI in three steps.** They must be done before `complete`, MR-ready, merge-ready or a merge:
+  1. Every producer (whatever supplies what the UI shows or decides, such as a backend, an event, a schema, a configuration, a prompt or a model) that changed, or that a claim relies on, returns its own record. So does every affected client. Each record carries an immutable binding, such as a full commit or a content hash, that identifies exactly what ran. A branch, a tag or a version number is not a binding. The client's record names the producer member and version it actually ran.
   2. In testing Phase 1, `testing-strategy` references the complete set of design, test, producer and client records, maps the results to the criteria and judges whether they are sufficient.
   3. The required design owner gives the verdict.
+
+  Before that, you may hand over a commit or draft MR clearly labeled `pre-runtime-test-ready`, but only if the lower test layers pass and the run on the real target is the one thing missing. Name who will run it and with which command. If anything else is missing, the state is `blocked`.
 
   A screenshot, a build, an API test or the author's own opinion is never enough by itself.
 
@@ -182,7 +185,7 @@ flowchart TD
 5. Plan: a separate worktree, three test cases written first (the export succeeds, too much data is refused, a failed export can be retried), and the verification commands.
 6. Implement and record: the backend `python-service-dev` records the export API's `producer_record`, immutable binding, environment, commands and output facts. The frontend `web-react-dev` records its own client member: the browser it targets, the three states, and the producer member and version it actually ran.
 7. Verify: unit tests for the export logic, integration tests for the API contract, and a walk through the three states in the browser on the bound candidate, which is the exact content that the bindings in step 6 identify. Testing references what each owner recorded and does not make a second copy.
-8. Testing Phase 1: `testing-strategy` references the complete design/test/producer/client record and binding set, maps the results to the criteria and calls the evidence `sufficient`, `insufficient` or `blocked`. If a required record is missing or the versions do not match, the work cannot be complete.
+8. Testing Phase 1: `testing-strategy` references the complete design/test/producer/client record and binding set, maps the results to the criteria and calls the evidence `sufficient`, `insufficient` or `blocked`. If a required owner, record or binding is missing, or the versions do not match, the work cannot be complete.
 9. Get the design verdict: the design owner gives a result for each criterion and a verdict on the same set. Only `accepted + complete` that meets the canonical contract may be written as complete; every other combination stays rejected, pending or blocked, as the contract says.
 10. Close out: if "bulk operations have no limit" looks like a risk that will come up again, `feature-risk-router` and `skill-extraction-workflow` decide where the lesson belongs.
 

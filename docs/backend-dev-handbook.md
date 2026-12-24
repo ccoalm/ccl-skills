@@ -38,10 +38,10 @@ Some backend changes affect what a client shows or does. Examples are text that 
 
 1. Create the full design record, or the light one if the change is low-risk and only affects wording, as [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) describes.
 2. Get testing Phase 0 from `testing-strategy`: which layer checks what, and with which cases.
-3. Implement and run it. The backend is the producer here, because it supplies what the client shows. The backend owner (Go, Python or Node.js) returns its own `producer_record` and immutable binding: what it ran, and on exactly which version. Each affected client owner returns its own part of the record, the client member. It names the producer member and version that the client actually ran.
+3. Implement and run it. The backend is the producer here, because it supplies what the client shows. The backend owner (Go, Python or Node.js) returns its own `producer_record` and immutable binding: the record says what it ran, and the binding identifies the exact content, for example by a full commit or a content hash. A branch, a tag or a version number is not a binding. Each affected client owner returns its own part of the record, the client member. It names the producer member and version that the client actually ran. Do not mark the work complete before the clients have run.
 4. Close it. Phase 1 combines the set and judges sufficiency; the design owner gives the verdict last. Phase 1 is the second pass of `testing-strategy`, the set is all the records from these steps, and sufficiency means whether the evidence is enough.
 
-**If the list of consumers or the record of any one of them is incomplete, or you cannot get access to it**, record `unknown-consumers` and the owner/action for the gap; only `pending + blocked` is possible. Do not mark the work complete before the clients have run.
+**If you cannot make the list complete, or cannot check one of the consumers on it**, for example because you have no access to its repository, record `unknown-consumers` and the owner/action for the gap; only `pending + blocked` is possible.
 
 **You can treat the change as backend-only** if, and only if, the full list proves that no client displays the value or reacts to it. The product owner still decides what the value means for the product. You still need to give `testing-strategy` the results of checking the API, logs and output, and the proof that the list is complete. A list of consumers shows who uses the value, not that it works.
 

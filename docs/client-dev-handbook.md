@@ -40,7 +40,7 @@ This applies even to work so narrow that it went straight to a client skill and 
    - the producer member and version it actually used: the backend, config, prompt or model behind what it shows.
 3. In testing Phase 1, `testing-strategy` puts all the records together and judges whether the evidence is enough. Then the design owner gives the verdict.
 
-For a WebView, a mini-program `web-view` or Electron, the record of one layer is not enough to close the work.
+When one client runs inside another, as with a WebView, a mini-program `web-view` or Electron, the record of one layer is not enough to close the work.
 
 ## Proof that it renders correctly
 
@@ -52,7 +52,7 @@ A visible UI change needs **evidence of what was rendered on its target** before
 | App | Evidence from a run, bound to the candidate, the build target and the device or simulator |
 | Mini-program | Evidence from the developer tools, a preview build or a real device, bound to the candidate and the target host |
 | Terminal | Depends on what the program does (below) |
-| Any other client | The owner records the bound candidate, the target runtime, the key states, and evidence of rendering and interaction that someone else can reproduce on that platform. If the client has no owner yet, the work is blocked until you finish the search described above |
+| Any other client | The owner records the bound candidate, the target runtime, the key states, and evidence of rendering and interaction that someone else can reproduce on that platform. If you have not found the owner, the work is blocked: do the search described above, and if it finds nothing, the work stays blocked |
 
 For a terminal, what you need depends on what the program does:
 
@@ -61,7 +61,7 @@ For a terminal, what you need depends on what the program does:
 
 An automated test proves only what it actually checks. A build, a rendered DOM or a component snapshot does not replace a look at the visuals, hierarchy and density.
 
-**If the runtime is not available yet**, you can still hand over a branch, commit or draft MR. Record what you tried, how it failed, what risk remains, the immutable candidate binding, the missing layer, its owner, the command to run and the next step. The state can then only be `pre-runtime-test-ready` or `blocked`. Do not write MR-ready, merge-ready or complete.
+**If you hand over a branch, commit or draft MR before the runtime is available**, record what you tried, how it failed, what risk remains, the immutable candidate binding, the missing layer, its owner, the command to run and the next step. The state can then only be `pre-runtime-test-ready` or `blocked`. Do not write MR-ready, merge-ready or complete.
 
 ## Rules to follow
 
