@@ -65,7 +65,7 @@ Use this skill as the top-level workflow for new product development, feature de
 - Implementation change: use the relevant development skill and keep architecture decisions explicit.
 - Bug or regression: use `defect-diagnosis` for diagnosis, fix verification, root cause, and prevention.
 - Release or launch: define verification, rollout, rollback, observability, and owner handoff.
-- AI/algorithm launch: classify as a new capability or an iteration, then apply the per-class launch-gate focus in `references/algorithm-launch-sop.md` §9 (能力分类与门禁重点).
+- AI/algorithm launch: classify as a new capability or an iteration, then apply the per-class launch-gate focus in `references/algorithm-launch-sop.md` §9 (Capability types and what the gate looks at).
 - Unclear delivery risk: use `feature-risk-router` to classify risk tags, required gates, skippable gates, stop reasons, and verification evidence before selecting downstream skills. This is required for permission/access, money/quota, write-finality, data migration, cross-service API contract, AI inference/evaluation, release-ops, or multi-signal unclear verification-scope changes.
 - High-risk workflow: identify whether failure can cause financial loss, unauthorized access, cross-tenant/user data exposure, wrong high-impact AI output, duplicated writes, unclear user finality, or untraceable incidents. If yes, load `references/high-risk-resilience-gates.md` and route backend, client, design, LLM, and testing work accordingly.
 

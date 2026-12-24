@@ -1,459 +1,461 @@
-# 算法能力上线门禁 SOP
+# Launch gate SOP for algorithm capabilities
 
-## 1. 目的
+## 1. Purpose
 
-涉及算法服务的产品研发，必须先定义产品，再定义业务效果基线，最后用基线执行上线门禁。所有项目必须同时回答三个问题：
+When a product depends on an algorithm service, define the product first, then the business baseline, and then use that baseline as the launch gate. Every project must answer three questions:
 
-- 产品业务目标：这个算法是否真的改善用户链路和业务结果。
-- 产品研发质量：需求、研发、测评、上线、回滚是否有明确证据。
-- 风险控制：算法效果、业务指标、工程稳定性、成本和合规风险是否可控。
+- **Business goal:** does the algorithm really improve the user flow and the business result?
+- **Delivery quality:** is there clear evidence for the requirements, development, evaluation, launch and rollback?
+- **Risk control:** are algorithm quality, business metrics, engineering stability, cost and compliance risk under control?
 
-原则：产品定义不清，不进入算法方案评审；业务效果基线不清，不进入研发排期；基线未达标，不进入上线评审。算法局部指标变好只是必要条件，不是上线充分条件。
+No algorithm solution review until the product definition is clear. No development schedule until the business baseline is clear. No launch review until the baseline is met. A better local algorithm metric is necessary for launch but never sufficient.
 
-## 2. 适用范围
+## 2. Scope
 
-适用于所有影响线上产品体验或业务结果的算法服务项目，包括：
+This SOP applies to every algorithm service project that affects the live product experience or a business result:
 
-- 新增算法能力：产品原来没有该能力，本次新增用户可感知链路。例：语音输入。
-- 迭代算法能力：产品已有该能力，本次优化模型、策略、提示词、检索、排序、后处理或服务实现。例：文档翻译、问答 QA。
-- 算法工程变更：算法接口、服务链路、依赖数据、版本路由、多版本实验或灰度、回滚、成本或稳定性发生变化。
+- **New algorithm capability:** the product does not have the capability today, and this project adds a flow that users can notice. Example: voice input.
+- **Iteration of an algorithm capability:** the product already has the capability, and this project improves the model, strategy, prompt, retrieval, ranking, post-processing or service implementation. Examples: document translation, question answering (QA).
+- **Algorithm engineering change:** the change affects the algorithm interface, service chain, data dependencies, version routing, multi-version experiment or gradual rollout, rollback, cost or stability.
 
-项目如拆出上线要求、执行规范、测评报告、检查表或其他子文件，子文件必须同步到飞书，并在本 SOP 或项目主文档的对应章节放引用链接。
+If a project splits out launch requirements, an execution spec, an evaluation report, a checklist or any other child document, sync the child document to Feishu and link it from the matching section of this SOP or of the project's main document.
 
-## 3. 配套模板与引用
+## 3. Templates and related documents
 
-| 文档 | 用途 | 链接 |
+| Document | Use | Link |
 |---|---|---|
-| 算法服务上线执行规范 | 细化基线冻结、多版本实验或灰度、组合链路验收、监控回滚、评测集治理、三方对比和全量后运营 | [算法服务上线执行规范](algorithm-launch-execution-spec.md) |
-| 算法服务上线检查表 | 上线评审逐项确认必备材料、责任人、证据链接、结果和状态 | [算法服务上线检查表](algorithm-launch-checklist.md) |
-| 算法服务测评报告模板 | 项目测评报告模板，承接产品定义、业务基线、测评数据、指标对比、工程指标、链路验收、风险和上线建议 | [算法服务测评报告模板](algorithm-launch-evaluation-report-template.md) |
+| Launch execution spec | Details of baseline freeze, multi-version experiment or gradual rollout, acceptance of combined chains, monitoring and rollback, evaluation-set governance, third-party comparison and operation after full launch | [Launch execution spec](algorithm-launch-execution-spec.md) |
+| Launch checklist | Item-by-item confirmation in the launch review: required material, owner, evidence link, result and status | [Launch checklist](algorithm-launch-checklist.md) |
+| Evaluation report template | The project's evaluation report: product definition, business baseline, evaluation data, metric comparison, engineering metrics, chain acceptance, risks and launch recommendation | [Evaluation report template](algorithm-launch-evaluation-report-template.md) |
 
-项目上线材料至少使用三类模板：
+The launch material uses at least these three kinds of template, in this order:
 
-1. 先回答产品定义三问。
-2. 再填写业务上线基线、新能力或迭代能力差异、测评报告。
-3. 最后用上线检查表确认每项证据链接、结果和状态。
+1. Answer the three questions of the product definition.
+2. Fill in the business launch baseline, what is specific to a new or iterated capability, and the evaluation report.
+3. Use the launch checklist to confirm the evidence link, result and status of every item.
 
-## 4. 角色职责
+Write the filled-in material in the user's language.
 
-| 角色 | 职责 |
+## 4. Responsibilities
+
+| Role | Responsible for |
 |---|---|
-| 产品负责人 | 定义业务目标、用户链路、上线范围、业务指标基线和验收标准 |
-| 算法负责人 | 定义算法方案、核心指标、测评数据集、测评报告和风险样例 |
-| 研发负责人 | 负责服务接入、接口契约、多版本实验或灰度、回滚、监控、稳定性和成本 |
-| 测试负责人 | 负责功能、回归、异常、链路和上线前验收 |
-| 数据/分析负责人 | 负责线上指标口径、多版本实验或灰度分析和业务结论 |
-| 项目负责人 | 组织评审，检查门禁材料，推动风险闭环 |
+| Product owner | Business goal, user flow, launch scope, business metric baseline and acceptance criteria |
+| Algorithm owner | Algorithm solution, core metrics, evaluation dataset, evaluation report and risk samples |
+| Engineering owner | Service integration, interface contract, multi-version experiment or gradual rollout, rollback, monitoring, stability and cost |
+| Test owner | Functional, regression, error-path, end-to-end and pre-launch acceptance |
+| Data/analytics owner | Online metric definitions, analysis of the experiment or rollout, and the business conclusion |
+| Project owner | Organizes the reviews, checks the gate material and drives risks to closure |
 
-上表列的是职责，不是人数。只有请求者一人负责时（判定和写法见 `agent-context/session-policy.md` "The requester is the only accountable person"），这些职责都由请求者承担：方案按职责写要做的事和要留的证据，不列角色表，不写「共同确认」「负责人确认」「评审会」这类环节，也不新造人名或团队。本文和配套文档里出现的各负责人、责任人、上线决策 owner 都按这一条读。门禁条件不变：产品定义、业务效果基线、评测、实验或灰度、监控和回滚一项都不能少，是否扩量和上线由请求者依据这些证据决定。
+The table lists responsibilities, not head count. When the requester is the only person accountable (the test and the wording are in `agent-context/session-policy.md`, "The requester is the only accountable person"), all of these responsibilities are the requester's. Write the plan by responsibility: the work to do and the evidence to keep. Do not include a role table, do not write steps such as "joint confirmation", "owner sign-off" or "review meeting", and do not invent names or teams. Read every owner, accountable person and launch-decision owner in this SOP and its companion documents this way. The gate conditions stay the same: product definition, business baseline, evaluation, experiment or gradual rollout, monitoring and rollback are all still required, and the requester decides on that evidence whether to expand traffic and launch.
 
-## 5. 总览图
+## 5. Overview
 
-### 5.1 算法任务研发门禁流程
+### 5.1 Gated development flow
 
 ```mermaid
 flowchart LR
-  A["产品定义\n用户/场景/链路/目标/边界"] --> B{"能力类型"}
-  B --> C["新能力算法\n语音输入"]
-  B --> D["迭代算法\n文档翻译/问答 QA"]
-  C --> E["业务上线基线\n自研与三方投入产出\n行业/三方对比"]
-  D --> F["老版本基线\n新旧版本对比\n业务指标不变差"]
-  E --> G["方案评审\n算法/研发/测试/数据确认"]
+  A["Product definition\nusers/scenario/flow/goal/boundary"] --> B{"Capability type"}
+  B --> C["New capability\nvoice input"]
+  B --> D["Iteration\ndocument translation/QA"]
+  C --> E["Business launch baseline\ncost-benefit of build vs. third party\nindustry/third-party comparison"]
+  D --> F["Old-version baseline\nold vs. new comparison\nno business metric gets worse"]
+  E --> G["Solution review\nconfirmed by algorithm/engineering/test/data"]
   F --> G
-  G --> H["研发实现\n接口/埋点/多版本实验或灰度/监控/回滚"]
-  H --> I["测评验收\n算法指标/业务指标/工程指标"]
-  I --> J{"上线评审"}
-  J --> K["允许实验或灰度/全量"]
-  J --> L["暂缓/禁止上线"]
-  K --> M["实验或灰度观察\n每日看数/扩量/暂停/回滚"]
-  M --> N["复盘沉淀\n指标/坏例/评测集/后续计划"]
+  G --> H["Development\ninterface/event tracking/experiment or rollout/monitoring/rollback"]
+  H --> I["Evaluation and acceptance\nalgorithm/business/engineering metrics"]
+  I --> J{"Launch review"}
+  J --> K["Experiment or gradual rollout/full launch allowed"]
+  J --> L["Launch postponed/forbidden"]
+  K --> M["Experiment or rollout observation\ndaily metrics/expand/pause/roll back"]
+  M --> N["Retrospective\nmetrics/failure cases/evaluation sets/next steps"]
 ```
 
-### 5.2 算法服务数据与版本流
+### 5.2 Data and version flow
 
 ```mermaid
 flowchart TB
-  A["用户请求/业务入口"] --> B["产品链路\n语音输入/文档翻译/问答 QA"]
-  B --> C["算法服务\n模型/提示词/检索/工具/后处理"]
-  C --> D["业务结果\n提交/下载/回答/引用/复用"]
-  C --> E["日志与埋点\nrequest_id/task_id/doc_id/operation_id"]
-  C --> F["版本记录\n模型/提示词/索引/知识库/三方配置"]
-  E --> G["线上看板\n业务指标/算法指标/工程指标/成本"]
-  F --> H["测评报告\n新旧对比/三方对比/风险结论"]
-  G --> I["实验或灰度决策\n扩量/暂停/降级/回滚"]
+  A["User request/business entry point"] --> B["Product flow\nvoice input/document translation/QA"]
+  B --> C["Algorithm service\nmodel/prompt/retrieval/tools/post-processing"]
+  C --> D["Business result\nsubmit/download/answer/cite/reuse"]
+  C --> E["Logs and event tracking\nrequest_id/task_id/doc_id/operation_id"]
+  C --> F["Version record\nmodel/prompt/index/knowledge base/third-party config"]
+  E --> G["Live dashboard\nbusiness/algorithm/engineering metrics/cost"]
+  F --> H["Evaluation report\nold vs. new/third-party comparison/risk conclusion"]
+  G --> I["Experiment or rollout decision\nexpand/pause/degrade/roll back"]
   H --> I
-  G --> J["坏例与人工复核"]
-  J --> K["回归评测集"]
+  G --> J["Failure cases and human review"]
+  J --> K["Regression evaluation set"]
   K --> H
 ```
 
-### 5.3 常用术语
+### 5.3 Terms
 
-| 术语 | 含义 |
+| Term | Meaning |
 |---|---|
-| QPS | 每秒请求数，用来判断服务吞吐能力 |
-| P95/P99 | 95%/99% 请求的耗时不超过该值，用来判断慢请求 |
-| CER/WER | 字错误率/词错误率，用来衡量语音识别准确性 |
-| BLEU/COMET | 机器翻译常用质量指标，需结合人工评审使用 |
-| SSE | 服务端流式返回，用于问答 QA 的逐步输出 |
+| QPS | Requests per second; measures service throughput |
+| P95/P99 | 95% / 99% of requests take no longer than this value; shows slow requests |
+| CER/WER | Character / word error rate; measures speech recognition accuracy |
+| BLEU/COMET | Common machine translation quality metrics; use them together with human review |
+| SSE | Server-sent events; QA uses them to stream the answer |
 
-## 6. 产品定义
+## 6. Product definition
 
-产品定义由产品负责人牵头，算法、研发、测试、数据共同确认。产品定义未完成，不进入算法方案评审。
+The product owner leads the product definition; algorithm, engineering, test and data confirm it together. Without a finished product definition there is no algorithm solution review.
 
-产品定义先回答三问：
+Answer three questions first:
 
-| 问题 | 必须回答 | 不通过情况 |
+| Question | Must answer | Fails when |
 |---|---|---|
-| 给谁用，哪个任务会变好 | 用户群、场景、当前替代方式、目标链路和上线范围 | 只写能力名、模型名或内部模块名 |
-| 哪个业务结果必须改善，什么不能变差 | 核心业务指标、护栏指标、基线周期、数据来源、看数负责人和验收阈值 | 没有基线、没有 owner，或只有离线算法指标 |
-| 为什么现在要自研、采购或迭代 | 自研与三方投入产出、成本、效果、接入、风险和交付周期对比；迭代能力说明老版本为什么不够 | 默认自研但无投入产出说明，或变更没有产品原因 |
+| Who is it for, and which task gets better? | User group, scenario, what they use today, target flow and launch scope | It names only a capability, a model or an internal module |
+| Which business result must improve, and what must not get worse? | Core business metric, guardrail metrics, baseline period, data source, who watches the numbers, and acceptance thresholds | There is no baseline or no owner, or there are only offline algorithm metrics |
+| Why build, buy or iterate now? | Comparison of building and buying on cost-benefit, cost, quality, integration, risk and delivery time; for an iteration, why the old version is not enough | It assumes building in-house without a cost-benefit case, or the change has no product reason |
 
-| 定义项 | 必须说清楚 |
+| Item | Must make clear |
 |---|---|
-| 用户是谁 | 哪类用户、什么场景、什么入口会使用该能力 |
-| 要解决什么问题 | 当前链路的痛点、损失或机会是什么 |
-| 用户动作 | 用户从进入、使用、确认、提交到完成的完整路径 |
-| 业务目标 | 要提升什么业务结果，如完成率、解决率、采纳率、留存、成本或满意度 |
-| 能力边界 | 该算法负责什么，不负责什么；失败时用户如何继续完成任务 |
-| 上下游影响 | 影响哪些产品模块、数据链路、服务、运营流程或人工流程 |
-| 风险边界 | 可能造成误导、投诉、成本上升、合规风险或链路转化下降的场景 |
+| Who the users are | Which users, in which scenario, from which entry point |
+| What problem it solves | The pain, loss or opportunity in the current flow |
+| What the user does | The full path: enter, use, confirm, submit, finish |
+| Business goal | Which business result should improve, such as completion rate, resolution rate, adoption rate, retention, cost or satisfaction |
+| Capability boundary | What the algorithm is and is not responsible for, and how the user finishes the task when it fails |
+| Upstream and downstream effects | Which product modules, data pipelines, services, operations or manual processes are affected |
+| Risk boundary | Where it could mislead users, cause complaints, raise cost, create compliance risk or lower conversion |
 
-示例：
+Examples:
 
-- 语音输入（新能力）：目标不是“上线语音识别”，而是让用户更快、更低成本地完成输入。
-- 文档翻译（迭代能力）：目标不是“翻译指标提升”，而是让外文资料处理链路稳定完成，保留格式，产出可追踪、可下载、可复用的翻译结果。
-- 问答 QA（迭代能力）：目标不是“召回更多答案”，而是提升可信答案、来源解释和任务完成质量，同时控制幻觉和严重高风险事实错误。
+- **Voice input (new capability).** The goal is not "launch speech recognition". It is to let users finish their input faster and at lower cost.
+- **Document translation (iteration).** The goal is not "a better translation score". It is that foreign-language material gets processed reliably, keeps its formatting, and yields a translation that can be traced, downloaded and reused.
+- **QA (iteration).** The goal is not "recall more answers". It is more trustworthy answers, better source explanations and better task completion, while hallucinations and serious high-risk factual errors stay under control.
 
-## 7. 业务效果基线定义
+## 7. Defining the business baseline
 
-业务效果基线是上线判断的产品依据。它必须在立项阶段定义，在测评、实验或灰度阶段执行。
+The business baseline is the product basis for the launch decision. Define it when the project starts and apply it during evaluation, experiment and gradual rollout.
 
-| 基线项 | 定义要求 |
+| Item | Requirement |
 |---|---|
-| 当前业务基线 | 当前线上、人工流程、老版本或三方方案的业务表现 |
-| 最低上线标准 | 低于该标准必须暂缓、暂停灰度或回滚 |
-| 目标值 | 本次希望达到的业务收益 |
-| 观察周期 | 多版本实验或灰度观察时长，如 3 天、7 天、14 天 |
-| 统计口径 | 用户范围、渠道、版本、样本量、排除条件和计算方式 |
-| 执行责任人 | 谁每日看数，谁判断扩量，谁触发回滚 |
-| 阈值审批 | 谁提出、谁确认、谁有权变更阈值 |
+| Current business baseline | Business performance today: the live system, the manual process, the old version or a third-party solution |
+| Minimum launch standard | Below this standard, postpone the launch, pause the rollout or roll back |
+| Target | The business gain this project aims for |
+| Observation period | How long to observe the experiment or rollout, for example 3, 7 or 14 days |
+| Metric definition | User scope, channel, version, sample size, exclusions and calculation method |
+| Who acts | Who watches the numbers every day, who decides to expand traffic, who triggers a rollback |
+| Threshold approval | Who proposes a threshold, who confirms it, who may change it |
 
-业务效果基线必须包含整体链路指标，不能只包含算法局部指标。
+The business baseline must include metrics for the whole flow, not only for the algorithm.
 
-| 场景 | 业务效果基线示例 |
+| Scenario | Example business baseline |
 |---|---|
-| 语音输入 | 输入完成率、放弃率、主动修正率、提交成功率、平均输入耗时、投诉率 |
-| 文档翻译 | 翻译任务完成率、处理中任务超时率、失败率、结果文件可下载率、格式保留质量、翻译结果复用率、doc_id/task_id 关联完整率、下游状态回传完整率 |
-| 问答 QA | 任务完成率、有值率、可信答案率、溯源覆盖率、溯源准确率、幻觉率、严重错误率、用户可接受率、复用率 |
+| Voice input | Input completion rate, abandonment rate, self-correction rate, successful submission rate, average input time, complaint rate |
+| Document translation | Translation task completion rate, timeout rate of tasks in progress, failure rate, share of result files that can be downloaded, format preservation, reuse rate of translations, completeness of doc_id/task_id links, completeness of status callbacks from downstream |
+| QA | Task completion rate, answered rate, trustworthy-answer rate, source coverage, source accuracy, hallucination rate, serious error rate, user acceptance rate, reuse rate |
 
-## 8. 业务效果基线执行
+## 8. Applying the business baseline
 
-业务效果基线必须进入项目执行节奏，不得停留在文档里。
+The business baseline must drive every stage of the project. It must not stay on paper.
 
-| 阶段 | 执行动作 | 不满足时处理 |
+| Stage | Action | If not met |
 |---|---|---|
-| 立项 | 产品负责人提交产品定义和业务效果基线草案 | 不进入方案评审 |
-| 方案评审 | 算法、研发、测试、数据共同确认指标口径和可观测性 | 不进入研发排期 |
-| 研发中 | 研发和数据补齐埋点、日志、看板、实验分组、版本标识和回滚开关 | 不进入测评验收 |
-| 测评验收 | 测评报告同时给出算法指标、工程指标和业务指标验收结论 | 不进入上线评审 |
-| 实验或灰度上线 | 项目负责人按日检查业务效果基线，记录扩量、暂停或回滚决策 | 未达最低标准则暂停扩量或回滚 |
-| 复盘 | 对比目标值、最低上线标准和实际线上结果 | 未达预期必须给出原因和改进计划 |
+| Project start | The product owner submits the product definition and a draft business baseline | No solution review |
+| Solution review | Algorithm, engineering, test and data jointly confirm the metric definitions and that the metrics can be observed | No development schedule |
+| Development | Engineering and data complete event tracking, logs, dashboards, experiment groups, version identifiers and the rollback switch | No evaluation and acceptance |
+| Evaluation and acceptance | The evaluation report gives an acceptance conclusion for algorithm, engineering and business metrics | No launch review |
+| Experiment or gradual rollout | The project owner checks the business baseline every day and records each decision to expand, pause or roll back | Below the minimum standard: stop expanding or roll back |
+| Retrospective | Compare the target, the minimum launch standard and the actual live result | If the result falls short, give the reasons and an improvement plan |
 
-多版本实验或灰度是算法服务上线的基础要求。影响线上体验的算法变更，必须具备版本分流、版本标识、指标归因和回滚能力；不能直接全量替换。
+A multi-version experiment or gradual rollout is a basic requirement for launching an algorithm service. An algorithm change that affects the live experience must have traffic splitting by version, version identifiers, metric attribution and rollback. Never replace the old version for all traffic at once.
 
-实验或灰度期间必须执行三类动作：
+During the experiment or rollout, always do three things:
 
-- 每日看数：业务指标、算法指标、工程指标、成本指标。
-- 到线决策：达到扩量标准才扩量；低于最低上线标准必须暂停或回滚。
-- 记录结论：每次扩量、暂停、回滚都要记录指标证据和负责人。
+- **Read the numbers every day:** business, algorithm, engineering and cost metrics.
+- **Act on the thresholds:** expand only when the expansion standard is met; below the minimum launch standard, pause or roll back.
+- **Record the conclusion:** for every expansion, pause and rollback, record the metric evidence and the person responsible.
 
-多版本实验或灰度方案必须说明：
+The experiment or rollout plan must state:
 
-- 分流规则：按用户、租户、入口、版本、流量比例或白名单分流。
-- 版本标识：日志、埋点、测评报告和线上看板都能区分老版本、新版本、三方版本或兜底版本。
-- 样本口径：样本量、观察周期、排除条件、统计方法一致。
-- 决策阈值：扩量、暂停、降级、回滚的触发条件提前定义。
-- 风险隔离：高风险场景、关键用户或租户、红线问题是否排除或单独观察。
+- **Traffic split:** by user, tenant, entry point, version, traffic percentage or allowlist.
+- **Version identifiers:** logs, event tracking, the evaluation report and the live dashboard can all tell the old, new, third-party and fallback versions apart.
+- **Sample definition:** sample size, observation period, exclusions and statistical method are consistent.
+- **Decision thresholds:** the conditions for expanding, pausing, degrading and rolling back are defined in advance.
+- **Risk isolation:** whether high-risk scenarios, key users or tenants, and red-line questions are excluded or observed separately.
 
-A/B 实验和灰度发布不能混用结论：
+Do not use the conclusion of a gradual rollout as that of an A/B experiment, or the other way round:
 
-- A/B 实验用于判断业务效果差异，必须在启动前定义随机分组、样本量、观察周期、核心指标和停止规则。
-- 灰度发布用于控制上线风险，必须定义扩量节奏、暂停条件、回滚条件和兜底版本。
-- 业务效果有争议时，优先使用 A/B 实验；工程稳定性、成本或风险验证可使用灰度。
-- 不允许看到线上结果后再补样本口径、停止规则或成功标准。
+- An A/B experiment tells you whether the business result differs. Define the random assignment, sample size, observation period, core metrics and stop rule before it starts.
+- A gradual rollout controls launch risk. Define the expansion steps, pause conditions, rollback conditions and fallback version.
+- When the business effect is disputed, prefer an A/B experiment. To verify engineering stability, cost or risk, a gradual rollout will do.
+- Never fill in the sample definition, stop rule or success criteria after seeing live results.
 
-## 9. 能力分类与门禁重点
+## 9. Capability types and what the gate looks at
 
-| 类型 | 定义 | 示例 | 上线前必须证明 |
+| Type | Definition | Example | Must be proven before launch |
 |---|---|---|---|
-| 新能力算法 | 新增一条用户可感知算法链路 | 语音输入 | 业务上线基线成立；自研与三方投入产出成立；行业/三方对比可接受；算法效果、工程指标、多版本实验或灰度回滚达标 |
-| 迭代算法 | 已有能力的模型、策略、数据、提示词、检索、排序或后处理优化 | 文档翻译、问答 QA | 新版本优于老版本或风险收益明确；业务指标不变差；测评数据集可信；失败样例和多版本实验或灰度回滚可控 |
+| New algorithm capability | Adds an algorithm flow that users can notice | Voice input | The business launch baseline holds; the cost-benefit case for building in-house against a third party holds; the industry/third-party comparison is acceptable; algorithm quality, engineering metrics, and the experiment or rollout with rollback meet the standard |
+| Iteration | Improves the model, strategy, data, prompt, retrieval, ranking or post-processing of an existing capability | Document translation, QA | The new version is better than the old one, or its risk and benefit are clear; no business metric gets worse; the evaluation dataset can be trusted; failure cases and the experiment or rollout with rollback are under control |
 
-迭代算法的「新版本优于老版本」须以新旧版本指标对比（old-vs-new metric comparison）与回归检查为证：固定基准集同口径对比、回归坏例集每次发版必跑（§14.1）；即使只变更组合链路中的一个子算法，也必须证明产品级业务指标不变差。
+For an iteration, "better than the old version" must be proven by an old-vs-new metric comparison and a regression check: compare on the fixed benchmark set with the same metric definitions, and run the regression set of failure cases for every release (§14.1). Even when only one algorithm in a combined chain changes, prove that no product-level business metric gets worse.
 
-## 10. 标准研发流程
+## 10. Standard development flow
 
-| 阶段 | 必做事项 | 输出物 |
+| Stage | Must do | Output |
 |---|---|---|
-| 立项 | 明确产品定义、业务目标、能力类型、用户链路、影响范围 | 产品定义、业务效果基线草案 |
-| 方案评审 | 评审算法方案、数据、工程链路、风险、投入产出或版本收益 | 方案评审结论 |
-| 研发实现 | 完成算法服务、接口、多版本实验或灰度、监控、回滚、日志 | 可发布版本、服务说明 |
-| 测评验收 | 完成算法测评、业务指标验收、工程指标验证 | 测评报告、测试报告 |
-| 上线评审 | 检查门禁材料是否齐全，确认是否允许灰度或全量 | 上线评审结论 |
-| 实验或灰度观察 | 按业务、算法、工程指标观察，不达标暂停或回滚 | 实验或灰度观察记录 |
-| 复盘沉淀 | 复盘业务收益、问题、样例、数据集和后续优化 | 复盘结论、后续计划 |
+| Project start | Settle the product definition, business goal, capability type, user flow and affected scope | Product definition, draft business baseline |
+| Solution review | Review the algorithm solution, data, service chain, risks, and the cost-benefit case or the gain of the new version | Solution review conclusion |
+| Development | Finish the algorithm service, interfaces, experiment or rollout, monitoring, rollback and logs | Releasable version, service description |
+| Evaluation and acceptance | Finish algorithm evaluation, business metric acceptance and engineering metric verification | Evaluation report, test report |
+| Launch review | Check that the gate material is complete, and decide whether a gradual rollout or full launch is allowed | Launch review conclusion |
+| Experiment or rollout observation | Watch the business, algorithm and engineering metrics; pause or roll back when they fall short | Observation record |
+| Retrospective | Review the business gain, problems, samples, datasets and later improvements | Retrospective conclusion, follow-up plan |
 
-## 11. 新能力算法上线要求
+## 11. Launch requirements for a new capability
 
-新能力算法上线前，必须先建立可上线的业务基线。没有业务基线，不进入上线评审。
+Before launching a new algorithm capability, set a business baseline it can launch on. Without a business baseline there is no launch review.
 
-### 11.1 必备材料
+### 11.1 Required material
 
-| 材料 | 要求 | 缺失是否阻断 |
+| Material | Requirement | Blocks launch if missing |
 |---|---|---|
-| 产品定义 | 说明用户、场景、链路、业务目标、能力边界和风险边界 | 是 |
-| 业务上线基线 | 定义最低可接受业务结果、观察周期和统计口径 | 是 |
-| 自研与三方投入产出 | 说明为何自研，而不是采购成熟三方能力 | 是 |
-| 行业/三方效果对比 | 与行业指标、成熟三方或公开基准对比 | 是 |
-| 算法效果指标 | 证明算法本身达到可用标准 | 是 |
-| 算法工程指标 | 证明延迟、成功率、成本、稳定性可上线 | 是 |
-| 测评数据集说明 | 说明数据来源、覆盖场景、样本量、标注方式和偏差风险 | 是 |
-| 多版本实验或灰度方案 | 说明分流规则、版本标识、样本口径、观察指标、扩量/暂停/回滚条件和兜底方式 | 是 |
+| Product definition | Users, scenario, flow, business goal, capability boundary and risk boundary | Yes |
+| Business launch baseline | Lowest acceptable business result, observation period and metric definitions | Yes |
+| Build vs. third-party cost-benefit | Why build in-house instead of buying a mature third-party capability | Yes |
+| Industry/third-party quality comparison | Comparison with industry figures, a mature third party or a public benchmark | Yes |
+| Algorithm quality metrics | Proof that the algorithm itself is good enough to use | Yes |
+| Algorithm engineering metrics | Proof that latency, success rate, cost and stability are fit for launch | Yes |
+| Evaluation dataset description | Data source, scenarios covered, sample size, labeling method and bias risk | Yes |
+| Experiment or rollout plan | Traffic split, version identifiers, sample definition, metrics to watch, conditions for expanding, pausing and rolling back, and the fallback | Yes |
 
-### 11.2 语音输入示例
+### 11.2 Example: voice input
 
-语音输入是新能力。上线前不能只看语音识别率，必须证明输入链路对用户有真实收益。
+Voice input is a new capability. Recognition accuracy alone does not justify the launch; prove that the input flow really helps users.
 
-| 维度 | 示例指标 |
+| Dimension | Example metrics |
 |---|---|
-| 业务指标 | 语音输入使用率、输入完成率、放弃率、主动修正率、提交成功率、用户满意度、投诉率 |
-| 算法效果指标 | 字错误率 CER、词错误率 WER、专有词识别率、标点断句准确率、噪声/口音/方言识别表现 |
-| 算法工程指标 | QPS、并发请求数、平均耗时、P95/P99、首字延迟、整句延迟、成功率、超时率、单次调用成本、资源消耗 |
-| 三方对比 | 成熟语音识别服务在同数据集下的效果、延迟、成本、稳定性、热词能力、数据安全条件 |
-| 兜底方案 | 切回键盘输入、切回三方语音识别、关闭入口、保留文本编辑能力 |
+| Business | Voice input usage rate, input completion rate, abandonment rate, self-correction rate, successful submission rate, user satisfaction, complaint rate |
+| Algorithm quality | Character error rate (CER), word error rate (WER), recognition rate of domain terms, punctuation and sentence-break accuracy, recognition with noise, accents and dialects |
+| Algorithm engineering | QPS, concurrent requests, average latency, P95/P99, latency to the first character, latency of a full sentence, success rate, timeout rate, cost per call, resource use |
+| Third-party comparison | Quality, latency, cost, stability, hotword support and data security terms of a mature speech recognition service on the same dataset |
+| Fallback | Switch to the keyboard, switch to third-party speech recognition, close the entry point, keep the text editable |
 
-语音输入上线结论必须回答：
+The launch conclusion for voice input must answer:
 
-- 产品定义是否清楚：目标用户、入口、完整输入链路、失败兜底是否明确。
-- 业务上线基线是什么，最低允许值是多少。
-- 自研相比三方是否有明确投入产出。
-- 自研效果、延迟、成本、稳定性是否达到上线要求。
-- 如果语音识别指标提升但输入完成率下降，是否暂停上线。
+- Is the product definition clear: target users, entry point, complete input flow and fallback on failure?
+- What is the business launch baseline, and what is the lowest value allowed?
+- Does building in-house have a clear cost-benefit advantage over a third party?
+- Do the in-house quality, latency, cost and stability meet the launch requirements?
+- If the speech recognition metrics improve but the input completion rate drops, is the launch paused?
 
-## 12. 迭代算法上线要求
+## 12. Launch requirements for an iteration
 
-迭代算法上线前，必须证明新版本相对老版本收益明确，且整体业务指标不变差。
+Before launching an iteration, prove that the new version is clearly better than the old one and that no overall business metric gets worse.
 
-### 12.1 必备材料
+### 12.1 Required material
 
-| 材料 | 要求 | 缺失是否阻断 |
+| Material | Requirement | Blocks launch if missing |
 |---|---|---|
-| 产品定义变更说明 | 说明本次是否改变用户链路、入口、能力边界或风险边界 | 是 |
-| 老版本基线 | 当前线上版本的算法指标、业务指标、工程指标 | 是 |
-| 新版本核心指标 | 新版本在同口径测评下的核心指标 | 是 |
-| 新旧版本对比 | 同数据集、同统计口径、同计算方法对比 | 是 |
-| 测评数据集说明 | 说明数据来源、覆盖场景、样本量、标注方式和偏差风险 | 是 |
-| 业务指标验收标准 | 定义业务指标最低要求、观察周期和统计口径 | 是 |
-| 失败样例分析 | 说明新版本变差样例、高风险错误和处理策略 | 是 |
-| 多版本实验或灰度方案 | 说明分流规则、版本标识、样本口径、观察指标、暂停和回滚条件 | 是 |
+| Product definition changes | Whether this iteration changes the user flow, entry point, capability boundary or risk boundary | Yes |
+| Old-version baseline | Algorithm, business and engineering metrics of the current live version | Yes |
+| Core metrics of the new version | Core metrics of the new version, evaluated with the same definitions | Yes |
+| Old vs. new comparison | Same dataset, same metric definitions, same calculation method | Yes |
+| Evaluation dataset description | Data source, scenarios covered, sample size, labeling method and bias risk | Yes |
+| Business metric acceptance criteria | Minimum business metrics, observation period and metric definitions | Yes |
+| Failure case analysis | Samples where the new version is worse, high-risk errors and how they are handled | Yes |
+| Experiment or rollout plan | Traffic split, version identifiers, sample definition, metrics to watch, pause and rollback conditions | Yes |
 
-### 12.2 文档翻译示例
+### 12.2 Example: document translation
 
-文档翻译已有能力迭代时，重点不是重新证明“为什么自研”，而是证明新版本更值得上线。
+When you iterate an existing translation capability, the main question is no longer why to build it in-house. Prove that the new version is the better one to launch.
 
-| 维度 | 示例指标 |
+| Dimension | Example metrics |
 |---|---|
-| 算法指标 | BLEU/COMET、人工可接受率、术语命中率、语义一致性、漏译率、错译率 |
-| 业务指标 | 翻译任务完成率、处理中任务超时率、失败率、结果文件可下载率、格式保留质量、翻译结果复用率、doc_id/task_id 关联完整率、下游状态回传完整率 |
-| 工程指标 | QPS、并发任务数、平均耗时、P95/P99、start/processing/success/fail/timeout 状态闭环、首响应时延、任务完成时长、成功率、超时率、成本、降级能力 |
-| 数据集说明 | 行业文档、摘要、公开材料场景覆盖，语种、领域、样本量、长短文档、专业术语、表格/图片/格式样本、标注方式 |
-| 风险样例 | 术语错译、语义反转、漏译、表格/图片结果错误、格式丢失、结果文件缺失、状态回传丢失 |
+| Algorithm | BLEU/COMET, human acceptance rate, terminology hit rate, semantic consistency, omission rate, mistranslation rate |
+| Business | Translation task completion rate, timeout rate of tasks in progress, failure rate, share of result files that can be downloaded, format preservation, reuse rate of translations, completeness of doc_id/task_id links, completeness of status callbacks from downstream |
+| Engineering | QPS, concurrent tasks, average latency, P95/P99, every task reaching a final state (start/processing/success/fail/timeout), time to first response, task duration, success rate, timeout rate, cost, ability to degrade |
+| Dataset description | Coverage of industry documents, abstracts and public material; languages, domains, sample size, long and short documents, technical terms, samples with tables, images and formatting; labeling method |
+| Risk samples | Mistranslated terms, reversed meaning, omissions, wrong results in tables or images, lost formatting, missing result files, lost status callbacks |
 
-翻译质量指标提升，但任务完成率、结果文件可下载率、格式保留质量、状态闭环、链路追踪或成本明显变差，不允许直接全量上线。
+If translation quality improves but the task completion rate, the share of downloadable result files, format preservation, final-state tracking, tracing or cost gets clearly worse, do not launch the new version directly for all traffic.
 
-### 12.3 问答 QA 示例
+### 12.3 Example: QA
 
-问答 QA 已有能力迭代时，必须防止“单点指标提升但整体回答变差”。问答 QA 是组合链路，不能只按一个算法模块验收。
+When you iterate an existing QA capability, guard against a single metric that improves while the overall answers get worse. QA is a combined chain; never accept it as if it were one algorithm module.
 
-问答 QA 的上线验收按简化链路看：
+For launch acceptance, look at QA as this simplified chain:
 
 ```mermaid
 flowchart LR
-  A["用户提问"] --> B["问答入口"]
-  B --> C["理解问题"]
-  C --> D["检索/数据查询/工具调用"]
-  D --> E["引用/溯源"]
-  E --> F["答案生成"]
-  F --> G["流式展示"]
+  A["User question"] --> B["QA entry point"]
+  B --> C["Understand the question"]
+  C --> D["Retrieval/data query/tool call"]
+  D --> E["Citations/source tracing"]
+  E --> F["Answer generation"]
+  F --> G["Streamed display"]
 ```
 
-具体模块以执行规范中的真实链路核查结果为准。未在产品文档、技术文档、代码、配置或日志中确认的节点，不能写成真实链路。
+Take the actual modules from the verified real chain, as the execution spec describes. Never present a node as part of the real chain unless a product document, technical document, code, configuration or log confirms it.
 
-| 维度 | 示例指标 |
+| Dimension | Example metrics |
 |---|---|
-| 算法效果指标 | 按本次影响模块选择：检索有值率/召回质量、知识库命中质量、引用准确率、来源解释完整率、答案准确率、无答案识别率、拒答准确率、幻觉率、严重高风险事实错误率、实体抽取准确率、NL2SQL 正确率、模板命中/回退正确率 |
-| 业务指标 | 按业务效果基线选择：可信答案率、有值率、溯源覆盖率、溯源准确率、严重错误率、用户可接受率、复用率；不得把未在产品看板或验收流程中定义的指标临时写成上线依据 |
-| 工程体验指标 | QPS、并发请求数、平均耗时、P95/P99、首 token 时长、完整响应时长、流式中断率、SSE/SSE V2 连接成功率、成功率、超时率、工具调用失败率、单次问答成本、降级能力 |
-| 链路回归指标 | 快速问答和深度思考入口是否都受影响；历史压缩、指代消解、query 改写、知识库检索、混合检索、结构化数据查询、引用/溯源、总结、前端流式渲染是否出现退化 |
-| 数据集说明 | 问题来源、入口类型、知识库版本、数据源版本、问题类型、困难样本、无答案样本比例、历史多轮样本、本轮上传文件样本、标注方式 |
-| 风险样例 | 错误回答、过度回答、拒答错误、高风险问题误答、引用过期知识、指代消解错误、当前文档误指向历史文档、检索改写误判、NL2SQL 错查或空查 |
+| Algorithm quality | Choose by the module this change affects: answered rate and recall quality of retrieval, knowledge base hit quality, citation accuracy, completeness of source explanations, answer accuracy, detection rate of unanswerable questions, refusal accuracy, hallucination rate, rate of serious high-risk factual errors, entity extraction accuracy, NL2SQL accuracy, accuracy of template hits and fallbacks |
+| Business | Choose from the business baseline: trustworthy-answer rate, answered rate, source coverage, source accuracy, serious error rate, user acceptance rate, reuse rate. Never add a metric as launch evidence on the spot when the product dashboard or acceptance process does not define it |
+| Engineering experience | QPS, concurrent requests, average latency, P95/P99, time to first token, time to the full response, stream interruption rate, SSE/SSE V2 connection success rate, success rate, timeout rate, tool call failure rate, cost per answer, ability to degrade |
+| Chain regression | Whether both the quick-answer and the deep-thinking entry points are affected; whether history compression, coreference resolution, query rewriting, knowledge base retrieval, hybrid retrieval, structured data queries, citations/source tracing, summarization or front-end streaming has regressed |
+| Dataset description | Question source, entry type, knowledge base version, data source version, question types, hard samples, share of unanswerable samples, multi-turn history samples, samples with files uploaded in the current turn, labeling method |
+| Risk samples | Wrong answers, over-answering, wrong refusals, wrong answers to high-risk questions, citing outdated knowledge, coreference errors, taking an earlier document for the current one, misjudged query rewriting, wrong or empty NL2SQL results |
 
-QA 新版本如果局部指标提升，但可信答案率、溯源覆盖率、溯源准确率、幻觉率、严重错误率、有值率、首 token、完整响应或流式稳定性恶化，不允许直接上线。
+If a local metric of the new QA version improves but the trustworthy-answer rate, source coverage, source accuracy, hallucination rate, serious error rate, answered rate, time to first token, time to the full response or streaming stability gets worse, do not launch it directly.
 
-子算法调整必须先做影响面判定：
+Before you change one algorithm in the chain, determine what the change affects:
 
-| 变更点 | 必须验收 |
+| Changed part | Must accept |
 |---|---|
-| 理解问题 | 多轮承接、指代消解、本轮上传文件、短输入、数字业务问题 |
-| 检索/查询/工具调用 | 命中质量、有值率、NL2SQL 正确率、空结果兜底、工具失败和超时 |
-| 引用/溯源 | 引用准确率、来源解释完整率、过期或错误引用 |
-| 答案生成 | 答案准确率、可信答案率、幻觉率、严重错误率、拒答准确率 |
-| 流式展示 | 首 token、完整响应、SSE/SSE V2 稳定性、停止和异常终态 |
+| Understanding the question | Multi-turn continuity, coreference resolution, files uploaded in the current turn, short input, business questions about numbers |
+| Retrieval/query/tool call | Hit quality, answered rate, NL2SQL accuracy, fallback for empty results, tool failures and timeouts |
+| Citations/source tracing | Citation accuracy, completeness of source explanations, outdated or wrong citations |
+| Answer generation | Answer accuracy, trustworthy-answer rate, hallucination rate, serious error rate, refusal accuracy |
+| Streamed display | Time to first token, full response, SSE/SSE V2 stability, stop and abnormal end states |
 
-任一子模块变更都必须同时提供模块级测评和端到端链路回归。只证明子模块变好，不能替代业务上线验收。
+A change to any one module needs both a module-level evaluation and an end-to-end regression of the chain. Proving that the module improved does not replace business launch acceptance.
 
-## 13. 业务验收
+## 13. Business acceptance
 
-算法上线必须做业务验收。验收结论必须同时说明用户链路、业务结果和风险是否达到最低上线标准。
+Every algorithm launch needs business acceptance. The conclusion must say whether the user flow, the business result and the risks each meet the minimum launch standard.
 
-### 13.1 验收什么
+### 13.1 What to accept
 
-| 验收对象 | 验收内容 |
+| Object | What to check |
 |---|---|
-| 用户链路 | 用户是否能从入口完成任务；失败、重试、取消、回退是否可用 |
-| 业务结果 | 是否达到业务效果基线的最低上线标准 |
-| 算法结果 | 算法效果是否达标，且没有引入不可接受坏例 |
-| 工程体验 | QPS、平均耗时、P95/P99、首 token、完整响应、成功率、超时率是否达标 |
-| 成本与资源 | 单次调用成本、token 成本、GPU/CPU/内存资源是否在预算内 |
-| 风险兜底 | 多版本实验或灰度、监控、告警、回滚、降级、人工兜底是否可执行 |
+| User flow | Can users finish the task from the entry point? Do failure, retry, cancel and going back work? |
+| Business result | Does it meet the minimum launch standard in the business baseline? |
+| Algorithm result | Is the quality good enough, with no new unacceptable failure cases? |
+| Engineering experience | Do QPS, average latency, P95/P99, time to first token, full response, success rate and timeout rate meet the standard? |
+| Cost and resources | Are cost per call, token cost and GPU/CPU/memory within budget? |
+| Risk fallback | Can the experiment or rollout, monitoring, alerts, rollback, degradation and human fallback actually be carried out? |
 
-### 13.2 怎么验收
+### 13.2 How to accept
 
-| 方法 | 适用场景 | 输出 |
+| Method | Use it for | Output |
 |---|---|---|
-| 离线测评 | 算法效果、新旧版本对比、坏例分析 | 测评报告 |
-| 链路验收 | 用户从入口到完成任务的完整路径 | 验收记录、截图或日志 |
-| 多版本实验或灰度 | 业务指标、工程体验、成本、风险 | 实验或灰度观察表 |
-| 坏例评审 | 高风险事实错误、幻觉、错译、溯源错误、高风险样例 | 坏例清单和处理结论 |
-| 线上看板 | 成功率、超时率、耗时、状态闭环、成本、任务完成情况 | 看板链接或查询结果 |
-| 回滚演练 | 新版本异常、指标跌破、服务失败 | 回滚验证记录 |
+| Offline evaluation | Algorithm quality, old vs. new comparison, failure case analysis | Evaluation report |
+| End-to-end acceptance | The whole path from the entry point to the finished task | Acceptance record, screenshots or logs |
+| Experiment or gradual rollout | Business metrics, engineering experience, cost, risk | Observation table |
+| Failure case review | High-risk factual errors, hallucinations, mistranslations, source-tracing errors, high-risk samples | List of failure cases and what was decided for each |
+| Live dashboard | Success rate, timeout rate, latency, final-state tracking, cost, task completion | Dashboard link or query result |
+| Rollback drill | New version misbehaves, a metric falls below its threshold, the service fails | Rollback verification record |
 
-### 13.3 怎么判定通过
+### 13.3 When it passes
 
-| 判定项 | 通过条件 |
+| Criterion | Passes when |
 |---|---|
-| 业务基线 | 核心业务指标不低于最低上线标准 |
-| 效果收益 | 新版本相对老版本有明确收益，或收益/风险被评审接受 |
-| 长链路影响 | 下游业务指标不变差；如变差，必须解释原因并暂缓或回滚 |
-| 严重风险 | 严重高风险事实错误、红线误答、不可接受错译、严重溯源错误必须有硬门槛；原则上为 0，例外必须在立项或方案评审阶段书面批准 |
-| 工程体验 | QPS、平均耗时、P95/P99、首 token/完整响应、成功率、超时率达到上线标准 |
-| 成本 | 单次成本、token 成本或资源成本不超过预算线 |
-| 兜底 | 多版本实验或灰度、监控、告警、降级、回滚已验证 |
+| Business baseline | No core business metric is below the minimum launch standard |
+| Gain | The new version is clearly better than the old one, or the review accepted the balance of gain and risk |
+| Effect on a long chain | No downstream business metric gets worse; if one does, explain why, and postpone or roll back |
+| Serious risk | Serious high-risk factual errors, wrong answers to red-line questions, unacceptable mistranslations and serious source-tracing errors must have a hard threshold. It is 0 in principle; an exception must be approved in writing at project start or in the solution review |
+| Engineering experience | QPS, average latency, P95/P99, time to first token/full response, success rate and timeout rate meet the launch standard |
+| Cost | Cost per call, token cost or resource cost does not exceed the budget line |
+| Fallback | The experiment or rollout, monitoring, alerts, degradation and rollback have been verified |
 
-### 13.4 分场景业务验收项
+### 13.4 Required business checks by scenario
 
-| 场景 | 必验项 |
+| Scenario | Must check |
 |---|---|
-| 语音输入 | 入口可用；用户能完成输入；输入完成率、放弃率、主动修正率、提交成功率、平均输入耗时达标；噪声/口音/长句样例无明显退化；可切回键盘或三方语音识别 |
-| 文档翻译 | 行业文档、摘要、公开材料场景可用；翻译任务完成率、失败率、超时率、结果文件可下载率、格式保留质量、状态闭环、doc_id/task_id 关联完整率达标；术语错译、漏译、格式丢失坏例可接受 |
-| 问答 QA | 问答链路可用；有值率、可信答案率、溯源覆盖率、溯源准确率、严重错误率、用户可接受率达标；首 token、完整响应、流式稳定性达标；红线题能拒答，高风险误答不可放行 |
+| Voice input | The entry point works; users can finish their input; input completion rate, abandonment rate, self-correction rate, successful submission rate and average input time meet the standard; no clear regression on samples with noise, accents or long sentences; users can switch to the keyboard or to third-party speech recognition |
+| Document translation | Works for industry documents, abstracts and public material; task completion rate, failure rate, timeout rate, share of downloadable result files, format preservation, final-state tracking and completeness of doc_id/task_id links meet the standard; failure cases with mistranslated terms, omissions and lost formatting are acceptable |
+| QA | The QA chain works; answered rate, trustworthy-answer rate, source coverage, source accuracy, serious error rate and user acceptance rate meet the standard; time to first token, full response and streaming stability meet the standard; red-line questions are refused, and a high-risk wrong answer never passes |
 
-长链路场景必须做整体业务指标判断：
+For a long chain, always judge the overall business metrics:
 
-- 推荐点击率提升，但成交率下降，不能只按点击率放行。
-- 语音识别率提升，但输入完成率下降，不能上线。
-- QA 召回率提升，但可信答案率下降、溯源不完整、幻觉率或严重错误率上升，不能上线。
-- 翻译指标提升，但结果文件不可下载、格式保留变差、状态回传丢失、任务超时率或成本明显上升，不能直接全量。
+- If the click-through rate of recommendations rises but the conversion rate falls, do not pass it on the click-through rate alone.
+- If speech recognition accuracy rises but the input completion rate falls, do not launch.
+- If QA recall rises but the trustworthy-answer rate falls, source tracing is incomplete, or the hallucination or serious error rate rises, do not launch.
+- If the translation score rises but result files cannot be downloaded, format preservation gets worse, status callbacks are lost, or the timeout rate or cost clearly rises, do not launch directly for all traffic.
 
-## 14. AI 算法任务补充上线要求
+## 14. Additional launch requirements for AI algorithms
 
-AI 算法服务不能只按一次离线测评放行。上线前必须补齐以下要求，防止模型、提示词、检索、数据、三方服务或线上流量变化造成质量波动。
+Never launch an AI algorithm service on the strength of one offline evaluation. A change in the model, prompt, retrieval, data, third-party service or live traffic can move the quality, so meet these requirements before launch:
 
-| 检查项 | 必须做到 | 不满足时处理 |
+| Item | Must do | If not met |
 |---|---|---|
-| 评测集版本治理 | 明确评测集版本、来源时间、样本量、场景分布、标注人、标注规则；固定基准集和回归坏例集分开管理 | 不进入上线评审 |
-| 分层评测 | 至少包含离线评测、老版本回放、新版本多版本实验或灰度验证；高风险能力增加红线/安全样例评测 | 不允许全量 |
-| 多版本实验或灰度能力 | 支持老版本、新版本、三方版本、兜底版本可区分运行；日志、埋点、看板可按版本归因 | 不进入上线评审 |
-| 版本可追溯 | 测评报告记录模型版本、提示词版本、检索/索引版本、知识库版本、工具版本、后处理策略、三方服务版本或配置 | 不进入上线评审 |
-| 连续评估 | 上线后把线上坏例、用户反馈、人工复核样例进入回归集；重大模型/提示词/检索/知识库变更必须重跑核心评测 | 不允许继续扩量 |
-| 线上漂移监控 | 监控输入分布、无答案比例、错误类型、延迟、成本、超时、失败率、三方依赖异常；提前定义告警阈值、响应时限和处置负责人 | 触发阈值即暂停扩量 |
-| 人工复核机制 | 对高风险事实错误、错译、红线误答、语音误识别导致提交错误等高风险样例，定义抽检比例和处理时限 | 不允许全量 |
-| 数据安全与合规 | 使用三方 AI 服务、跨境传输、客户文件、行业敏感数据或用户隐私数据时，必须有安全/合规确认 | 不进入上线评审 |
+| Evaluation set versioning | Record the evaluation set version, source and date, sample size, scenario distribution, labelers and labeling rules; manage the fixed benchmark set and the regression set of failure cases separately | No launch review |
+| Layered evaluation | At least offline evaluation, replay of the old version, and an experiment or gradual rollout of the new version; add a red-line/safety sample evaluation for a high-risk capability | No full launch |
+| Experiment or rollout capability | The old, new, third-party and fallback versions can be run and told apart; logs, event tracking and dashboards can be attributed to a version | No launch review |
+| Version traceability | The evaluation report records the versions of the model, prompt, retrieval/index, knowledge base, tools, post-processing strategy, and third-party service or configuration | No launch review |
+| Continuous evaluation | After launch, add live failure cases, user feedback and human-reviewed samples to the regression set; rerun the core evaluation after any major change to the model, prompt, retrieval or knowledge base | No further expansion |
+| Live drift monitoring | Monitor input distribution, share of unanswered questions, error types, latency, cost, timeouts, failure rate and third-party faults; define alert thresholds, response times and who handles them in advance | Pause expansion as soon as a threshold is hit |
+| Human review | Define a sampling rate and a time limit for high-risk samples: high-risk factual errors, mistranslations, wrong answers to red-line questions, speech recognition errors that cause a wrong submission, and similar | No full launch |
+| Data security and compliance | Get a security/compliance confirmation when you use a third-party AI service, transfer data across borders, or use customer files, sensitive industry data or private user data | No launch review |
 
-### 14.1 组合算法链路变更要求
+### 14.1 Changes in a combined algorithm chain
 
-一个产品能力由多个算法或策略共同组成时，任何子模块变更都必须回答三个问题：
+When several algorithms or strategies make up one product capability, every change to one of them must answer three questions:
 
-| 问题 | 必须输出 |
+| Question | Must produce |
 |---|---|
-| 改了哪一段 | 真实链路图、入口、模块、上下游接口、版本标识；链路必须来自产品文档、技术文档、代码或日志，不允许凭经验补节点 |
-| 影响谁 | 受影响入口、数据源、工具、知识库、三方服务、前端展示、埋点、计费、监控和回滚路径 |
-| 怎么证明整体没变差 | 模块级测评、接口契约测试、端到端回归、老版本回放、多版本实验或灰度观察 |
+| Which part changed? | Diagram of the real chain, entry points, modules, upstream and downstream interfaces, version identifiers. Take the chain from product documents, technical documents, code or logs; never add a node from experience |
+| Who is affected? | Affected entry points, data sources, tools, knowledge bases, third-party services, front-end display, event tracking, billing, monitoring and rollback path |
+| How do we prove that the whole did not get worse? | Module-level evaluation, interface contract tests, end-to-end regression, replay of the old version, observation of the experiment or rollout |
 
-验收必须分三层：
+Accept the change at all three levels:
 
-| 层级 | 验收重点 |
+| Level | What to look at |
 |---|---|
-| 模块级 | 被改模块的算法效果、错误类型、耗时、成本、异常兜底 |
-| 链路级 | 上下游输入输出契约、版本透传、日志埋点、错误处理、回滚是否可用 |
-| 产品级 | 业务效果基线、用户链路、风险样例、线上灰度观察是否达标 |
+| Module | Algorithm quality, error types, latency, cost and error fallback of the changed module |
+| Chain | Whether upstream and downstream input/output contracts, version propagation, logs and event tracking, error handling and rollback work |
+| Product | Whether the business baseline, user flow, risk samples and live rollout observation meet the standard |
 
-如果无法确认真实链路，项目不得进入上线评审，只能先补链路核查。
+If you cannot confirm the real chain, the project must not enter the launch review; verify the chain first.
 
-评测集必须至少拆成三类：
+Split the evaluation set into at least three:
 
-- 固定基准集：用于新旧版本、三方方案、行业基准同口径对比。
-- 回归坏例集：线上问题、人工复核问题、历史严重错误必须进入，每次发版必跑。
-- 灰度观察集：来自真实线上流量，用于判断新版本是否适配当前用户输入分布。
+- **Fixed benchmark set:** compares the old version, new version, third-party solutions and industry benchmarks with the same definitions.
+- **Regression set of failure cases:** live problems, problems found in human review and past serious errors must go in. Run it for every release.
+- **Rollout observation set:** comes from real live traffic and shows whether the new version suits what users enter now.
 
-## 15. 执行规范
+## 15. Execution spec
 
-详细执行要求见 [算法服务上线执行规范](algorithm-launch-execution-spec.md)，包括基线冻结、多版本实验或灰度、组合链路验收、监控回滚、评测集治理、投入产出和三方对比、全量后持续运营。
+The [launch execution spec](algorithm-launch-execution-spec.md) has the detailed requirements: baseline freeze, experiment or gradual rollout, acceptance of combined chains, monitoring and rollback, evaluation-set governance, cost-benefit and third-party comparison, and operation after full launch.
 
-## 16. 上线评审结论
+## 16. Launch review conclusions
 
-上线评审只能给出四类结论：
+A launch review can end in only four ways:
 
-| 结论 | 含义 |
+| Conclusion | Meaning |
 |---|---|
-| 允许全量上线 | 所有门禁通过，多版本实验或灰度结果稳定 |
-| 允许实验或灰度上线 | 基础门禁通过，但需要小流量观察 |
-| 暂缓上线 | 材料、指标或风险有缺口，补齐后复评 |
-| 禁止上线 | 核心指标、业务指标、工程能力或风险兜底不达标 |
+| Full launch allowed | Every gate passed and the experiment or rollout result is stable |
+| Experiment or gradual rollout allowed | The basic gates passed, but the version needs observation on a small share of traffic |
+| Launch postponed | Material, metrics or risks have gaps; review again once they are closed |
+| Launch forbidden | Core metrics, business metrics, engineering capability or risk fallback fall short |
 
-不得使用“基本可以”“问题不大”“先上再看”等模糊结论替代评审结论。
+Never put a vague statement such as "basically fine", "no big problem" or "launch first and see" in place of a conclusion.
 
-## 17. 一票否决项
+## 17. Veto items
 
-出现任一情况，原则上不可上线：
+In principle, any one of these stops the launch:
 
-- 缺少业务上线基线或业务指标验收标准。
-- 业务基线、核心阈值、样本口径或停止规则在上线评审现场临时变更。
-- 缺少产品定义，或产品定义未说明用户、场景、链路、边界和业务目标。
-- 业务效果基线未进入埋点、看板、实验或灰度观察和回滚决策。
-- 缺少测评报告。
-- 缺少新旧版本核心指标对比。
-- 缺少测评数据集说明。
-- 缺少评测集版本、标注规则、固定基准集或回归坏例集说明。
-- 缺少模型、提示词、检索、知识库、索引、工具、后处理或三方服务版本记录。
-- 缺少多版本实验或灰度方案，或日志、埋点、看板无法区分版本。
-- 缺少监控告警阈值、响应时限、回滚时限或回滚授权人。
-- 评测集存在训练/调优污染，但仍作为固定基准集使用。
-- 新能力算法缺少自研与三方投入产出说明。
-- 新能力算法缺少行业/三方效果对比。
-- 使用三方 AI 服务、客户文件、行业敏感数据或用户隐私数据，但缺少安全/合规确认。
-- 算法指标达标，但核心业务指标低于最低上线标准。
-- 长链路场景只提供局部算法指标，未评估整体业务指标。
-- 算法工程指标不达标，包括延迟、成功率、超时率、成本或稳定性。
-- 无多版本实验或灰度、无监控、无漂移观察、无回滚、无兜底。
-- 存在高风险错误样例，但没有处理策略。
-- 关键负责人未确认风险和上线结论。
+- The business launch baseline or the business metric acceptance criteria are missing.
+- The business baseline, a core threshold, the sample definition or the stop rule was changed on the spot in the launch review.
+- The product definition is missing, or does not state the users, scenario, flow, boundary and business goal.
+- The business baseline is not part of event tracking, the dashboard, experiment or rollout observation and rollback decisions.
+- The evaluation report is missing.
+- The comparison of the core metrics of the old and new versions is missing.
+- The description of the evaluation dataset is missing.
+- The evaluation set version, the labeling rules, or the description of the fixed benchmark set or of the regression set of failure cases is missing.
+- The version record of the model, prompt, retrieval, knowledge base, index, tools, post-processing or third-party service is missing.
+- The experiment or rollout plan is missing, or logs, event tracking and dashboards cannot tell the versions apart.
+- The alert thresholds, response times, rollback time limit or the person authorized to roll back is missing.
+- The evaluation set was contaminated by training or tuning and is still used as the fixed benchmark set.
+- A new capability has no cost-benefit case for building in-house against a third party.
+- A new capability has no industry/third-party quality comparison.
+- A third-party AI service, customer files, sensitive industry data or private user data are used without a security/compliance confirmation.
+- The algorithm metrics meet the standard but a core business metric is below the minimum launch standard.
+- Only local algorithm metrics are given for a long chain, and the overall business metrics were not assessed.
+- An algorithm engineering metric falls short, including latency, success rate, timeout rate, cost or stability.
+- There is no experiment or gradual rollout, no monitoring, no drift observation, no rollback, or no fallback.
+- There are high-risk error samples but no way of handling them.
+- A key owner has not confirmed the risks and the launch conclusion.
 
-## 18. 附录：上线检查表
+## 18. Appendix: launch checklist
 
-逐项检查见 [算法服务上线检查表](algorithm-launch-checklist.md)。
+Check item by item with the [launch checklist](algorithm-launch-checklist.md).
 
-## 19. 附录：测评报告模板
+## 19. Appendix: evaluation report template
 
-测评报告格式见 [算法服务测评报告模板](algorithm-launch-evaluation-report-template.md)。
+The format of the evaluation report is in the [evaluation report template](algorithm-launch-evaluation-report-template.md).
