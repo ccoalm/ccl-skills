@@ -26,15 +26,15 @@ Each group is one pull request, which shows the exact files. No file is in two g
 | Group | Pull request | Content |
 | --- | --- | --- |
 | Shrinking the skills | [#394](https://github.com/ccoalm/ccl-skills/pull/394) | `specs/` 039, 041 and 042 |
-| Sessions and authorization | [#396](https://github.com/ccoalm/ccl-skills/pull/396) | Records on when agents may stop, ask or merge, and on how they write commits and pull requests |
+| Sessions and authorization | [#396](https://github.com/ccoalm/ccl-skills/pull/396) | Records on when agents may stop, ask or merge, how they write commits and pull requests, and which checks run locally; also the plan for evidence on UI work (065) |
 | Evaluation | [#397](https://github.com/ccoalm/ccl-skills/pull/397) | Scripts and notes in `eval/`, and records between 023 and 125 on evaluations and on comparisons with other projects |
-| Architecture and platform | [#398](https://github.com/ccoalm/ccl-skills/pull/398) | The architecture merger, the TypeScript skill, and the open-source plan with its parts |
+| Architecture and platform | [#398](https://github.com/ccoalm/ccl-skills/pull/398) | The architecture merger, the TypeScript skill, the open-source plan with its parts, and two plans on review limits and false alarms |
 | Checks and CI | [#391](https://github.com/ccoalm/ccl-skills/pull/391) | npm distribution (011) and the records on CI and the repository checks between 019 and 046 |
-| Skill effectiveness | [#392](https://github.com/ccoalm/ccl-skills/pull/392) | Evidence pages of the effectiveness work and the slimming of entry files |
+| Skill effectiveness | [#392](https://github.com/ccoalm/ccl-skills/pull/392) | Evidence pages of the effectiveness work, and four plans on faster hooks and checks and a smaller npm package |
 | Folders kept on second look | [#393](https://github.com/ccoalm/ccl-skills/pull/393) | Eleven folders that the first half was going to remove at first, among them rounds 084, 085, 107 and 112. [Its page](old-records.md) gives the reason why each one stays |
 | Documents | the one that adds this page | `docs/skill-taxonomy-optimization-plan.md`, `docs/reviewer-lane-bootstrap-hijack.md`, this page, and the pointers to it in `AGENTS.md` and two plans |
 
-`specs/skill-effectiveness-optimization/plan.md` and the `s15-*` files in its `evidence/` folder belong to another pull request, [#387](https://github.com/ccoalm/ccl-skills/pull/387), and are left until that is merged.
+`specs/skill-effectiveness-optimization/plan.md` is still in Chinese. Another open pull request, [#387](https://github.com/ccoalm/ccl-skills/pull/387), changes it, so it is left until that is merged.
 
 ## Test cases
 
