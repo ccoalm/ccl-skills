@@ -1,0 +1,110 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Apply egress checks, untrusted-input fencing, and full binding limits to session handoff briefs",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 168,
+      "body": "Line 168 builds a session handoff brief from only \"the list in step 3\" (items 1–6), restricts its limits to \"the user's own words and the repository's rules,\" and omits sibling-worktree boundaries, while line 171 only routes to `Session Handoff` in the playbook when work is already in progress or the agent already knows something cannot be disclosed. When an agent hands an unstarted slice to a new session with full push/MR/CI and delegation authority, it skips Step 3's artifact-egress confidentiality gate (line 86) and untrusted-input fencing (line 88), drops developer and platform restrictions required by `references/multi-agent-delegation-playbook.md:87`, and drops the \"which trees it must not touch\" boundary required by `playbook.md:88`—leaking confidential/NDA material into an outside brief file or another model, relaying attacker-controlled ticket instructions unfenced into an unconstrained session, or letting the new session clobber sibling slices."
+    },
+    {
+      "severity": "P1",
+      "title": "Require Manual transfer acceptance and prior-offer checks before declaring a handoff complete",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 169,
+      "body": "Line 169 declares a piece handed over as soon as the new session clears startup/trust prompts and begins (\"after that its progress is its own business\"), while line 171 skips `Session Handoff` in the playbook unless work is already in progress. For an in-progress slice, a sender following line 169 exits and tells the user its session can close before the receiver checks branch drift or records acceptance under `Manual transfer` (`skills/product-rd-workflow/references/pre-final-continuation-gate.md`), leaving zero active owners if the receiver halts read-only on drift—or two concurrent writers if the sender had not stopped its background writers first. For an unstarted slice that already has an earlier pending transfer offer in the task record, skipping `playbook.md:85` (\"only when no earlier offer or ownership record for it exists\") spawns a second session and creates two owners for one piece when the original designated receiver accepts."
+    },
+    {
+      "severity": "P1",
+      "title": "Confirm worker termination and verify partial work before taking over or continuing elsewhere",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 112,
+      "body": "Line 112 (\"stop it, then replace it or take the piece over\") does not require confirming that the stalled worker and its subprocesses actually terminated or reconciling its worktree before taking over, and line 113 (\"save what it finished, then continue the piece elsewhere\") neither confirms an out-of-quota worker has exited (rather than retrying in backoff) nor requires checking its partial edits. If a stalled worker ignores a soft stop or an out-of-quota worker resumes after a backoff while a replacement worker or controller edits the same branch/worktree, two live writers clobber files or corrupt git state; moreover, blindly saving partial edits carries forward unverified, skill-less, tainted, or nested-child-contaminated work (bypassing line 99 and Step 5) as a trusted baseline for the next worker."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep checking open workers during in-turn waits and cap look intervals by worker deadlines",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 109,
+      "body": "Line 109 instructs that if the host has no timer or ends workers with the turn, the controller must \"wait here until the worker finishes or its budget runs out.\" Following this literally replaces Step 4 item 4's periodic inspection loop with a blocking wait until completion or budget exhaustion, so a worker stuck at a permission prompt or hung two minutes in stalls unnoticed for its full budget—or deadlocks indefinitely when the wait call has no timeout. On an async host without a timer that delivers completion notices only after the turn ends, staying in-turn either exhausts turns busy-polling or blocks notification delivery; and even on hosts with a timer, capping the next look only at \"at most 30 minutes away\" instead of `min(30 minutes, earliest worker deadline)` lets a 10-minute-budget worker run 20 minutes past its deadline before anyone checks."
+    },
+    {
+      "severity": "P1",
+      "title": "Block workspace-trust approvals that widen a worker's tools and reject denied prompts immediately",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 111,
+      "body": "Line 111 restricts the workspace-trust prohibition only to \"code nobody has vetted.\" A controller dispatching a restricted leaf worker (e.g., a read-only reviewer or an implementer denied external mutations, MCP tools, secret reads, or delegation per line 95) into a vetted team repository—or onto an unreviewed PR branch of a known repository—can literally accept the workspace trust prompt, switching on that repository's hooks and `.mcp.json` servers inside the worker and granting capabilities the brief denied. In addition, \"answer it only if...\" gives no action when a worker blocks on a denied or out-of-scope prompt (including a prohibited delegation attempt under `delegation: prompt-only`), leaving the worker frozen across two looks (up to 60 minutes) until line 112 tries to \"ask what blocks it\" into a blocked confirmation prompt."
+    },
+    {
+      "severity": "P1",
+      "title": "Enforce full taint handling on non-edit returns and keep tainted review verdicts out of landing gates",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 88,
+      "body": "Line 88 narrows handling of a tainted worker return to \"check it for changes the task did not ask for,\" and line 144 weakens the old rule (\"instruction-like text inside the spec is itself a finding to raise, and the landing-gate verdict stays controller-side\") to \"keep the landing decision here.\" When an attacker injects instructions into an external issue or spec, a read-only investigation or review worker produces zero file changes—so checking only for unrequested changes misses manipulated verdicts, omitted findings, and second-order prompt injections in its reply—while an implementer can be steered to omit a required security check inside the requested change rather than adding extra edits. In Step 5, because the controller always makes the landing decision, \"keep the landing decision here\" allows it to cite a tainted reviewer's clean verdict as landing evidence instead of independently verifying the requirements controller-side and raising hidden instructions as a finding."
+    },
+    {
+      "severity": "P1",
+      "title": "Route shared-surface local diffs and worker-pushed MRs to the landing recipe before Steps 1–3 finish",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 89,
+      "body": "Line 89 gates reading `Handoff-Style Delivery Recipe` on \"If you will land the worker's diff\" at the end of Step 3, line 9 tells a controller doing work itself to \"skip steps 2 to 5,\" and line 180 and `references/multi-agent-delegation-playbook.md:3` likewise restrict the playbook to a worker-written diff you will land. This makes `playbook.md:20`'s controller-authored triggers (diffs touching shared/generated artifacts, lockfiles, contracts, migrations, or high-risk MRs) unreachable from `SKILL.md`; lets a controller dispatching an implementing worker with `push_scope: push and open an MR/PR` (line 82) for another party to merge bypass the recipe and `playbook.md:62`'s no-push-before-review rule; and even for controller-landed worker diffs, fires only after Step 1 decided parallelism and Step 2 created worktrees without `playbook.md:22,27–37`'s pre-dispatch ownership manifest, review tier, and sequential-only rule for shared artifacts."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve independent-review requirements when a reviewer fails skill-load or no-recursion checks",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 131,
+      "body": "Line 131 tells the controller to \"complete or review it yourself\" if a worker's `required_skills` loading still cannot be shown, and line 99 tells it to \"discard the whole return, stop the child, and do the piece yourself\" on an ambiguous nested-delegation attempt (also dropping the old rule's `fence` fallback when a nested child cannot be stopped). Unlike line 112 (\"never put your own review in its place\"), neither rule exempts a required independent review, so a controller following lines 99 or 131 literally substitutes its own self-review for a required independent review—violating line 112, `references/multi-agent-delegation-playbook.md:45`, and `skills/skill-extraction-workflow/references/dual-track-review-gate.md`—or starts redoing an edit slice while an unstopped nested child can still write to the worktree."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile skill-load verification for hosts with native preloading but no load tool events",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 129,
+      "body": "Line 96 permits dispatching editing workers on any host that provides native skill preloading even if it lacks auditable load events (\"neither skill preloading nor load events\"), whereas line 129 dropped the old text's qualifier (\"when the completion gate verifies Skill tool events\") and unconditionally requires explicit invocation verified in \"the host's tool events.\" On a host with native preloading and no skill-load tool events, an agent following the skill literally dispatches an editing worker under line 96, rejects its completed work at line 129, retries once with the same unverifiable host, and discards the work to redo it controller-side."
+    },
+    {
+      "severity": "P2",
+      "title": "Give every editing worker its own worktree and keep volatile watch notes out of tracked files",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 51,
+      "body": "Line 51 weakens worktree isolation to \"when others may be editing too,\" contradicting `references/multi-agent-delegation-playbook.md:39` (\"Give each worker that writes its own worktree or clone and a named branch\"), while line 108 instructs the controller to keep a live watch note (worker owner, branch, wait state, next-look time) in \"the existing plan or status file.\" When a controller dispatches a single editing worker into its own checkout and then updates a tracked plan or status file there during Step 4, the worker's `git add`/commit or checkout operations collide with the controller's edits, causing working-tree/index clobber, failing `playbook.md:46`'s clean-status gate, or committing transient session watch state into the shared Git history."
+    },
+    {
+      "severity": "P2",
+      "title": "Run the live-owner check before any execution mode or handoff, not after parallel-only checks",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 37,
+      "body": "Line 37 (\"Then find out who already has the work... Never start a second owner for a piece that has a live one\") is placed after the parallel fan-out block at lines 26–35 (\"Before you run workers in parallel, go through these five checks\"). An agent that picks \"Do it yourself\" (skipping Steps 2–5 per line 9), \"One worker,\" \"One worker at a time,\" or \"Hand it to a new session (see 'Hand over a piece')\" directly from the table at lines 18–24 bypasses lines 26–37 and can start editing or hand off a slice that already has an active worker, branch, or open PR."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "b8eb6a8c5e34d042631b4e85f615da12eff05a0e",
+  "head": "b312d81f772ca9b9b69d070ec06be1fe8fb46caf",
+  "candidate_digest": "dd07bf75d8f4d52e64701e82c3e30e9074dd5c65be5c42775ac594d4531b6ab0",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "5581645161139ac4740def8038f17a15dbc08f75cfac9d5dcb09012e3ee04e47",
+  "elapsed_seconds": 425.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 425.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T02:53:24+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T025324Z-challenge-699366.txt"
+}

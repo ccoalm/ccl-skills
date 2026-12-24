@@ -112,15 +112,35 @@ Two points are disputed, so the entry does not rule on them. How specific a goal
 
 Removed outright: explanations of why a rule exists, a second statement of the same rule, and the sentence that named an outside package for setting up worktrees.
 
-Tracing the text by hand still missed things. A second pass over the old text brought back the read-size threshold, the deadline for every worker, the ban on verdicts about redacted requirements, stronger reviewers for larger diffs, and several kinds of product-agent work that go to another skill. Six phrases that ledger rows point to are back word for word.
+Tracing the text by hand still missed things. A second pass over the old text brought back the read-size threshold, the deadline for every worker, the ban on verdicts about redacted requirements, stronger reviewers for larger diffs, and several kinds of product-agent work that go to another skill. Six phrases that ledger rows point to are back word for word. The review and the challenge then found more (see "Reviews").
+
+After that, a script split the old entry and playbook into 464 sentences, and a separate model judged each one against the whole new text: is the duty, with its conditions, thresholds and exceptions, still there? It first marked 24 as weaker or missing. Two rounds of repairs brought back the conditions that mattered, such as "impossible" as a give-up report, work that must survive an interruption, the transcript of a promoted worker, and naming a tier when the second dispatch is a reviewer. The last run marked 14. The author read each one:
+
+| What the script still marks | Decision |
+| --- | --- |
+| Details of what the Claude Code check does when evidence is missing or unreadable (2) | Left to `scripts/owner-dispatch/README.md`, which owns them. The entry says unreadable evidence never blocks there, so your own check still applies |
+| An unproven review goes to another reviewer, not to the controller (1) | Changed on purpose; a review finding asked for it |
+| Pointers to the review-time reading rule in `skill-extraction-workflow` and to the isolation rule in `product-rd-workflow` (2) | The rules are stated in the entry, and `worktree-isolation` owns the setup |
+| When to read the playbook (1) | Narrower on purpose. What it said about splitting, briefs, reviews and completion is now in the entry |
+| "Verify what your host does with an unnamed worker", "a mismatch is a defect" (2) | Covered by naming the tier and checking what ran |
+| Smaller wording: smallest relevant memory, only needed files, a named slot in the reviewer's brief, a review charter as scope, when to name a workflow pattern, whether verification can be integrated later (6) | Judged close enough to what the entry says. No answer or run showed a difference |
 
 ## A cheap check of single rules
 
-An agent read the old or the new entry and then one short situation, and said what it would do. Two smaller Claude models, four to eight answers each, judged in one batch without the version. Fourteen rules were checked.
+An agent read the old or the new entry and then one short situation, and said what it would do. Twenty-seven rules were checked on two smaller Claude models, five answers each, judged without knowing the version.
 
-- Ten held on both models from the first try, some with better counts than before. "Discard a return when a nested agent may have started" went from 1 of 8 to 6 of 8 on the smallest model.
-- The other four needed work. Neither version named the skill for a Go or Python worker, so agents invented one; the names are now in the entry. On the smallest model the new wording on redaction, coaching a reviewer and cut-off output was weaker than the old. Reworded, they reach 8, 6 and 6 of 8, against 7, 7 and 8 for the old text.
-- The judge is not steady: it scored the same kind of answer 8 of 8 in one batch and 0 of 6 in another. Counts from different batches are therefore not compared.
+| Model | Old | New |
+| --- | --- | --- |
+| Smallest | 90 of 135 | 132 of 135 |
+| Middle | 112 of 135 | 135 of 135 |
+
+Read these totals with care. The situations were chosen where the text had changed or a review had found a gap, and the new wording was adjusted until it passed. So they show that the final wording is understood, not that the skill is better overall. The gap comes from few rules:
+
+- **New rules.** In this batch, no answer with the old entry looked for an existing owner before starting, opened the landing recipe before dispatch, looked at a worker while waiting, or added the TypeScript skill. With the new one, 39 of 40 did.
+- **The smallest model** also gains on a cheap tier costing more, a nested agent that may have started, a tainted review and outside text in a brief.
+- **No rule scored lower** by more than one answer in five.
+
+Three sentences that only gave reasons were cut after this check, to stay within the length limit. The judge is not steady from one batch to the next, so counts from different batches are not compared.
 
 ## What is kept for testing
 

@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require an untainted independent review after a tainted verdict instead of self-checking",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 143,
+      "body": "When a required independent review (such as `code-review`) includes an untrusted external issue, ticket, or spec, prompt injection inside that text can suppress diff or security findings as well as spec findings. Because line 143 says the tainted verdict never counts as landing evidence \"so check those requirements yourself\" without requiring an untainted independent review (run without the untrusted text) or recording the review as inconclusive, an agent either replaces the required independent review with its own check (contradicting line 141) or keeps the tainted pass for code quality while self-checking only the spec. In addition, line 143 triggers only when \"the spec\" is untrusted, while line 88 treats any outside issue, ticket, or third-party document as tainting findings and edits alike without stating that such tainted returns cannot count as landing evidence."
+    },
+    {
+      "severity": "P2",
+      "title": "Disqualify tainted verdicts in the playbook pass-record checklist",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 46,
+      "body": "When a controller runs a bounded reviewer such as `code-review` with untrusted external text and receives exit 0, a matching commit SHA and file list, and `findings: []`, every condition in the playbook's pass/fail checklist (lines 46–53) is satisfied because none checks whether the review input was untrusted. An agent following the landing recipe to build and validate `review_pass_record` therefore records a tainted verdict as passed and lands the change, contradicting `SKILL.md:143`."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude required independent reviews from \"or review it yourself\" in skill-loading recovery",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 130,
+      "body": "If a required independent review worker dispatched with `required_skills` fails to show skill loading even after the single retry in Step 5 item 1, an agent reading Step 5 in order hits line 130's explicit instruction (\"stop delegating that piece and complete or review it yourself\") before reaching line 141 (\"Wherever this skill says to take a piece over yourself, a review goes to another independent reviewer instead, or is recorded as inconclusive\"). Because line 130 specifically instructs the controller to review the piece itself rather than using generic takeover wording, an agent can replace a required independent review with its own review."
+    },
+    {
+      "severity": "P2",
+      "title": "Include high-risk self-authored diffs in the landing-recipe trigger",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 10,
+      "body": "When an agent loads `multi-agent-delegation` for a tightly coupled high-risk change (such as auth, billing, or deletion) targeting a shared branch or MR and decides in Step 1 to do the work itself, its diff may not touch generated files, lockfiles, contracts, or migrations. Because `SKILL.md:10` directs it to skip steps 2 to 5 unless the diff touches something others consume—and `SKILL.md:48`, `SKILL.md:180`, and `playbook.md:3` repeat only that trigger—the agent never opens the playbook's landing recipe and never asks `feature-risk-router` to classify the diff as required by `playbook.md:18`, bypassing the handoff manifest, pre-declared review tier, and reviewed-ref landing proof."
+    },
+    {
+      "severity": "P3",
+      "title": "Handle missing preloaded skills on preload-only hosts without a doomed same-worker retry",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 128,
+      "body": "On a host that preloads skills at worker startup and exposes no skill-load tool events, line 128 directs the controller to verify what the host preloaded for the worker, and line 129 directs it to reject the return and continue the same worker once to load the missing skill. Because continuing an already-spawned worker cannot change its startup preload list and produces no load event on such a host, the retry can never produce valid loading evidence—forcing an unnecessary takeover at line 130 instead of respawning with the missing skill preloaded, or tempting the controller to accept the worker's self-report."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep ownership until acceptance for unstarted pieces with an earlier offer or owner on record",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 172,
+      "body": "Sentence 1 of line 172 routes both work in progress and slices with an earlier offer or owner on record to \"Session Handoff\" in the playbook (where `playbook.md:86` requires Manual transfer and recorded acceptance for both), but sentence 2 states the recorded-acceptance retention rule only for \"Work in progress\". An agent handing off a not-yet-started slice that still has an earlier offer or owner on record and relying on `SKILL.md:170` and sentence 2 without opening the playbook will treat the piece as handed over once the new session starts up, before the prior offer is cleared and the new owner's acceptance is recorded."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "b312d81f772ca9b9b69d070ec06be1fe8fb46caf",
+  "head": "89d5ac8947c8afe166fd2ceb736e64823c412f77",
+  "candidate_digest": "de438bc9f67288efbaf19285b4bcec34705bbded2ad4e5c4b3a38bd6d01dd609",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "d0a1d69bccb2f3c6190743acae4723486493c9ed8e5866d30742d92ff2576804",
+  "elapsed_seconds": 392.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 392.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T03:02:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T030227Z-review-1069806.txt"
+}
