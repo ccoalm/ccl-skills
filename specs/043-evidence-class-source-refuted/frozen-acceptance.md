@@ -120,4 +120,4 @@ Review and challenge gave the same advice **twice**: do not let the pointer sati
 
 ## What this means for 042
 
-042 is still blocked, and a person has to decide. That is where it stood before 043 began, except that the position now rests on seven rounds of evidence instead of a guess.
+At this point 042 was still blocked and a person had to decide. That is where it stood before 043 began, except that the position now rested on seven rounds of evidence instead of a guess. 042 landed later through PR #34; `specs/042-skill-corpus-optimization/waiver-and-why.md` explains how.

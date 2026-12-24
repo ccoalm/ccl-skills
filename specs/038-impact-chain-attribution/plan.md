@@ -71,7 +71,7 @@ The price is small: a URL that happens to contain an owner name is read as that 
 
 The gate judges only what a branch changes. Rows already in the register, including those four merges, are not judged again.
 
-The comparison on real history needs the full Git history. All CI jobs check out with `fetch-depth: 0`. If a commit is missing, the test fails and names it.
+The comparison on real history needs the full Git history. All six CI jobs of the time checked out with `fetch-depth: 0`; a job that runs this test needs it. If a commit is missing, the test fails and names it.
 
 The rule "reproduce a deferred fix before you implement it" also came out of this work. It went into `references/source-to-skill-extraction.md`, because the size gate does not let the entry page of `skill-extraction-workflow` grow.
 

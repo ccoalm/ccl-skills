@@ -13,7 +13,7 @@ A successful CI run took about 19 to 21 minutes. One step, `make test` in the `r
 
 - **`make test` has no commands of its own any more.** It only lists three sub-targets: `test-repo-gates`, `test-regressions-fast` and `test-code-review`. Running `make test` locally still runs everything.
 - **CI has a new parallel job, `code-review-regressions`,** which runs `make test-code-review`. `repository-gates` runs only `make test-repo-gates`.
-- **The fast lane runs once in CI,** as part of `--full` in `regression-heavy`.
+- **The fast lane runs once in CI,** as part of `--full` in `regression-heavy`. `specs/036-ci-parallel-shards/plan.md` later gave it its own job, `regression-fast`.
 
 ### Why `test` must stay a list of sub-targets
 
@@ -42,7 +42,7 @@ One more job runs for about 12 minutes, but the total runner time of a pipeline 
 ## Not done
 
 - **Shorten the sleeps and timeouts inside the code-review suites.** The gain is moderate, and of all the options it is the most likely to change what the suites test.
-- **Split the code-review job again.** `regression-heavy` took about 10 minutes, so it would have saved less than two. `specs/036-ci-parallel-shards/plan.md` did it after splitting that job as well.
+- **Split the code-review job again.** `regression-heavy` took about 10 minutes, so it would have saved less than two. `specs/036-ci-parallel-shards/plan.md` did it later, together with splitting that job.
 
 ## Review
 

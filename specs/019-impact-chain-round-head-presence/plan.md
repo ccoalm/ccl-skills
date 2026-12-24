@@ -17,7 +17,7 @@ The gate looked for the `SKILL.md` named in a row in the working tree. After a r
 
 **Evidence is checked at the round head.** A row's `SKILL.md` must exist as a regular file in Git at the head of the round the row belongs to. Three things had to move together, because each one alone would open a new hole or block an honest author:
 
-- **Who must declare.** The gate follows renames from round to round. Every name a skill has had, including one that existed only in between (Y in X → Y → Z), must be declared in the rounds where its `SKILL.md` still exists at the round head. The round that renames it away is excused, because the surviving name declares there. Deleted skills were never excused and still are not.
+- **Who must declare.** The gate follows renames from round to round. Every name a skill has had, including one that existed only in between (Y in X → Y → Z), must be declared in the rounds where its `SKILL.md` still exists at the round head. The round that renames it away is excused only if the check also covers the new name, because the new name then declares there. After a rename to a name the check does not cover, the old name must still be declared. Deleted skills were never excused and still are not.
 - **Which rows count.** A row under any of those names is accepted as the declaration.
 - **Which rows are validated.** Such a row gets the same checks as every other row: that its evidence includes a failing baseline and that its firing path resolves.
 

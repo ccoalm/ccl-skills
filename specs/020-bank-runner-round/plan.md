@@ -9,7 +9,7 @@ The results, with a record for each run, are in `eval/evidence/routing-bank-runn
 ## Why
 
 - **A result did not say which descriptions it had measured.** That was asserted from outside, by the operator or a file next to the result, so a run over the wrong wording could pass as evidence. Two earlier reviews had pointed this out.
-- **Three routing boundaries that had been measured were not in the frozen bank**, so a later description change could break them without anyone noticing.
+- **Three routing boundaries that had been measured had no reliable regression check,** so a later description change could break them without anyone noticing. Two were not in the frozen bank. The third, `p3-log-plus-test`, was in it but fails so often by chance that nobody could tell a regression from noise.
 
 ## The four changes
 

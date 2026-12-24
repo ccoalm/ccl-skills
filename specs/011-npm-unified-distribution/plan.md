@@ -2,7 +2,7 @@
 
 This plan covers a single npm package that installs the skills into Claude Code, Codex and OpenCode without a checkout of the repository.
 
-**State on 2026-08-15:** phases P1 to P5 are complete as a local candidate. P6, the first publish, is `blocked`: it had not been authorized, and npm lets you configure Trusted Publishing for a package only after the package exists. For how releases work, see [the release guide](../../docs/npm-release.md).
+**State on 2026-08-15:** phases P1 to P5 are complete as a local candidate. P6, the first publish, is `blocked`: it had not been authorized, and npm lets you configure Trusted Publishing for a package only after the package exists. The package has been published regularly since then. For how releases work, see [the release guide](../../docs/npm-release.md).
 
 ## Decisions
 
@@ -192,8 +192,9 @@ No model reviewed the code after the last five fixes; that limit had been declar
 
 The fixes that still explain the code:
 
-- **Release.** The tarball and its metadata are verified again right before publishing, the tag must be in the history of the default branch, and `release.json` covers the compiled JavaScript as well as the assets.
+- **Release.** The tarball and its metadata are verified again right before publishing, the tag must be in the history of the default branch, and `release.json` covers the compiled JavaScript as well as the assets. The rule for stable versions fails before the build starts, and the Makefile tells a package that does not exist (E404) from a registry failure.
 - **Several hosts at once.** After a partial result or an interrupt, the CLI stops writing to further hosts and keeps the stronger exit code. A cleanup failure is reported as `partial`.
+- **Old snapshots.** Claude Code and OpenCode keep only a limited number of them. If removing one fails, the result is `partial`.
 - **OpenCode.** Symlinks on a shared path are refused, an interrupted installation can be retried, and cleanup never removes the active snapshot when the version changes but the content hash does not. The smoke test found that last bug.
 - **Claude.** Ownership is kept when the Claude CLI cannot be reached, and path comparison handles macOS path aliases.
 - **`doctor`, `uninstall` and `update`.** The first two include a host whose CLI is gone but whose manifest is still there. `update` checks everything before it changes anything, does not install `@latest` before a downgrade, and says so if the global package was already updated when a later step failed.

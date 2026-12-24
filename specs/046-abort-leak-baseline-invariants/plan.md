@@ -86,6 +86,6 @@ Seven rounds with 9 findings. Eight had the same shape: a check could pass altho
 ## Still open
 
 - **The reason for the early exit in CI is unknown,** as described above. A failure in row C or E now has the right name but still needs an explanation.
-- **`code-review-abort-leak-1` and `-2` are not required checks of `main`.** This is left over from 040, and only a repository administrator can change it.
+- **`code-review-abort-leak-1` and `-2` were not yet required checks of `main` when this record was closed,** a step left over from 040. They are now.
 - **`probe_group_is_ours` is sometimes wrong on macOS.** It answered "no" for a group that the path search found at the same moment. The cause is unknown. Cleanup then stops the processes one by one, which still works. It was reported in a code comment and not fixed here.
 - **Retries can make the job longer,** at worst about three runs of the suite. That is far below the 20-minute limit of the job.

@@ -1,6 +1,6 @@
 # 040: The code-review test suite left processes running
 
-Status: implemented and reviewed; landed through PR #32. **One step is left for a repository administrator,** see "Open item". `specs/046-abort-leak-baseline-invariants/plan.md` later changed how leg 2 of the probe reaches its verdict.
+Status: implemented and reviewed; landed through PR #32. `specs/046-abort-leak-baseline-invariants/plan.md` later changed how leg 2 of the probe reaches its verdict.
 
 **Classification:** `gate implementation`, risk tags `shared-gate` and `release-ops`. The change is in the test harness `skills/code-review/scripts/test_review_gate.sh`, on the critical path of CI.
 
@@ -95,9 +95,9 @@ If a future `hang` case needs longer than 300 s, raise that limit too. The large
 3. **The probe chose its target by run time** and picked wrappers that would have ended anyway, so it passed on the broken suite. A choice by command line also failed under `make`, for a reason that was never found. It now reads the suite's own state file and follows the parent process.
 4. **`2>/dev/null >&2` discards everything.** The right order is `>&2 2>/dev/null`.
 
-## Open item
+## Left open at the time, done since
 
-**A repository administrator must add `code-review-abort-leak-1` and `code-review-abort-leak-2` to the required checks of `main`.** Until then the jobs run but cannot block a merge. Reviews raised this eight times; it is a repository setting and cannot be part of the change.
+The jobs `code-review-abort-leak-1` and `code-review-abort-leak-2` had to be added to the required checks of `main`, because other jobs cannot block a merge. Reviews raised this eight times; it is a repository setting and could not be part of the change. Both are required checks now.
 
 ## Reviews
 
