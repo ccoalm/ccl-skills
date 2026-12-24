@@ -1,164 +1,171 @@
 # Architecture Fitness Functions
 
-把架构 invariants 写成**自动化测试**，每次 build / CI 跑 — 架构不再靠口头约定 + 文档守护。
+Write architecture invariants as **automated tests** that run on every build / in CI, so that the architecture no longer depends on verbal agreements and documents.
 
-不替代普通单测 / e2e；这是**结构性约束**的测试（无循环依赖 / 分层不越界 / latency budget / etc）。
+They do not replace ordinary unit or e2e tests. They test **structural constraints**: no circular dependencies, no layer violations, a latency budget and so on.
 
-## 外部来源
+## Sources
 
-- **Neal Ford / Rebecca Parsons / Patrick Kua**, *Building Evolutionary Architectures* (O'Reilly, 1st ed 2017) + **+ Pramod Sadalage** (2nd ed Dec 2022) — fitness function 定义 + 分类
-- **ThoughtWorks Tech Radar** — "Architecture Fitness Functions"（Trial → Adopt）
-- **ArchUnit / NetArchTest / Dependency-Cruiser** — 工具示例
-
----
-
-## §1 定义
-
-**Fitness function**：可执行的测试 / 检查，判断**架构是否仍符合某个所声明的不变量**。失败 = 架构 drift / 违反预设。
-
-与普通测试区别：
-- **单测 / e2e**：测**业务正确性**（"用户能否完成 X 流程"）
-- **fitness function**：测**结构正确性**（"X 模块是否仍是无依赖 leaf；p99 是否仍 < 100ms；DAL 是否仍唯一 DB 访问出口"）
+- **Neal Ford / Rebecca Parsons / Patrick Kua**, *Building Evolutionary Architectures* (O'Reilly, 1st ed 2017), **+ Pramod Sadalage** (2nd ed Dec 2022): definition and classification of fitness functions
+- **ThoughtWorks Tech Radar**, "Architecture Fitness Functions" (Trial → Adopt)
+- **ArchUnit / NetArchTest / Dependency-Cruiser**: example tools
 
 ---
 
-## §2 分类（精选自 Ford et al. taxonomy）
+## §1 Definition
 
-Ford 等原书有更多维度（Temporal / Intentional vs Emergent / Domain-specific / Coverage / Proactivity 等；2nd ed 2022 reframe 为 Scope/Cadence/Result/Invocation/Proactivity/Coverage）。本 ref 只取最高 ROI 的 4 个常用维度：
+**Fitness function**: an executable test or check that decides **whether the architecture still meets a declared invariant**. A failure means that the architecture has drifted or broken what was agreed.
 
-| 维度 | 选项 | 含义 |
+How it differs from ordinary tests:
+- **Unit / e2e tests** check **business correctness** ("can the user finish flow X?")
+- **A fitness function** checks **structural correctness** ("is module X still a leaf without dependencies; is p99 still < 100ms; is the DAL still the only way to the DB?")
+
+---
+
+## §2 Classification (selected from the taxonomy of Ford et al.)
+
+The book has more dimensions (Temporal / Intentional vs Emergent / Domain-specific / Coverage / Proactivity and others; the 2nd ed 2022 reframes them as Scope/Cadence/Result/Invocation/Proactivity/Coverage). This page takes only the 4 common dimensions with the highest ROI:
+
+| Dimension | Option | Meaning |
 |---|---|---|
-| **Atomic vs Holistic** | atomic | 测单个 attribute（如纯 latency）|
-|  | holistic | 多 attribute 组合下的行为（latency 在 50% CPU 时仍 < 100ms）|
-| **Triggered vs Continuous** | triggered | CI / commit / merge 触发 |
-|  | continuous | 生产持续监控（与 §5 集成）|
-| **Static vs Dynamic** | static | 无需运行代码（grep / AST / dep graph）|
-|  | dynamic | 需运行（load test / chaos）|
-| **Automated vs Manual** | automated | CI 卡点 |
-|  | manual | code review checklist / 季度审计 |
+| **Atomic vs Holistic** | atomic | Tests a single attribute (such as latency alone) |
+|  | holistic | Behavior under a combination of attributes (latency still < 100ms at 50% CPU) |
+| **Triggered vs Continuous** | triggered | Runs on CI / commit / merge |
+|  | continuous | Monitored in production all the time (integrated with §5) |
+| **Static vs Dynamic** | static | Needs no running code (grep / AST / dep graph) |
+|  | dynamic | Needs running code (load test / chaos) |
+| **Automated vs Manual** | automated | CI gate |
+|  | manual | Code review checklist / quarterly audit |
 
-本 ref 重点：**triggered + static / dynamic + automated**（最高 ROI），manual 类只在 automated 不可行时用。
-
----
-
-## §3 典型 fitness function 例
-
-### 3.1 模块依赖 / 分层（static + automated）
-- 无循环依赖：`go vet` / `dep-cruiser` / ArchUnit `slicesShouldBeFreeOfCycles()`
-- 分层不越界：`domain` 不依赖 `infrastructure`；`infrastructure` 不能 import `web` handler
-- 实现：ArchUnit (Java) / dep-cruiser (JS/TS) / go-arch-lint (Go) / pytest-arch (Python)
-
-### 3.2 数据访问出口（static + automated）
-- **Invariant**：DB 操作只能经特定模块（如 `repository/` 包）；HTTP 出口只能经特定 client 包
-- **Go 例**：linter 检查其它包不能 `import "database/sql"` / ORM 包；业务代码不能 `import "net/http"`
-- **其它栈类比**：Python — 检查非 DAL 模块不 `import sqlalchemy`；JS/TS — eslint rule 阻 `import 'pg'` 在 service 层外
-
-### 3.3 性能 budget（dynamic + automated）
-- p99 latency < 100ms：CI 跑 benchmark / load test 卡 budget
-- bundle size < N kB：webpack-bundle-analyzer / size-limit CI 卡
-- cold start < N ms：benchmark + 阈值（适用 serverless / CLI / mobile startup / container scale-to-zero / plugin host；常驻 backend 服务不必）
-
-### 3.4 复杂度上限（static + automated）
-- 单 function 圈复杂度 ≤ 10：gocyclo / radon / eslint complexity rule
-- 单文件行数 ≤ 500：linter rule
-- API 总数 ≤ N：API gateway config 检查
-
-### 3.5 安全 invariants（static + automated）
-- 无硬编码 secret：gitleaks / trufflehog / 自写 grep
-- HTTPS only：lint config
-- SQL 不拼接：linter（sqlc / 检查 ORM 使用）
-
-### 3.6 接口稳定性（dynamic + automated）
-- OpenAPI breaking-change 检测：oasdiff / openapi-diff
-- proto breaking-change：buf breaking
-- DB migration 向后兼容：linter（pt-online-schema-change 兼容性）
+This page focuses on **triggered + static / dynamic + automated** (highest ROI). Use manual ones only where automation is not possible.
 
 ---
 
-## §4 实现路径
+## §3 Typical fitness functions
 
-### 4.1 起手 — 3 个原则
+### 3.1 Module dependencies / layers (static + automated)
+- No circular dependencies: `go vet` / `dep-cruiser` / ArchUnit `slicesShouldBeFreeOfCycles()`
+- No layer violations: `domain` does not depend on `infrastructure`; `infrastructure` cannot import a `web` handler
+- Tools: ArchUnit (Java) / dep-cruiser (JS/TS) / go-arch-lint (Go) / pytest-arch (Python)
 
-1. **每个 fitness function 必有 owning decision record**（ADR 或同等 reason 记录）：function 测的是哪个决定的 invariant？没记录 = function 易被随便删。新发现的 guardrail 可先以 reason comment 起步，**当它编码 material 架构 invariant 时 promote 到 ADR**
-2. **Fail loud, fail early**：CI 红，不只是 warning；本地 pre-commit 也跑
-3. **每个 function 必有名字 + reason**：commit message / config 写明"why this function exists"，避免后人删时不知 trade-off
+### 3.2 Data access points (static + automated)
+- **Invariant**: DB operations may go only through a specific module (such as the `repository/` package); outgoing HTTP may go only through a specific client package
+- **Go example**: a linter checks that no other package can `import "database/sql"` or an ORM package, and that business code cannot `import "net/http"`
+- **In other stacks**: Python: check that modules outside the DAL do not `import sqlalchemy`; JS/TS: an eslint rule that stops `import 'pg'` outside the service layer
 
-### 4.1.1 规范到健康度检查
+### 3.3 Performance budget (dynamic + automated)
+- p99 latency < 100ms: CI runs a benchmark / load test against the budget
+- bundle size < N kB: CI gate with webpack-bundle-analyzer / size-limit
+- cold start < N ms: benchmark + threshold (for serverless / CLI / mobile startup / container scale-to-zero / plugin host; not needed for a backend service that is always running)
 
-团队研发规范要能落成项目健康度检查，而不是只靠人工 review。把每条规范先分类：
+### 3.4 Complexity limits (static + automated)
+- Cyclomatic complexity of a function ≤ 10: gocyclo / radon / eslint complexity rule
+- Lines in a file ≤ 500: linter rule
+- Number of APIs ≤ N: check of the API gateway config
 
-| 类型 | 适合检查的内容 | 执行器 |
+### 3.5 Security invariants (static + automated)
+- No hard-coded secret: gitleaks / trufflehog / your own grep
+- HTTPS only: lint config
+- No SQL built by concatenation: linter (sqlc / check of ORM use)
+
+### 3.6 Interface stability (dynamic + automated)
+- OpenAPI breaking changes: oasdiff / openapi-diff
+- proto breaking changes: buf breaking
+- Backward compatible DB migrations: linter (pt-online-schema-change compatibility)
+
+---
+
+## §4 How to implement
+
+### 4.1 Three principles to start with
+
+1. **Every fitness function must have an owning decision record** (an ADR or an equivalent record of the reason): which decision's invariant does it test? Without a record, someone will delete the function lightly. A newly found guardrail may start with a reason comment; **promote it to an ADR when it encodes a material architecture invariant**
+2. **Fail loud, fail early**: CI turns red, not just a warning; run it in the local pre-commit too
+3. **Every function must have a name + reason**: the commit message / config says why this function exists, so that whoever wants to delete it later knows the tradeoff
+
+### 4.1.1 From standards to health checks
+
+A team's development standard should turn into health checks of the project, not only into human review. First classify every rule:
+
+| Type | What it can check | Executed by |
 |---|---|---|
-| Deterministic | 文件/目录、IDL、生成产物、配置、依赖锁、CI、覆盖率、命令、日志字段、trace 字段 | 脚本、lint、测试、CI |
-| Agent review | 分层是否绕过、领域边界、组件职责、测试有效性、Spec 对齐、异常/降级语义 | bounded agent prompt + evidence packet |
-| Manual | 需要真实账号、真机、外部审批、生产窗口或人工判断的项 | 手工证据 + owner + 到期时间 |
-| Not automatable yet | 当前没有稳定输入或工具的项 | 缺口记录 + 自动化计划 |
+| Deterministic | Files/directories, IDL, generated artifacts, configuration, dependency locks, CI, coverage, commands, log fields, trace fields | Script, lint, test, CI |
+| Agent review | Whether layers are bypassed, domain boundaries, component responsibilities, whether tests are effective, match with the Spec, error/degradation semantics | bounded agent prompt + evidence packet |
+| Manual | Anything that needs a real account, a real device, external approval, a production window or human judgment | Manual evidence + owner + due date |
+| Not automatable yet | Anything without a stable input or tool today | Record of the gap + automation plan |
 
-健康度报告至少包含：规则 id、规范来源、severity、检查类型、执行命令或 agent prompt、证据、结果、owner、CI 行为。结果只能是 `pass`、`fail`、`blocked`、`inconclusive` 或 `not_applicable`。CI 只卡 `blocker` 或团队已声明卡关的规则；warning/info 进入报告并要求责任人，不伪装成通过。
+The health report contains at least: rule id, source of the rule, severity, check type, command or agent prompt, evidence, result, owner, CI behavior. The result can only be `pass`, `fail`, `blocked`, `inconclusive` or `not_applicable`. CI blocks only on `blocker` rules or on rules the team declared blocking; warning/info go into the report and need an owner, and are never disguised as passed.
 
-脚本负责事实，agent 负责判断。不要让 agent 去猜文件是否存在、覆盖率是多少、CI 是否配置；也不要让脚本用 grep 代替架构判断。任何检查类型缺少具体证据时都不得写成 `pass`。`agent_review` 没有具体证据、超时、范围不足或只返回泛泛结论时，结果必须是 `inconclusive`。`manual` 在人工证据到位前必须是 `blocked` 或 `inconclusive`；`not_automatable_yet` 必须是 `blocked` 或 `not_applicable`，并记录缺口和自动化计划。
+Scripts establish facts; agents make judgments. Do not let an agent guess whether a file exists, what the coverage is or whether CI is configured, and do not let a script replace architecture judgment with grep. Without concrete evidence, no check of any type may be written as `pass`. An `agent_review` that has no concrete evidence, timed out, covered too little or returned only generalities must be `inconclusive`. A `manual` check must be `blocked` or `inconclusive` until the manual evidence arrives. A `not_automatable_yet` check must be `blocked` or `not_applicable`, with the gap and the automation plan recorded.
 
-字段存在不等于链路正确。grep/lint 只能证明日志字段、trace 字段、请求头或配置项存在；跨 HTTP/RPC/MQ/worker/client 的传播必须由集成测试、E2E/host smoke、运行时观测证据，或明确的 `agent_review` 判断补足后才能写成 `pass`。
+A field that exists does not prove that the chain is correct. grep/lint can prove only that a log field, trace field, request header or config item is present. Propagation across HTTP/RPC/MQ/worker/client may be written as `pass` only after an integration test, E2E/host smoke, observed runtime evidence or an explicit `agent_review` judgment has supplied the rest.
 
-**grep 不够时优先 AST；标准库 AST 是常见零依赖路径——但别当反射、也别因没装第三方工具就退回 grep smell 或 defer 成 `not_automatable_yet`。** 代码形态类确定性检查（"边界是否返回 ad-hoc error dict"、"导出函数是否传 ctx"等）用 grep 既会被注释/字符串内同形文本误匹配、又易被改写绕过，只能算 `smell-grep / advisory`（命中=待查、干净≠合规）。要做成 `deterministic`：**先看现有工具/lint 选项 + owner 决定**；没有合适第三方工具时，**Python `ast`、Go `go/ast` 是 stdlib 零依赖路径**（JS/TS 的 TypeScript compiler API / ESLint / Babel parser **不是 stdlib**，仅在仓里已装时用，否则记一个 tooling 决定、别号称零依赖）。自写检查器**有真实成本**（正确性、parser 边界、维护——看似简单的检查可能要多轮才稳），只对**窄的、高价值的枚举不变量**这么做，并配 test harness（正例命中、反例不误报、坏 scope 报 `inconclusive` 不报 clean）；需要完整类型/数据流分析才能判的形态，**保持 `blocked`/`inconclusive` + 自动化计划**，别硬 ship 一个半成品 linter。AST 只对**枚举形态**确定，把覆盖边界（抓哪些、哪些是 accepted residual）写进文档与 result-schema，干净跑只代表"未发现枚举形态"。
+**When grep is not enough, prefer an AST. The AST in the standard library is the usual zero-dependency path. Do not reach for it by reflex, but do not fall back to a grep smell or defer to `not_automatable_yet` just because no third-party tool is installed either.**
 
-### 4.1.2 语言基本规范 conformance — 示例 fitness functions
+- For a deterministic check of a code shape ("does the boundary return an ad-hoc error dict?", "does the exported function pass ctx?"), grep both matches lookalike text in comments/strings and is easily bypassed by rewriting. It counts only as `smell-grep / advisory`: a hit means look into it, and clean does not mean compliant.
+- To make the check `deterministic`, **first look at existing tools/lint options + the owner's decision.** When no third-party tool fits, **Python `ast` and Go `go/ast` are the stdlib zero-dependency path.** For JS/TS, the TypeScript compiler API / ESLint / Babel parser are **not stdlib**: use them only when the repository already has them installed; otherwise record a tooling decision and do not claim zero dependencies.
+- A checker of your own **has real costs** (correctness, parser edge cases, maintenance; a check that looks simple may take several rounds to become stable). Write one only for a **narrow, high-value, enumerable invariant**, with a test harness: positive cases hit, negative cases raise no false alarm, and a bad scope reports `inconclusive`, not clean. For a shape that needs full type/data-flow analysis, **keep `blocked`/`inconclusive` + an automation plan**; do not force out a half-finished linter.
+- An AST check is certain only about the **enumerated shapes**. Write its coverage (what it catches, what is accepted residual) into the documentation and the result-schema. A clean run means only "none of the enumerated shapes was found".
 
-承载 `service-language-basics` 规范的可机判子集。本轮 ship **确定性 AST 检查**（stdlib，不依赖 semgrep/ast-grep）：解析 AST → 不误匹配注释/字符串里的同形文本、能抓 grep 抓不到的形态。**确定性边界（诚实）**：只对下列**枚举形态**确定；"是否真伪造错误 / 是否真传 ctx"语义上不可判定，干净跑 = "未发现枚举形态"，**非完全合规**。ccl-skills 只 ship 可采纳件；**机械 firing 发生在消费仓**（接 pre-commit / CI），ccl-skills 对外部仓无强制力 → opt-in，未采纳前对应规范仍是 salience + 人 review 兜底。
+### 4.1.2 Language basics conformance: example fitness functions
 
-**LB-1 — Python 在边界用返回值伪造错误**（check_type：`deterministic`，限枚举形态）
+These cover the part of the `service-language-basics` standard that a machine can decide. They are **deterministic AST checks** (stdlib, without semgrep/ast-grep): parsing the AST avoids matching lookalike text in comments/strings and catches shapes that grep misses.
 
-- owner：`python-service-dev`；severity：warning → blocker（消费仓采纳后定）。
-- 脚本：`python3 skills/testing-strategy/scripts/lang-basics-ast-check.py <transport_paths>`（stdlib `ast`，零三方依赖）。配套 test harness `lang-basics-ast-check.test.sh`。
-- scope：只传 transport / handler / view / router 路径；**pure / domain 层豁免**（那里允许 `Result` / `Either`）。
-- 抓的形态（含旧 grep 抓不到的）：`{"success"/"ok": False}`（任意引号）、`{SUCCESS: False}`（常量键）、`dict(success=False)`、`return (data, err/error/exc/e)`、`return (None, <msg>)`。**注释 / 字符串内同形文本不误报**（AST 不看），故无需 `# lb-allow` 抑制机制。
-- 残留未覆盖（诚实）：ad-hoc `{"code":...,"message":...}`（与合法 envelope 无类型/流分析难分，不抓，避免误伤）、经变量别名传递的 error 对象；比 return root / 一层构造器 / `(body, status)` tuple 更深的嵌套或动态构造的 fake dict 不抓——这是枚举形态边界，不是 bug。
-- 退出码：`1`=命中（fail）；`2`=scope 无效 / 语法错（inconclusive，绝不报 clean）；`0`=未发现枚举形态（**≠完全合规**）。
-- result-schema：`{"rule_id":"py.error.boundary_return_fake","severity":"warning","check_type":"deterministic","status":"pass|fail|inconclusive","evidence":["file:line"],"owner":"python-service-dev"}`。
+**Limits of the certainty:** the checks are certain only for the **enumerated shapes** below. Whether an error is really faked, or ctx is really passed on, cannot be decided semantically. A clean run means "none of the enumerated shapes was found", **not full compliance**. ccl-skills only ships parts you can adopt; **they fire mechanically in the consuming repository** (connected to pre-commit / CI). ccl-skills cannot force an external repository, so this is opt-in. Until it is adopted, the standard still relies on salience + human review.
 
-**LB-2 — Go ctx 传播**（check_type：`deterministic` proxy）
+**LB-1: Python fakes an error with a return value at the boundary** (check_type: `deterministic`, enumerated shapes only)
 
-- owner：`go-microservice-dev`；severity：warning → blocker（按层）。
-- 脚本：`go run skills/testing-strategy/scripts/lang-basics-go-check.go <dir>`（go/ast；**目录用 `go run`，单文件先 `go build`** —— `go run` 会把尾随 `.go` 当成源文件）。配套 test harness `lang-basics-go-check.test.sh`。
-- 抓的形态：非 `main`/`init` 函数里调 `context.Background()` / `context.TODO()` —— 常见的"丢了 caller 的 ctx、自造 root ctx"信号（丢 cancel/deadline/trace 传播）。解析 per-file import 名，**alias（`import ctx "context"`）与 dot-import 都能抓**。`_test.go` 跳过（目录遍历与显式文件参数都跳）；`vendor`/`.git`/`testdata`/`node_modules` 跳过。
-- **proxy 边界 + 已接受残留（诚实）**：低误报代理，非完整"导出 IO 函数缺 ctx 形参"检查（需 `go/types`）。**接受的残留**（修了反而误伤合法用法）：① `main`/`init` 内的闭包/goroutine 调 Background 不报（常是合法 background worker）；② 局部变量 shadow 了 context alias / dot-import 的 `Background` 名可能误报。干净跑 ≠ 每个函数都正确传 ctx。
-- 退出码同 LB-1。
+- owner: `python-service-dev`; severity: warning → blocker (the consuming repository decides after adoption).
+- Script: `python3 skills/testing-strategy/scripts/lang-basics-ast-check.py <transport_paths>` (stdlib `ast`, no third-party dependency). Test harness: `lang-basics-ast-check.test.sh`.
+- scope: pass only transport / handler / view / router paths. **The pure / domain layer is exempt** (`Result` / `Either` are allowed there).
+- Shapes it catches, including ones the old grep missed: `{"success"/"ok": False}` (any quotes), `{SUCCESS: False}` (constant key), `dict(success=False)`, `return (data, err/error/exc/e)`, `return (None, <msg>)`. **Lookalike text in comments / strings raises no false alarm** (the AST does not see it), so there is no `# lb-allow` suppression.
+- Not covered: an ad-hoc `{"code":...,"message":...}`, which cannot be told from a legitimate envelope without type/flow analysis and is left out to avoid false alarms; an error object passed through a variable alias; and a fake dict nested deeper than the return root / one constructor layer / a `(body, status)` tuple, or built dynamically. That is the limit of the enumerated shapes, not a bug.
+- Exit codes: `1` = hit (fail); `2` = invalid scope / syntax error (inconclusive, never reported as clean); `0` = none of the enumerated shapes found (**≠ full compliance**).
+- result-schema: `{"rule_id":"py.error.boundary_return_fake","severity":"warning","check_type":"deterministic","status":"pass|fail|inconclusive","evidence":["file:line"],"owner":"python-service-dev"}`.
 
-### 4.1.3 客户端 language-basics conformance — 示例 fitness functions
+**LB-2: Go ctx propagation** (check_type: `deterministic` proxy)
 
-承载 `client-language-basics`（spec 006）规范的可机判子集，覆盖 `web-react-dev` / `app-cross-platform-dev` / `miniapp-product-dev` / `terminal-cli-dev` 四个客户端 surface 栈。把 Go/Python 的 language-basics（分层=依赖方向、错误契约、ctx/取消传播）映射到客户端 analog。
+- owner: `go-microservice-dev`; severity: warning → blocker (by layer).
+- Script: `go run skills/testing-strategy/scripts/lang-basics-go-check.go <dir>` (go/ast; **use `go run` for a directory and `go build` first for a single file**, because `go run` takes a trailing `.go` as a source file). Test harness: `lang-basics-go-check.test.sh`.
+- Shapes it catches: a call to `context.Background()` / `context.TODO()` in a function other than `main`/`init`. This is a common sign that the caller's ctx was dropped and a new root ctx made up, which loses cancel/deadline/trace propagation. It resolves the import name per file, so **both an alias (`import ctx "context"`) and a dot-import are caught**. `_test.go` is skipped, both when walking a directory and as an explicit file argument; so are `vendor`/`.git`/`testdata`/`node_modules`.
+- **Limits of the proxy and accepted residual:** it is a proxy with few false alarms, not the full check "an exported IO function lacks a ctx parameter" (which needs `go/types`). **Accepted residual**, because fixing it would hit legitimate uses: ① a closure/goroutine inside `main`/`init` that calls Background is not reported (often a legitimate background worker); ② a local variable that shadows the context alias / the dot-imported name `Background` may raise a false alarm. A clean run ≠ every function passes ctx on correctly.
+- Same exit codes as LB-1.
 
-**关键诚实（与 005 不同的客户端现实）**：
+### 4.1.3 Client language basics conformance: example fitness functions
 
-- **生态 linter 是默认执行器，非组织自写脚本**。不像 Go/Python（`go/ast`/`ast` stdlib 零依赖、且 LB-1/LB-2 抓的是 `go vet`/`ruff` 漏掉的窄不变量），客户端 language-basics **多数已被成熟生态 linter 覆盖**：JS/TS 的 `eslint-plugin-react-hooks` + `@typescript-eslint` + `dependency-cruiser`、Dart 的 `dart analyze`+`flutter_lints`、Kotlin 的 detekt+Android Lint、Swift 的 SwiftLint。**故客户端 conformance 的 deterministic 那半 = enforce 这些生态规则的 config**，不重写成自写检查器（重复劳动 + monotonic）。
-- **JS/TS / Dart / Kotlin / Swift 的 AST 都不是 stdlib**：自写检查器要么依赖消费仓 toolchain（TS compiler / custom_lint / detekt custom rule / SwiftLint custom rule）→ **记 tooling 决定，不号称零依赖**；要么退化 source-text 扫读（advisory-leaning，命中=待查）。**不 ship 半成品自写 parser**（见 §4.1.1）。
-- 每栈 analyzer 默认规则集**很薄**（RN 默认仅 2 条 hooks 规则；SwiftLint 安全规则多 opt-in；Dart lints 默认 `info` 严重度不卡 CI，需 `analyzer>errors:` 升级；detekt 多条 inactive）→ **"开/升级 baseline" 本身是每栈 setup 义务**，写进消费仓 conformance config。
+These cover the part of the `client-language-basics` standard (spec 006) that a machine can decide, for the four client surface stacks `web-react-dev` / `app-cross-platform-dev` / `miniapp-product-dev` / `terminal-cli-dev`. They map the language basics of Go/Python (layering = dependency direction, error contract, ctx/cancel propagation) to their client analogs.
 
-**A. 全栈 STD 覆盖（开/升级生态规则即可，禁自写）** — 错误处理（空/泛 catch、typed throw）+ 空安全（强解包禁令）两族全栈 STD：
+**How clients differ from §4.1.2 (005):**
 
-| 栈 | deterministic 执行器（生态规则，需 enable/config） |
+- **The ecosystem linter is the default executor, not a script of your own organization.** Go and Python have `go/ast`/`ast` in the stdlib without dependencies, and LB-1/LB-2 catch narrow invariants that `go vet`/`ruff` miss. Client language basics are **mostly covered by mature ecosystem linters already**: for JS/TS `eslint-plugin-react-hooks` + `@typescript-eslint` + `dependency-cruiser`, for Dart `dart analyze`+`flutter_lints`, for Kotlin detekt+Android Lint, for Swift SwiftLint. **So the deterministic half of client conformance = enforce the config of these ecosystem rules**, not rewrite them as checkers of your own (duplicate work + monotonic).
+- **The AST of JS/TS / Dart / Kotlin / Swift is not in any stdlib.** A checker of your own either depends on the toolchain of the consuming repository (TS compiler / custom_lint / detekt custom rule / SwiftLint custom rule), in which case **record a tooling decision and do not claim zero dependencies**, or it falls back to scanning source text (advisory-leaning; a hit means look into it). **Do not ship a half-finished parser of your own** (see §4.1.1).
+- The default rule set of each stack's analyzer is **thin** (RN has only 2 hooks rules by default; many SwiftLint safety rules are opt-in; Dart lints default to `info` severity and do not block CI until raised with `analyzer>errors:`; many detekt rules are inactive). **So turning the baseline on or up is itself a setup duty in every stack**; write it into the conformance config of the consuming repository.
+
+**A. STD coverage in every stack (turn ecosystem rules on or up; never write your own).** Two families are STD in every stack: error handling (empty/broad catch, typed throw) + null safety (no forced unwrapping):
+
+| Stack | Deterministic executor (ecosystem rules; need enable/config) |
 |---|---|
-| web/RN(JS/TS) | `react-hooks/rules-of-hooks`·`exhaustive-deps`·`set-state-in-effect`·`error-boundaries`(v6+)；`@typescript-eslint/no-explicit-any`·`no-floating-promises`·`no-misused-promises`·`only-throw-error`(typed，需 `parserOptions.project`)；`no-empty`；tsconfig `strict`(+`noUncheckedIndexedAccess`)；dep-cruiser `forbidden`/`no-circular`、ESLint `no-restricted-imports`/`no-restricted-globals` |
-| Flutter/Dart | `flutter_lints` baseline + `empty_catches`·`avoid_catches_without_on_clauses`·`only_throw_errors`·`use_rethrow_when_possible`·`unawaited_futures`·`discarded_futures`·`cancel_subscriptions`·`close_sinks`·`use_build_context_synchronously`·`avoid_dynamic_calls`；**`analyzer>errors:` 升级严重度**（关键 gotcha） |
-| Android/Kotlin | detekt `exceptions/*`(SwallowedException·TooGenericExceptionCaught/Thrown·PrintStackTrace)·`empty-blocks/EmptyCatchBlock`·`coroutines/*`(GlobalCoroutineUsage·InjectDispatcher·SleepInsteadOfDelay·SuspendFunSwallowedCancellation)·`potential-bugs/UnsafeCallOnNullableType`(`!!`)·`LateinitUsage`；开 inactive 规则；Kotlin explicit-API 编译 flag |
-| iOS/Swift | SwiftLint `force_try`·`force_cast`(默认) + 启用 opt-in `force_unwrapping`·`no_empty_block`·`untyped_error_in_catch`·`weak_delegate`·`private_outlet`·`implicitly_unwrapped_optional` |
+| web/RN (JS/TS) | `react-hooks/rules-of-hooks`·`exhaustive-deps`·`set-state-in-effect`·`error-boundaries` (v6+); `@typescript-eslint/no-explicit-any`·`no-floating-promises`·`no-misused-promises`·`only-throw-error` (typed, needs `parserOptions.project`); `no-empty`; tsconfig `strict` (+`noUncheckedIndexedAccess`); dep-cruiser `forbidden`/`no-circular`, ESLint `no-restricted-imports`/`no-restricted-globals` |
+| Flutter/Dart | `flutter_lints` baseline + `empty_catches`·`avoid_catches_without_on_clauses`·`only_throw_errors`·`use_rethrow_when_possible`·`unawaited_futures`·`discarded_futures`·`cancel_subscriptions`·`close_sinks`·`use_build_context_synchronously`·`avoid_dynamic_calls`; **raise the severity with `analyzer>errors:`** (the key gotcha) |
+| Android/Kotlin | detekt `exceptions/*` (SwallowedException·TooGenericExceptionCaught/Thrown·PrintStackTrace)·`empty-blocks/EmptyCatchBlock`·`coroutines/*` (GlobalCoroutineUsage·InjectDispatcher·SleepInsteadOfDelay·SuspendFunSwallowedCancellation)·`potential-bugs/UnsafeCallOnNullableType` (`!!`)·`LateinitUsage`; turn on the inactive rules; Kotlin explicit-API compiler flag |
+| iOS/Swift | SwiftLint `force_try`·`force_cast` (default) + enable the opt-in `force_unwrapping`·`no_empty_block`·`untyped_error_in_catch`·`weak_delegate`·`private_outlet`·`implicitly_unwrapped_optional` |
 
-权威源：react.dev / typescriptlang.org / typescript-eslint.io / dependency-cruiser；dart.dev linter-rules+effective-dart；developer.android.com architecture + detekt.dev；swift.org API guidelines + realm.github.io/SwiftLint。
+Authoritative sources: react.dev / typescriptlang.org / typescript-eslint.io / dependency-cruiser; dart.dev linter-rules+effective-dart; developer.android.com architecture + detekt.dev; swift.org API guidelines + realm.github.io/SwiftLint.
 
-**B. 本轮 ship 的 runnable 检查器**（生态无标准规则 + 高价值 + 低依赖低误报，对标 LB-1/LB-2）：
+**B. Runnable checker in this repository** (no standard ecosystem rule + high value + few dependencies and few false alarms, on a par with LB-1/LB-2):
 
-**CB-1 — terminal `no-hardcoded-ANSI`**（check_type：`deterministic`，语言无关，Python stdlib 零依赖）
+**CB-1: terminal `no-hardcoded-ANSI`** (check_type: `deterministic`, language-independent, Python stdlib without dependencies)
 
-- owner：`terminal-cli-dev`；权威源 clig.dev Output（capability-aware lib + `TERM=dumb`）；severity：warning → blocker（消费仓采纳后定）。
-- 脚本：`python3 skills/testing-strategy/scripts/client-terminal-ansi-check.py <src-path...> [--allow=<substr>]...`。配套 test harness `client-terminal-ansi-check.test.sh`（green）。
-- 抓的形态：源码字面 ESC 编码（`\x1b` / `\x1B` / `\033` / `\e` / `` / `\u{1b}` / 裸 ESC 0x1b）后跟 **CSI `[` 或 OSC `]`** 引导符——OSC 覆盖 hyperlink/OSC-52 clipboard（terminal §6 视其为安全边界）。仅扫源码扩展名（不误伤 golden/fixture）。`--allow=` 豁免渲染/ANSI 模块路径。
-- 诚实边界：抓"硬编 CSI/OSC 转义字面存在"，**不**判语义（是否走 capability lib / NO_COLOR / isatty 守卫=agent-review）；只覆盖 CSI/OSC 引导符（charset `\x1b(`、DCS `\x1bP`、经变量传递的 ESC 不抓）；**不跟随 symlink 目录**（os.walk 默认）。干净跑 = 已遍历非 symlink 源树未发现硬编转义，≠完全合规。
-- 退出码：`1`=命中；`2`=scope 无效/不可读（inconclusive，绝不报 clean）；`0`=未发现。
-- result-schema：`{"rule_id":"terminal.ansi.hardcoded_escape","severity":"warning","check_type":"deterministic","status":"pass|fail|inconclusive","evidence":["file:line"],"owner":"terminal-cli-dev"}`。
+- owner: `terminal-cli-dev`; authoritative source clig.dev Output (capability-aware lib + `TERM=dumb`); severity: warning → blocker (the consuming repository decides after adoption).
+- Script: `python3 skills/testing-strategy/scripts/client-terminal-ansi-check.py <src-path...> [--allow=<substr>]...`. Test harness: `client-terminal-ansi-check.test.sh` (green).
+- Shapes it catches: a literal ESC encoding in the source (`\x1b` / `\x1B` / `\033` / `\e` / `` / `\u{1b}` / a bare ESC 0x1b) followed by the introducer **CSI `[` or OSC `]`**. OSC covers hyperlink/OSC-52 clipboard, which terminal §6 treats as a security boundary. It scans only source file extensions, so golden files/fixtures are not hit by mistake. `--allow=` exempts the paths of rendering/ANSI modules.
+- Limits: it detects that a hard-coded CSI/OSC escape literal exists. It does **not** judge semantics (whether a capability lib / NO_COLOR / isatty guard is used = agent-review). It covers only the CSI/OSC introducers (charset `\x1b(`, DCS `\x1bP` and an ESC passed through a variable are not caught). It **does not follow symlinked directories** (os.walk default). A clean run = no hard-coded escape found in the walked, non-symlinked source tree, ≠ full compliance.
+- Exit codes: `1` = hit; `2` = invalid/unreadable scope (inconclusive, never reported as clean); `0` = none found.
+- result-schema: `{"rule_id":"terminal.ansi.hardcoded_escape","severity":"warning","check_type":"deterministic","status":"pass|fail|inconclusive","evidence":["file:line"],"owner":"terminal-cli-dev"}`.
 
 > **miniapp `react-dom`/`TARO_ENV` conformance is executed by ESLint config, NOT a repository script** (see C). A regex/source-text Python checker for these was prototyped and **rejected**: across adversarial-challenge rounds it spawned the SAME class of new defect each round (`/*` inside a string literal flipping comment state, whitespace around `process.env . TARO_ENV`, multiline forms…) — i.e. it was re-implementing a JS lexer in regex, the half-baked-parser anti-pattern (005 §4.1.2). JS/TS already has an AST linter; the correct executor is ESLint, which gets string/comment/whitespace state right for free. (CB-1 stays a script because terminal/CLI has NO ecosystem ANSI-aware linter and a byte-scan needs no JS parser.)
 
-**C. executor config 模板（生态 linter = 默认执行器，非仓库自写脚本）**
+**C. Executor config template (the ecosystem linter is the default executor, not a script written in the repository)**
 
 miniapp `react-dom` ban + DOM/BOM ban + `TARO_ENV`-confinement — repo-authored ESLint config (runs on the real AST, so string/comment/whitespace edge-cases are handled correctly; owner `miniapp-product-dev`, sources developers.weixin.qq.com js-support + docs.taro.zone envs):
 
@@ -178,56 +185,60 @@ miniapp `react-dom` ban + DOM/BOM ban + `TARO_ENV`-confinement — repo-authored
 }
 ```
 
-Layering/dependency-direction (**全栈 custom 旗舰，无 out-of-box 规则**) likewise落各栈 import-ban config——JS/TS dep-cruiser `forbidden`、Kotlin Konsist/ArchUnit 或 custom detekt、Dart custom_lint、Swift custom；点禁用 `no-restricted-imports`。这些都是**消费仓 config**，由对应 client `*-dev` owner 提供/维护，不在 ccl-skills 落 runnable 脚本。
+Layering/dependency direction (**the main custom rule in every stack; no out-of-box rule exists**) goes into each stack's import-ban config in the same way: JS/TS dep-cruiser `forbidden`, Kotlin Konsist/ArchUnit or custom detekt, Dart custom_lint, Swift custom. For a single ban, use `no-restricted-imports`. All of these are **config of the consuming repository**, provided/maintained by the matching client `*-dev` owner; ccl-skills has no runnable script for them.
 
-**D. backlog（named owner + 触发条件，不半 ship）**：每栈 dispose 生命周期 / 取消协作（Swift Task `isCancelled`、RN useEffect abort）/ 语义吞异常 / JS-TS finite-value 集中 / 分层自定义规则——需 AST/类型分析或各栈 toolchain，触发=该栈消费仓启用 dep-conformance CI 时拾取。
+**D. Backlog (named owner + trigger; nothing half shipped):** the dispose lifecycle of each stack / cooperative cancellation (Swift Task `isCancelled`, RN useEffect abort) / swallowed exceptions by meaning / centralizing JS-TS finite values / custom layering rules. These need AST/type analysis or the stack's toolchain. Pick one up when a consuming repository of that stack turns on dep-conformance CI.
 
-### 4.1.4 测试 smell conformance — 可判定谓词的生态执行器
+### 4.1.4 Test smell conformance: ecosystem executors for predicates a machine can decide
 
-承载 `test-code-authoring-patterns.md` §3 中三个可机判 test smell 的 lint 下沉：**测试内条件逻辑**（Conditional Test Logic）、**测试内 sleep**（Slow/Erratic 常见成因）、**无断言测试**。原则同 §4.1.3：生态 linter 是默认执行器，**本节不 ship 自写检查器**；无生态规则的格子如实记 agent-review（按 §3 清单人审兜底），不做半成品 parser。均为**消费仓 config**（opt-in，采纳语义同 §4.1.2），由对应 stack `*-dev` owner 提供/维护；六个 stack `*-dev` 技能从各自 verify 步指到本节，`terminal-cli-dev` 按实现语言复用 Go/Python/JS 行（Rust：实扫 rust-lang.github.io/rust-clippy/master/index.html 的 lint 索引——三列均无专用规则，`assert*` 类 lint 均为断言写法类 → agent-review；sleep 可经 `clippy::disallowed_methods`（clippy.toml 配置型，未配置不触发）列禁 `std::thread::sleep`）。
+These put three test smells from `test-code-authoring-patterns.md` §3 that a machine can decide into lint: **conditional logic in a test** (Conditional Test Logic), **sleep in a test** (a common cause of Slow/Erratic), and **a test without assertions**. The principle is the one in §4.1.3: the ecosystem linter is the default executor, and **this section ships no checker of its own**. A cell without an ecosystem rule is recorded truthfully as agent-review (a person reviews by the §3 list as the backstop); do not build a half-finished parser. All of this is **config of the consuming repository** (opt-in, with the same meaning of adoption as in §4.1.2), provided and maintained by the owner of the stack's `*-dev` skill. The six stack `*-dev` skills point here from their verify step. `terminal-cli-dev` reuses the Go/Python/JS row of its implementation language. (Rust: from a scan of the lint index at rust-lang.github.io/rust-clippy/master/index.html, there is no dedicated rule for any of the three columns, and the `assert*` lints are all about how assertions are written → agent-review; sleep can be banned through `clippy::disallowed_methods` by listing `std::thread::sleep` in clippy.toml, and does not fire unless configured.)
 
-| 栈 | 条件逻辑 in test | sleep in test | 无断言测试 |
+| Stack | Conditional logic in test | Sleep in test | Test without assertions |
 |---|---|---|---|
-| JS/TS unit — Jest（web/RN/Taro 单测） | `jest/no-conditional-in-test`；辅 `jest/no-conditional-expect` | 无专用规则（实扫 github.com/jest-community/eslint-plugin-jest README rules 表）→ agent-review（可选 repo 级 core ESLint `no-restricted-syntax`——eslint.org/docs/latest/rules——禁测试内裸 `setTimeout` 等待） | `jest/expect-expect` |
-| JS/TS unit — Vitest（`@vitest/eslint-plugin`） | `vitest/no-conditional-in-test` | 无专用规则（实扫 github.com/vitest-dev/eslint-plugin-vitest README rules 表）→ agent-review（可选 core ESLint `no-restricted-syntax`——eslint.org/docs/latest/rules——禁测试内裸 `setTimeout` 等待） | `vitest/expect-expect` |
-| web E2E — `eslint-plugin-playwright` | `playwright/no-conditional-in-test`（recommended） | `playwright/no-wait-for-timeout`（recommended） | `playwright/expect-expect`（recommended） |
-| Python — pytest | 无生态规则（实扫 docs.astral.sh/ruff/rules 的 PT 集：PT009/PT015/PT017/PT018 均为断言写法类，无「条件逻辑 in test」规则）→ agent-review | Ruff `TID251` banned-api 列禁 `time.sleep`（`[tool.ruff.lint.flake8-tidy-imports.banned-api]`；确需处 `# noqa: TID251`） | 无生态规则（实扫 docs.astral.sh/ruff/rules 的 PT 集：无「测试无断言」规则）→ agent-review |
-| Go | 无生态规则（`golangci-lint help linters` v2.12.2 本机实扫：相邻仅 `forbidigo`/`testifylint`/`thelper`，均不判此类）→ agent-review | `forbidigo` pattern `^time\.Sleep$`（其 `-tests` 默认含测试文件；经 golangci-lint file-based 配置圈定/豁免非测试路径） | 无生态规则（`golangci-lint help linters` v2.12.2 本机实扫）→ agent-review |
-| Android/Kotlin | 无生态规则（实扫 detekt.dev/docs/rules/ 下 comments·complexity·coroutines·empty-blocks·exceptions·libraries·naming·performance·potential-bugs·ruleauthors·style 11 页，最近仅 `CoroutineLaunchedInTestWithoutRunTest`（检测 @Test 内 runTest 外启协程），不判此类；formatting 页 404 未扫——ktlint 格式包装，无测试语义规则）→ agent-review | detekt `coroutines/SleepInsteadOfDelay`（默认启用、需 type resolution；**仅报 suspend 函数/协程块内的 `Thread.sleep`**——非 suspend 测试代码不触发 → agent-review） | 无生态规则（实扫 detekt.dev/docs/rules/ 下 comments·complexity·coroutines·empty-blocks·exceptions·libraries·naming·performance·potential-bugs·ruleauthors·style 11 页；formatting 页 404 未扫——ktlint 格式包装）→ agent-review |
-| iOS/Swift 与 Flutter/Dart | 无生态规则（实扫 realm.github.io/SwiftLint/rule-directory.html 与 dart.dev/tools/linter-rules）→ agent-review | 无生态规则（实扫 realm.github.io/SwiftLint/rule-directory.html 与 dart.dev/tools/linter-rules）→ agent-review | 无生态规则（实扫 realm.github.io/SwiftLint/rule-directory.html 与 dart.dev/tools/linter-rules；SwiftLint `empty_xctest_method` 只判空测试方法、不判「有动作无断言」，不算数）→ agent-review |
+| JS/TS unit, Jest (web/RN/Taro unit tests) | `jest/no-conditional-in-test`; plus `jest/no-conditional-expect` | No dedicated rule (scanned the rules table in the README of github.com/jest-community/eslint-plugin-jest) → agent-review (optional, per repo: core ESLint `no-restricted-syntax`, eslint.org/docs/latest/rules, to ban a bare `setTimeout` wait in tests) | `jest/expect-expect` |
+| JS/TS unit, Vitest (`@vitest/eslint-plugin`) | `vitest/no-conditional-in-test` | No dedicated rule (scanned the rules table in the README of github.com/vitest-dev/eslint-plugin-vitest) → agent-review (optional: core ESLint `no-restricted-syntax`, eslint.org/docs/latest/rules, to ban a bare `setTimeout` wait in tests) | `vitest/expect-expect` |
+| web E2E, `eslint-plugin-playwright` | `playwright/no-conditional-in-test` (recommended) | `playwright/no-wait-for-timeout` (recommended) | `playwright/expect-expect` (recommended) |
+| Python, pytest | No ecosystem rule (scanned the PT set at docs.astral.sh/ruff/rules: PT009/PT015/PT017/PT018 are all about how assertions are written; none covers conditional logic in a test) → agent-review | Ruff `TID251` banned-api, listing `time.sleep` as banned (`[tool.ruff.lint.flake8-tidy-imports.banned-api]`; `# noqa: TID251` where it is really needed) | No ecosystem rule (scanned the PT set at docs.astral.sh/ruff/rules: none covers a test without assertions) → agent-review |
+| Go | No ecosystem rule (scanned `golangci-lint help linters` v2.12.2 on a local machine: the closest are only `forbidigo`/`testifylint`/`thelper`, and none judges this) → agent-review | `forbidigo` pattern `^time\.Sleep$` (its `-tests` includes test files by default; limit it to, or exempt, non-test paths in golangci-lint's file-based config) | No ecosystem rule (scanned `golangci-lint help linters` v2.12.2 on a local machine) → agent-review |
+| Android/Kotlin | No ecosystem rule (scanned 11 pages under detekt.dev/docs/rules/: comments·complexity·coroutines·empty-blocks·exceptions·libraries·naming·performance·potential-bugs·ruleauthors·style. The closest is only `CoroutineLaunchedInTestWithoutRunTest`, which detects a coroutine launched outside runTest in an @Test, and does not judge this. The formatting page returned 404 and was not scanned; it wraps ktlint formatting and has no rule about test semantics) → agent-review | detekt `coroutines/SleepInsteadOfDelay` (on by default, needs type resolution; **reports only `Thread.sleep` in a suspend function/coroutine block**, so test code that does not suspend does not fire → agent-review) | No ecosystem rule (scanned the same 11 pages under detekt.dev/docs/rules/; the formatting page returned 404 and was not scanned, and wraps ktlint formatting) → agent-review |
+| iOS/Swift and Flutter/Dart | No ecosystem rule (scanned realm.github.io/SwiftLint/rule-directory.html and dart.dev/tools/linter-rules) → agent-review | No ecosystem rule (scanned realm.github.io/SwiftLint/rule-directory.html and dart.dev/tools/linter-rules) → agent-review | No ecosystem rule (scanned realm.github.io/SwiftLint/rule-directory.html and dart.dev/tools/linter-rules; SwiftLint `empty_xctest_method` catches only an empty test method, not one that acts without asserting, so it does not count) → agent-review |
 
-jest/vitest 各规则的 recommended 覆盖面随插件版本变化——消费仓 config 里**显式启用**上列规则，以所用版本 README 为准。空格子的检索边界（诚实）：各空格子均**实扫具名官方规则清单**（清单 URL 或本机命令已写进对应格；2026-08 核验；深度=规则存在+语义匹配，未逐规则跑样例）；「无生态规则」= 该清单内未见，非全生态穷尽——新规则出现时按 A 表同款方式登记，不自写。权威源（核验 2026-08，以所用版本为准）：github.com/jest-community/eslint-plugin-jest（README rules 表）、github.com/vitest-dev/eslint-plugin-vitest（`@vitest/eslint-plugin` README）、github.com/mskelton/eslint-plugin-playwright（README rules 表 + `src/plugin.ts` recommended 配置）、docs.astral.sh/ruff/rules/banned-api 与 /settings（`[lint.flake8-tidy-imports.banned-api]`）、github.com/ashanbrown/forbidigo（README；`-tests` 默认 true）、detekt.dev/docs/rules/coroutines（SleepInsteadOfDelay 默认启用 since v1.21.0、需 type resolution）、eslint.org/docs/latest/rules（core `no-restricted-syntax`）、rust-lang.github.io/rust-clippy（master lint 索引；`disallowed_methods`）。
+What `recommended` covers in the jest/vitest plugins changes with the plugin version, so **enable the rules above explicitly** in the config of the consuming repository, and go by the README of the version you use.
 
-### 4.2 起步 sequencing
-新项目从最便宜的开始上：
-1. **Linter rules**（语法 / 命名 / 简单依赖）— 零启动成本，本地 IDE 即时反馈
-2. **Static dep graph 检查**（无循环 / 分层）— 几分钟接入 dep-cruiser / go-arch-lint
-3. **Pre-existing tools 的 invariant 模式**（gitleaks / breaking-change linter）— 1 小时接入
-4. **Performance budget**（最贵 — 需要稳定 load test 环境）— 项目稳定后再上
+**How far the empty cells were searched.** Every empty cell comes from **scanning a named, official list of rules** (its URL or the local command is in the cell; checked in 2026-08; depth = the rule exists + its meaning matches; no sample was run per rule). "No ecosystem rule" = not found in that list, not an exhaustive search of the ecosystem. When a new rule appears, register it in the same way as table A; do not write your own.
 
-### 4.3 与 ADR 配合
-每个 ADR 的 Consequences 段如果声明了"承诺保持 X"，对应应有 fitness function 验。
+Authoritative sources (checked in 2026-08; go by the version you use): github.com/jest-community/eslint-plugin-jest (rules table in the README), github.com/vitest-dev/eslint-plugin-vitest (README of `@vitest/eslint-plugin`), github.com/mskelton/eslint-plugin-playwright (rules table in the README + the recommended config in `src/plugin.ts`), docs.astral.sh/ruff/rules/banned-api and /settings (`[lint.flake8-tidy-imports.banned-api]`), github.com/ashanbrown/forbidigo (README; `-tests` defaults to true), detekt.dev/docs/rules/coroutines (SleepInsteadOfDelay on by default since v1.21.0, needs type resolution), eslint.org/docs/latest/rules (core `no-restricted-syntax`), rust-lang.github.io/rust-clippy (master lint index; `disallowed_methods`).
 
-例：ADR-0007 "DAL is only DB access point" → fitness function `no_db_import_outside_repository_pkg`。
+### 4.2 Order of adoption
+In a new project, start with the cheapest:
+1. **Linter rules** (syntax / naming / simple dependencies): no startup cost, immediate feedback in the local IDE
+2. **Static dep graph checks** (no cycles / layers): minutes to connect dep-cruiser / go-arch-lint
+3. **Invariant modes of existing tools** (gitleaks / breaking-change linter): 1 hour to connect
+4. **Performance budget** (the most expensive, because it needs a stable load test environment): once the project is stable
 
-没 fitness function = consequences 仅口头承诺，迟早违反。
+### 4.3 With ADRs
+When the Consequences section of an ADR promises to keep X, there should be a fitness function that checks it.
+
+Example: ADR-0007 "DAL is only DB access point" → fitness function `no_db_import_outside_repository_pkg`.
+
+Without a fitness function, the consequences are only a verbal promise and will be broken sooner or later.
 
 ---
 
-## §5 与现有 skill 的映射
+## §5 Mapping to existing skills
 
-| Fitness function 类型 | 集成进哪 |
+| Kind of fitness function | Where it is integrated |
 |---|---|
-| Linter / static dep | 各 stack-dev skill（`go-microservice-dev` / `python-service-dev` / `web-react-dev` / `app-cross-platform-dev` / `miniapp-product-dev`）的 CI gate |
-| Performance budget | 见 `testing-strategy/references/test-code-authoring-patterns.md` §3 (slow test heuristic) + `platform-observability` 运行时验证 |
-| Breaking change detection | `test-artifact-management/references/source-to-case-workflows.md` §D (schemathesis / Pact / Dredd) — 契约层 fitness function |
-| Security invariants | code review + `code-review` skill（CI 集成）|
+| Linter / static dep | CI gate of each stack-dev skill (`go-microservice-dev` / `python-service-dev` / `web-react-dev` / `app-cross-platform-dev` / `miniapp-product-dev`) |
+| Performance budget | `testing-strategy/references/test-code-authoring-patterns.md` §3 (slow test heuristic) + runtime verification in `platform-observability` |
+| Breaking change detection | `test-artifact-management/references/source-to-case-workflows.md` §D (schemathesis / Pact / Dredd): fitness functions at the contract layer |
+| Security invariants | code review + the `code-review` skill (integrated in CI) |
 | R&D standards conformance | `product-rd-workflow` owns the standards family and conformance map; this reference owns the executable invariant model; stack skills own concrete commands |
 | Repo-local agent contracts | `agents-file-coverage-gate` for AGENTS.md coverage; `product-rd-workflow` decides when contract changes are required |
 
 - Security-invariant reviews must route through `code-review`; the selected CLI keeps its local provider and model configuration.
 
-### 5.1 健康度检查输出
+### 5.1 Health check output
 
 Prefer a stable machine-readable result so CI, dashboards, and agents can reuse it:
 
@@ -247,10 +258,10 @@ For `agent_review` checks, include the prompt or review packet path and quote on
 
 ---
 
-## §6 故意不借鉴
+## §6 Deliberately not adopted
 
-| 概念 | 原因 |
+| Concept | Reason |
 |---|---|
-| Ford 等 *Building Evolutionary Architectures* 整书的 evolutionary architecture 哲学 | 完整哲学体系太重；本 ref 只取 fitness function 这个 actionable 部分 |
-| Mutation testing 作架构 fitness function | mutation 测的是 test suite quality，已在 `test-artifact-management/references/source-to-case-workflows.md` §C.1；不重复 |
-| Chaos engineering 全套（Netflix Chaos Monkey 等）| 是 reliability fitness function 的具体方法，归 `platform-release-engineering` 实现层 |
+| The philosophy of evolutionary architecture in the whole of *Building Evolutionary Architectures* (Ford et al.) | The complete philosophy is too heavy; this page takes only the actionable part, the fitness function |
+| Mutation testing as an architecture fitness function | Mutation measures the quality of the test suite and is covered in `test-artifact-management/references/source-to-case-workflows.md` §C.1; not repeated here |
+| The full chaos engineering set (Netflix Chaos Monkey and others) | A specific method for reliability fitness functions; belongs to the implementation layer in `platform-release-engineering` |

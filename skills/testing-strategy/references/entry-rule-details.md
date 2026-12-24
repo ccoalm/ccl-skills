@@ -64,12 +64,12 @@ Full wording of rules that `SKILL.md` states briefly. Load it when a line there 
 
 A current acceptance source or reviewable task artifact may already confirm scope. In particular, a UI/UX Design brief with a stable slice/surface, authoritative consumer inventory, affected owner(s), and criterion IDs is the confirmed bounded scope for its Phase 0/Phase 1 work; consume it instead of asking the user to restate global/file/function scope.
 
-If neither the request nor a current authoritative artifact bounds the work, inspect the current task, repository contract, diff/target, and available acceptance sources first. Ask only when two or more plausible scopes remain and choosing among them would materially change the test plan. Then ask the smallest concrete question, for example:
+If neither the request nor a current authoritative artifact bounds the work, inspect the current task, repository contract, diff/target, and available acceptance sources first. Ask only when two or more plausible scopes remain and choosing among them would materially change the test plan. Then ask the smallest concrete question, in the user's language, for example:
 
-> 请确认测试范围：
-> 1. 全局 — 整个仓库 / 当前 feature 所有文件
-> 2. 文件 — 指定文件（请提供路径）
-> 3. 函数 / 接口 — 指定函数或 API endpoint（请提供名称）
+> Please confirm the test scope:
+> 1. Global: the whole repository / every file of the current feature
+> 2. File: specific files (please give the paths)
+> 3. Function / endpoint: a specific function or API endpoint (please give the name)
 
 Do not infer scope from stale conversation or an unverified guess. A current, resolvable Design brief or accepted scope artifact is evidence, not inference. If the inspection leaves one material scope, proceed and record its source; if ambiguity remains, wait for the user's answer before layer assignment. After confirming scope, apply global/file/function narrowing per `structured-tc-input-translation.md`, then translate the TCs as that file says (if TCs available) and continue with **Workflow Step 1** of `SKILL.md`.
 
