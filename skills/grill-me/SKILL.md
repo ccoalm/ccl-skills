@@ -3,7 +3,7 @@ name: grill-me
 description: "Stress-test a plan before you build it, one question at a time. Triggers: grill me, 一问一答拷问方案, 一次问一个, 压力测试方案. A question list or meeting summary → requirement-intent."
 ---
 
-# grill-me — 轻量方案拷问
+# grill-me: a short interview about a plan
 
 Use this when the user explicitly asks to grill, interview, challenge, or stress-test a plan before implementation.
 
@@ -14,8 +14,8 @@ This is a narrow pre-implementation interview. It clarifies the next blocking de
 Use for explicit requests such as:
 
 - `grill-me` / `grill me`;
-- 访谈、拷问、追问一个方案；
-- 压力测试方案、设计、API shape、数据模型、权限模型、工作流；
+- interview, grill or keep questioning a plan;
+- stress-test a plan, design, API shape, data model, permission model or workflow;
 - before implementation, when several product or technical decisions depend on each other.
 
 Do not auto-trigger this from generic “帮我规划 / scope 一下 / 写个方案”. Those route to the owning workflow first, usually `product-rd-workflow`.

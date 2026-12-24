@@ -59,9 +59,9 @@ If a pattern appears in a Figma source, preserve it only when it has a clear pro
 - Do not introduce a new font family unless the product needs a brand move and implementation can load it reliably.
 - Avoid more than two primary font families in a product surface unless the design system already supports that.
 - Keep heading hierarchy meaningful; do not use large type to compensate for weak layout structure.
-- **不同字号文字并列时按 baseline 对齐**（不是 center align）— 同行混排数字+标签 / icon+文字时基线对齐让视觉读得整齐；center align 在字号差大时会产生"漂浮"感。
-- **Line-height 与 font-size 成比例**（小字 line-height ratio 大、大字 ratio 小）— 通常 body 14-16px 用 1.5、heading 32px+ 用 1.1-1.2；line-height 不该全 product 一个固定 px。
-- **彩色背景上默认不用 neutral grey 做 de-emphasis**：层次首选同色系亮度变化（lighter / darker tint of the bg）；neutral grey 在彩色 bg 上常 contrast 失败且失去 grey 的层次语义。例外：token 化的 warm/cool grey 经 contrast 测试通过可用。
+- **Align text of different sizes on the baseline** when it sits side by side, not on the center. In a line that mixes a number with a label, or an icon with text, a shared baseline reads as tidy; centering makes the text seem to float when the sizes differ a lot.
+- **Set line-height in proportion to font-size:** a larger ratio for small text and a smaller one for large text. Usually 1.5 for 14–16px body and 1.1–1.2 for 32px+ headings. Never use one fixed px line-height across the whole product.
+- **By default, do not use neutral grey to de-emphasize on a colored background.** Prefer a lighter or darker tint of the background color. Neutral grey on color often fails contrast and no longer reads as a lower level. Exception: a tokenized warm or cool grey that passes a contrast test.
 - Typographic micro-craft (apply unless the design system already encodes its own): build the size scale on a consistent ratio (a major-third 1.25 or perfect-fourth 1.333 step is a common starting point), not arbitrary per-screen sizes; keep prose/body measure roughly 45–75 characters per line (~66 comfortable) — this targets reading columns, not data tables, code, dense forms, or dashboards; do not skip heading levels for visual size (don't jump `h1`→`h3` — pick the right size for the chosen level); use real typographic characters (curly quotes, a real `…` ellipsis glyph) in human-facing editorial copy, not in code, logs, CLI text, identifiers, or ASCII-constrained files; use proportional numerals in prose and reserve `font-variant-numeric: tabular-nums` for numbers that align in columns, counters/timers, or metrics that update in place.
 
 ## Color And Theme
