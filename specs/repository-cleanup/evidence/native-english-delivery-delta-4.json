@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Do not assign service-to-client contract ownership to whichever side's boundary changes",
+      "file": "docs/backend-dev-handbook.md",
+      "line": 31,
+      "body": "Widening the first sentence to include \"between a service and a client\" makes the immediately following sentence (\"The side whose boundary changes owns the contract.\") assign ownership of a service-to-client contract to the client whenever the client's API boundary changes. That contradicts `skills/software-architecture/SKILL.md`, which keeps \"The server contract those clients consume\" (and \"The service the tool talks to\" for CLIs), requires every consumer (\"Go, Python, web, mobile, mini-program\") to derive from the same shared contract source without forking IDL or hand-writing generated types, and leaves deciding which side owns a contract to `software-architecture` rather than whichever boundary changes. In a failing scenario where a TypeScript React web client or Flutter mobile app needs a new request parameter, response field, or wire-format change against a Go or Python backend service and modifies its client API adapter boundary, following this line literally lets the client side claim ownership of the contract and redefine or fork client DTOs or wire shapes instead of keeping ownership with the backend or shared IDL contract owner as required by `skills/software-architecture/SKILL.md` and `skills/platform-service-connectivity/references/protobuf-http-contract-signals.md`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "6bf1dc49040de081414a66ab46846624e5caf783",
+  "head": "77cc98828aad457341c11e4fc6899799dbbe7f64",
+  "candidate_digest": "2fd39dc128ec0195f2412581495e064aa0d17969d60f26edefdef8024b6d1923",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "dc6fd9d0f67343e972d8539f46ae72b2cdcc72ccd67c46cf39a58d7cbd9b19b6",
+  "elapsed_seconds": 255.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 255.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T09:06:12+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T090612Z-review-4045579.txt"
+}
