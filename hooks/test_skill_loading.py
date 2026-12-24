@@ -1417,8 +1417,12 @@ class RestoredSkillTests(HookFixture):
     def assert_passes(self, payload, hook='owner-dispatch-guard.sh'):
         result = self.run_hook(payload, hook)
         self.assertIsNone(self.decision(result))
-        # A check that fails lets the call through as well, but says so.
+        # A check that fails lets the call through as well. It says so, or it crashes, and
+        # then only its own exit code shows it: the wrapper drops that.
         self.assertNotIn('systemMessage', result)
+        direct = subprocess.run(['python3', str(ROOT / 'hooks/skill-loading.py')], input=json.dumps(payload),
+                                text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10)
+        self.assertEqual((direct.returncode, direct.stderr), (0, ''))
 
     def test_a_skill_put_back_in_full_lets_the_first_edit_through(self):
         for session in ('without-saved-position', 'synthetic'):
@@ -1446,9 +1450,20 @@ class RestoredSkillTests(HookFixture):
         self.append(self.COMPACTED, self.restored(self.PYTHON, ending=self.CUT + ' \n'))
         self.assert_stopped(self.edit('a.py', session='line-end-after-the-mark'))
 
-    def test_names_are_compared_like_the_names_of_skill_calls(self):
-        self.append(self.COMPACTED, self.restored(self.PYTHON.upper()))
-        self.assert_passes(self.edit('a.py'))
+    def test_a_name_counts_as_it_does_in_a_skill_call(self):
+        # A skill installed on its own has no prefix. A skill of another plugin has a different one.
+        for name, counts in ((self.PYTHON.upper(), True), ('python-service-dev', True),
+                             ('other:python-service-dev', False)):
+            for way in ('called', 'put-back'):
+                with self.subTest(name=name, way=way):
+                    self.log.write_text('')
+                    self.append(self.COMPACTED)
+                    if way == 'called':
+                        self.skill_loaded(name, 'load')
+                    else:
+                        self.append(self.restored(name))
+                    check = self.assert_passes if counts else self.assert_stopped
+                    check(self.edit('a.py', session=name + way))
 
     def test_only_the_last_line_marks_a_cut(self):
         # Arguments of the call follow the skill's text and may quote the host's words.

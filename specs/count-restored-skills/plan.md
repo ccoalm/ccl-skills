@@ -38,7 +38,7 @@ An agent is not stopped for a skill whose full text is in its current context, h
 
 ## Design
 
-- `host_input_records.py` recognizes the record, as it does for the host's other records. It returns the name of each skill, in the form that a Skill call has (`ccl-skills:<name>` in lower case), and whether the text is whole. A skill without a text does not count.
+- `host_input_records.py` recognizes the record, as it does for the host's other records. It returns the name of each skill in lower case and whether the text is whole. A skill without a text does not count. The name is the one that a Skill call has: `ccl-skills:<name>`, or `<name>` for a skill that was installed on its own. So a skill that was put back counts exactly when a call with that name would.
 - `summarize` returns them in a field of their own, `restored_skills`, and only when it looks at the current context. The existing lists keep their meaning, so no other reader changes.
 - `skill-loading.py` adds the whole ones to the loaded skills, unless a helper agent makes the call.
 - The two end-of-turn checks accept any skill in the field.

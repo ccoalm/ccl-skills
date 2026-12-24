@@ -537,16 +537,16 @@ class HostInputTests(unittest.TestCase):
                             # A next-step reminder in a large session still takes a call, not a restored text.
                             ('owner-put-back-by-the-host', [marker, self.restored('product-rd-workflow')]),
                             ('invalid-context', [marker, None])]:
-            for hook in ('skill-extraction-gate-stop.sh', 'proposed-next-stop.sh'):
+            for hook, text in (('skill-extraction-gate-stop.sh', 'too large for the skill workflow check'),
+                               ('proposed-next-stop.sh', 'unverified: transcript scan')):
                 with self.subTest(label=label, hook=hook):
                     result = self.run_hook('hooks/' + hook, {
                         'session_id': label, 'turn_id': label, 'cwd': str(self.repo),
                         'transcript_path': self.transcript([{'type': 'ignored'}] * 20001 + tail),
                         'hook_event_name': 'Stop', 'stop_hook_active': False,
                         'last_assistant_message': 'Checks recorded.'})
-                    self.assertIn('systemMessage', result)
-                    # Without its turn the check is skipped, which would pass for any evidence.
-                    self.assertNotIn('recheck skipped', result['systemMessage'])
+                    # A skipped or crashed check has another text.
+                    self.assertIn(text, result.get('systemMessage', ''))
                     self.assertNotIn('decision', result)
 
     def restored(self, name, ending=''):
@@ -566,7 +566,11 @@ class HostInputTests(unittest.TestCase):
                         {'type': 'system', 'subtype': 'compact_boundary'}, self.restored(name, ending)]),
                     'hook_event_name': 'Stop', 'stop_hook_active': False,
                     'last_assistant_message': 'Checks recorded.'})
-                self.assertEqual('systemMessage' not in result, quiet)
+                notice = result.get('systemMessage', '')
+                if quiet:
+                    self.assertEqual(notice, '')
+                else:
+                    self.assertIn('too large for the skill workflow check', notice)
 
     def test_large_session_is_rejected_before_parsing_records(self):
         path = self.root / 'large.jsonl'
