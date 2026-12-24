@@ -1,0 +1,49 @@
+# Rewriting the records that stay
+
+## Goal
+
+Someone who follows a link into `specs/`, `eval/` or an old page in `docs/` can read there, in plain English, what was decided, why, and how it turned out. Nothing that serves as evidence changes.
+
+This is the second half of the work on old records. The first half removes the folders that nothing uses.
+
+## Decision
+
+- **Rewritten:** plans, decisions, validation notes, comments in scripts, and two closed records in `docs/`. They are written again in English from their facts, following [the writing standard](../english-first/writing-standard.md). A finished record keeps its decision, reasons, results, rejected options, accepted risks and open items. It does not retell every step.
+- **Left as they are:** model output, prompts, test inputs, saved results, criteria that were frozen before a measurement, quoted rule text, and any file whose hash is recorded somewhere. Changing them would falsify the evidence.
+- **Scripts:** only comments and docstrings change. Printed messages stay, because saved results contain them.
+- **Chinese that other files point to stays findable.** Some source-register rows and evidence pages with recorded hashes cite a section by its Chinese heading or a Chinese phrase. Those rows and pages cannot be edited, so the new page repeats the phrase once and says why.
+- **Rows of the source register are not touched.** Their paths still resolve.
+
+Leaving the records in Chinese was rejected because plans explain settings that are still in force and most contributors could not read them. Translating them sentence by sentence was rejected because it would keep the length and the structure that make them hard to read.
+
+## Pull requests
+
+Each group is one pull request with its own files, so they can be merged in any order.
+
+| Group | Content |
+| --- | --- |
+| Documents | `docs/skill-taxonomy-optimization-plan.md`, `docs/reviewer-lane-bootstrap-hijack.md` and this plan |
+| Shrinking the skills | `specs/` 039, 041 and 042 |
+| Architecture and platform | The architecture merger, the TypeScript skill, and the open-source plan with its parts |
+| Checks and CI | npm distribution (011) and the records on CI and the repository checks between 019 and 046 |
+| Evaluation | Scripts and notes in `eval/`, and the borrowing and evaluation records between 023 and 125 |
+| Skill effectiveness | Evidence pages of the effectiveness work and the slimming of entry files |
+| Sessions and authorization | How agents ask, stop, merge and write Git text |
+
+`specs/skill-effectiveness-optimization/plan.md` and the `s15-*` files next to its evidence belong to an open pull request and are left until that is merged.
+
+## Test cases
+
+No behavior changes, so the cases check the text.
+
+| Case | How | Expected |
+| --- | --- | --- |
+| A decision, rule, number or open item is lost | Someone who did not write the page compares it with the Chinese version, item by item | None is missing or changed |
+| Code changes along with a comment | Python syntax tree, Ruby tokens and shell lines, each without comments, before and after | Identical |
+| A cited path or phrase disappears | `check-spec-references.py`, `check-markdown-links.py`, and the source-register checks in `check-ccl-skills.sh` | Pass |
+| Evidence with a recorded hash changes | Search for the hash of every changed file | No hit |
+| A sentence still sounds translated | A reader who sees only the English | No finding left open |
+
+## Quality checks
+
+User experience is the point of the change and is covered by the last case. Domain model, observability and performance are not affected: no state, request path or running cost changes. The change touches no identity, money, permission or deletion.
