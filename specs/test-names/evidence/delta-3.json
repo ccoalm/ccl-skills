@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Match only the file path for Dart links in `_is_clear`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 254,
+      "body": "`_is_clear` checks `\".dart::\" in link[\"test\"]` across the entire `file::name` string instead of checking only the file segment before the first `::` (`link[\"test\"].partition(\"::\")[0].endswith(\".dart\")`) as `_names_in_results` does. If a single pytest, Go, Vitest, or Jest test whose test name contains `.dart::` (for example, a parametrized pytest test `tests/test_links.py::test_parse[test/a_test.dart::login]` or a Vitest test `src/links.test.ts::parses test/a_test.dart::login`) emits two separate links with different TC IDs (such as `@pytest.mark.tc(\"TC-1\")` plus in-body `tc(\"TC-2\")`, or two `tc.Mark` calls in Go), `_names_in_results` correctly treats it as a non-Dart test and matches both links to the single JUnit `<testcase>`, but `_is_clear` matches `\".dart::\"` inside the test name and keys `cases` by link index (`{0: {\"TC-1\"}, 1: {\"TC-2\"}}`), causing `all(ids == set(written) for ids in cases.values())` to return `False`, dropping both valid links into `lost_links` as ambiguous (`found=1`), leaving both cases without results, and failing `TC_SIDECAR_STRICT=1`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "e1db490d8dc4c876edf8667e671df94965d07484",
+  "head": "60d84b3338fb9323bc6f47f7b910b041a67da24f",
+  "candidate_digest": "bbad13fb3b4f8b06f7bb1e30d9157e58d0eaf5ef0c0de8d0050a953e0e296203",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "c68c24f737ea9bc99676797119c4c996cd8a70bb4e31a1e7d39a8338895fe3e3",
+  "elapsed_seconds": 384.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 383.9,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T21:41:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T214127Z-review-2259602.txt"
+}

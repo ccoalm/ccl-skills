@@ -82,7 +82,7 @@ JUnit XML + test/results/tc-map.jsonl
 | --- | --- | --- |
 | Command | `make report-run` | `make report-run` (same) |
 | lark-cli identity | user | bot (detected automatically in CI) |
-| Failure to write the mapping file | Best effort by default | `TC_SIDECAR_STRICT=1`, the run fails |
+| A link that cannot be written, or that finds no test | The run goes on; the report lists links without a test | `TC_SIDECAR_STRICT=1`, the run fails |
 | MR comment | None | Posted by `after_script` (red and green) |
 | last-run | Local file | GitLab cache with a stable key per (unit, branch), falling back to the default branch |
 | Test failure | The developer decides | Blocks the MR from merging |
@@ -98,11 +98,11 @@ JUnit XML + test/results/tc-map.jsonl
 | Stack | API | When it registers | Records a skip |
 | --- | --- | --- | --- |
 | Python (pytest) | `@pytest.mark.tc("TC-XX")` | Collection | ✅ |
-| Go | `tc.Mark(t, "TC-XX")` on the first line; a wrapper uses `tc.MarkAt(t, n, "TC-XX")` | Run time (before `t.Skip`) | ✅ (by the first-line convention) |
+| Go | `tc.Mark(t, "TC-XX")` on the first line | Run time (before `t.Skip`) | ✅ (by the first-line convention) |
 | Vitest / Jest | the `createTcSuite(test, describe)` factory, with `tcTest` / `tcDescribe` | Registration | ✅ (including `.skip` / `.skipIf` / `.todo` / `.each` / `.concurrent`) |
-| Dart / Flutter | the `tcTest([...], desc, fn, skip: '...')` wrapper | Registration | ✅ |
+| Dart / Flutter | the `tcTest([...], desc, fn, skip: '...')` and `tcGroup` wrappers | Registration | ✅ |
 
-Details: `test-artifact-management/references/tc-marker-conventions.md`.
+Playwright needs no helper: an annotation in the test names the case. Details: `test-artifact-management/references/tc-marker-conventions.md`.
 
 ---
 
@@ -127,7 +127,7 @@ Details: `test-artifact-management/references/tc-marker-conventions.md`.
 
 **Rules of use**
 - Do not embed a case ID in a test function name; register it through the helper library and keep the function name clean
-- CI must set `TC_SIDECAR_STRICT=1`. The run then fails if the mapping file cannot be written, so the Bitable cannot go stale silently
+- CI must set `TC_SIDECAR_STRICT=1`. The run then fails if a link cannot be written or finds no test, so the Bitable cannot go stale silently
 - Never make `test` a prerequisite of `report-run` (`report-run: test`), because a red test stops make early; write `-$(MAKE) test` in the body
 - The activity log keeps the latest 100 entries by default (`TC_INFO_KEEP=0` makes it unlimited)
 
@@ -140,9 +140,10 @@ Details: `test-artifact-management/references/tc-marker-conventions.md`.
 3. **Details of P0 cases that did not pass** (`P0 未通过明细`)
 4. **Details of P1 / P2 failures** (`失败 / 阻塞明细（P1/P2）`)
 5. **Statistics of tests not linked to a TC** (`未链接 TC 的测试`): tests without `tc(...)`
-6. **Orphan case IDs** (`孤儿 TC ID`): the test carries the ID, but the Bitable has no record or the case is retired
-7. **Coverage and residual risk** (`📋 覆盖与残余风险`): weak modules / untested P0 / infrastructure failures / unlinked tests that failed
-8. **Release recommendation** (`发布建议`): ✅ all passed / ⚠ only non-P0 failures / ❌ a P0 did not pass or was not tested
+6. **TC links without a test** (`未生效的 TC 关联`): the link found no test, or several, so the case kept its old status
+7. **Orphan case IDs** (`孤儿 TC ID`): the test carries the ID, but the Bitable has no record or the case is retired
+8. **Coverage and residual risk** (`📋 覆盖与残余风险`): weak modules / untested P0 / infrastructure failures / unlinked tests that failed
+9. **Release recommendation** (`发布建议`): ✅ all passed / ⚠ only non-P0 failures / ❌ a P0 did not pass or was not tested
 
 ---
 

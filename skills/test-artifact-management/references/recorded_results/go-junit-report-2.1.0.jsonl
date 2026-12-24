@@ -1,0 +1,8 @@
+{"root":"/mnt/shop","tc_ids":["TC-PASS-01"],"test":"example.test/shop/auth.v2::TestLogin"}
+{"root":"/mnt/shop","tc_ids":["TC-FAIL-02"],"test":"example.test/shop/auth.v2::TestTable"}
+{"root":"/mnt/shop","tc_ids":["TC-FAIL-02"],"test":"example.test/shop/auth.v2::TestTable/a_b"}
+{"root":"/mnt/shop","tc_ids":["TC-FAIL-02"],"test":"example.test/shop/auth.v2::TestTable/c/d"}
+{"root":"/mnt/shop","tc_ids":["TC-PASS-03"],"test":"example.test/shop/auth.v2::TestSuite"}
+{"root":"/mnt/shop","tc_ids":["TC-PASS-03"],"test":"example.test/shop/auth.v2::TestSuite/TestLogin"}
+{"root":"/mnt/shop","tc_ids":["TC-PASS-04"],"test":"example.test/shop/auth.v2::TestSmoke"}
+{"root":"/mnt/shop","tc_ids":["TC-SKIP-05"],"test":"example.test/shop/auth.v2::TestSkipped"}

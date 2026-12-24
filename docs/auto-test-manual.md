@@ -265,14 +265,7 @@ func TestLoginSuccess(t *testing.T) {
 }
 ```
 
-> ⚠️ **In a wrapper, use `MarkAt`**: if the project wraps `Mark` in another layer, that layer must call `tc.MarkAt(t, 1, ids...)`. Otherwise the package name resolves to the wrapper's package and never links to JUnit.<br>
-> ```go
-> // internal/testkit/tcsmoke/smoke.go
-> func Smoke(t *testing.T, ids ...string) {
->     t.Helper()
->     tc.MarkAt(t, 1, ids...)    // 1 = the wrapper itself takes 1 layer
-> }
-> ```
+> A helper function of your project can call `tc.Mark(t, ids...)` too. The case is linked to the test that `t` belongs to.
 
 ### 3.3 Vitest / Jest
 
@@ -290,7 +283,8 @@ tcDescribe('Auth', () => {
 })
 ```
 
-> ⚠️ **You must use the `createTcSuite(test, describe)` factory** (pass describe), not only `createTcTest(test)`; otherwise the path of nested describes is lost.
+> ⚠️ **You must use the `createTcSuite(test, describe)` factory** (pass describe), not only `createTcTest(test)`, and write `tcDescribe` instead of `describe`. Otherwise the helper does not know the full name of the test, and the link finds no test.<br>
+> ⚠️ **Jest** needs `JEST_JUNIT_CLASSNAME="{filepath}"` in the test command.
 
 ### 3.4 Dart / Flutter
 
@@ -299,7 +293,9 @@ tcDescribe('Auth', () => {
 import 'tc.dart';
 
 void main() {
-  tcTest(['TC-SY-001'], 'login success', () { /* ... */ });
+  tcGroup('Auth', () {           // not plain group
+    tcTest(['TC-SY-001'], 'login success', () { /* ... */ });
+  });
   tcTest(['TC-SY-002'], 'wip', () { /* ... */ }, skip: 'pending');
 }
 ```
@@ -309,7 +305,11 @@ void main() {
 
 ### 3.5 e2e / browser / real-device tests
 
-e2e tests (Playwright / Cypress / Appium / Espresso / mini-program automation and so on) **attach `tc()` at registration just as above**. Once they produce JUnit XML, they go into the same report and gate the MR in the same way. The harness does not care about the layer, so e2e needs no separate setup.
+e2e tests go into the same report and gate the MR in the same way once they produce JUnit XML. The harness does not care about the layer. How a test names its case depends on the tool:
+
+- **A tool from §3.1 to §3.4** (for example pytest with Appium): as above.
+- **Playwright**: with an annotation, not with `tc.ts`: `test('login', { annotation: { type: 'tc', description: 'TC-SY-001' } }, async ({ page }) => { /* ... */ })`
+- **Other tools** (Cypress, Espresso, mini-program automation and so on): there is no helper. [How to link their tests](../skills/test-artifact-management/references/tc-marker-conventions.md#other-tools)
 
 You need two things. The test framework must produce JUnit XML, or output that a pipe can convert, as with Flutter. And `test_suites` must have a suite for it, which you can mark `blocking` or run apart from the fast tests with an opt-in marker.
 
@@ -325,7 +325,7 @@ For **how to write e2e tests, what to assert, the smoke tests for each client, a
 make report-run
 ```
 
-It deletes the results of the last run → runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing).
+It deletes the results of the last run → runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing; with `TC_SIDECAR_STRICT=1`, also if a TC link has no test).
 
 ### 4.2 GitLab CI
 
@@ -353,9 +353,10 @@ Template: `test-artifact-management/references/ci_templates/gitlab-ci.yml`
 3. Details of P0 cases that did not pass (`P0 未通过明细`)
 4. Details of P1 / P2 failures (`失败 / 阻塞明细（P1/P2）`)
 5. Statistics of tests not linked to a TC (`未链接 TC 的测试`) (tests without `tc(...)`)
-6. Orphan TC IDs (`孤儿 TC ID`) (the test carries the ID, but the Bitable has no record or the case is retired)
-7. Coverage and residual risk (`📋 覆盖与残余风险`)
-8. Release recommendation (`发布建议`) (✅ / ⚠ / ❌)
+6. TC links without a test (`未生效的 TC 关联`) (the case kept its old status)
+7. Orphan TC IDs (`孤儿 TC ID`) (the test carries the ID, but the Bitable has no record or the case is retired)
+8. Coverage and residual risk (`📋 覆盖与残余风险`)
+9. Release recommendation (`发布建议`) (✅ / ⚠ / ❌)
 
 ### 4.4 Format of the MR comment
 
@@ -389,8 +390,9 @@ make report-diff-md MD=test/cases/all.md
 
 ```
 1. Set the Bitable status to `废弃` (retired) and leave the reason in the activity log
-2. grep the tests linked to the case:
-   grep -rn 'tc(.*"TC-XX-001"\|tc\.Mark.*"TC-XX-001"\|tcTest.*"TC-XX-001"' .
+2. Search for the tests linked to the case, in the links of the last run and in the code:
+   grep -rn '"TC-XX-001"' test/results/tc-map.jsonl
+   grep -rnw 'TC-XX-001' --exclude-dir=node_modules --exclude-dir=results --exclude='*.md' .
 3. Use each stack's import graph command to see whether business code still uses it:
    - Python: grep "from <pkg>" to find callers
    - Go:     go list -f '{{.Imports}}' ./...  to find importers
@@ -485,12 +487,14 @@ A: `make report-init BITABLE_URL=...` only parses the URL and creates no fields.
 
 A: The tests stopped before they wrote their results, for example because of a build error. The output of `make test` shows where. Or the XML path that the Makefile's `test` target writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
 
-**Q: Every test is reported as not linked to a TC?**
+**Q: The report has a section `未生效的 TC 关联`?**
 
-A: The mapping file could not be matched to the JUnit results. Check:
+A: These links found no test in the results, or several, so their cases kept their old status. The section names the test of each link and the usual causes. [More about them](../skills/test-artifact-management/references/tc-marker-conventions.md#links-without-a-test)
+
+**Q: Every test is reported as not linked to a TC, and there is no section `未生效的 TC 关联`?**
+
+A: The script found no links. Check:
 - Python: does `pyproject.toml` have `addopts = ["-p", "tc"]`?
-- Go: with a wrapper, use `tc.MarkAt(t, n, ids...)`, where n = how many function layers you put between the test and `MarkAt` (one wrapper function → n=1; one more → n=2)
-- Vitest: you must use `createTcSuite(test, describe)` (pass describe), not only `createTcTest(test)`
 - Go, and tests that a command starts in a subfolder (`cd web && …`): is your helper the current one? Older copies wrote the links into the folder in which the tests ran. [How to update](../skills/test-artifact-management/references/ci_templates/README.md#updating-a-project-that-copied-these-files-earlier)
 - Is the config of the unit at `test/.report-config.json`? The helper looks for that file to find the folder of the unit. If yours is elsewhere, [set `TC_SIDECAR`](../skills/test-artifact-management/references/tc-marker-conventions.md#overriding-the-sidecar-path)
 - All stacks: does a command set a `TC_SIDECAR` of its own? The script reads only one mapping file, so all stacks must write to that one

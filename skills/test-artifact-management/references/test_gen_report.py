@@ -24,44 +24,20 @@ import gen_report as g  # noqa: E402
 # ── Sidecar ────────────────────────────────────────────────────────────────────
 
 def test_load_sidecar_empty(tmp_path):
-    assert g.load_sidecar(tmp_path / "missing.jsonl") == {}
+    assert g.load_sidecar(tmp_path / "missing.jsonl") == []
 
 
 def test_load_sidecar_parses_and_normalizes(tmp_path):
     p = tmp_path / "tc-map.jsonl"
     p.write_text(
-        '{"test": "tests/auth.py::test_login", "tc_ids": ["TC-SY-001"]}\n'
-        '{"test": "TestBulk", "tc_ids": ["TC_SY_002", "TC-SY-003"]}\n'
+        '{"test": "tests/auth.py::test_login", "root": "/work/shop", "tc_ids": ["TC-SY-001"]}\n'
         '\n'  # blank line tolerated
-        'not-json line\n'  # skipped
+        '{"test": "pkg::TestBulk", "tc_ids": ["TC_SY_002", "TC-SY-003"]}\n'
     )
-    m = g.load_sidecar(p)
-    assert m == {
-        "tests/auth.py::test_login": ["TC-SY-001"],
-        "TestBulk": ["TC-SY-002", "TC-SY-003"],  # underscores normalized
-    }
-
-
-def test_load_sidecar_merges_duplicate_keys(tmp_path):
-    """Marker form + in-body form may both register the same test — merge,
-    don't overwrite."""
-    p = tmp_path / "tc-map.jsonl"
-    p.write_text(
-        '{"test": "x", "tc_ids": ["TC-A-001"]}\n'
-        '{"test": "x", "tc_ids": ["TC-B-002", "TC-A-001"]}\n'  # second contains A, B
-        '{"test": "x", "tc_ids": ["TC-C-003"]}\n'              # adds C
-    )
-    # Union, first-seen order preserved
-    assert g.load_sidecar(p) == {"x": ["TC-A-001", "TC-B-002", "TC-C-003"]}
-
-
-def test_load_sidecar_merge_normalizes_underscores(tmp_path):
-    p = tmp_path / "tc-map.jsonl"
-    p.write_text(
-        '{"test": "x", "tc_ids": ["TC_A_001"]}\n'
-        '{"test": "x", "tc_ids": ["TC-A-001"]}\n'  # same after normalisation
-    )
-    assert g.load_sidecar(p) == {"x": ["TC-A-001"]}  # de-duplicated
+    assert g.load_sidecar(p) == [
+        {"test": "tests/auth.py::test_login", "root": "/work/shop", "tc_ids": ["TC-SY-001"]},
+        {"test": "pkg::TestBulk", "root": "", "tc_ids": ["TC-SY-002", "TC-SY-003"]},  # underscores normalized
+    ]
 
 
 # ── Truncate 信息流转 ─────────────────────────────────────────────────────────
@@ -159,6 +135,187 @@ def test_junit_status_pass():
 
 # ── parse_junit + sidecar join ────────────────────────────────────────────────
 
+def _link(test, *ids, root="/work/shop"):
+    return {"test": test, "root": root, "tc_ids": list(ids)}
+
+
+def _collect(tmp_path, monkeypatch, links, **files):
+    """What gen_report.py makes of these links and result files.
+    A result is a class name, a name, and what the test tool put into it, such as `failure`.
+    A file has the results of one suite, or a list for each of its suites."""
+    lines = [json.dumps(link, ensure_ascii=False) for link in links]
+    (tmp_path / "links.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    monkeypatch.setenv("TC_SIDECAR", str(tmp_path / "links.jsonl"))
+    for file, results in files.items():
+        root = ET.Element("testsuites")
+        for suite_results in results if isinstance(results[0], list) else [results]:
+            suite = ET.SubElement(root, "testsuite")
+            for classname, name, *content in suite_results:
+                testcase = ET.SubElement(suite, "testcase", classname=classname, name=name)
+                for tag in content:
+                    ET.SubElement(testcase, tag)
+        ET.ElementTree(root).write(tmp_path / f"{file}.xml", encoding="utf-8")
+    return g.collect_results([{"name": file, "results_file": str(tmp_path / f"{file}.xml")} for file in files])
+
+
+@pytest.mark.parametrize("links, results, linked", [
+    ([_link("a.test.ts::login", "TC-1"), _link("a.test.ts::login", "TC-2", "TC-1"), _link("a.test.ts::login", "TC_2")],
+     [("a.test.ts", "login")], {"TC-1": "通过", "TC-2": "通过"}),
+    ([_link("a.test.ts::row", "TC-1")] * 2,
+     [("a.test.ts", "row"), ("a.test.ts", "row", "failure")], {"TC-1": "失败"}),
+    ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-1", root="/work/admin")],
+     [[("a.test.ts", "login")], [("a.test.ts", "login", "failure")]], {"TC-1": "失败"}),
+    ([_link("tests/test_a.py::test_login", "TC-1")],
+     [("tests.test_a", "test_login", "failure"), ("tests.test_a", "test_login", "error")], {"TC-1": "失败"}),
+    ([_link("tests/test_a.py::test_login", "TC-1")],
+     [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")], {"TC-1": "失败"}),
+    ([_link("tests/test_a.py::test_login", "TC-1", root="/work/web"),
+      _link("tests/test_a.py::test_login", "TC-1", root="/work/admin")],
+     [[("tests.test_a", "test_login")], [("tests.test_a", "test_login", "failure")]], {"TC-1": "失败"}),
+    ([_link("a.test.ts::login", "TC-1")], [("a.test.ts", " login")], {"TC-1": "通过"}),
+    ([_link("a.test.ts::two\nlines\r\nand a\ttab", "TC-1")], [("a.test.ts", "two lines and a tab")], {"TC-1": "通过"}),
+    ([_link("a.test.ts::Auth\u2028login", "TC-1")], [("a.test.ts", "Auth\u2028login")], {"TC-1": "通过"}),
+    ([_link("a.test.ts::login", "TC-1", root=["/work/shop"])], [("a.test.ts", "login")], {"TC-1": "通过"}),
+    ([_link("a.test.ts::reads b_test.dart::login", "TC-1"), _link("a.test.ts::reads b_test.dart::login", "TC-2")],
+     [("a.test.ts", "reads b_test.dart::login")], {"TC-1": "通过", "TC-2": "通过"}),
+], ids=["several links of one test", "rows with the same title", "the same case in two folders",
+        "pytest: the body and the clean-up fail", "pytest: a plugin runs a failed test again",
+        "pytest: one file has the results of two folders", "Jest writes a blank before the name",
+        "an XML reader makes blanks of line breaks and tabs",
+        "a line separator in the name", "a folder that is not text", "the name contains a Dart test"])
+def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch):
+    found = _collect(tmp_path, monkeypatch, links, unit=results)
+    assert found["linked"] == linked
+    assert found["untracked"] == found["lost_links"] == []
+
+
+@pytest.mark.parametrize("file, classname, name, other_name", [
+    ("tests/test_a.py", "tests.test_a", "test_row[a b]", "test_row[a  b]"), ("a.test.ts", "a.test.ts", "a b", "a  b"),
+    ("test/a_test.dart", "test.a", "a b", "a\tb"), ("test/a_test.dart", "test.a", "a b", "\ta b")])
+def test_names_that_differ_only_in_blanks_belong_to_different_tests(
+        file, classname, name, other_name, tmp_path, monkeypatch):
+    links = [_link(f"{file}::{name}", "TC-1"), _link(f"{file}::{other_name}", "TC-2")]
+    found = _collect(tmp_path, monkeypatch, links, unit=[(classname, name), (classname, other_name, "failure")])
+    assert (found["linked"], found["lost_links"]) == ({"TC-1": "通过", "TC-2": "失败"}, [])
+
+
+@pytest.mark.parametrize("line", [
+    '{"test": "a.test.ts::login", "root": "/work/shop", "tc_i', '{"test": "a.test.ts::login"}',
+    '{"test": "a.test.ts::login", "tc_ids": []}', '{"test": "a.test.ts::login", "tc_ids": "TC-2"}',
+    '{"test": "a.test.ts::login", "tc_ids": ["TC-2", " "]}', '{"tc_ids": ["TC-2"]}', '{"test": "", "tc_ids": ["TC-2"]}',
+    '{"test": 7, "tc_ids": ["TC-2"]}', "7", "\udcff", '{"test": "a.test.ts::log\udcffin", "tc_ids": ["TC-2"]}',
+], ids=["cut off", "no IDs", "empty IDs", "IDs that are not a list", "one ID is blank", "no test", "an empty name",
+        "a name that is not text", "not a link", "not UTF-8", "a name that is not UTF-8"])
+def test_line_that_cannot_be_read_is_a_lost_link(line, tmp_path, monkeypatch):
+    _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
+    with (tmp_path / "links.jsonl").open("a", encoding="utf-8", errors="surrogateescape") as links:
+        links.write("\n\n" + line)
+    found = g.collect_results([{"name": "unit", "results_file": str(tmp_path / "unit.xml")}])
+    assert found["linked"] == {"TC-1": "通过"}
+    assert found["lost_links"] == [{"test": "links.jsonl:3", "tc_ids": [], "found": 0}]
+
+
+def test_links_file_that_cannot_be_read_is_reported(tmp_path, monkeypatch):
+    (tmp_path / "tc-map.jsonl").mkdir()
+    monkeypatch.setenv("TC_SIDECAR", str(tmp_path / "tc-map.jsonl"))
+    assert g.collect_results([])["lost_links"] == [{"test": "tc-map.jsonl", "tc_ids": [], "found": 0}]
+
+
+_TWO_LOGINS = [("a.test.ts", "login"), ("a.test.ts", "login", "failure")]
+_PYTEST_LOGINS = [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")]
+
+
+@pytest.mark.parametrize("links, results, same_name", [
+    ([_link("a.test.ts::login", "TC-1")], _TWO_LOGINS, 2),
+    ([_link("a.test.ts::login", "TC-1"), _link("a.test.ts::login", "TC-2")], _TWO_LOGINS, 2),
+    ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-2", root="/work/admin")],
+     [("a.test.ts", "login")], 1),
+    ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-1", root="/work/admin")],
+     [("a.test.ts", "login")], 1),
+    ([_link("a.test.ts::login", "TC-1", root=root) for root in ("/work/web", "/work/web", "/work/admin")], _TWO_LOGINS, 2),
+    ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-2", root="/work/admin")] * 2,
+     [_TWO_LOGINS[:1], _TWO_LOGINS[1:]], 2),
+    ([_link("tests/test_a.py::test_login", "TC-1", root=root) for root in ("/work/web", "/work/admin")], _PYTEST_LOGINS, 2),
+    ([_link("tests/test_a.py::test_login", "TC-1", root="/work/web"),
+      _link("tests/test_a.py::test_login", "TC-2", root="/work/admin")], [_PYTEST_LOGINS[:1], _PYTEST_LOGINS[1:]], 2),
+    ([_link("tests/test_a.py::test_login", "TC-1")], [_PYTEST_LOGINS[:1], _PYTEST_LOGINS[1:]], 2),
+    ([_link("tests/a/test_a.py::test_login", "TC-1"), _link("tests/a.test_a.py::test_login", "TC-2")],
+     [("tests.a.test_a", "test_login"), ("tests.a.test_a", "test_login", "failure")], 2),
+    ([_link("test/a_test.dart::login", "TC-1"), _link("test/a_test.dart::login", "TC-2")], [("test.a", "login")], 1),
+    ([_link("a.test.ts::Auth login", "TC-1"), _link("a.test.ts::Auth login", "TC-2")],
+     [("a.test.ts", "Auth login"), ("a.test.ts", " Auth login", "failure")], 2),
+    ([_link("a.test.ts::reads test_b.py::login", "TC-1")],
+     [("a.test.ts", "reads test_b.py::login"), ("a.test.ts", "reads test_b.py::login", "failure")], 2),
+    ([_link("tests/test_a.py::test_login", "TC-1")], [("orders.tests.test_a", "test_login")], 0),
+    ([_link("a.test.ts::login", "TC-1")], [("b.test.ts", "login")], 0),
+    ([_link("login", "TC-1")], [("a.test.ts", "login")], 0),
+], ids=["another test with this name has no case", "two tests with this name have different cases",
+        "one of two folders has no result", "one of two folders has no result, and both have the same case",
+        "one of two folders has no result, and the other one has two rows with the same title",
+        "one of two folders has no result, and two suites ran the tests of the other one",
+        "pytest: one of two folders has no result, and the other one ran the test again",
+        "pytest: one file has the results of two folders with different cases",
+        "pytest: one file has the results of two folders, and only one has a case",
+        "pytest: two test files get the same class name",
+        "Dart: two tests with this name have different cases, and only one ran",
+        "Jest: a test in a group and one outside of it",
+        "another test with this name has no case, and the name contains a pytest test",
+        "another folder has a file with this name",
+        "another file has a test with this name", "a link without a file"])
+def test_link_counts_for_no_test_if_its_own_is_missing_or_not_clear(links, results, same_name, tmp_path, monkeypatch):
+    found = _collect(tmp_path, monkeypatch, links, unit=results)
+    assert found["linked"] == {}
+    assert len(found["untracked"]) == sum(len(suite) if isinstance(suite, list) else 1 for suite in results)
+    assert found["lost_links"] == [  # each link only once
+        {"test": test, "tc_ids": [tc_id], "found": same_name}
+        for test, tc_id in dict.fromkeys((link["test"], *link["tc_ids"]) for link in links)]
+
+
+@pytest.mark.parametrize("links, linked", [
+    ([_link("test/a_test.dart::login", "TC-1", root="/work/api"), _link("test/a_test.dart::login", "TC-2", root="/work/app")],
+     {"TC-1": "通过", "TC-2": "失败"}),
+    ([_link("test/a_test.dart::login", "TC-1", root="/work/api"), _link("test/a_test.dart::login", "TC-1", root="/work/app")],
+     {"TC-1": "失败"}),
+])
+def test_tests_of_dart_and_flutter_with_the_same_name_are_told_apart(links, linked, tmp_path, monkeypatch):
+    found = _collect(tmp_path, monkeypatch, links, dart=[("test.a", "login")], flutter=[(".work.app.test.a", "login", "failure")])
+    assert (found["linked"], found["lost_links"]) == (linked, [])
+
+
+def test_links_of_two_folders_can_get_lost_for_different_reasons(tmp_path, monkeypatch):
+    links = [_link("test/a_test.dart::login", "TC-1", root=folder) for folder in ("/work/web", "/work/app")]
+    found = _collect(tmp_path, monkeypatch, links, flutter=[(".work.web.test.a", "login")] * 2)
+    assert [link["found"] for link in found["lost_links"]] == [2, 0]
+
+
+@pytest.mark.parametrize("links, linked", [(1, {}), (2, {"TC-1": "通过"})])
+def test_python_link_does_not_count_for_the_same_test_in_another_folder(links, linked, tmp_path, monkeypatch):
+    # Two folders with the same tests/test_a.py write one result file each.
+    result = [("tests.test_a", "test_login")]
+    found = _collect(tmp_path, monkeypatch, [_link("tests/test_a.py::test_login", "TC-1", root=f"/work/{folder}")
+                                             for folder in range(links)], web=result, admin=result)
+    assert found["linked"] == linked
+
+
+def test_result_file_that_belongs_to_two_suites_has_each_test_only_once(tmp_path, monkeypatch):
+    _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
+    found = g.collect_results([{"name": name, "results_file": str(tmp_path / "unit.xml")} for name in ("a", "b")])
+    assert (found["linked"], found["untracked"], found["lost_links"]) == ({"TC-1": "通过"}, [], [])
+
+
+def test_result_can_name_its_own_cases(tmp_path):
+    j = tmp_path / "j.xml"
+    j.write_text("""<testsuite><testcase classname="a.spec.ts" name="login"><properties>
+  <property name="tc" value="TC_SY_001"/><property name="tc" value="TC-SY-002"/>
+  <property name="owner" value="TC-SY-003"/>
+</properties><failure/></testcase><testcase classname="a.spec.ts" name="other"><properties>
+  <property name="tc"/><property name="tc" value=""/><property name="tc" value=" "/>
+</properties></testcase></testsuite>""")
+    out = g.parse_junit(str(j), [])
+    assert out["linked"] == {"TC-SY-001": "失败", "TC-SY-002": "失败"}
+    assert [test["name"] for test in out["untracked"]] == ["other"]
+
+
 def test_parse_junit_sidecar_match_by_pytest_nodeid(tmp_path):
     j = tmp_path / "j.xml"
     j.write_text("""<?xml version="1.0"?>
@@ -169,11 +326,8 @@ def test_parse_junit_sidecar_match_by_pytest_nodeid(tmp_path):
   </testsuite>
 </testsuites>
 """)
-    sidecar = {
-        "tests/test_auth.py::test_login": ["TC-SY-001"],
-        "TestBulk": ["TC-SY-002"],
-    }
-    out = g.parse_junit(str(j), sidecar)
+    out = g.parse_junit(str(j), [_link("tests/test_auth.py::test_login", "TC-SY-001"),
+                                 _link("pkg::TestBulk", "TC-SY-002")])
     assert out == {
         "linked": {"TC-SY-001": "通过", "TC-SY-002": "失败"},
         "untracked": [],
@@ -187,7 +341,7 @@ def test_parse_junit_untracked(tmp_path):
   <testcase classname="m" name="orphan_test"/>
   <testcase classname="m" name="another"><failure>x</failure></testcase>
 </testsuite>""")
-    out = g.parse_junit(str(j), {})
+    out = g.parse_junit(str(j), [])
     assert out["linked"] == {}
     assert {u["name"] for u in out["untracked"]} == {"orphan_test", "another"}
     assert {u["status"] for u in out["untracked"]} == {"通过", "失败"}
@@ -200,26 +354,25 @@ def test_parse_junit_pessimistic_merge_within_suite(tmp_path):
   <testcase classname="m" name="a"/>
   <testcase classname="m" name="b"><failure>x</failure></testcase>
 </testsuite>""")
-    sidecar = {"a": ["TC-X-001"], "b": ["TC-X-001"]}
-    out = g.parse_junit(str(j), sidecar)
+    out = g.parse_junit(str(j), [_link("m::a", "TC-X-001"), _link("m::b", "TC-X-001")])
     assert out["linked"] == {"TC-X-001": "失败"}
 
 
 def test_parse_junit_missing_file_returns_empty(capsys):
-    out = g.parse_junit("/nonexistent/path.xml", {})
+    out = g.parse_junit("/nonexistent/path.xml", [])
     assert out == {"linked": {}, "untracked": []}
 
 
 def test_parse_junit_malformed_xml_returns_empty(tmp_path, capsys):
     j = tmp_path / "truncated.xml"
     j.write_text('<?xml version="1.0"?><testsuite name="s"><testcase name="t1"')
-    out = g.parse_junit(str(j), {})
+    out = g.parse_junit(str(j), [])
     assert out == {"linked": {}, "untracked": []}
     assert "truncated.xml" in capsys.readouterr().err
 
     bad_enc = tmp_path / "bad_enc.xml"
     bad_enc.write_text('<?xml version="1.0" encoding="unknown-encoding-999"?><testsuite/>')
-    out_enc = g.parse_junit(str(bad_enc), {})
+    out_enc = g.parse_junit(str(bad_enc), [])
     assert out_enc == {"linked": {}, "untracked": []}
     assert "bad_enc.xml" in capsys.readouterr().err
 
@@ -228,7 +381,7 @@ def test_parse_junit_malformed_xml_returns_empty(tmp_path, capsys):
     orig_et_parse = g.ET.parse
     try:
         g.ET.parse = lambda _p: (_ for _ in ()).throw(ValueError("multi-byte encodings are not supported"))
-        out_val = g.parse_junit(str(val_enc), {})
+        out_val = g.parse_junit(str(val_enc), [])
         assert out_val == {"linked": {}, "untracked": []}
         assert "val_enc.xml" in capsys.readouterr().err
         r_val = g.collect_results([{"name": "val-enc", "results_file": str(val_enc)}])
@@ -284,7 +437,7 @@ def test_parse_junit_malformed_xml_returns_empty(tmp_path, capsys):
 
 def test_collect_results_corrupt_junit_xml_records_infra_missing_and_preserves_baseline(tmp_path, monkeypatch, capsys):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-UNIT-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-UNIT-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     lr_path = tmp_path / "lr.json"
     monkeypatch.setenv("TC_LAST_RUN", str(lr_path))
@@ -415,7 +568,7 @@ def test_full_bitable_mode_mixed_corrupt_xml_default_fail_on_preserves_baseline(
     )
     lark_stub.chmod(0o755)
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-UNIT-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-UNIT-001"]}\n')
     lr_path = tmp_path / "lr-full.json"
     valid = tmp_path / "unit.xml"
     valid.write_text('<?xml version="1.0"?><testsuite name="unit"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1543,8 +1696,8 @@ def test_print_matrix_validation_does_not_print_green_when_xml_missing(capsys):
 def test_collect_results_records_optional_suite_layers(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
     sidecar.write_text(
-        '{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n'
-        '{"test": "t_e2e", "tc_ids": ["TC-SY-002"]}\n'
+        '{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n'
+        '{"test": "m::t_e2e", "tc_ids": ["TC-SY-002"]}\n'
     )
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     unit = tmp_path / "unit.xml"
@@ -1562,7 +1715,7 @@ def test_collect_results_records_optional_suite_layers(tmp_path, monkeypatch):
 
 def test_collect_results_failed_tc_is_not_layer_evidence(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_e2e", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_e2e", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     e2e = tmp_path / "e2e.xml"
     e2e.write_text(
@@ -1729,7 +1882,7 @@ def test_restore_missing_suite_results_removes_backup_when_xml_regenerated(tmp_p
 
 def test_collect_results_treats_restored_stale_xml_as_missing(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     xml = tmp_path / "unit.xml"
     xml.write_text('<testsuite name="s"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1854,7 +2007,7 @@ def test_sweep_pre_gate_backups_removes_orphans_when_original_exists(tmp_path):
 
 def test_collect_results_matrix_gate_false_excludes_positive_layer_evidence(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_device", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_device", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     device = tmp_path / "device.xml"
     device.write_text('<testsuite name="s"><testcase classname="m" name="t_device"/></testsuite>')
@@ -1874,7 +2027,7 @@ def test_collect_results_matrix_gate_false_excludes_positive_layer_evidence(tmp_
 
 def test_collect_results_can_skip_excluded_stale_xml(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_device", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_device", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     device = tmp_path / "device.xml"
     device.write_text('<testsuite name="s"><testcase classname="m" name="t_device"/></testsuite>')
@@ -1890,7 +2043,7 @@ def test_collect_results_can_skip_excluded_stale_xml(tmp_path, monkeypatch):
 
 def test_collect_results_invalid_layer_config_fails_gate(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     xml = tmp_path / "unit.xml"
     xml.write_text('<testsuite name="s"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1918,7 +2071,7 @@ def test_collect_results_layered_suite_without_results_file_is_missing_evidence(
 
 def test_collect_results_blank_layer_is_unlabeled(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     xml = tmp_path / "unit.xml"
     xml.write_text('<testsuite name="s"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1933,7 +2086,7 @@ def test_collect_results_blank_layer_is_unlabeled(tmp_path, monkeypatch):
 
 def test_collect_results_records_unlayered_tcs(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     unit = tmp_path / "unit.xml"
     unit.write_text('<testsuite name="s"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1947,7 +2100,7 @@ def test_collect_results_records_unlayered_tcs(tmp_path, monkeypatch):
 
 def test_collect_results_failed_unlayered_tc_is_not_evidence(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     unit = tmp_path / "unit.xml"
     unit.write_text(
@@ -1963,7 +2116,7 @@ def test_collect_results_failed_unlayered_tc_is_not_evidence(tmp_path, monkeypat
 
 def test_collect_results_manual_layer_is_not_unlabeled_evidence(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_manual", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_manual", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     manual = tmp_path / "manual.xml"
     manual.write_text('<testsuite name="s"><testcase classname="m" name="t_manual"/></testsuite>')
@@ -1976,7 +2129,7 @@ def test_collect_results_manual_layer_is_not_unlabeled_evidence(tmp_path, monkey
 
 def test_collect_results_tracks_test_type_breakdown(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_api", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "svc::t_api", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     api = tmp_path / "api.xml"
     api.write_text(
@@ -1998,7 +2151,8 @@ def test_collect_results_tracks_test_type_breakdown(tmp_path, monkeypatch):
 
 def test_collect_results_conflicting_test_types_are_not_normal_buckets(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_shared", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "svc::t_shared", "tc_ids": ["TC-SY-001"]}\n'
+                       '{"test": "web::t_shared", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     api = tmp_path / "api.xml"
     api.write_text('<testsuite name="api"><testcase classname="svc" name="t_shared"/></testsuite>')
@@ -2501,6 +2655,7 @@ import shutil  # noqa: E402
 import string  # noqa: E402
 import subprocess  # noqa: E402
 import time  # noqa: E402
+from collections import Counter, defaultdict  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 
 _REFERENCES = Path(__file__).resolve().parent
@@ -2603,7 +2758,7 @@ esac""")
             os.utime(written / f"{suite}.xml", ns=(1_000_000 * self.test_runs,) * 2)
         # Like the TC helpers, this adds its lines to those that are already there.
         (self.tmp / "tc-map.jsonl").write_text("".join(
-            json.dumps({"test": name, "tc_ids": [name]}) + "\n"
+            json.dumps({"test": f"web::{name}", "tc_ids": [name]}) + "\n"
             for name in tests if name.startswith("TC-") and name not in unlinked))
         failed = None in outcomes.values() or not all(tests.values())
         (self.unit / "run_tests.sh").write_text(
@@ -2988,16 +3143,18 @@ def test_run_that_stops_before_the_tests_reports_nothing_of_the_last_run(command
 
 @pytest.mark.parametrize("path", [None, "", "{unit}/test/results/tc-map.jsonl"],
                          ids=["no path", "empty path", "absolute path"])
-def test_tc_id_removed_from_a_test_is_not_linked_any_more(path, tmp_path):
+@pytest.mark.parametrize("command", ["make report-run", _RUN_TESTS])
+def test_tc_id_removed_from_a_test_is_not_linked_any_more(command, path, tmp_path):
     project = _Project(tmp_path / "a folder")
+    project.results.mkdir(parents=True)
     if path is not None:
         project.env["TC_SIDECAR"] = path.format(unit=project.unit)
     project.set_outcomes({"unit": {A: True, B: True}})
-    project.sh("make report-run")
+    project.sh(command)
     updates = project.case_updates()
     assert updates == 2
     project.set_outcomes({"unit": {A: True, B: False}}, unlinked=(B,))
-    project.sh("make report-run")
+    project.sh(command)
     assert project.case_updates() == updates + 1  # only A
 
 
@@ -3025,14 +3182,15 @@ def test_run_that_cannot_start_deletes_nothing(tmp_path):
     assert (project.results / "unit.xml").exists() and (project.results / "device.xml").exists()
 
 
+@pytest.mark.parametrize("file", ["unit.xml", "tc-map.jsonl"])
 @pytest.mark.parametrize("command", ["make report-run", _RUN_TESTS])
-def test_run_that_cannot_delete_the_old_results_reports_nothing(command, tmp_path):
+def test_run_that_cannot_delete_the_old_results_reports_nothing(command, file, tmp_path):
     project = _Project(tmp_path)
-    (project.results / "unit.xml").mkdir(parents=True)  # a folder: neither rm -f nor unlink deletes it
+    (project.results / file).mkdir(parents=True)  # a folder: neither rm -f nor unlink deletes it
     project.set_outcomes({"unit": {A: True}})
     done = project.sh(command)
     assert done.returncode != 0
-    assert "test/results/unit.xml" in done.stderr and "Traceback" not in done.stderr
+    assert f"test/results/{file}" in done.stderr and "Traceback" not in done.stderr
     assert not (project.tmp / "report.md").exists()
     assert project.case_updates() == 0
 
@@ -3119,6 +3277,74 @@ def test_matrix_check_does_not_replace_the_last_run(tmp_path):
     assert "状态与上次完全一致" in project.report()
 
 
+# ── Links that were not used ──────────────────────────────────────────────────
+
+def _lose_a_link(project, tc):
+    """The next run also records a link of a test that gets no result."""
+    with (project.tmp / "tc-map.jsonl").open("a", encoding="utf-8") as links:
+        links.write(json.dumps({"test": "web::gone", "tc_ids": [tc]}) + "\n")
+
+
+@pytest.mark.parametrize("bitable", [True, False])
+def test_lost_link_is_reported_and_fails_only_a_strict_run(bitable, tmp_path):
+    project = _Project(tmp_path, bitable)
+    project.set_outcomes({"unit": {A: True}})
+    for lost in (False, True):
+        if lost:
+            _lose_a_link(project, B)
+        done = project.sh("make report-run")
+        assert done.returncode == 0
+        assert ("web::gone" in done.stderr) == lost
+        report = project.report() if bitable else done.stdout
+        assert (f"| web::gone | {B} | 结果里没有这个测试 |" in report) == lost
+        assert sum("TC 关联" in line for line in project.comment().splitlines()) == lost
+        assert (project.sh("make report-run", TC_SIDECAR_STRICT="1").returncode != 0) == lost
+
+
+@pytest.mark.parametrize("strict, fail_on, outside_the_gate, ids, found, expected", [
+    ("1", "any", [], [B], 0, 1), ("true", "tc-failures", [], [B], 0, 1), ("yes", "suite-only", [], [B], 0, 1),
+    ("", "any", [], [B], 0, 0), ("0", "any", [], [B], 0, 0), ("1", "never", [], [B], 0, 0),
+    # A suite outside the gate has no results, and it must not decide whether the run passes. Its links have no test.
+    ("1", "any", ["device.xml"], [B], 0, 0),
+    # That is no excuse for a link with several tests, or for a line that cannot be read.
+    ("1", "any", ["device.xml"], [B], 2, 1), ("1", "any", ["device.xml"], [], 0, 1),
+])
+def test_compute_exit_code_of_a_run_that_lost_a_link(strict, fail_on, outside_the_gate, ids, found, expected, monkeypatch):
+    monkeypatch.setenv("TC_SIDECAR_STRICT", strict)
+    results = {"linked": {A: "通过"}, "untracked": [], "missing_files": [], "excluded_missing_files": outside_the_gate,
+               "lost_links": [{"test": "web::gone", "tc_ids": ids, "found": found}]}
+    assert g._compute_exit_code(fail_on, False, results) == expected
+
+
+def test_matrix_check_does_not_call_the_links_of_suites_that_it_leaves_out_lost(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"layer": "e2e", "matrix_gate": False})
+    (project.unit / "matrix.md").write_text(
+        f"| 模块 | unit | contract | integration | e2e | manual | blocked |\n|---|---|---|---|---|---|---|\n"
+        f"| web | {A} | — | — | — | {B}, {C} | — |\n", encoding="utf-8")
+    project.set_outcomes({"unit": {A: True}})
+    _lose_a_link(project, C)
+    done = project.sh("make report-validate-matrix-gate MATRIX=matrix.md", TC_SIDECAR_STRICT="1")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "web::gone" not in done.stderr
+
+
+def test_lost_links_section_gives_the_reason_and_shortens_a_long_list():
+    lost = [{"test": f"a.test.ts::row {i}", "tc_ids": [A, B], "found": i % 2} for i in range(25)]
+    section = "\n".join(g._lost_links_section(lost))
+    assert "25 个 TC 关联" in section
+    assert f"| a.test.ts::row 0 | {A}, {B} | 结果里没有这个测试 |" in section
+    assert f"| a.test.ts::row 1 | {A}, {B} | 有多个同名测试，分不清是哪一个 |" in section
+    assert section.count("a.test.ts::") == 20
+    assert "| tc-map.jsonl:3 |  | 无法读取 |" in g._lost_links_section([{"test": "tc-map.jsonl:3", "tc_ids": [], "found": 0}])
+    assert "另外 5 个" in section
+
+
+def test_lost_links_section_escapes_the_test_and_its_cases():
+    section = g._lost_links_section([{"test": "a.test.ts::a|b", "tc_ids": ["TC-1|2"], "found": 0}])
+    assert "| a.test.ts::a\\|b | TC-1\\|2 | 结果里没有这个测试 |" in section
+
+
 # ── Links of tests that do not run in the folder of the unit ──────────────────
 
 _LINKS = "web/test/results/tc-map.jsonl"
@@ -3154,6 +3380,145 @@ _GO_LAYOUTS = {  # the folder of go.mod, and how the unit `web` starts its Go te
 }
 
 
+# Tests of all kinds. The ID of a case says if it must get "failed" or "skipped".
+_GO_NAMES = """package auth_test
+
+import (
+	"testing"
+
+	"example.test/shop/testkit/tc"
+)
+
+func TestLogin(t *testing.T) {
+	tc.Mark(t, "TC-PASS-01")
+}
+
+func TestTable(t *testing.T) {
+	tc.Mark(t, "TC-FAIL-02")
+	for _, name := range []string{"a b", "c/d"} {
+		t.Run(name, func(t *testing.T) {
+			tc.Mark(t, "TC-FAIL-02")
+			t.Fail()
+		})
+	}
+}
+
+type suite struct{ t *testing.T }
+
+func (s suite) TestLogin() {
+	tc.Mark(s.t, "TC-PASS-03")
+}
+
+func TestSuite(t *testing.T) {
+	tc.Mark(t, "TC-PASS-03")
+	t.Run("TestLogin", func(t *testing.T) { suite{t}.TestLogin() })
+}
+
+func smoke(t *testing.T) {
+	tc.Mark(t, "TC_PASS_04")
+}
+
+func TestSmoke(t *testing.T) {
+	tc.Mark(t, "TC-PASS-04")
+	smoke(t)
+}
+
+func TestSkipped(t *testing.T) {
+	tc.Mark(t, "TC-SKIP-05")
+	t.Skip()
+}
+"""
+_PYTHON_NAMES = """import pytest
+from tc import tc
+
+
+@pytest.mark.tc("TC-PASS-01")
+def test_login():
+    pass
+
+
+class TestLogin:
+    @pytest.mark.tc("TC-FAIL-02")
+    def test_login(self):
+        assert False
+
+    class TestAdmin:
+        @pytest.mark.tc("TC-PASS-03")
+        def test_login(self):
+            pass
+
+    @pytest.mark.parametrize("name", ["a b", "c::d (e)", "f/g.py", "h[i]"])
+    def test_in_the_body(self, name):
+        tc("TC-PASS-04")
+
+
+@pytest.mark.tc("TC-SKIP-05")
+@pytest.mark.skip
+def test_skipped():
+    pass
+
+
+class TestSetUpFails:
+    def setup_method(self):
+        assert False
+
+    @pytest.mark.tc("TC-FAIL-06")
+    def test_login(self):
+        pass
+
+
+class TestBodyAndCleanUpFail:
+    def teardown_method(self):
+        assert False
+
+    @pytest.mark.tc("TC-FAIL-07")
+    def test_login(self):
+        assert False
+
+
+@pytest.mark.slow
+@pytest.mark.tc("TC-PASS-08")
+def test_that_the_command_leaves_out():
+    pass
+
+
+@pytest.mark.tc("TC-PASS-09")
+def test_that_names_its_case_again():
+    tc("TC-PASS-09")
+    tc("TC_PASS_09")
+
+
+@pytest.mark.parametrize("name", ["a b", "a  b"])
+def test_blanks(name):
+    tc({"a b": "TC-PASS-10", "a  b": "TC-FAIL-11"}[name])
+    assert len(name) == 3
+"""
+
+
+def _without_links(code):
+    """The same tests, but they do not say which case they belong to."""
+    code = re.sub(r" *@pytest\.mark\.tc\(.*\)\n|tc\.Mark\(.*\)", "", code)
+    return re.sub(r"\btc\(.*\)", "pass", code).replace('"example.test', '_ "example.test')
+
+
+def _assert_every_link_finds_its_own_test(results, links):
+    tests, error = g._read_junit(str(results))
+    links = g.load_sidecar(links)
+    assert error is None
+    assert g._link_tests(links, tests) == []
+    # A second link for the same test would look like the link of another test with this name.
+    for (_, tc), times in Counter((link["test"], tc) for link in links for tc in link["tc_ids"]).items():
+        assert times <= sum(tc in test["tc_ids"] for test in tests), tc
+    unlinked = [test for test in tests if "unlinked" in test["classname"]]
+    assert 0 < len(unlinked) < len(tests)
+    for test in tests:
+        if test in unlinked:
+            assert test["tc_ids"] == [], test
+        else:
+            [tc] = set(test["tc_ids"])
+            assert test["status"] == {"FAIL": "失败", "SKIP": "跳过"}.get(tc.split("-")[1], "通过"), test
+
+
 def _skip_without(tool, found):
     if not found:
         assert not os.environ.get("CI"), f"{tool} is missing, and CI must not skip these tests"
@@ -3164,14 +3529,14 @@ class _GoProject(_Project):
     """A project with a real Go test, the real helper and the Go command of the Makefile page.
     Only the tool that turns the output of Go into JUnit XML is a stand-in."""
 
-    def __init__(self, root, layout="the unit is one module", tc=A):
+    def __init__(self, root, layout="the unit is one module", tc=A, go_mod="module example.test/shop"):
         _skip_without("Go", shutil.which("go"))
         super().__init__(root)
         self.configure(["go"])
         module, start = _GO_LAYOUTS[layout]
         code, prefix = (self.unit, "web/") if module == "." else (root / module, "")
         for file, text in {
-            root / module / "go.mod": "module example.test/shop\n\ngo 1.18\n",
+            root / module / "go.mod": f"{go_mod}\n\ngo 1.18\n",
             code / "testkit/tc/tc.go": (_REFERENCES / "tc_helpers/tc.go").read_text(encoding="utf-8"),
             code / "auth/login_test.go": _GO_TEST % (prefix, tc),
         }.items():
@@ -3183,8 +3548,15 @@ class _GoProject(_Project):
         command = re.search(r"^\| `go\.mod` \| `(.*?)` \|", page, re.M)[1].replace("\\|", "|")
         go_test = re.search(r"go test .* -v", command)[0]
         (self.unit / "run_tests.sh").write_text(command.replace(go_test, start(go_test)))
-        self._tool("go-junit-report", """awk '/^--- PASS/ { test = $3 } /^ok/ { package = $2 }
-END { printf "<testsuite><testcase classname=\\"%s\\" name=\\"%s\\"/></testsuite>", package, test }'""")
+        self._tool("go-junit-report", """awk 'BEGIN { print "<testsuite>" } END { print "</testsuite>" }
+/^ *--- / { test[++count] = $3; result[count] = $2 }
+/^(ok|FAIL)[ \t]+[^ \t]/ {
+  for (i = 1; i <= count; i++) {
+    tag = result[i] == "FAIL:" ? "<failure/>" : result[i] == "SKIP:" ? "<skipped/>" : ""
+    printf "<testcase classname=\\"%s\\" name=\\"%s\\">%s</testcase>\\n", $2, test[i], tag
+  }
+  count = 0
+}'""")
         self.env.update(GOFLAGS="", GOPROXY="off", GOTOOLCHAIN="local", GOWORK="",
                         TMPDIR=str(self.tmp), TC_SIDECAR_STRICT="1")
 
@@ -3201,7 +3573,8 @@ class _PythonProject(_Project):
         shutil.copy(_REFERENCES / "tc_helpers/tc.py", self.unit / "test")
         (self.unit / "run_tests.sh").write_text(
             "mkdir -p test/results && cd api && python -m pytest -p tc --junit-xml=../test/results/python.xml\n")
-        self.env.update(PYTHONPATH=str(self.unit / "test"), TC_SIDECAR_STRICT="1")
+        self.env.update(PYTHONPATH=str(self.unit / "test"), TC_SIDECAR_STRICT="1",
+                        PYTEST_CURRENT_TEST="")  # pytest sets it for the test that runs this one
 
 
 @pytest.mark.parametrize("layout", _GO_LAYOUTS)
@@ -3212,6 +3585,53 @@ def test_go_test_is_linked_to_its_case(layout, tmp_path):
         assert done.returncode == 0, done.stdout + done.stderr
         assert project.links() == {_LINKS: [A]}
         assert project.case_updates() == run
+
+
+@pytest.mark.parametrize("go_mod", [
+    'module "example.test/shop"', "module example.test/shop//web",
+    "// module old\nmodule ( // the shop\n\t// of web\n\texample.test/shop\n)",
+], ids=["quotes", "a comment after the path", "a block with comments"])
+def test_go_link_has_the_path_of_the_module(go_mod, tmp_path):
+    project = _GoProject(tmp_path, go_mod=go_mod)
+    done = project.sh("make test")
+    assert done.returncode == 0, done.stdout + done.stderr
+    [link] = g.load_sidecar(project.results / "tc-map.jsonl")
+    assert link["test"] == "example.test/shop/auth::TestLogin"
+
+
+@pytest.mark.parametrize("language, files, code", [
+    (_GoProject, ("auth.v2/login_test.go", "unlinked/login_test.go"), _GO_NAMES),
+    (_PythonProject, ("api/v1.2/test_names.py", "api/unlinked/test_unlinked.py"), _PYTHON_NAMES)])
+def test_every_link_finds_its_own_test(language, files, code, tmp_path):
+    project = language(tmp_path)
+    for file, text in zip(files, (code, _without_links(code))):
+        (project.unit / file).parent.mkdir()
+        (project.unit / file).write_text(text, encoding="utf-8")
+    command = project.unit / "run_tests.sh"
+    command.write_text(command.read_text().replace("-count=1", "-count=2"))  # Go runs each test twice
+    project.sh("make test", PYTEST_ADDOPTS="-m 'not slow'")
+    [results] = project.results.glob("*.xml")
+    _assert_every_link_finds_its_own_test(results, project.results / "tc-map.jsonl")
+
+
+@pytest.mark.parametrize("tool", ["pytest", "go", "vitest", "jest", "dart", "flutter", "playwright"])
+def test_every_link_finds_its_own_test_in_the_recorded_results(tool):
+    """CI does not have all of these tools, so real runs of them are kept in recorded_results."""
+    [results] = (_REFERENCES / "recorded_results").glob(f"{tool}-*.xml")
+    links = results.with_suffix(".jsonl")
+    assert links.exists() == (tool != "playwright")  # Playwright writes the IDs into its result file
+    _assert_every_link_finds_its_own_test(results, links)
+
+
+def test_rows_have_the_titles_that_vitest_gives_them():
+    """The second file has the same tests, but there Vitest itself fills in the titles."""
+    [results] = (_REFERENCES / "recorded_results").glob("vitest-*.xml")
+    titles = defaultdict(set)
+    for test in g._read_junit(str(results))[0]:
+        if "%" not in test["name"]:  # Vitest 5 writes "undefined" behind a title with %%
+            titles[test["classname"]].add(test["name"])
+    with_links, without_links = titles.values()
+    assert with_links == without_links
 
 
 @pytest.mark.parametrize("path, file", [
@@ -3273,6 +3693,63 @@ def test_go_test_outside_of_a_unit_says_that_it_is_not_linked(tmp_path):
     assert project.links() == {_LINKS: [A], "web/own/results/tc-map.jsonl": [A]}
 
 
+def test_go_test_says_that_it_is_not_linked_if_its_package_is_not_known(tmp_path):
+    project = _GoProject(tmp_path)
+    project.use_an_absolute_path()
+    assert project.sh("go test -c -o ../tmp/auth.test ./auth").returncode == 0
+    run = "cd ../tmp && ./auth.test -test.v"  # like a test program that was copied to another machine
+    strict = project.sh(run)
+    assert strict.returncode != 0 and "go.mod" in strict.stdout
+    lenient = project.sh(run, TC_SIDECAR_STRICT="")
+    assert lenient.returncode == 0 and "go.mod" in lenient.stdout
+    assert project.links() == {}
+
+
+@pytest.mark.parametrize("workers, worker, links", [
+    ([], "gw0", [A, B]), ([], "gw1", [B]),
+    (["popen//id=linux", "popen"], "linux", [A, B]), (["popen//id=linux", "popen"], "gw0", [B]),
+    (["popen", "id=linux//popen"], "gw0", [A, B]), (["popen", "id=linux//popen"], "linux", [B]),
+])
+def test_only_the_first_worker_of_pytest_xdist_links_the_markers(workers, worker, links, tmp_path):
+    """Every worker collects all tests, but runs only some of them."""
+    project = _PythonProject(tmp_path)
+    (project.unit / "api/conftest.py").write_text(
+        "def pytest_configure(config):\n"
+        f"    config.option.tx = {workers}\n    config.workerinput = {{'workerid': '{worker}'}}\n")
+    (project.unit / "api/test_login.py").write_text(
+        f"import pytest\nfrom tc import tc\n@pytest.mark.tc('{A}')\ndef test_login(): tc('{A}', '{B}')\n")
+    done = project.sh("make test")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert project.links() == {_LINKS: links}
+
+
+def test_python_test_that_one_program_runs_twice_has_a_link_for_each_run(tmp_path):
+    project = _PythonProject(tmp_path)
+    run = "assert main(['-p', 'tc', 'api']) == 0"
+    done = project.sh(f'python -c "from pytest import main; {run}; {run}"')
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert project.links() == {_LINKS: [A, A]}
+
+
+def test_python_run_that_only_lists_the_tests_writes_no_links(tmp_path):
+    project = _PythonProject(tmp_path)
+    (project.unit / "api/test_login.py").write_text(
+        f"import pytest\n@pytest.mark.tc('{A}')\ndef test_login(): pass\n")
+    done = project.sh("python -m pytest -p tc --collect-only api")
+    assert done.returncode == 0 and "test_login" in done.stdout, done.stdout + done.stderr
+    assert project.links() == {}
+
+
+def test_python_call_says_that_it_is_not_linked_if_no_test_is_running(tmp_path):
+    project = _PythonProject(tmp_path)
+    (project.unit / "api/test_login.py").write_text(f"from tc import tc\ntc('{A}')\ndef test_login(): pass\n")
+    for strict in ("1", ""):
+        done = project.sh("make test", TC_SIDECAR_STRICT=strict)
+        assert (done.returncode != 0) == bool(strict)
+        assert "no test is running" in done.stdout
+    assert project.links() == {}
+
+
 def test_pytest_outside_of_a_unit_writes_the_links_where_it_starts(tmp_path):
     project = _PythonProject(tmp_path / "shop")
     (project.unit / "test/.report-config.json").unlink()
@@ -3304,7 +3781,7 @@ class _SeveralStacks(_Project):
         template = re.sub(r"(?m)^(clean-results|test):.*\n(\t.*\n)*", "", self.makefile)
         (self.unit / "Makefile").write_text(template + targets, encoding="utf-8")
         for tool, tc, result in ("pytest", A, '"$last"'), ("go", B, "/dev/stdout"), ("npx", C, '"$last"'):
-            link = json.dumps({"test": tc, "tc_ids": [tc]})
+            link = json.dumps({"test": f"web::{tc}", "tc_ids": [tc]})
             self._tool(tool, f"""for option; do last="${{option#*=}}"; done
 echo '{link}' >> "${{TC_SIDECAR:-test/results/tc-map.jsonl}}"
 echo '<testsuite><testcase classname="web" name="{tc}"/></testsuite>' > {result}
