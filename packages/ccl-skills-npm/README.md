@@ -14,15 +14,15 @@ You describe the task as you normally would, and the agent picks the skill:
 - Ask for a feature, and `product-rd-workflow` takes it through requirements, risk checks, implementation and release.
 - Ask it to change code, and `worktree-isolation` first puts the work on its own branch.
 
-We gave Claude Code (Sonnet 5.6) the log of a failed CI run and asked what went wrong, six times with this package and six times without skills. With the package, six of six runs left a tested fix on a branch of its own; without skills, none did. Every run named the right cause on both sides, and the question didn't ask for a fix.
+We gave Claude Code (Sonnet 5.6) the log of a failed CI run and asked what went wrong, six times with these skills and hooks, built from `main` on 24 December 2026, and six times without skills. With them, six of six runs left a tested fix on a branch of its own; without skills, none did. Every run named the right cause on both sides, and the question didn't ask for a fix.
 
-The package took 6 to 17 minutes per run instead of up to 2, and cost $0.24–0.32 instead of $0.05–0.06. We tried four tasks in all; the other three showed no difference in quality, and the package cost about two to four times as much.
+With the skills, a run took 6 to 17 minutes instead of up to 2, and cost $0.24–0.32 instead of $0.05–0.06. We tried four tasks in all. The other three showed no difference in quality, and on those the skills cost about two to four times as much.
 
-In one week of work on a real product, reviews by another AI model reported at least one serious problem in 174 of 321 changes before they were merged. There is no version of that work without the skills to compare. [See the example and the real work](https://github.com/ccoalm/ccl-skills#see-the-difference), or [every run](https://github.com/ccoalm/ccl-skills/blob/main/docs/demo.md).
+In one week of work on a real product, reviews by another AI model, mostly Codex, reported at least one serious problem in 174 of 321 changes before they were merged. Of 60 such problems picked at random, 46 were fixed before the merge. The product is private, so you can't check these numbers, and there is no version of that work without the skills to compare. [See the example and the real work](https://github.com/ccoalm/ccl-skills#see-the-difference), or [all tasks and counts](https://github.com/ccoalm/ccl-skills/blob/main/docs/demo.md).
 
 The [skill catalog](https://github.com/ccoalm/ccl-skills/blob/main/docs/SKILLS.md) says when to use each skill, and when to use another one.
 
-**Before you install:** the hooks apply to every project of your user account, tasks take more time and tokens, and the agent may send a code change to another AI provider for review without asking you first. Read [what the full install changes](https://github.com/ccoalm/ccl-skills#what-the-full-install-changes).
+**Before you install:** the hooks apply to every project of your user account, tasks take more time and tokens, and the agent may send a code change to another AI provider for review without asking you first (Claude, Codex, Gemini, Grok, Kimi or OpenCode, whichever you have installed). Read [what the full install changes](https://github.com/ccoalm/ccl-skills#what-the-full-install-changes).
 
 To try one skill without this package, add it to a single project and name it in your first message, for example "Use the defect-diagnosis skill". [More about trying one skill](https://github.com/ccoalm/ccl-skills#try-one-skill).
 

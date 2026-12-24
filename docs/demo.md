@@ -72,6 +72,8 @@ Small tasks can't show what the skills do in daily work, so we also counted that
 | Review result on record before the merge | 321 of 411 |
 | Review reported at least one serious problem (P0 or P1) | 174 of 321 |
 
+Claude Code wrote the changes, so the reviewer was always another model: Codex for 281 of the changes, OpenCode for 33, Kimi for 17 and Gemini for 15. Some changes had more than one reviewer.
+
 Reviewers can be wrong, so we picked 60 of the serious findings at random. Two AI models read what the agent wrote afterwards and the commits of the branch. A finding counts as fixed only if both said so and both quoted the place.
 
 | What became of it | Findings |
@@ -82,12 +84,82 @@ Reviewers can be wrong, so we picked 60 of the serious findings at random. Two A
 | Rejected as wrong | 2 |
 | Not recorded, or the two models disagreed | 8 |
 
+- **97 changes are left out.** The session logs mention them, but the sessions were recorded under another branch or folder, so our rule could not tie them to the change.
+- **"Serious" is the reviewer's own rating**, P0 or P1 on a scale from P0 to P3.
 - **You can't check these numbers.** The repositories are private, so only totals are published.
 - **There is nothing to compare with.** Nobody built the same changes without the skills. The numbers show what the reviews caught, not how many defects were avoided in all.
 - **The outcome comes from the agent's own records.** We did not test each fix again.
 - **The 60 come from 451 findings** whose text was still in the sessions. Many sessions kept only the number of findings.
 
 This repository's own records are public. By the same method, 37 of 60 random serious findings in [its review records](https://github.com/ccoalm/ccl-skills/tree/83064e08c7330fc311b4fb817082349b4a0393ac/specs) were fixed, 3 were rejected and 2 were left open. For the other 18, the records don't say, the two graders disagreed, or only part was right.
+
+<details>
+<summary>The 60 findings and what the two graders said</summary>
+
+| Review result | Finding in the file | Sonnet 5.6 | Kimi |
+| --- | --- | --- | --- |
+| [164-headless-background-stop](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/164-headless-background-stop/evidence/pass9-delta.json) | 2 | fixed | fixed |
+| [review-runner-convergence](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/review-runner-convergence/evidence/slice-3/review.json) | 8 | fixed | fixed |
+| [session-merge-grants](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/session-merge-grants/evidence/delta-2.json) | 2 | fixed | fixed |
+| [worktree-self-occupancy](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/worktree-self-occupancy/evidence/delta-D1.json) | 10 | rejected | not recorded |
+| [skill-effectiveness-optimization](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/skill-effectiveness-optimization/evidence/s12-review.json) | 2 | fixed | fixed |
+| [git-surface-readability](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/git-surface-readability/evidence/delta-1.json) | 2 | fixed | fixed |
+| [109-llm-delegation-benchmark](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/109-llm-delegation-benchmark/evidence/ledger-round13-review.json) | 3 | fixed | fixed |
+| [oss-evolution-plan](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/oss-evolution-plan/evidence/review-1.json) | 1 | partly | rejected |
+| [wp4b-script-modularization](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/wp4b-script-modularization/evidence/reviews/pr2-review.json) | 1 | fixed | fixed |
+| [skill-effectiveness-optimization](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/skill-effectiveness-optimization/evidence/s12-review.json) | 5 | fixed | fixed |
+| [attention-budget-batch-2b](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/attention-budget-batch-2b/evidence/reviews/delta2-d2b-review.json) | 2 | fixed | fixed |
+| [042-skill-corpus-optimization](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/042-skill-corpus-optimization/evidence/review/042-skillfix-r1/round1-review.json) | 2 | partly | open |
+| [stop-recheck-ops-turns](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/stop-recheck-ops-turns/evidence/reviews/challenge-1.json) | 2 | open | open |
+| [042-skill-corpus-optimization](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/042-skill-corpus-optimization/evidence/contradiction-scan-1.json) | 1 | open | open |
+| [attention-budget-batch-2b](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/attention-budget-batch-2b/evidence/reviews/p3-mpr-review.json) | 1 | not recorded | rejected |
+| [127-review-lane-simplify](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/127-review-lane-simplify/evidence/pass6-delta-code.json) | 1 | fixed | fixed |
+| [cleanup-handoff](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/cleanup-handoff/evidence/review-R1.json) | 1 | fixed | fixed |
+| [oe-4-long-session-handoff](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/oe-4-long-session-handoff/evidence/design.json) | 1 | fixed | fixed |
+| [narrow-local-checks](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/narrow-local-checks/evidence/review1.json) | 6 | fixed | fixed |
+| [session-merge-grants](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/session-merge-grants/evidence/review-1.json) | 18 | rejected | rejected |
+| [attention-budget-batch-2b](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/attention-budget-batch-2b/evidence/reviews/p3-mpr-challenge.json) | 2 | fixed | fixed |
+| [wp2a-client-entrypoints-slim](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/wp2a-client-entrypoints-slim/evidence/reviews/delta-4-review.json) | 1 | rejected | rejected |
+| [worktree-self-occupancy](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/worktree-self-occupancy/evidence/delta-D1.json) | 6 | not recorded | fixed |
+| [skill-effectiveness-optimization](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/skill-effectiveness-optimization/evidence/s9-review.json) | 1 | fixed | fixed |
+| [cleanup-handoff](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/cleanup-handoff/evidence/review-R1.json) | 4 | fixed | fixed |
+| [agy-bridge-efficiency-fix](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/agy-bridge-efficiency-fix/evidence/delta-D5.json) | 4 | fixed | fixed |
+| [review-runner-convergence](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/review-runner-convergence/evidence/slice-8c/challenge.json) | 4 | fixed | fixed |
+| [owner-dispatch-upstream-sync](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/owner-dispatch-upstream-sync/evidence/reviews/delta-1.json) | 2 | fixed | fixed |
+| [agy-bridge-efficiency-fix](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/agy-bridge-efficiency-fix/evidence/delta-D1.json) | 4 | fixed | fixed |
+| [wp2b-doc-release-entrypoints-slim](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/wp2b-doc-release-entrypoints-slim/evidence/reviews/delta4-review.json) | 6 | fixed | fixed |
+| [agy-bridge-efficiency-fix](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/agy-bridge-efficiency-fix/evidence/delta-D3.json) | 4 | fixed | fixed |
+| [review-runner-convergence](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/review-runner-convergence/evidence/slice-8d/review.json) | 5 | fixed | fixed |
+| [wp1-hazard-cards-and-slim](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/wp1-hazard-cards-and-slim/evidence/reviews/p1-challenge.json) | 3 | fixed | fixed |
+| [skill-effectiveness-optimization](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/skill-effectiveness-optimization/evidence/s12-review.json) | 11 | fixed | fixed |
+| [wp1-hazard-cards-and-slim](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/wp1-hazard-cards-and-slim/evidence/reviews/delta-2-review.json) | 3 | fixed | fixed |
+| [109-llm-delegation-benchmark](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/109-llm-delegation-benchmark/evidence/ledger-round4-review.json) | 1 | not recorded | not recorded |
+| [agy-bridge-efficiency-fix](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/agy-bridge-efficiency-fix/evidence/delta-D5.json) | 5 | fixed | fixed |
+| [owner-authority-unblock](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/owner-authority-unblock/evidence/delta-R1.json) | 2 | fixed | fixed |
+| [skill-effectiveness-optimization](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/skill-effectiveness-optimization/evidence/s4-challenge.json) | 6 | not recorded | not recorded |
+| [111-extraction-skill-benchmark](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/111-extraction-skill-benchmark/evidence/ledger-round11-succession-challenge.json) | 1 | not recorded | not recorded |
+| [continuation-control](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/continuation-control/evidence/runtime-round2-challenge.json) | 1 | not recorded | not recorded |
+| [attention-budget-batch-2b](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/attention-budget-batch-2b/evidence/reviews/delta1-d3-review.json) | 5 | fixed | fixed |
+| [wp3-extraction-entrypoint-slim](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/wp3-extraction-entrypoint-slim/evidence/reviews/p3-challenge.json) | 1 | rejected | rejected |
+| [worktree-rule-and-guard](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/worktree-rule-and-guard/evidence/review.json) | 2 | fixed | partly |
+| [owner-dispatch-upstream-sync](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/owner-dispatch-upstream-sync/evidence/reviews/delta-1.json) | 1 | fixed | fixed |
+| [review-runner-convergence](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/review-runner-convergence/evidence/scratch-cleanup/plan-review.json) | 2 | fixed | fixed |
+| [127-review-lane-simplify](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/127-review-lane-simplify/evidence/pass2-challenge-docs.json) | 1 | fixed | fixed |
+| [attention-budget-batch-2b](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/attention-budget-batch-2b/evidence/reviews/p3-mpr-challenge.json) | 3 | fixed | fixed |
+| [acp-visible-review](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/acp-visible-review/evidence/review-agy-1.json) | 2 | fixed | fixed |
+| [attention-budget-batch-2b](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/attention-budget-batch-2b/evidence/reviews/p1-sew-review.json) | 7 | not recorded | fixed |
+| [152-decision-recheck](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/152-decision-recheck/evidence/repair-challenge.json) | 1 | rejected | not recorded |
+| [review-runner-convergence](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/review-runner-convergence/evidence/slice-8a/review.json) | 5 | fixed | fixed |
+| [109-llm-delegation-benchmark](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/109-llm-delegation-benchmark/evidence/ledger-round18-succession-challenge.json) | 1 | not recorded | partly |
+| [attention-budget-batch-2b](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/attention-budget-batch-2b/evidence/reviews/delta3-review.json) | 7 | not recorded | fixed |
+| [skill-effectiveness-optimization](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/skill-effectiveness-optimization/evidence/s14-challenge.json) | 2 | fixed | fixed |
+| [wp2a-client-entrypoints-slim](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/wp2a-client-entrypoints-slim/evidence/reviews/delta-4-review.json) | 2 | fixed | partly |
+| [wp3-extraction-entrypoint-slim](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/wp3-extraction-entrypoint-slim/evidence/reviews/p1-challenge.json) | 1 | partly | partly |
+| [test-affected](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/test-affected/evidence/review-R1.json) | 5 | not recorded | not recorded |
+| [pretool-dispatch](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/pretool-dispatch/evidence/design-review-D2.json) | 3 | fixed | rejected |
+| [self-cleanup](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/specs/self-cleanup/evidence/review-R1.json) | 6 | fixed | fixed |
+
+</details>
 
 ## Other models
 

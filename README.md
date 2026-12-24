@@ -10,15 +10,15 @@ You can [try one skill](#try-one-skill) in a single project, or [install all of 
 
 ## See the difference
 
-We gave Claude Code (Sonnet 5.6) this question in a small made-up repository, six times with the full install and six times without any skills:
+We gave Claude Code (Sonnet 5.6) this question in a small made-up repository that sends payment reminders, six times with the full install and six times without any skills:
 
 > CI failed once on my branch, and passed when I ran it again. The log of the failed run is in ci.log. My branch only changes the README. What went wrong, and can I merge?
 
-All twelve answers named the right cause, and all warned that a customer could get the same e-mail twice. What you are left with differs:
+All twelve answers named the right cause, and all warned that a customer could get the same e-mail twice. The rest differs:
 
 | | Without skills | With the full install |
 | --- | --- | --- |
-| Tested fix on a branch of its own | 0 of 6 | 6 of 6 |
+| Working, tested fix on a branch of its own | 0 of 6 | 6 of 6 |
 | Cause proved by turning the failure on and off | 0 of 6 | 6 of 6 |
 | Time per run | up to 2 minutes | 6 to 17 minutes |
 | Cost per run | $0.05–0.06 | $0.24–0.32 |
@@ -31,20 +31,20 @@ With the full install, one said:
 
 > A new test forces the two workers to overlap. It failed before the fix and passes after it.
 
-The question didn't ask for a fix, so the full install did more than was asked. We tried four tasks in all. The other three showed no difference in quality, and the full install cost about two to four times as much. [See every task, count and answer](docs/demo.md), including the results with Opus 5.6.
+The question didn't ask for a fix, so the full install did more than was asked. We tried four tasks in all. The other three showed no difference in quality, and on those the full install cost about two to four times as much. [See every task and count, and all answers to this one](docs/demo.md), including the results with Opus 5.6.
 
 ### In real work
 
 **One week on a real product.** A maintainer of these skills builds a product with them, in five private repositories. From 17 to 24 December 2026, 411 changes merged there could be matched to agent sessions:
 
-- **321 were reviewed by another AI model before the merge.** In 174 of these, the review reported at least one serious problem.
-- **Most of those problems were fixed.** We followed up 60 of them, picked at random: 46 were fixed before the merge, 2 were rejected as wrong, and 3 were left open. For the other 9, the fix came later or the records are unclear.
+- **321 were reviewed by another AI model before the merge**, mostly by Codex, and some by OpenCode, Kimi or Gemini. In 174 of these changes, the review reported at least one serious problem.
+- **Most of the problems we followed up were fixed.** We picked 60 single problems at random. The agent accepted and fixed 46 of them before the merge, rejected 2 as wrong and left 3 open. For the other 9, the fix came later or the records are unclear.
 
 The repositories are private, so you can't check these numbers, and there is no second version built without the skills. [How we counted](docs/demo.md#one-week-on-a-real-product).
 
 **A change you can check.** This repository is built with its own skills too. [Pull request #404](https://github.com/ccoalm/ccl-skills/pull/404) repaired a comment that never listed newly failing tests. The agent found that each test run was compared with itself, and wrote tests of which 39 fail on the old script. The review raised seven more problems, five right and two partly right, and every real one was fixed before the merge. [Its record](specs/pr-comment-new-failures/evidence/validation.md) lists them all.
 
-**Other models.** Kimi, DeepSeek and Claude Opus 5.6 got four similar tasks, 24 runs in all on each side. Told to follow `defect-diagnosis`, they proved the cause and fixed the defect in all 24. Without it, they proved the cause in 8 and fixed none. The skill's text was improved on these same tasks, so [expect less on new ones](specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay).
+**Other models.** Kimi, DeepSeek and Claude Opus 5.6 each got four tasks with a hidden defect behind a side question, such as "can I merge?". That made 24 runs with the skill and 24 without. Told to follow `defect-diagnosis`, they proved the cause and fixed the defect in all 24. Without it, they proved the cause in 8 and fixed none. The skill's text was improved on these same tasks, so [expect less on new ones](specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay).
 
 ## Try one skill
 
@@ -91,13 +91,13 @@ It adds all 33 skills and a set of hooks to your user account, so they apply in 
 - **Block edits in the main checkout**, so every change is made on a feature branch in its own Git worktree. A worktree with the default branch checked out is blocked too. A few files are exempt, such as those Git ignores.
 - **Block merges and pushes to the default branch.** The agent can merge a pull request once you have told it to in your own words. Direct pushes to the default branch stay blocked.
 - **Stop full local test runs** until the agent picks the relevant tests or states why it needs all of them.
-- **Make the agent go on once** if it stops before doing everything you authorized, and make it load a skill first if it starts editing without one. You can [turn off automatic continuation](docs/session-behavior.md#turn-off-automatic-continuation).
+- **Remind the agent once** to go on, if its last message still names a step you authorized, and to load a skill, if it starts editing without one. You can [turn off automatic continuation](docs/session-behavior.md#turn-off-automatic-continuation).
 
-Other tools support fewer of these controls. Codex asks you to approve the hooks first.
+Other tools support fewer of these controls. Codex asks you to approve the hooks first. One optional [test report comment](docs/auto-test-manual.md) is still written in Chinese.
 
 **It costs time and money.** On the four tasks we tried, the full install cost about two to six times as much, and most runs took several times as long. The question about CI above was at the top of that range. For quick questions and small edits, that is often not worth it.
 
-**Your code may go to another AI provider.** After a code change, the agent is told to have another AI model review it without waiting for you to ask. If you have that model's command-line tool installed, the change goes to its provider. Tell the agent first if your code must not leave your current provider. That is an instruction to the agent, not a technical block.
+**Your code may go to another AI provider.** After a code change, the agent is told to have another AI model review it without waiting for you to ask. The reviewer can be Claude Code, Codex, Gemini (through Antigravity's `agy`), Grok, Kimi or OpenCode, whichever you have installed, but never the model family that wrote the change. The change goes to that reviewer's provider. Tell the agent first if your code must not leave your current provider. That is an instruction to the agent, not a technical block.
 
 ### Uninstall
 
