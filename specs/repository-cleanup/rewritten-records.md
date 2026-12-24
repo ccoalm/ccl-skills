@@ -4,7 +4,7 @@
 
 Anyone who follows a link into `specs/`, `eval/` or an old page in `docs/` can read in plain English what was decided, why, and how it turned out. Nothing that serves as evidence changes.
 
-This is the second half of the work on old records. The first half removes the `specs/` folders that nothing refers to and has its own pull request.
+This is the second half of the work on old records. The first half removes the `specs/` folders that nothing uses and has its own pull request.
 
 ## Decision
 
@@ -29,6 +29,7 @@ Each group is one pull request, which shows the exact files. No file is in two g
 | Checks and CI | npm distribution (011) and the records on CI and the repository checks between 019 and 046 |
 | Evaluation | Scripts and notes in `eval/`, and records between 023 and 125 on evaluations and on comparisons with other projects |
 | Skill effectiveness | Evidence pages of the effectiveness work and the slimming of entry files |
+| Folders kept on second look | Records that the first half was going to remove, until its review showed that they hold an accepted risk, an open question or a decision that is written down nowhere else |
 | Sessions and authorization | Records on when agents may stop, ask or merge, and on how they write commits and pull requests |
 
 `specs/skill-effectiveness-optimization/plan.md` and the `s15-*` files next to its evidence belong to an open pull request and are left until that is merged.
