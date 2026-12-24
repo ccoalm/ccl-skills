@@ -1,15 +1,17 @@
-# 验证记录
+# Checks and reviews
 
-## 本地检查
+## Local checks
 
-- `make test-affected`：第一次有一套失败，即 `hooks/test_skill_loading.py` 的 `test_command_directory_from_the_host_decides_relative_targets`。本机临时目录的上层多了一个空的 `.git` 目录，用例因此把临时目录当成项目；在未改动的 main 上同样失败。换临时目录后这一套 86 个用例通过，失败后没跑到的步骤逐条补跑通过。
-- `npm --prefix packages/ccl-skills-npm test`：534 项通过。`npm --prefix packages/ccl-skills-npm run test:pack` 通过。
+- `make test-affected`: one suite failed on the first run, in the test `test_command_directory_from_the_host_decides_relative_targets` of `hooks/test_skill_loading.py`. An empty `.git` directory above the machine's temporary directory made the test treat the temporary directory as part of a project; unchanged `main` fails the same way. With another temporary directory, all 86 tests of the suite pass. The steps of `make test-affected` that came after the failure were then run one by one and pass.
+- `npm --prefix packages/ccl-skills-npm test`: 534 passed. `npm --prefix packages/ccl-skills-npm run test:pack` passed.
 
-## 评审
+## Reviews
 
-- 第一轮评审（Kimi，`review-kimi.json`，评审提交 `7a564947`）：1 条 P3，不采纳。它指出在 `gh help pr merge` 的参数里用反引号再执行一次合并时，不会提醒清理。反引号里的合并命令本来就都不识别，`gh pr merge --help` 和 `echo` 后面也一样；后果只是少一次提醒。用分号或 `&&` 接在后面的真实合并仍能识别。
-- 挑战评审（Kimi，`challenge-kimi.json`，评审提交 `7a564947`）：2 条 P2，都已修，新测试在修之前失败、修之后通过。
-  - 分支和目标互相合并过时有两个分叉点，目标上别人的评审结果会被算作这个分支的，让没评审的 hook 改动通过。现在与目标分支完全相同的文件不计入。
-  - `glab --hostname help mr merge 7` 是真实合并，却被当成看帮助。现在只有紧跟在命令名后的 `help` 才算。
-- 增量复查（Kimi，`delta-kimi.json`，评审提交 `b65001a4`）：1 条 P2，已修。文档里的本地命令先算好分叉点再传入，在有两个分叉点的历史里仍会放行，而 CI 传目标分支的最新提交会拒绝。脚本已能自己找分叉点，`AGENTS.md` 和 `specs/oss-evolution-plan/plan.md` 的命令改为直接传目标分支。
-- 文档改动的复查（Kimi，`delta-docs-kimi.json`，评审提交 `3cd9ea21`）：通过，没有发现。
+Kimi did all four. The challenge is a second review that tries to break the change; the incremental review covers only the fixes made after it.
+
+- **Review** (`review-kimi.json`, commit `7a564947`): 1 P3, not adopted. If backticks inside the arguments of `gh help pr merge` run another merge, no cleanup reminder appears. A merge inside backticks has never been recognized, not after `gh pr merge --help` or `echo` either, and the only effect is one missing reminder. A real merge that follows after a semicolon or `&&` is still recognized.
+- **Challenge** (`challenge-kimi.json`, commit `7a564947`): 2 P2, both fixed. Their new tests fail before the fix and pass after it.
+  - When the branch and the target have both merged each other, there are two fork points (merge bases), and someone else's review results on the target counted for this branch, so an unreviewed hook change could pass. Files that are identical on the target branch, review results included, no longer count as this branch's.
+  - `glab --hostname help mr merge 7` is a real merge but was mistaken for a request for help. Now `help` counts only directly after `gh` or `glab`.
+- **Incremental review** (`delta-kimi.json`, commit `b65001a4`): 1 P2, fixed. The documented local command computed the fork point first and passed it in, which still let the case with two fork points through, while CI passes the tip of the target branch and refuses it. The script finds the fork point itself, so the commands in `AGENTS.md` and `specs/oss-evolution-plan/plan.md` now pass the target branch.
+- **Review of the document changes** (`delta-docs-kimi.json`, commit `3cd9ea21`): passed, no findings.

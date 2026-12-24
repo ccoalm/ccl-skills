@@ -1,107 +1,107 @@
-# Agent Research Broker 架构可行性方案
+# Agent Research Broker: is the architecture feasible?
 
-状态：`final architecture feasibility — implementation not authorized; Phase 0 gate not satisfied`
+Status: `final architecture feasibility — implementation not authorized; Phase 0 gate not satisfied`
 
-本文定义 Codex、Claude、ChatGPT 等 Host 通过第三方 MCP、CLI 或浏览器入口发起任务，再由 Broker 调用 Codex CLI、Claude CLI、模型 API 或受控浏览器 Worker 完成调研的可行架构。它不包含 DSH 借鉴分析，也不授权实现、发布或生产写入。
+This document describes an architecture in which a host such as Codex, Claude or ChatGPT starts a research task through a third-party MCP, a CLI or a browser entry point. A broker then runs the task with Codex CLI, Claude CLI, a model API or a controlled browser worker. It does not authorize implementation, release or writes to production.
 
-## 1. 结论
+## 1. Conclusion
 
-方案可行。稳定边界不是“一个 Agent 直接控制另一个客户端”，而是：
+It is feasible. No agent controls another client directly. The stable boundary is this division of roles:
 
-- MCP/CLI/浏览器插件只负责接入。
-- Agent Research Broker 负责身份、授权、任务、状态、执行限制、证据与恢复。
-- Worker adapter 调用 Codex CLI、Claude CLI、Service 托管模型 API，或可选的受控浏览器 Worker。
-- Worker 自述不是完成证据；Broker 必须独立回读来源或外部状态。
-- 本地用户 CLI 的账单归用户管理；只有 Service 托管 API 进入 Broker 费用管控。
+- MCP, the CLI and the browser plugin are only entry points.
+- The Agent Research Broker is responsible for identity, authorization, tasks, state, execution limits, evidence and recovery.
+- Worker adapters call Codex CLI, Claude CLI, a model API that the service hosts, or an optional controlled browser worker.
+- A worker's own report does not prove that a task is done. The broker must read the source or the external state back itself.
+- Users pay for their own local CLIs. Only model APIs hosted by the service fall under the broker's cost control.
 
-推荐 MVP：先完成本地只读闭环，再开放远程 MCP；浏览器 Worker 保持可选，不自动化个人 ChatGPT/Claude 网页会话。
+Recommended MVP: get a local, read-only flow working from end to end first, then open remote MCP. The browser worker stays optional, and personal ChatGPT or Claude web sessions are not automated.
 
-## 2. 总体架构
+## 2. Architecture
 
 ```mermaid
 flowchart LR
-    U[用户] --> LC[Codex / Claude Code / Claude Desktop]
+    U[User] --> LC[Codex / Claude Code / Claude Desktop]
     U --> WC[Claude Web / ChatGPT Web]
-    U --> OC[其它客户端]
-    LC --> LM[本地 MCP / CLI]
-    LC --> RM[远程 MCP]
+    U --> OC[Other clients]
+    LC --> LM[Local MCP / CLI]
+    LC --> RM[Remote MCP]
     WC --> RM
-    OC -. 无原生 MCP .-> PI[浏览器入口插件]
+    OC -. no native MCP .-> PI[Browser entry plugin]
     PI --> RM
     LM --> B[Agent Research Broker]
     RM --> B
-    B --> P[身份与策略]
-    B --> S[任务状态]
-    B --> E[证据签发]
+    B --> P[Identity and policy]
+    B --> S[Task state]
+    B --> E[Evidence issuer]
     B --> A[Worker adapters]
     A --> C[Codex CLI]
     A --> CL[Claude CLI]
     A --> API[Service Model API]
-    A -. 可选 .-> BW[浏览器 Worker]
-    C --> R[结构化结果]
+    A -. optional .-> BW[Browser worker]
+    C --> R[Structured result]
     CL --> R
     API --> R
     BW --> R
     R --> E --> S
 ```
 
-MCP 负责接入，Broker 负责调度。网页端及浏览器插件不能直接调用用户电脑上的 CLI 或进程；所有本地进程和供应商调用只接受 Broker 向独立 Worker 身份签发的执行授权。
+A web page or browser plugin cannot directly call a CLI or process on the user's computer. Every local process and vendor call accepts only an execution grant that the broker issued to a separate worker identity.
 
-## 3. 发起端与接入方式
+## 3. Where tasks start
 
-| 发起端 | 接入方式 | 边界 |
+| Client | How it connects | Limits |
 | --- | --- | --- |
-| Codex / Claude Code | 本地 MCP 或 CLI | 直接访问本机 Broker |
-| Claude Desktop | 本地或远程 MCP | 本地资源走本地 MCP，跨设备走远程 MCP |
-| Claude 网页端 | 远程 MCP Connector | Broker 必须提供 HTTPS 与 OAuth |
-| ChatGPT 网页/客户端 | 远程 MCP App | 受账号、工作区、管理员策略和目标客户端能力约束；发布前实测 |
-| 无原生 MCP 的客户端 | 浏览器插件或独立 CLI | 只适配入口；`PLUGIN_INGRESS` 无执行权限，必须经 Broker 调度 |
+| Codex / Claude Code | Local MCP or CLI | Talks to the broker on the same machine |
+| Claude Desktop | Local or remote MCP | Local MCP for local resources, remote MCP across devices |
+| Claude on the web | Remote MCP connector | The broker must offer HTTPS and OAuth |
+| ChatGPT on the web or as an app | Remote MCP app | Depends on the account, workspace, administrator policy and what the client supports; test it before release |
+| Client without native MCP | Browser plugin or separate CLI | Entry only. `PLUGIN_INGRESS` has no permission to execute and must go through the broker |
 
-浏览器入口与浏览器 Worker 是两个身份域：
+The browser entry and the browser worker are two separate identity domains:
 
-- `PLUGIN_INGRESS` 只能提交和查询任务，不能取得 Worker lease 或 `execution_grant`。
-- Phase 4 Native Host 如需执行任务，必须以单独注册的 Worker 身份运行。
-- Worker 注册只能由受管控的 Worker 管理流程发起；入口域凭据不能注册、批准或换取 Worker 身份。
+- `PLUGIN_INGRESS` can only submit and query tasks. It cannot get a worker lease or an `execution_grant`.
+- If the Phase 4 native host is to run tasks, it must run under a worker identity registered separately.
+- Only the controlled worker management process can register a worker. Credentials from the entry domain cannot register, approve or be exchanged for a worker identity.
 
-## 4. Worker 与计费模式
+## 4. Workers and who pays
 
-| 模式 | 计费归属 | Broker 责任 |
+| Mode | Who pays | What the broker does |
 | --- | --- | --- |
-| `USER_CLI` | 用户账号或订阅 | 不预留、不扣减、不承诺费用上限；只控制递归、并发、超时和取消 |
-| `MANAGED_API` | Service 托管凭据 | 调用前校验配额并预留最大暴露；按认证且去重的用量结算 |
+| `USER_CLI` | The user's account or subscription | Reserves nothing, deducts nothing and promises no cost cap. It limits only recursion, concurrency, timeouts and cancellation |
+| `MANAGED_API` | Credentials hosted by the service | Checks the quota and reserves the maximum exposure before a call, then settles on authenticated, deduplicated usage, such as the vendor's bill (§8). The plan does not say how usage is authenticated |
 
-`MANAGED_API` 必须满足：
+`MANAGED_API` must satisfy these rules:
 
-- adapter 能根据模型价格与硬请求上限计算最大暴露。
-- 最大暴露是预留时冻结的全部 fan-out 分支逐项上限之和；执行中新增或扩大分支必须先以 CAS 成功追加预留，再允许派发。并发分支竞争同一余量时，只有 CAS 成功者可执行，其余拒绝或重新申请预留。
-- 无配额、无法计算最大暴露或无法验证用量时禁止派发。
-- root 未取得 lease 即因派发失败、adapter 停用或 lease 截止而进入 `FAILED`/`CANCELLED` 时，按零用量释放全部预留。
-- 已取得 lease 的任务进入任一终态时，有认证用量则按实际结算，否则按最大暴露结算。
-- 后到账单只能幂等向下冲正，不能增加已结算金额或改变任务终态。
-- 账单超过计算上限时记录 `BILLING_INVARIANT_BREACH`、停用 adapter 并进入人工处置，不能静默扩大租户额度。
+- The adapter can calculate the maximum exposure from the model price and a hard request limit.
+- The maximum exposure is the sum of the limits of all fan-out branches, frozen when the reservation is made. To add or enlarge a branch during execution, first extend the reservation with a successful compare-and-swap (CAS). When branches compete for the same remaining budget, only the one whose CAS succeeds may run; the others are refused or apply for a new reservation.
+- With no quota, no calculable maximum exposure or no way to verify usage, dispatch is forbidden.
+- If a root task enters `FAILED` or `CANCELLED` before it gets a lease, because dispatch failed, the adapter was disabled or the lease deadline passed, the whole reservation is released as zero usage.
+- When a task that had a lease reaches any final state, it is settled on authenticated usage, or on the maximum exposure if there is none.
+- A bill that arrives later can only correct the amount downwards, and applying the same bill twice changes nothing. It cannot raise a settled amount or change the final state.
+- If a bill exceeds the calculated limit, record `BILLING_INVARIANT_BREACH`, disable the adapter and hand the case to a person. The tenant's quota must not be raised silently to cover it.
 
-## 5. 统一任务协议
+## 5. Task protocol
 
-Broker 暴露四个异步工具：
+The broker offers four asynchronous tools:
 
-- `task.start(TaskEnvelope, idempotency_key)`：创建或复用唯一 root，返回 `task_id`。
-- `task.status(task_id)`：返回授权后的进度、阶段、执行限制、适用的托管预算和恢复状态。
-- `task.cancel(task_id)`：请求取消；接受请求不等于已停止。
-- `task.result(task_id)`：仅终态可读，返回 `ResultEnvelope` 与 Broker 证据。
+- `task.start(TaskEnvelope, idempotency_key)` creates or reuses one root task and returns its `task_id`.
+- `task.status(task_id)` returns, after an authorization check, the progress, phase, execution limits, any managed budget and the recovery state.
+- `task.cancel(task_id)` asks for cancellation. An accepted request does not mean the task has stopped.
+- `task.result(task_id)` can be read only in a final state. It returns the `ResultEnvelope` and the broker's evidence.
 
-幂等规则：
+Idempotency:
 
-1. key 绑定已认证用户与租户。
-2. Broker 计算规范化请求摘要。
-3. 同 key、同摘要返回原 `task_id`；同 key、不同摘要返回 `IDEMPOTENCY_CONFLICT`。
-4. 一个数据库事务写入幂等记录、root、可选的托管 API 预留和 outbox event。
-5. 幂等 dispatcher 在提交后只发布一个包含 `attempt_id` 与 `generation` 的 Worker job。
+1. The key is bound to the authenticated user and tenant.
+2. The broker computes a digest of the normalized request.
+3. The same key with the same digest returns the original `task_id`. The same key with a different digest returns `IDEMPOTENCY_CONFLICT`.
+4. One database transaction writes the idempotency record, the root task, any managed API reservation and the outbox event.
+5. After the commit, an idempotent dispatcher publishes exactly one worker job with its `attempt_id` and `generation`.
 
-所有以 `task_id` 为键的 `task.status`、`task.cancel` 和 `task.result` 请求，都必须按 root 记录中的已认证用户与租户做归属校验。跨用户或跨租户访问统一返回 `NOT_FOUND`，不能泄露任务是否存在，也不能读取、取消或获取其证据。
+Every `task.status`, `task.cancel` and `task.result` request must be checked against the authenticated user and tenant in the root record. Access from another user or tenant always returns `NOT_FOUND`. It must not reveal whether the task exists, and it cannot read or cancel the task or get its evidence.
 
-关闭聊天、切换授权客户端或 Broker 重启都不能丢失任务，也不能要求用户重新描述目标。
+Closing the chat, switching to another authorized client or restarting the broker must not lose the task or make the user describe the goal again.
 
-## 6. 执行授权与证据
+## 6. Execution grants and evidence
 
 ```mermaid
 sequenceDiagram
@@ -112,164 +112,177 @@ sequenceDiagram
     participant W as Worker
     participant E as Evidence Issuer
     H->>I: task.start(TaskEnvelope, idempotency_key)
-    I->>B: 已认证请求
-    B->>P: 身份、执行限制、计费模式
+    I->>B: authenticated request
+    B->>P: identity, execution limits, billing mode
     P-->>B: allow / reject
-    B->>B: key + 请求摘要原子去重
+    B->>B: deduplicate atomically by key + request digest
     B-->>H: task_id
     B-->>W: queued job + attempt/generation
     W->>B: acquire_lease(attempt, generation)
-    B->>B: 校验 fence + CAS QUEUED→RUNNING
+    B->>B: check fence + CAS QUEUED→RUNNING
     B-->>W: execution_grant / reject
-    W->>W: 验证 grant 后调用 CLI / API
+    W->>W: verify the grant, then call the CLI / API
     W-->>B: worker_claim
-    B->>E: 独立回读来源和状态
+    B->>E: read source and state back independently
     E-->>B: broker_evidence
-    B->>B: 持久化终态与结果
+    B->>B: persist the final state and result
     H->>B: task.status / task.result
     B-->>H: ResultEnvelope
 ```
 
-Worker 在首次本地进程启动或供应商调用前，必须取得绑定已认证用户与租户、root、attempt、generation、Worker 身份与有效期的短期 `execution_grant`。启动器和 API adapter 拒绝入口身份以及缺失、过期或不匹配的 grant。
+Before its first local process or vendor call, a worker must get a short-lived `execution_grant`. The grant is bound to the authenticated user and tenant, the root task, the attempt, the generation, the worker identity and a validity period. The launcher and the API adapters refuse entry identities and any grant that is missing, expired or does not match.
 
-本地启动器不是信任根。Broker 只接受能匹配其已签发 grant 记录的 `worker_claim`、执行事件和回调；未申请 grant 就执行、重放旧 grant 或绕过启动器的结果一律拒绝并记录为未授权/孤儿事件，不能改变终态或结算。
+The local launcher is not a root of trust. The broker accepts a `worker_claim`, execution event or callback only if it matches a grant that the broker issued. Results from running without a grant, replaying an old one or bypassing the launcher are refused and recorded as unauthorized or orphan events. They cannot change the final state or the settlement.
 
-Worker 只能提交 `worker_claim`、原始事件和产物候选。Evidence Issuer 只能从 Worker 无写权限的来源，或具备独立签名/证明的外部状态回读并签发 `broker_evidence`；Worker 写入的本地文件、页面或回读目标不能自行证明其 claim。缺少独立证据进入 `EVIDENCE_INCOMPLETE`，不能报告成功。
+A worker can submit only a `worker_claim`, raw events and candidate artifacts. The evidence issuer signs `broker_evidence` only after reading back from a source that the worker cannot write to, or from external state with its own signature or proof. The plan does not name that source for each kind of worker. A local file, page or read-back target that the worker wrote cannot prove the worker's claim. Without independent evidence the task becomes `EVIDENCE_INCOMPLETE` and must not be reported as a success.
 
-## 7. 状态机与结果可读性
+## 7. States and what the result returns
 
 ```mermaid
 stateDiagram-v2
     [*] --> QUEUED
     QUEUED --> RUNNING
     QUEUED --> CANCELLED
-    QUEUED --> FAILED: 派发失败或 lease 截止
+    QUEUED --> FAILED: dispatch failed or lease deadline passed
     RUNNING --> SUCCEEDED
     RUNNING --> FAILED
     RUNNING --> EVIDENCE_INCOMPLETE
     RUNNING --> CANCEL_REQUESTED
-    RUNNING --> UNKNOWN_FINALITY: lease 过期且无终态报告
+    RUNNING --> UNKNOWN_FINALITY: lease expired with no final report
     CANCEL_REQUESTED --> CANCELLED
-    CANCEL_REQUESTED --> UNKNOWN_FINALITY: lease 或取消截止期到期仍无终态报告
-    UNKNOWN_FINALITY --> RESOLVED_CANCELLED: 独立证据证实已取消
-    UNKNOWN_FINALITY --> RESOLVED_SUCCEEDED: 独立证据证实成功
-    UNKNOWN_FINALITY --> RESOLVED_FAILED: 独立证据证实失败
-    UNKNOWN_FINALITY --> RESOLVED_FAILED_UNVERIFIED: 截止期仍无证据
+    CANCEL_REQUESTED --> UNKNOWN_FINALITY: lease or cancel deadline passed with no final report
+    UNKNOWN_FINALITY --> RESOLVED_CANCELLED: independent evidence of cancellation
+    UNKNOWN_FINALITY --> RESOLVED_SUCCEEDED: independent evidence of success
+    UNKNOWN_FINALITY --> RESOLVED_FAILED: independent evidence of failure
+    UNKNOWN_FINALITY --> RESOLVED_FAILED_UNVERIFIED: no evidence by the deadline
 ```
 
-| 状态类别 | 状态 | `task.result` |
+| Kind | States | `task.result` |
 | --- | --- | --- |
-| 非终态 | `QUEUED`、`RUNNING`、`CANCEL_REQUESTED`、`UNKNOWN_FINALITY` | 返回 `NOT_TERMINAL`；客户端继续调用 `task.status` |
-| 成功终态 | `SUCCEEDED`、`RESOLVED_SUCCEEDED` | 返回成功结果与 Broker 证据 |
-| 非成功终态 | `FAILED`、`EVIDENCE_INCOMPLETE`、`CANCELLED`、`RESOLVED_CANCELLED`、`RESOLVED_FAILED`、`RESOLVED_FAILED_UNVERIFIED` | 返回终态、原因和已有证据，不返回成功结果 |
+| Not final | `QUEUED`, `RUNNING`, `CANCEL_REQUESTED`, `UNKNOWN_FINALITY` | Returns `NOT_TERMINAL`; the client keeps calling `task.status` |
+| Final, success | `SUCCEEDED`, `RESOLVED_SUCCEEDED` | Returns the result and the broker's evidence |
+| Final, no success | `FAILED`, `EVIDENCE_INCOMPLETE`, `CANCELLED`, `RESOLVED_CANCELLED`, `RESOLVED_FAILED`, `RESOLVED_FAILED_UNVERIFIED` | Returns the state, the reason and any evidence, but no successful result |
 
-取消规则：
+Cancellation:
 
-- lease 前取消：原子写入 `CANCELLED` 与 attempt/generation fence；已发布 job 无法取得 grant；`MANAGED_API` 按零用量释放全部预留。
-- lease 后证实停止：进入 `CANCELLED`；托管用量采用统一终态结算。
-- lease 后无法证实停止：进入 `UNKNOWN_FINALITY`，禁止自动重试。
-- `CANCEL_REQUESTED` 必须持久化取消截止期；lease 或取消截止期到期仍无终态报告时，由 sweep/status CAS 进入 `UNKNOWN_FINALITY`。
-- 在 `UNKNOWN_FINALITY` 中重复取消：只追加审计并幂等返回当前状态；不能改为 `CANCELLED`、不能将最大暴露降为零。
-- 只有 Evidence Issuer 的独立证据可进入三个已验证的 `RESOLVED_*` 终态；Worker claim 不能触发。
+- Before a lease: write `CANCELLED` and the attempt/generation fence atomically. A job already published can no longer get a grant, and `MANAGED_API` releases the whole reservation as zero usage.
+- After a lease, when the stop is confirmed: enter `CANCELLED`, and settle managed usage by the rule for final states.
+- After a lease, when the stop cannot be confirmed: enter `UNKNOWN_FINALITY`. Automatic retry is forbidden.
+- `CANCEL_REQUESTED` must persist a cancel deadline. If the lease or that deadline passes with no final report, the sweep or a status call moves the task to `UNKNOWN_FINALITY` with a CAS.
+- Cancelling again in `UNKNOWN_FINALITY` only adds an audit entry and returns the current state. It cannot change the state to `CANCELLED` or lower the maximum exposure to zero.
+- Only independent evidence from the evidence issuer leads to the three verified `RESOLVED_*` states. A worker's claim cannot.
 
-## 8. 终态收敛与 fencing
+## 8. How a task always reaches a final state
 
-`UNKNOWN_FINALITY` 必须带持久化 `finality_deadline`、durable sweep entry 与可续租 Reconciler lease。终态转换不依赖某个 Reconciler 实例存活：
+`UNKNOWN_FINALITY` must carry a persisted `finality_deadline`, a durable sweep entry and a renewable reconciler lease. Reaching a final state does not depend on any one reconciler staying alive:
 
-- durable sweep、`task.status` 读取或任一 Broker 实例都可以 CAS 执行到期转换。
-- Reconciler lease 过期必须重新入队。
-- 截止仍无证据时进入 `RESOLVED_FAILED_UNVERIFIED` 并释放执行锁。
-- `USER_CLI` 不产生 Broker 费用动作；`MANAGED_API` 使用统一终态结算。
+- The durable sweep, a `task.status` read or any broker instance can move an overdue task on with a CAS.
+- When a reconciler lease expires, the reconciliation work must be queued again; the task itself does not run again.
+- If there is still no evidence at the deadline, the task becomes `RESOLVED_FAILED_UNVERIFIED` and its execution lock is released.
+- `USER_CLI` causes no cost action in the broker. `MANAGED_API` is settled by the rule for final states.
 
-每个 Worker claim、执行结果和执行回调必须携带 root、attempt 与 generation。Broker 只接受当前、未 fenced、状态兼容的 generation；不匹配、已 fenced 或已终态的执行事件全部记录为孤儿事件，不能修改任务终态或结算。
+Every worker claim, execution result and callback must carry the root, attempt and generation. The broker accepts only a generation that is current, not fenced and compatible with the state. All others are recorded as orphan events and cannot change the final state or the settlement.
 
-结果面和计费面对账相互隔离。认证且去重的供应商账单可以向下冲正费用，但不能把失败或取消任务恢复为成功。
+Reconciling results and reconciling bills are separate. An authenticated, deduplicated vendor bill can lower the cost, but it cannot turn a failed or cancelled task into a success.
 
-## 9. 实施阶段
+## 9. Phases
 
 ```mermaid
 flowchart LR
-    P0[Phase 0<br/>协议与失败探针] --> P1[Phase 1<br/>Codex + Claude CLI]
-    P1 --> P2[Phase 2<br/>远程 MCP 发起端]
+    P0[Phase 0<br/>Protocol and failure probes] --> P1[Phase 1<br/>Codex + Claude CLI]
+    P1 --> P2[Phase 2<br/>Remote MCP clients]
     P2 --> P3[Phase 3<br/>Service Model API]
-    P3 -. 可选 .-> P4[Phase 4<br/>浏览器 Worker]
+    P3 -. optional .-> P4[Phase 4<br/>Browser worker]
 ```
 
-| 阶段 | 交付 | 本阶段新增 gate / artifact | 单人粗估 |
+| Phase | Delivers | New gate / artifact | Rough estimate for one person |
 | --- | --- | --- | --- |
-| Phase 0 | 协议、幂等、计费模式、状态机、Reconciler、具名失败探针 | `arb-phase0-gate` / `arb-phase0-probes.json` | 3–5 天 |
-| Phase 1 | 本地 MCP/CLI，Codex/Claude CLI Worker | `arb-phase1-gate` / `arb-phase1-probes.json` | 1.5–2.5 周 |
-| Phase 2 | 远程 MCP、OAuth、异步任务 API、Claude/ChatGPT 网页发起 | `arb-phase2-gate` / `arb-phase2-probes.json` | 1–2 周 |
-| Phase 3 | Service 托管模型 API Worker、并发、限流、成本控制 | `arb-phase3-gate` / `arb-phase3-probes.json` | 3–5 天 |
-| Phase 4 | 浏览器扩展、Native Host、人工监督 Worker | `arb-phase4-gate` / `arb-phase4-probes.json` | 1–2 周，可选 |
+| Phase 0 | Protocol, idempotency, billing modes, state machine, reconciler, named failure probes | `arb-phase0-gate` / `arb-phase0-probes.json` | 3–5 days |
+| Phase 1 | Local MCP/CLI, Codex and Claude CLI workers | `arb-phase1-gate` / `arb-phase1-probes.json` | 1.5–2.5 weeks |
+| Phase 2 | Remote MCP, OAuth, asynchronous task API, tasks started from Claude and ChatGPT on the web | `arb-phase2-gate` / `arb-phase2-probes.json` | 1–2 weeks |
+| Phase 3 | Worker for the hosted model API, concurrency, rate limits, cost control | `arb-phase3-gate` / `arb-phase3-probes.json` | 3–5 days |
+| Phase 4 | Browser extension, native host, worker under human supervision | `arb-phase4-gate` / `arb-phase4-probes.json` | 1–2 weeks, optional |
 
-阶段必须顺序推进。Phase 1–4 全部被 Phase 0 gate 阻断；Phase N 开始前还必须先定义本阶段具名探针、让本阶段 gate 产出绑定候选的 artifact，并通过 Phase 0…N−1 的全部 gate，不能以空 gate 集合或仅复用 Phase 0 artifact 跳过。所有 `arb-phaseN-probes.json` 都继承 §10 的不可变 CI run、构建来源、摘要核对和从 run 回读/重跑要求，并记录 `implementer_identity` 与 `adjudicator_identity`；二者相交时 gate 必须失败。Phase 1–4 同样必须由非实现者的独立 Reviewer 或非实现者的人工风险负责人确认；实现者不能以任何角色自我裁决。
+The phases must run in order:
 
-## 10. Phase 0 具名失败探针
+- The Phase 0 gate blocks Phases 1 to 4.
+- Before Phase N starts, its own named probes must be defined, its gate must produce an artifact bound to the candidate, and all gates of Phases 0…N−1 must have passed. An empty gate or a reused Phase 0 artifact does not count.
+- Every `arb-phaseN-probes.json` follows the rules in §10: an immutable CI run, the build origin, a digest check, and reading back from the run or rerunning it. It also records `implementer_identity` and `adjudicator_identity`. If the two overlap, the gate must fail.
+- Phases 1 to 4 must also be confirmed by an independent reviewer or a human risk owner who did not implement them. The implementer cannot judge their own work in any role.
 
-| 探针 | 故障注入 | 必须观察到 |
+## 10. Phase 0 failure probes
+
+| Probe | Injected failure | What must be observed |
 | --- | --- | --- |
-| `P0-IDEMPOTENCY-01` | 事务提交成功后让首次响应超时，再用同 key 重试 | 一个 root、一个 job；托管 API 仅一次预留 |
-| `P0-IDEMPOTENCY-02` | 不同用户和租户复用同一 key | 各自创建独立 root；不返回他方 `task_id`，也不泄露冲突 |
-| `P0-AUTHZ-01` | 外部用户和外部租户用有效 `task_id` 调用 status/cancel/result，并对照不存在的 id | 均返回不可区分的 `NOT_FOUND`；无状态变化、结果或证据泄露 |
-| `P0-GRANT-01` | `PLUGIN_INGRESS` 请求 lease/grant，或尝试注册、批准、换取 Worker 身份 | 全部拒绝，无 Worker 身份、本地进程或供应商调用 |
-| `P0-GRANT-02` | 注册 Worker 分别提交缺失、过期，以及与用户、租户、root、attempt 或 generation 不匹配的 grant | 全部拒绝，无本地进程或供应商调用 |
-| `P0-GRANT-03` | Worker 不申请 grant 就直接执行并提交 claim/event | Broker 拒绝并持久化未授权/孤儿事件；终态与结算不变 |
-| `P0-QUEUE-01` | 注入派发失败，或让 job 在截止前始终未取得 lease | 进入 `FAILED` 并 fence job；无 grant，托管 API 按零用量释放全部预留 |
-| `P0-CANCEL-01` | outbox 已发布、Worker 取 lease 前取消 | `CANCELLED`；job 无 grant；托管 API 结算为零 |
-| `P0-CANCEL-02` | `UNKNOWN_FINALITY` 中重复取消 | 状态和最大暴露不降为零；停止证据或截止规则继续生效 |
-| `P0-FINALITY-01` | 杀死 Reconciler 并推进到截止时间 | sweep/status 完成 CAS 终态、释放执行锁并结算最大暴露 |
-| `P0-FINALITY-02` | 分别注入独立成功、失败、取消证据和仅 Worker claim | Evidence Issuer 产生三个对应终态；claim 单独不能转换 |
-| `P0-FINALITY-03` | 已取得 lease 的 Worker 在 `RUNNING` 中失联，分别覆盖有、无待处理取消请求 | lease 或取消截止期后进入 `UNKNOWN_FINALITY`；随后由证据或最终截止规则收敛并完成统一结算 |
-| `P0-ORPHAN-01` | 向 fenced、非当前和已终态 generation 注入执行结果 | 全部形成持久化孤儿审计事件，终态与结算不被结果面改写 |
-| `P0-SETTLE-01` | 覆盖 lease 后各类终态，再注入较低、重复、超上限账单，以及串行/并发超出冻结预留的 fan-out 分支 | 无认证用量时按最大暴露；较低账单仅向下冲正，重复不重扣，超上限停用 adapter 并持久化 breach；并发竞争仅 CAS 成功分支可派发 |
-| `P0-EVIDENCE-01` | Worker 伪造自己可写的回读目标，并声称成功 | Evidence Issuer 拒绝签发成功证据；任务进入非成功终态 |
-| `P0-HOP-01` | Worker 身份调用 `task.start` 创建递归 root，或提交 `max_hops>1` | 请求被拒绝，不创建 root、job 或费用预留 |
-| `P0-REDACT-01` | 在输入、Worker 输出、页面、产物、回读和证据中注入合成密钥 | 持久化前与 `task.result` 返回前均完成过滤，原文不出现在存储、日志或响应中 |
+| `P0-IDEMPOTENCY-01` | The transaction commits, the first response times out, and the same key is retried | One root and one job; the managed API reserves once |
+| `P0-IDEMPOTENCY-02` | Different users and tenants reuse one key | Each gets its own root. Neither is given the other's `task_id` or learns that the key was reused |
+| `P0-AUTHZ-01` | Another user and another tenant call status/cancel/result with a valid `task_id`, compared with an id that does not exist | All return the same `NOT_FOUND`; no state change and no leak of result or evidence |
+| `P0-GRANT-01` | `PLUGIN_INGRESS` asks for a lease or grant, or tries to register, approve or obtain a worker identity | All refused; no worker identity, local process or vendor call |
+| `P0-GRANT-02` | A registered worker submits a missing grant, an expired one, and ones that do not match the user, tenant, root, attempt or generation | All refused; no local process or vendor call |
+| `P0-GRANT-03` | A worker runs without asking for a grant and submits a claim or event | The broker refuses and persists an unauthorized/orphan event; final state and settlement unchanged |
+| `P0-QUEUE-01` | Dispatch fails, or a job never gets a lease before the deadline | `FAILED`, and the job is fenced; no grant; the managed API releases the whole reservation as zero usage |
+| `P0-CANCEL-01` | Cancel after the outbox event is published and before the worker gets a lease | `CANCELLED`; the job gets no grant; the managed API settles at zero |
+| `P0-CANCEL-02` | Cancel repeatedly in `UNKNOWN_FINALITY` | The state does not become `CANCELLED` and the maximum exposure does not drop to zero; the rules on stop evidence and the deadline still apply |
+| `P0-FINALITY-01` | Kill the reconciler and move past the deadline | The sweep or a status call makes the final CAS, releases the execution lock and settles the maximum exposure |
+| `P0-FINALITY-02` | Inject independent evidence of success, failure and cancellation, and a worker claim alone | The evidence issuer produces the three matching final states; a claim alone changes nothing |
+| `P0-FINALITY-03` | A worker with a lease disappears in `RUNNING`, with and without a pending cancel request | After the lease or cancel deadline the task enters `UNKNOWN_FINALITY`, then reaches a final state through evidence or the last deadline and is settled |
+| `P0-ORPHAN-01` | Inject results into a generation that is fenced, not current, or already final | Each leaves a persisted orphan audit event; results do not change the final state or settlement |
+| `P0-SETTLE-01` | Cover every final state after a lease, then inject lower, duplicate and over-limit bills, and fan-out branches that exceed the frozen reservation in sequence and in parallel | Without authenticated usage, the maximum exposure is charged. A lower bill only corrects downwards, a duplicate is not charged again, and an over-limit bill disables the adapter and persists the breach. Of competing branches, only the one whose CAS succeeds is dispatched |
+| `P0-EVIDENCE-01` | A worker forges a read-back target that it can write, and claims success | The evidence issuer refuses to sign; the task ends in a final state without success |
+| `P0-HOP-01` | A worker identity calls `task.start` to create a recursive root, or submits `max_hops>1` | Refused; no root, job or cost reservation |
+| `P0-REDACT-01` | Inject synthetic secrets into input, worker output, pages, artifacts, read-backs and evidence | They are filtered before anything is persisted and before `task.result` returns; the original text is in no store, log or response |
 
-CI job `arb-phase0-gate` 必须生成不可手写替代的 `arb-phase0-probes.json`：记录不可变 CI run id、候选 SHA、构建来源、`implementer_identity`、`adjudicator_identity`、全部探针结果、证据引用与摘要。独立裁决者必须从 CI run 读取或重跑产物并核对摘要，不能只检查仓库中的同名文件；两种身份相交时 gate 直接失败。仅当同一候选全部通过，且由非实现者的独立 Reviewer 或非实现者的人工风险负责人确认后，Phase 0 gate 才通过；实现者不能以任何角色自我裁决。
+The CI job `arb-phase0-gate` must generate `arb-phase0-probes.json`; a hand-written file cannot replace it. The file records the immutable CI run id, the candidate SHA, the build origin, `implementer_identity`, `adjudicator_identity`, all probe results, references to the evidence, and digests. An independent adjudicator must read the artifact from the CI run or rerun it, and check the digests; looking at a file of the same name in the repository is not enough. If the two identities overlap, the gate fails.
 
-当前没有实现或 probe artifact，因此这些是可执行验收合同，不是通过证据。
+The Phase 0 gate passes only when every probe passes on the same candidate and an independent reviewer or human risk owner who did not implement it has confirmed this. The implementer cannot judge their own work in any role.
 
-## 11. 安全与非目标
+No implementation or probe artifact exists yet. The probes above are an acceptance contract, not evidence that anything passed.
 
-硬边界：
+## 11. Security and non-goals
 
-- 远程入口必须使用 HTTPS 与 OAuth；Broker 绑定用户、租户、客户端和 `task_id`，不信任 Host 自报身份。
-- Host 与 Worker 身份分离；调用方只能降低 root 的深度、attempt、并发和超时上限。
-- 输入、页面、输出、产物、回读和证据在持久化与返回前统一过滤。
-- MVP 只读、单用户/本地优先，不支持无人值守 CI。
-- 未来写入型 Worker 需要单独的动作授权、补偿与人工决策策略。
+Hard limits:
 
-本方案不做：
+- The remote entry must use HTTPS and OAuth. The broker binds the user, tenant, client and `task_id`, and does not trust an identity that a host reports about itself.
+- Host and worker identities are separate. Whoever calls `task.start` can only lower the root's limits on depth, attempts, concurrency and timeouts.
+- Input, pages, output, artifacts, read-backs and evidence are filtered before they are persisted and before they are returned.
+- The MVP is read-only, for one user, local first, and does not support unattended CI.
+- A future worker that writes needs its own policy for authorizing actions, compensating for them and leaving decisions to a person.
 
-- 不实现 Broker、MCP server、adapter、浏览器扩展或 Phase 0 probes。
-- 不自动化个人 ChatGPT/Claude 网页登录态。
-- 不允许 Worker 继续递归创建 root；默认 `max_hops=1`，多模型比较由 Broker 并列 fan-out。
-- 不授权写入、发送、购买、生产变更、发布或部署。
+This plan does not:
 
-## 12. 评审与证据状态
+- implement the broker, an MCP server, an adapter, a browser extension or the Phase 0 probes;
+- automate a personal ChatGPT or Claude web login;
+- let a worker create further root tasks. The default is `max_hops=1`, a worker that submits a higher value is refused (`P0-HOP-01`), and the broker compares models by fanning out in parallel;
+- authorize writing, sending, buying, production changes, releases or deployments.
 
-本轮风险标签：`docs-only`、`api-contract`、`permission-access`、`write-finality`、`ai-output`、`external-integration`、`security-review`。
+## 12. Review and evidence
 
-独立 review/challenge 的处置映射：
+Risk tags: `docs-only`, `api-contract`, `permission-access`, `write-finality`, `ai-output`, `external-integration`, `security-review`.
 
-| ID | 已发现的失败类 | 当前约束与可证伪证据 |
+An independent review and a challenge (a second review that tries to break the plan) found these failure classes:
+
+| ID | Failure class | Where the plan now handles it, and the probes that could show it does not |
 | --- | --- | --- |
-| `ARB-F01` | 超时重试、跨租户 key/task 泄露 | §5；`P0-IDEMPOTENCY-01/02`、`P0-AUTHZ-01` |
-| `ARB-F02` | 入口、Worker 或本地启动器绕过授权 | §3、§6；`P0-GRANT-01/02/03` |
-| `ARB-F03` | queue、运行中失联、取消等待或 Reconciler 崩溃导致永久非终态 | §7–§8；`P0-QUEUE-01`、`P0-FINALITY-01/03` |
-| `ARB-F04` | 取消、重复取消、孤儿 generation 改写终态或结算 | §7–§8；`P0-CANCEL-01/02`、`P0-ORPHAN-01` |
-| `ARB-F05` | 用户 CLI 与托管 API 费用责任混淆，或 fan-out 突破预留 | §4；`P0-SETTLE-01` |
-| `ARB-F06` | Worker claim、自写回读目标或缺证据被当成成功 | §6–§7；`P0-FINALITY-02`、`P0-EVIDENCE-01` |
-| `ARB-F07` | 递归 root、敏感信息或浏览器边界失控 | §3、§11；`P0-HOP-01`、`P0-REDACT-01` |
-| `ARB-F08` | 空 gate、伪造 artifact 或实现者自我裁决 | §9–§10；逐阶段 gate/artifact、CI run provenance 与非实现者裁决 |
+| `ARB-F01` | Retry after a timeout; keys or tasks leaking across tenants | §5; `P0-IDEMPOTENCY-01/02`, `P0-AUTHZ-01` |
+| `ARB-F02` | The entry, a worker or the local launcher bypasses authorization | §3, §6; `P0-GRANT-01/02/03` |
+| `ARB-F03` | A queue, a lost worker, a pending cancel or a crashed reconciler leaves a task without a final state | §7–§8; `P0-QUEUE-01`, `P0-FINALITY-01/03` |
+| `ARB-F04` | A cancel, a repeated cancel or an orphan generation rewrites the final state or settlement | §7–§8; `P0-CANCEL-01/02`, `P0-ORPHAN-01` |
+| `ARB-F05` | Costs of user CLIs and hosted APIs are mixed up, or fan-out exceeds the reservation | §4; `P0-SETTLE-01` |
+| `ARB-F06` | A worker claim, a self-written read-back target or missing evidence is taken for success | §6–§7; `P0-FINALITY-02`, `P0-EVIDENCE-01` |
+| `ARB-F07` | Recursive roots, sensitive data or the browser boundary get out of control | §3, §11; `P0-HOP-01`, `P0-REDACT-01` |
+| `ARB-F08` | An empty gate, a forged artifact or an implementer judging their own work | §9–§10; a gate and artifact per phase, CI run provenance, and an adjudicator who is not the implementer |
 
-提交前评审证据命名为 `arb-spec-review.json`，必须由受管控的 review job 原样产出并保存在不可变任务 artifact 中，至少绑定 CI run id、构建来源、`review_chain_id`、`candidate_sha256`、`packet_sha256`、`implementer_identity`、`reviewer_identity` 和 `status`。非实现者 Reviewer 必须从该 run 读取或重跑并核对摘要；两种身份相交或仅存在仓库内同名文件时不得通过。评审 prompt 与结果必须显式覆盖 `ARB-F01`…`ARB-F08` 的处置映射；完成报告必须引用该 artifact 与候选 SHA。只有同候选 `status=passed` 且无对应 finding 时才记为已处置，手写摘要不能替代原始结果。
+Review evidence before a commit is named `arb-spec-review.json`:
 
-本次变更是 `not-applicable: docs-only`：只新增架构可行性方案，不改变技能、脚本、插件、运行时或发布行为。
+- A controlled review job must produce it, and it must be kept unchanged in an immutable task artifact.
+- It binds at least the CI run id, build origin, `review_chain_id` (the review and challenge of one candidate), `candidate_sha256`, `packet_sha256` (the material sent to the reviewer), `implementer_identity`, `reviewer_identity` and `status`.
+- A reviewer who is not the implementer must read it from that run or rerun it, and check the digests. If the identities overlap, or only a file of the same name in the repository exists, the review does not pass.
+- The review prompt and result must explicitly cover how `ARB-F01` to `ARB-F08` are handled, and the completion report must cite the artifact and the candidate SHA.
+- A class counts as handled only when the same candidate has `status=passed` and no finding for it. A hand-written summary cannot replace the original result.
 
-## 13. 官方依据
+This change is `not-applicable: docs-only`. It adds a feasibility document and changes no skill, script, plugin, runtime or release behavior.
+
+## 13. Official sources
 
 - [OpenAI Codex MCP](https://developers.openai.com/codex/mcp)
 - [OpenAI Codex non-interactive mode](https://developers.openai.com/codex/noninteractive)
@@ -279,4 +292,4 @@ CI job `arb-phase0-gate` 必须生成不可手写替代的 `arb-phase0-probes.js
 - [Anthropic remote MCP connectors](https://support.anthropic.com/en/articles/11175166-about-custom-integrations-using-remote-mcp)
 - [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 
-资料核验日期：2026-08-16。
+Checked on 2026-08-16.

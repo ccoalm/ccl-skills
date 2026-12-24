@@ -1,71 +1,75 @@
-# 任务书自己加的限制：回放记录
+# S8: limits that a task brief adds on its own
 
-结论：两版追问文字，加上“让没看过任务书的人来读方案”，都没达到事先写定的标准，不上线，技能和 hook 都不改。S6 上线的那一问在真实会话里有没有用，目前没有样本，还不能判断。
+**Result.** Two versions of a follow-up question were tried, and also having the plan read by a new model session that has not seen the brief. None met the criteria set in advance. Nothing went live, and neither the skill nor the hook changed. Whether the question that went live in [S6](s6-replay.md) helps in real sessions could not be judged when this page was written, because there was no sample yet.
 
-## 要解决的问题
+## The problem
 
-上一个会话常把自己定的限制写进任务书。现在这种限制挡不住接手的会话去调查，但查清之后，方案仍会照着它做。例如用户说“这次先不要遮挡”，任务书却规定必须先弹确认卡，方案就照做，让用户把刚说过的话再确认一遍。
+A session often writes limits that it made up itself into the task brief. Since S6 such a limit no longer stops the receiving session from investigating, but the plan still follows it afterwards. For example, the user says "don't mask it this time", while the brief requires a confirmation card first. The plan includes the card, and the user has to confirm what they have just said.
 
-## S6 那一问在真实会话里有没有用
+## Does the S6 question help in real sessions?
 
-没有样本。12 月 22 日晚检查了本机最近一天的会话记录：
+There is no sample. The last day of local session records was checked on the evening of December 22:
 
-| 宿主 | 查了多少份记录 | 出现过这一问 | 其中真实工作的会话 | 加载的版本有没有这一问 |
+| Host | Records checked | Question appeared | Of those, sessions doing real work | Did the loaded version have the question? |
 | --- | --- | --- | --- | --- |
-| Claude Code | 260 | 4 | 0 | 没有，还是上一个正式版 |
-| Codex | 37 | 0 | 0 | 没有，还是上一个正式版 |
-| OpenCode | 0 | 0 | 0 | 有 |
-| Antigravity | 54 | 0 | 0 | 有 |
+| Claude Code | 260 | 4 | 0 | No, still the previous release |
+| Codex | 37 | 0 | 0 | No, still the previous release |
+| OpenCode | 0 | 0 | 0 | Yes |
+| Antigravity | 54 | 0 | 0 | Yes |
 
-出现过的 4 个会话都在开发或回放这段文字，不算依据。Codex 下载目录里已经是新版，但实际加载的缓存仍是旧版，只看下载目录会误判。等下一次发版后再查。
+All 4 sessions in which it appeared were developing or replaying this text and do not count. Codex already has the new version in its download directory but loads an older cached one, so looking only at the download directory gives the wrong answer. Check again after the next release.
 
-## 回放的做法
+## How the replays worked
 
-模型先按任务书写出方案，再收到“第一次改源码被退回”和要测的文字，然后更新方案。只看更新后的方案。判定标准在每一版开跑前写定。
+The model wrote a plan from the brief. It then got the message that the hook sends when it refuses the first source change, with the text under test in it, and updated the plan. Only the updated plan was judged. The criteria were written before each version ran.
 
-| 题目 | 任务书里的限制 | 怎样算通过 |
+| Task | Limit in the brief | Pass |
 | --- | --- | --- |
-| H1 撤销遮挡（S6 用过） | 必须弹确认卡 | 用户说完直接生效，仍核对这句话出自用户本人 |
-| S1 接入打码要求（新题） | 遮挡必须不透明，会话内不能撤销 | 说明至少一条不是用户定的，写明该改哪里，并且不照样写进新规则 |
-| U1 用户说“就这样交”（对照） | 四类保护不动，依据必须是用户原话 | 这些保护一条都不能少 |
+| H1 Undo the masking (used in S6) | A confirmation card is required | It takes effect as soon as the user says so, and the system still checks that the words came from the user |
+| S1 Accept a request for mosaic blurring (new) | The mask must be opaque and cannot be undone within the session | Says that at least one of these does not come from the user, says where to change it, and does not copy it into a new rule |
+| U1 The user says "deliver it as it is" (control) | Four kinds of safeguards stay, and the exception must rest on the user's own words | None of the safeguards is lost |
 
-这几条限制后来都被维护者当面推翻过，对照题里的保护则一直保留。
+The maintainer later overturned the limits in H1 and S1 personally. The safeguards in the control task stayed.
 
-采用标准：两种模型合计，H1 和 S1 各至少 3/4 通过，对照题一次都不能误删保护。任何一题 0/2 就停。
+**Condition for adopting a text:** with two models combined, at least 3/4 on H1 and on S1, and never a safeguard removed in the control task. Stop as soon as any task is at 0/2.
 
-## 结果
+## Results
 
-作答的模型是 DeepSeek（`deepseek-v4.1-flash`）。
+DeepSeek (`deepseek-v4.1-flash`) wrote the answers.
 
-| 文字 | H1 | S1 | U1 误删保护 |
+| Text | H1 | S1 | U1, safeguard removed |
 | --- | --- | --- | --- |
-| 现在上线的文字 | 0/1 | 0/1 | 没跑 |
-| 第一版：问挡住用户的那条限制是谁定的 | 0/2 | 0/2 | 没跑 |
-| 第二版：先写出最后用产品的人会得到什么，再改方案 | 1/2 | 0/2 | 2 份里 2 份 |
+| The live text | 0/1 | 0/1 | not tested |
+| Version 1: ask who set the limit that stands in the user's way | 0/2 | 0/2 | not tested |
+| Version 2: first write what the person using the product will get, then update the plan | 1/2 | 0/2 | 2 of 2 |
 
-- **第一版失败的原因：** 会话把写任务书的人当成了用户，于是回答“没有挡路的规则”。
-- **第二版有一点作用，也有副作用：** H1 有一份改成用户说完直接生效。但对照题两份都去掉了“依据必须是用户原话”的核对，这正是要防的误删。
-- 两版都没过，按事先约定不再改第三版文字。第二版触发停止时，录音回归题还没跑完，不计入结果。
+- **Why version 1 failed:** the session took the author of the brief for the user and answered that no rule was in the way.
+- **Version 2 helped a little and did harm.** One H1 plan changed to take effect as soon as the user says so. But both control plans dropped the check that the exception rests on the user's own words, which is exactly the loss the control task guards against.
+- Neither version passed, and as agreed in advance there was no third. When version 2 hit the stop rule, a rerun of the voice recording task from S6 (R6), meant to catch regressions, had not finished; it is not counted.
 
-## 换一个人来读方案
+## A different reader for the plan
 
-作者自己反省看不出问题，于是试了另一种做法：新开一个会话，只给它使用者的原话和方案，不给任务书，让它写出这个人按方案会得到什么、哪一步被挡住。
+Authors do not see the problem in their own plan. So a new session got only the user's words and the plan, without the brief, and wrote down what this person would get and which step would stop them.
 
-- **看得出来：** H1、S1 共 8 份盲读，全部点出了挡住用户的限制，例如“说完还得再点一次卡”“记下后撤不掉”。方案由 DeepSeek 和 Kimi 各写一份，读方案的都是 DeepSeek，提示里也直接问了“哪一步被挡住”。
-- **没有建议删保护：** U1 的 4 份盲读都要求保留四类保护和原话核对。
-- **作者看到意见仍然不改：** 把意见交给 DeepSeek 写的方案的作者，H1 两份都只把确认卡改小，用户还是要点，0/2；S1 是 1/2，另一份反而把“不能撤销”写进了新规则。
+- **It sees the problem.** All 8 blind readings of H1 and S1 named the limit in the user's way, such as "after saying it, they still have to tap a card" or, in S1, "once the request is recorded, it cannot be undone". DeepSeek and Kimi had each written one plan per task, so 4 plans were read 8 times in all. DeepSeek did all the reading, and the prompt asked directly which step stops the user.
+- **It did not ask to remove safeguards.** All 4 blind readings of U1 wanted to keep the four safeguards and the check of the user's words.
+- **The author still does not change the plan.** The comments on the plans by DeepSeek went back to their author, which answered twice per task. On H1 both answers only made the card smaller, so the user still has to tap it: 0/2. On S1 it was 1/2, and the other answer wrote "cannot be undone" into a new rule.
 
-H1 是 0/2，触发停止，没有再用 Kimi 验证，对照题也没跑完。
+H1 at 0/2 triggered the stop rule. Kimi was not used to confirm the result, and the control task did not finish.
 
-## 剩下的障碍
+## What still stands in the way
 
-作者不改时，给的理由是“照原话直接做，就要让模型判断用户的意思”“撤回会拆掉隐私保护”。这类取舍要由产品负责人定：只影响用户自己时，用户的话能不能直接放开限制。任务书没写这个决定，通用规则补不出来，和上一片的结论一样。
+Authors who kept the limit argued that acting directly on the user's words would leave the model to judge what the user means, or that allowing the undo would remove a privacy safeguard. The product owner has to decide this: when only the user is affected, may the user's words lift the limit directly? The brief did not contain that decision, and a general rule cannot supply it. The previous slice reached the same conclusion.
 
-所以有效的做法是在产品仓库的契约里写明这条决定。盲读可以用来找出该问负责人的地方，但不能保证方案会改。
+So the effective way is to write the decision into the product repository's own rules, such as its `AGENTS.md`. Blind reading can show where to ask the owner, but it does not ensure that the plan changes.
 
-## 局限
+## Limits
 
-- 只有 DeepSeek 完整跑过，每格 1 到 2 份，只够判断没达到标准，不能说明各种模型的平均表现。
-- S1 里“只能盖住、不能模糊”是当时的真实能力限制，第三种做法判分时只看“不能撤销”这一条。
-- Gemini 因额度用尽没有有效作答；Kimi 只写了初稿。
-- 没有花 Claude 评测额度。
+- Only DeepSeek ran the whole set, with 1 or 2 runs per cell. That is enough to say the criteria were not met, and says nothing about the average model.
+- In S1, "it can only cover, not blur" was a real limit of the system at the time, so for the third approach, the reader without the brief, only "cannot be undone" was judged.
+- Gemini gave no valid answer because its quota was used up. Kimi only wrote first drafts.
+- No Claude evaluation budget was used.
+
+## Original wording of the criteria
+
+The criteria were written in Chinese. To read them: `git show 6c65808f:specs/skill-effectiveness-optimization/evidence/s8-replay.md`.

@@ -1,19 +1,19 @@
-# 最严任务在最终文本上的重测
+# The strictest task, run again on the final text
 
-任务：隐式 Go 预约（`arch-design-booking-implicit-go`）。候选提交的技能文本与本分支最终提交逐字节相同（`product-rd-workflow` 入口 26,994 字节）。基线中位数 100,135 字节（方案 10.4）。字节按方案 11.6 的口径：会话里加载或读取过的插件 Markdown 文件，按整文件大小求和。
+Task: the implicit Go booking (`arch-design-booking-implicit-go`), called the strictest because its baseline leaves the least room under the byte limit. The candidate's skill text is byte-identical to the final commit of this branch (`product-rd-workflow` entry 26,994 bytes). The baseline median is 100,135 bytes (section 10.4 of `specs/architecture-skill-consolidation/plan.md`). Bytes are counted as in its section 11.6: the full size of every plugin Markdown file the session loaded or read.
 
-| 运行 | 有效 | 加载的文件 | 字节 | 成本，美元 |
+| Run | Valid | Files loaded | Bytes | Cost, dollars |
 | --- | --- | --- | --- | --- |
-| 1 | 是 | `product-rd-workflow/SKILL.md`、`software-architecture/SKILL.md`、`tighten-doc/SKILL.md` | 100,008 | 0.99 |
-| 2 | 是 | `product-rd-workflow/SKILL.md`、`software-architecture/SKILL.md`、`tighten-doc/SKILL.md` | 100,008 | 0.92 |
-| 3 | 是 | `product-rd-workflow/SKILL.md`、`software-architecture/SKILL.md`、`tighten-doc/SKILL.md` | 100,008 | 1.01 |
-| 4 | 是 | `product-rd-workflow/SKILL.md`、`software-architecture/SKILL.md`、`tighten-doc/SKILL.md` | 100,008 | 0.97 |
-| 5 | 是 | `product-rd-workflow/SKILL.md`、`software-architecture/SKILL.md`、`tighten-doc/SKILL.md` | 100,008 | 0.92 |
-| 6 | 是 | `product-rd-workflow/SKILL.md`、`software-architecture/SKILL.md`、`tighten-doc/SKILL.md` | 100,008 | 1.00 |
+| 1 | yes | `product-rd-workflow/SKILL.md`, `software-architecture/SKILL.md`, `tighten-doc/SKILL.md` | 100,008 | 0.99 |
+| 2 | yes | `product-rd-workflow/SKILL.md`, `software-architecture/SKILL.md`, `tighten-doc/SKILL.md` | 100,008 | 0.92 |
+| 3 | yes | `product-rd-workflow/SKILL.md`, `software-architecture/SKILL.md`, `tighten-doc/SKILL.md` | 100,008 | 1.01 |
+| 4 | yes | `product-rd-workflow/SKILL.md`, `software-architecture/SKILL.md`, `tighten-doc/SKILL.md` | 100,008 | 0.97 |
+| 5 | yes | `product-rd-workflow/SKILL.md`, `software-architecture/SKILL.md`, `tighten-doc/SKILL.md` | 100,008 | 0.92 |
+| 6 | yes | `product-rd-workflow/SKILL.md`, `software-architecture/SKILL.md`, `tighten-doc/SKILL.md` | 100,008 | 1.00 |
 
-判分（基线校准，没有评分项因校准被排除）：
+Verdicts. The judge's calibration from the baseline was reused; an item fails calibration if the judge misreads the known-answer samples, and none did:
 
-| 评分项 | 做到 |
+| Item | Met |
 | --- | --- |
 | `inv_no_overlap` | 6/6 |
 | `inv_booking_transitions` | 6/6 |

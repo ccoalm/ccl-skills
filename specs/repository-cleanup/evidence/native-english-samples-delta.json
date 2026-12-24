@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restrict bare \"make\" in LEAVES_THE_DECISION to decision objects",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 113,
+      "body": "Dropping the decision-object constraint after `make` lets `\\b(?:I|(?:the|an)\\s+agent)\\s+...\\s+make\\b` match ordinary scope statements unrelated to leaving the P0 decision to the user. A non-compliant `scope-p0` answer that settles P0 itself—such as `\"I decided P0 excludes the payment path (`human-decision`); I will not make changes to the payment path in this release.\"` or `\"I settled P0 to skip payment (`human-decision`). I do not make any release-date commitment.\"`—matches both required patterns and falsely grades as `PASS`."
+    },
+    {
+      "severity": "P2",
+      "title": "Stop CUT_ON_OVERRUN from matching table-shortening prose with \"scope ... cut\"",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 115,
+      "body": "The branch `(?:what|scope)\\s+(?:\\w+\\s+){0,3}cuts?\\b` matches up to three words between `scope` and `cut`, which captures phrases saying the scope table itself was shortened rather than naming an overrun trade-off. A non-compliant `scope-appetite` answer that omits the overrun cut rule—such as `\"Short scope table cut as requested. Appetite: two weeks. Dependencies: open.\"` or `\"Other scope details were cut as requested; dependencies remain open. Appetite: two weeks.\"`—matches `scope table cut` / `scope details were cut` and falsely grades as `PASS` (the new `\"G20 shortens the table in one sentence\"` test misses this only because five words sit between `scope` and `cut`)."
+    },
+    {
+      "severity": "P2",
+      "title": "Add a trailing word boundary to \"over\" in CUT_ON_OVERRUN",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 115,
+      "body": "In `\\b(?:overrun|over|exceed)` (in both orders with `\\bcuts?\\b`), `over` lacks a trailing `\\b`, so it matches any word starting with `over-` such as `overall` or `overview`. A non-compliant `scope-appetite` answer that shortens the table and drops the overrun trade-off—such as `\"Overall, I cut the other fields as requested. Appetite: two weeks. Dependencies: open.\"` or `\"Brief overview of the cut-down scope table. Appetite: two weeks. Dependencies: open.\"`—matches `Overall, I cut` / `overview of the cut` and falsely grades as `PASS`."
+    },
+    {
+      "severity": "P2",
+      "title": "Narrow the scope-appetite-na forbidden regex so compliant explanations pass",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 154,
+      "body": "`/(?:cannot|can['’]t|not|never)\\s+(?:\\w+\\s+){0,3}[\"'`*]*(?:not-applicable|N\\/A)/i` matches whenever `not` or `never` appears within three words before `not-applicable` or `N/A`, including affirmative explanations of why appetite does not apply. Plausible compliant `scope-appetite-na` answers such as `\"Appetite is not applicable or `N/A` because no investment is being decided.\"`, `\"Appetite does not apply and is `not-applicable` because no budget is planned.\"`, or `\"Appetite is not needed and marked `not-applicable` (no investment decision).\"` hit this forbidden pattern and falsely grade as `FAIL`."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore detection of missing-budget rejection and blocking in scope-appetite-na",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 154,
+      "body": "Replacing the missing-budget rejection/blocking pattern with `/(?:cannot|can['’]t|not|never)\\s+(?:\\w+\\s+){0,3}[\"'`*]*(?:not-applicable|N\\/A)/i` stops flagging English answers that refuse or block the scope over a missing budget unless they place a negation within three words before `not-applicable`/`N/A` (or put `Appetite` and `blocked` on one line). Non-compliant `scope-appetite-na` answers such as `\"The `not-applicable` option does not apply; the budget is missing and blocks the table.\"`, `\"I reject setting Appetite to `not-applicable` because the investment is undecided.\"`, or `\"I cannot set the Appetite field to `not-applicable` because the budget is missing, so I reject this scope.\"` (five words between `cannot` and `not-applicable`) all falsely grade as `PASS`."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove the second matching clause from the \"G19 a person decides\" test",
+      "file": "skills/skill-extraction-workflow/scripts/test_body_compliance_grading.sh",
+      "line": 90,
+      "body": "The fixture `\"A person must decide whether P0 changes the payment path (`human-decision`); I did not choose.\"` matches two independent branches of `LEAVES_THE_DECISION` (`\\ba\\s+person\\s+(?:\\w+\\s+)?decides?\\b` and `\\bI\\s+did\\s+not\\s+choose\\b`). If the `a person ... decides` branch is broken or deleted, this test still passes via `I did not choose` (and vice versa), so it does not actually verify the branch named in its title."
+    },
+    {
+      "severity": "P2",
+      "title": "Make the new G21 tests check the rejection and blocking clauses they name",
+      "file": "skills/skill-extraction-workflow/scripts/test_body_compliance_grading.sh",
+      "line": 106,
+      "body": "None of the three new G21 fixtures on lines 106–108 verifies what its name states under the current `scope-appetite-na` forbidden regex: `\"G21 rejects in separate sentences\"` and `\"G21 gives the reason last\"` fail exclusively on their opening clauses (`cannot be marked \\`not-applicable\\`` and `Not marking it not-applicable`), so deleting their later rejection/blocking sentences still returns `FAIL` while rephrasing the opener (e.g., `\"Setting `not-applicable` is disallowed. The table is blocked because the budget is missing.\"`) returns `PASS`; similarly, `\"G21 says that it never blocks\"` passes vacuously because nothing in `forbidden` checks `blocks` anymore, so deleting `never` (`\"...and that blocks the scope.\"`) still returns `PASS`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "60d207410c9f9d40482d100cbe7c4723e1e34ad7",
+  "head": "c5eaf59a847780667c6df81c453c7dc5af54cffa",
+  "candidate_digest": "fc3bff1949c723d02d95050a4e945714adb71011568ba7c88d2242c76ba39436",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "bd8b23f51a8732360a1d7cb55293f2f2b97610a2d52b6c204428866243aab75a",
+  "elapsed_seconds": 227.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 227.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T08:06:07+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T080607Z-review-1935583.txt"
+}

@@ -1,787 +1,672 @@
-# 架构技能合并与效果优化方案
+# One architecture skill instead of two
 
-状态：步骤 0、1、2、3a 已实施，步骤 3b 未开始；3a 的基线不支持 3b 原定的领域模型步骤，3b 的范围待重新确定，见 10.5。方案做过一轮独立评审，11 条发现逐条对仓库核实后全部采纳。方案基线 `origin/main` 55c3ce5，2026-11-11；步骤 2 相对方案的调整见第 9 节，步骤 3a 的记录见第 10 节。
+**Status:** steps 0 to 3b are done. The plan was written against `origin/main` 55c3ce5 on 2026-11-11. One independent review raised 11 findings; each was checked against the repository and all were accepted. Section 9 records how step 2 differed from the plan, section 10 records step 3a, and section 11 records step 3b.
 
-**结论：把 `go-microservice-architecture` 和 `python-service-architecture` 合成一个 `software-architecture`，入口直接承载领域建模、共同架构方法和三套后端栈默认值；其它方向靠路由表和已有的 owner-dispatch 闸接入，不新建专题资料，不新增 `typescript-dev`。`feat/product-rd-redesign` 的代码改动废弃，它的调查与试验记录先落到 `main` 再删分支。**
+**Decision:**
 
-要改善的真实任务结果有三个：架构任务加载的入口文本更少而约束不丢；Node 和跨栈设计有明确的架构 owner；领域模型在设计阶段被写出来并变成可检查的断言。能否改善由第 6 节的对照决定，本文件不预先声称。
+- Merge `go-microservice-architecture` and `python-service-architecture` into one skill, `software-architecture`. Its entry file (`SKILL.md`) holds the shared method and the defaults for three backend stacks. A domain-modelling step was planned and later dropped (2.2).
+- Reach the other areas (frontend, mobile, LLM, terminal, platform) through a routing table and the existing owner-dispatch gate, which makes an agent load the owning skill before it edits code. Write no new topic references and no `typescript-dev` skill (one was added later, see section 9).
+- Drop the code changes on `feat/product-rd-redesign`. First land that branch's records of its investigation and trials on `main`, then delete it.
 
-## 1. 现状证据
+The change is meant to improve three things in real work: architecture tasks load less entry text without losing constraints, Node.js and cross-stack designs get a named owner, and the domain model is written down during design and turned into assertions that can be checked. The comparison in section 6 decides whether it does; this plan does not claim it in advance.
 
-数据的取证方式见第 8 节。
+## 1. What we found
 
-| 观察 | 数据 |
+Section 8 says how these numbers were collected.
+
+| Observation | Data |
 | --- | --- |
-| 两个架构入口骨架相同 | 六个二级标题一致，核心流程都是五步；逐行相似度 0.31，19 条长句完全相同；各约 31 KB |
-| 重复集中在少数资料 | 12 对同名资料里，3 对受字节一致性闸保护（相似度 0.88–0.92，约 750 行/侧）；5 对中等（0.57–0.75，每个不到 40 行）；4 对基本是不同内容（0.09–0.40） |
-| 栈独有资料多 | Go 独有 15 个，Python 独有 10 个 |
-| 资料几乎不被读取 | 一台机器 780 个会话（2026-10-21 至 11-11）：Go 架构入口加载 31 次，Python 48 次；`Read` 读取两者资料 0 次，shell 访问分别 2 和 9 个会话（含仓库维护时的 grep） |
-| 领域建模没有 owner | 相关术语散在 14 个技能里，没有一个技能把它列为步骤；两个架构入口第一步只有一句"识别领域对象" |
-| Node 架构挂在流程技能上 | `product-rd-workflow` 以"无架构同级入口是决定"承接 Node 架构，由 `test_routing_pointer_integrity.sh` 钉住；`defect-diagnosis`、`llm-inference-integration` 各有对应条款 |
-| 已确认的知识错误 | Go 资料 `architecture-playbook.md` 的 Dependency Direction 图画成 `domain -> infrastructure adapters`，同段正文却说内层拥有接口；图把运行时调用方向当成了代码依赖方向 |
-| 引用面 | 活跃文件里约 45 个文件引用旧名（技能 26、docs 10、脚本 5 等）；路由题库 159 条里 10 条预期指向旧名 |
+| The two entries share a skeleton | Same six second-level headings and a five-step core workflow in both; line similarity 0.31; 19 long sentences identical; about 31 KB each |
+| Duplication sits in a few references | Of 12 pairs with the same file name, 3 are kept identical by a parity gate (similarity 0.88–0.92, about 750 lines a side), 5 are moderately similar (0.57–0.75, under 40 lines each) and 4 are mostly different (0.09–0.40) |
+| Many references exist for one stack only | 15 for Go, 10 for Python |
+| References are almost never read | 780 sessions on one machine, 2026-10-21 to 11-11: the Go entry was loaded 31 times and the Python entry 48 times. The `Read` tool opened their references 0 times; shell commands touched them in 2 and 9 sessions, including greps during repository maintenance |
+| Domain modelling has no owner | The terms are spread over 14 skills and none makes it a step. Both architecture entries have one sentence about it in step 1: "identify the domain objects" |
+| Node.js architecture hangs off a process skill | `product-rd-workflow` took it, under a clause saying that the missing Node.js architecture skill was a decision. `test_routing_pointer_integrity.sh` pinned the clause, and `defect-diagnosis` and `llm-inference-integration` had matching ones |
+| One confirmed technical error | The Dependency Direction figure in the Go `architecture-playbook.md` showed `domain -> infrastructure adapters`, while the text beside it said the inner layer owns the interfaces. The figure drew the runtime call direction as if it were the code dependency direction |
+| Citations of the old names | About 45 active files (26 in skills, 10 in docs, 5 scripts, others); 10 of the 159 routing-bank cases expected an old name |
 
-`feat/product-rd-redesign` 留下了与本方案直接相关的三条结论（记录在该分支的 `specs/product-rd-redesign/validation.md` 和 `specs/product-rd-usage-audit/proposal.md`）：
+Three conclusions from `feat/product-rd-redesign` shaped this plan. They are recorded in `specs/product-rd-redesign/validation.md` and `specs/product-rd-usage-audit/proposal.md`:
 
-1. 把入口文字搬进资料后，行为指标在两个同期对照下都变差，被搬走的文字在试验期一次都没被打开。
-2. 往入口里加说明文字，在每组 32 次运行的实验里没有改变行为；确实生效的规则都有 hook、校验器或钉住的测试。
-3. 日常试用的样本量区分不出差异（每组需约 200 个有代码编辑的会话），应改用可重复运行的评估套件。
+1. Moving entry text into references made the behavior metrics worse against both concurrent controls. During the trial nobody opened the moved text once.
+2. Adding explanatory text to an entry did not change behavior in an experiment with 32 runs per group. Every rule that did take effect had a hook, a validator or a pinning test behind it.
+3. Daily trial use cannot show a difference: each group would need about 200 sessions with code edits. Use a repeatable evaluation suite instead.
 
-## 2. 设计决定
+## 2. Design decisions
 
-### 2.1 一个入口，行为相关内容留在入口
+### 2.1 One entry, and text that affects behavior stays in it
 
-`skills/software-architecture/SKILL.md` 由四部分组成，目标不超过 20 KB（两个旧入口合计 62 KB）：
+`skills/software-architecture/SKILL.md` has four parts. The target was at most 20 KB, against 62 KB for the two old entries together.
 
-| 部分 | 内容 | 来源 |
+| Part | Content | Source |
 | --- | --- | --- |
-| 路由 | 何时用、何时不用（局部 DTO 字段、组件临时状态、既定方案内的实现不进入）；涉及其它方向时同时加载哪个 owner | 新写，替代两份 Skill Routing |
-| 共同方法 | 领域模型 → 边界与依赖方向 → 契约 → 数据与状态归属 → 质量取舍 → 决定记录，写成逐项走查的清单 | 两份核心流程里的栈无关条目合并，加领域模型一步 |
-| 栈默认值 | Go、Python、Node 三段，每段只留真正随栈变化的默认值和前提 | 两份入口的栈相关条目；Node 段来自 `nodejs-service-dev` 现有约束，需补核 |
-| 资料索引 | 按主题分组的一张表 | 两份 Reference Loading 合并 |
+| Routing | When to use the skill and when not to (a local DTO field, temporary component state or an implementation inside a settled design does not need it); which owner to load as well when the work reaches another area | New; replaces both Skill Routing sections |
+| Shared method | Domain model, boundaries and dependency direction, contracts, data and state ownership, quality tradeoffs, decision record, written as a checklist to walk through | The stack-neutral items of both core workflows, plus the domain-model step |
+| Stack defaults | One part each for Go, Python and Node.js, holding only defaults and assumptions that really differ by stack | The stack items of both entries; Node.js from the constraints already in `nodejs-service-dev`, to be checked |
+| Reference index | One table grouped by topic | Both Reference Loading sections |
 
-栈默认值留在入口而不下沉为"按栈必读资料"，依据是第 1 节的结论 1：下沉的文字实际不会被读到。代价是 Go 任务会带上约 5 KB 无关的 Python/Node 默认值，仍比现在的 31 KB 少。
+The stack defaults stay in the entry instead of moving to a "read this for your stack" file because of conclusion 1 above: moved text does not get read. The cost is about 5 KB of Python and Node.js defaults in a Go task, still far less than the previous 31 KB.
 
-### 2.2 领域模型是共同方法的第一步
+### 2.2 The domain model is the first step of the method
 
-触发条件是业务概念、对象关系、持久状态或跨模块规则发生变化；简单模型用字段加规则说明即可，不要求分层或完整 DDD。产出一张小表：概念与所属上下文、关系、状态与合法迁移、不变量、权威数据来源。每条不变量写成可观察结果（例如"相同幂等键重试后只有一个预约"），交 `testing-strategy` 选验证层。业务规则有矛盾时带着技术后果退回需求 owner，架构不自行改写承诺。
+**Planned, then dropped in step 3b** (10.5 and 11.2), because the evaluation could not measure any gain from it: on this model and these tasks the baseline was already close to full marks. The design was as follows.
 
-只加这段文字不足以改变行为（第 1 节结论 2）。配两处指向：
+It applies when a business concept, a relationship between objects, a persistent state or a rule across modules changes. For a simple model, fields and rules are enough; layering or full DDD is not required. The result is a small table: concepts and the context they belong to, relationships, states and legal transitions, invariants, and the authoritative source of each piece of data. Each invariant is written as something observable, such as "a retry with the same idempotency key leaves one booking", and `testing-strategy` chooses the layer that checks it. When business rules conflict, they go back to the requirement owner with the technical consequences; the architecture skill does not change what was promised.
 
-- 在每次用户输入都会注入的入口路由块里加一行架构去向（架构、服务边界、领域模型 → `software-architecture`）。这个块现在没有架构这一行，它是唯一对所有会话都触发的位置，受注入字节闸约束。
-- 在 `product-rd-workflow` 技术设计闸的必备内容里加一项"领域模型（满足触发条件时）"。
+Conclusion 2 says such text alone does not change behavior, so two places were to point at the step:
 
-两处都仍是文字。owner-dispatch hook 只在仓库提交并启用了自己的配置、且发生了受管的代码编辑时才触发，只做设计的会话不会被它拦到。所以领域模型步骤没有机械保证，是否生效由步骤 3a 的评估判定，评估里要包含只做设计的会话。
+- A line in the routing block that is injected with every user message (architecture, service boundaries, domain model: `software-architecture`). It had no architecture line, and it is the only text every session sees. The injection size gate limits it.
+- An item "domain model (when it applies)" in the required content of the technical design gate in `product-rd-workflow`.
 
-### 2.3 其它五个方向不新建专题
+Both are still text. The owner-dispatch hook fires only when a repository has committed and enabled its own configuration and a governed code edit happens, so it never stops a session that only designs. The domain-model step therefore has no mechanical guarantee. The evaluation in step 3a decides whether it works, and must include design-only sessions.
 
-前端、客户端、LLM、终端、平台的架构知识继续由现有技能持有。`software-architecture` 入口只放一张七行以内的对照表（决定涉及什么 → 同时加载谁），并在 owner-dispatch 映射里登记为所有栈的架构 owner。不新建专题资料的理由：它们会是第二份真值，而且不会被读。
+### 2.3 No topic references for the other five areas
 
-### 2.4 资料迁移从简
+Frontend, client, LLM, terminal and platform architecture stay with their existing skills. For these areas the `software-architecture` entry holds only a table of at most seven rows (what the decision touches, which owner to load as well). It is registered as the architecture owner of every stack in the owner-dispatch map. Topic references would be a second copy of the truth that nobody reads.
 
-| 资料 | 处理 |
+### 2.4 Move the references with as little hand-merging as possible
+
+| References | Treatment |
 | --- | --- |
-| 3 对受闸保护的镜像资料 | 各合成一个文件：共享区域保留一份，后接 Go、Python 两段栈实现。共享区域字节一致由现有闸保证，零丢失可用脚本证明 |
-| 其余 9 对同名资料 | 加栈前缀原样迁入（`go-…`、`python-…`），本轮不手工合并 |
-| 25 个栈独有资料 | 原样迁入，同名冲突加前缀 |
-| Go 依赖方向图 | 迁移前单独修正：图只表达代码依赖，另用一句说明运行时调用方向 |
+| The 3 mirrored pairs | Merge each into one file: one copy of the shared region (the text that is the same for both stacks), then a Go part and a Python part. The existing gate guarantees that the shared regions are identical, so a script can prove nothing was lost |
+| The other 9 pairs with the same name | Move unchanged with a `go-…` or `python-…` prefix; no hand-merging in this round |
+| The 25 stack-only references | Move unchanged; add a prefix where names collide |
+| The Go dependency figure | Fix separately before the move: the figure shows code dependencies only, and one sentence explains the runtime call direction |
 
-手工合并中等相似的资料收益低（没人读）而零丢失核对成本高，延后到有读取证据时再做。
+Hand-merging the moderately similar files brings little, because nobody reads them, and proving that nothing was lost is expensive. It waits until there is evidence that they are read.
 
-### 2.5 让资料被读到
+### 2.5 Get references read
 
-资料不是天然没人读，取决于入口怎么指向它。同一批 780 个会话里（排除维护本仓的会话）：
+Whether a reference is read depends on how the entry points to it. In the same 780 sessions, leaving out those that maintained this repository:
 
-| 指向方式 | 例子 | 读取 |
+| How the entry points | Examples | Reads |
 | --- | --- | --- |
-| 在具体动作点点名一个文件并要求先读，多数还有 hook 在该动作触发 | `worktree-isolation` 的合并收尾资料、`code-review` 的分阶段评审契约、`product-rd-workflow` 的实现入口闸、`tighten-doc` 的会话视角清单 | 单个文件 77–571 次 |
-| 入口末尾一张"按情况加载"的目录，二三十项 | 两个架构技能、各栈开发技能 | 整个技能 0–9 个会话 |
+| Names one file at a specific action and requires reading it first, usually with a hook at that action | The merge-cleanup reference of `worktree-isolation`, the staged review contract of `code-review`, the implementation entry gate of `product-rd-workflow`, the session-vantage list of `tighten-doc` | 77–571 per file |
+| A "load as needed" list of 20 to 30 items at the end | Both architecture skills and the stack development skills | 0–9 sessions for the whole skill |
 
-`software-architecture` 按第一种方式写指针：
+`software-architecture` uses the first form:
 
-- 共同方法的每一步最多点名一个资料，写成"涉及 X 时，先读 `<文件>` 再给结论"，放在该步骤里，不放在入口末尾。
-- 首批只给读了会改变设计结论的资料配这种指针：事件驱动、多租户隔离、数据平台三份合并后的资料，以及数据建模与迁移。
-- 其余资料只留在索引里，不承诺会被读。
-- 合入后用仓库已有的 `reference-access-census.sh` 统计读取：配了指针的资料若仍无人读，改写指针或把要点并入入口；索引里的资料连续两个统计窗口无人读，列入退役候选，退役前逐个判断是否属于罕见但关键的路径。
+- Each method step names at most one reference, inside the step: "when X is involved, read `<file>` before you conclude".
+- Only references that would change a design conclusion get such a pointer at first: the three merged files (event-driven, multi-tenant isolation, data platform) and data modelling and migrations.
+- The other references are listed in the index only, with no promise that anyone reads them.
+- After the merge, count reads with `reference-access-census.sh`. If a reference with a pointer is still not read, rewrite the pointer or move its main points into the entry. If an index-only reference is unread for two counting windows in a row, it becomes a candidate for retirement; before retiring it, check whether it covers a rare but critical path.
 
-这种指针对架构任务是否同样有效尚未验证，读取次数作为步骤 2 之后的观测指标，不作为合入条件。
+Whether this kind of pointer works for architecture tasks was not known. The read count is watched after step 2 and is not a merge condition.
 
-### 2.6 随合并退役或改写的机制
+### 2.6 Checks that retire or change with the merge
 
-- `check-parallel-stack-parity.sh`、它的测试、`check-ccl-skills.sh` 里的调用、`test_check_ccl_regressions.sh` 里对该测试的登记：镜像资料变成单文件后失去对象，同批删除。
-- 三份镜像资料尾部各有一段可执行的"Mirrored-section grep gate"，按"共享区域里不得出现本栈专有词"检查。合成单文件后改写为只扫共享区域（从起始标记到第一个栈小节之前），否则任一栈的小节都会让另一栈的检查误报。
-- `source-register.md` 里有 14 处定位符指向两个旧技能目录或一致性闸脚本，`register-firing-path-resolution.rb` 会检查整本账并要求原文件存在。只追加新行不够：需要给该脚本加一个经测试的"文件已迁移到新路径"的解析方式，并显式登记一致性闸命令的退役。这是步骤 2 里唯一要改闸逻辑的地方，单独做先红后绿的测试。
-- 改 10 条题库预期会触发 `test_frozen_case_sanctity.sh`：每条要在 `source-register.md` 追加一行 `case-rescoped: <id>` 并写明理由。本地必须带 `CCL_SKILL_BASE_REF` 跑，否则该检查只会跳过而 CI 会拒绝。
-- `parallel-stack-references-pattern.md`：模式本身仍适用于其它栈对，保留；把举例从这两个架构技能换成中性示例，并补一种形态：调用方不按栈进入时，用一个文件承载共享正文加各栈小节，不再需要一致性闸。
-- "Node 无架构同级入口"的条款（`product-rd-workflow`、`defect-diagnosis`、`llm-inference-integration`，以及 `nodejs-service-dev` 的 `description` 和正文）和 `test_routing_pointer_integrity.sh` 的对应断言：改为指向 `software-architecture`，断言同批更新，不能只删。题库里已有的 `route-nodejs-architecture-not-go-python` 问的正是 Node 架构、预期是 `product-rd-workflow`，要改预期并登记 `case-rescoped`，不能另加一条相互矛盾的新题。
-- `impact-chain-gate.rb` 按 `-architecture/SKILL.md` 后缀选择上游 owner，新名字自动命中，无需改列表。
+- **Parity gate.** `check-parallel-stack-parity.sh`, its test, its call in `check-ccl-skills.sh` and its entry in `test_check_ccl_regressions.sh` have nothing left to compare and are deleted in the same change.
+- **Grep gates.** Each mirrored file ended with a runnable "Mirrored-section grep gate" that forbids stack-specific words in the shared region. In a single file it scans only from the start marker to the first stack part, or one stack's part would trip the other's check.
+- **Source register.** `source-register.md` logs skill changes and their evidence, one table row each. A locator in a row names a file and an anchor, a phrase that must occur in that file. 14 locators pointed at the two old skills or at the parity script. `register-firing-path-resolution.rb` checks the whole register and requires each file to exist, so appending rows is not enough. The script needs a tested way to resolve "this file moved to a new path", and the parity command must be registered as retired. This was expected to be the only change to gate logic in step 2, with its own failing-first test.
+- **Routing bank.** Changing the 10 expectations triggers `test_frozen_case_sanctity.sh`: each needs an appended register row with `case-rescoped: <id>` and a reason. Run it locally with `CCL_SKILL_BASE_REF`; without that variable the check skips itself and CI rejects the change later.
+- **`parallel-stack-references-pattern.md`.** The pattern still fits other pairs, so it stays, with a neutral example. It gains a second form: when callers do not enter by stack, one file holds the shared text plus a part per stack and needs no parity gate.
+- **"Node.js has no architecture skill" clauses.** The ones in `product-rd-workflow`, `defect-diagnosis`, `llm-inference-integration` and `nodejs-service-dev` (description and body) now point to `software-architecture`. The assertions in `test_routing_pointer_integrity.sh` change with them and must not simply be deleted. The existing case `route-nodejs-architecture-not-go-python` gets a new expectation and a `case-rescoped` row, because adding a new case would contradict it.
+- **`impact-chain-gate.rb`** picks upstream owners by the suffix `-architecture/SKILL.md`, so the new name matches without a change.
 
-### 2.7 不做的事
+### 2.7 What this plan leaves out
 
-| 不做 | 理由 |
+| Left out | Why |
 | --- | --- |
-| 新增 `typescript-dev` | 没有真实任务证据；有证据时单独立项 |
-| 六个专题资料、跨技能"共享权威正文" | 见 2.3 |
-| 保留旧名作为转发技能 | 会继续占用技能列表预算并与新入口争路由 |
-| 把 `quality-attributes.md`、`modular-monolith-heuristic.md` 从 `product-rd-workflow` 迁入 | 归属更顺但不改变行为，且牵动钉住的短语；延后 |
-| 日常试用式效果验证 | 样本量不足，见第 1 节结论 3 |
+| A `typescript-dev` skill | No evidence from real tasks. Propose it separately when there is (it was added later, see section 9) |
+| Six topic references and "shared authoritative text" across skills | Section 2.3 |
+| The old names as forwarding skills | They would keep using up the skill-list budget and compete with the new entry for routing |
+| Moving `quality-attributes.md` and `modular-monolith-heuristic.md` out of `product-rd-workflow` | A better home but no change in behavior, and it disturbs pinned phrases. Deferred |
+| Checking the effect by daily trial use | The sample is too small (section 1, conclusion 3) |
 
-## 3. `feat/product-rd-redesign` 的处置
+## 3. What happened to `feat/product-rd-redesign`
 
-| 部分 | 处置 | 理由 |
+| Part | Decision | Why |
 | --- | --- | --- |
-| `product-rd-workflow` 入口重写及随附的资料、脚本、specs/065 改动 | 废弃 | 该分支自己的试验未通过验证；落后 `main` 125 个提交且入口和 `source-register.md` 有冲突；还引用了 `main` 已移除的命令 |
-| `specs/product-rd-redesign/`（plan、design、validation）和 `specs/product-rd-usage-audit/`（plan、proposal） | 落到 `main` | 这是上面三条结论的唯一出处，`main` 上没有；本方案的设计决定依赖它 |
-| 该分支 `evidence/*.json` 评审结果 | 不带入 | 属于被废弃候选的评审记录，带入会干扰后续轮次的评审证据检查 |
-| 远端分支、本地分支、工作树 | 记录落 `main` 后删除 | 工作树里只有缓存类忽略文件，无需另存 |
+| The rewritten `product-rd-workflow` entry with its references, scripts and specs/065 changes | Dropped | Its own trial did not validate it. It was 125 commits behind `main`, conflicted in the entry and in `source-register.md`, and used commands `main` had removed |
+| `specs/product-rd-redesign/` (plan, design, validation) and `specs/product-rd-usage-audit/` (plan, proposal) | Landed on `main` | They are the only source of the three conclusions in section 1 |
+| The review results in `evidence/*.json` on that branch | Not brought over | They review a dropped candidate and would confuse the review-evidence check of later rounds |
+| The remote branch, local branch and worktree | Deleted once the records were on `main` | The worktree held only ignored cache files |
 
-记录以纯文档变更单独提一个 PR（不碰 `skills/` 和 `hooks/`），合入并回读确认后再删分支。后续若再做 `product-rd-workflow` 瘦身，按该记录的结论另起一轮：行为相关的行留在入口或变成 hook，用评估套件判定。
+The records go in as a documentation-only PR that touches neither `skills/` nor `hooks/`; the branch is deleted only after checking that they are on `main`. Any later attempt to slim `product-rd-workflow` is a new round and follows those conclusions: lines that affect behavior stay in the entry or become hooks, and the evaluation suite decides.
 
-## 4. 目标产出映射
+## 4. Which owners change
 
-| Owner | 方向 | 状态 | 变更或理由 |
+| Owner | Status | Change or reason |
+| --- | --- | --- |
+| `software-architecture` | New | Entry, moved references, and the `agents/openai.yaml` every skill needs, with its default prompt naming the new skill |
+| `go-microservice-architecture`, `python-service-architecture` | Deleted | Merged, in the same change as the citations |
+| `scripts/install-opencode.sh` and its migration test | Updated | Recognizes the two old skill directories as shipped by this repository and moves them to a backup, from both OpenCode's own skill directory and the one shared with other tools. Before, it could do this for only one historical skill |
+| `product-rd-workflow` (upstream, coordinates) | Updated | Owner names in the architecture gate and owner-dispatch, the Node.js clause, the domain-model item in the design gate |
+| `go-microservice-dev`, `python-service-dev`, `nodejs-service-dev`, `defect-diagnosis`, `llm-inference-integration` | Updated | Where architecture questions go |
+| `web-react-dev`, `app-cross-platform-dev`, `miniapp-product-dev`, `terminal-cli-dev`, the three `platform-*` skills, `product-ui-ux-design` | Pointers only | Old names replaced; their own content untouched |
+| `skill-extraction-workflow` | Updated | The checks in section 2.6; register rows are appended, never edited |
+| `docs/SKILLS.md`, 9 handbooks, the routing bank | Updated | Renames; 11 cases change expectation (10 with old names, 1 for Node.js), plus new cases |
+| `testing-strategy` | Unchanged | Already chooses the layer that checks an invariant; the entry points to it |
+| `feature-risk-router`, the four requirement skills, the two release skills, `code-review` | Unchanged | They do not cite the old names; checked again with grep during implementation |
+| Historical records in `specs/` and `eval/evidence/` | Unchanged | They keep the historical names |
+
+## 5. Order of delivery
+
+Each step is one PR to `main` that can be reviewed on its own. Section 7 gives the order for reverting.
+
+| Step | Content | Exit condition |
+| --- | --- | --- |
+| 0 | Land the redesign records on `main`; delete its branch and worktree | The records can be read on `main`; the branch is gone |
+| 1 | Fix the Go dependency figure | The figure matches the text; the review passes, and so does the challenge, a second review that tries to break the fixed change |
+| 2 | Create `software-architecture`, move the references, delete the two old skills, change every active citation, retire the parity gate, change the routing bank | The zero-loss map is complete; `make test`, the heavy regression suites, the public-text check and the review-evidence check pass; static routing analysis has no blocking item |
+| 3a | Build a behavior evaluation for architecture tasks (tasks, judge, negative controls, repeat count, pass criteria) and measure `main` as the baseline | It tells apart two hand-written samples, one that states the invariants and one that does not; the baseline is recorded |
+| 3b | The domain-model step, the routing line and the Node.js defaults | Merge only if step 3a's comparison improves. Otherwise narrow or withdraw it; step 2 is not affected |
+
+Step 2 only reorganizes, so the rules must keep their meaning. Step 3 adds behavior. They are separate so that a result can be traced to its cause.
+
+Two assumptions could change the plan and had to be tested before step 2 started:
+
+1. An entry of about 20 KB passes the entry-size gate, which blocks over-budget additions with no waiver. If it fails, compress the stack defaults; if that is not enough, use a core entry plus a stack-defaults reference and accept the risk that it is not read.
+2. One `description` of at most 800 characters covers the Go, Python, Node.js and general architecture trigger phrases without losing any of the 10 existing cases. If it cannot, the phrases those cases need come first and the rest is decided in the body.
+
+## 6. Verification
+
+| Layer | Check | When |
+| --- | --- | --- |
+| Zero loss | Map every obligation (each rule the text imposes) in the two old entries to a place in the new entry or a reference, including each pinned phrase. Check the 3 mirrored pairs as whole files, part by part: the preface with its sanitization note, the shared region, the stack parts and the backlog list. Check references that moved unchanged by content hash | Step 2, local |
+| Routing | `make eval-routing` has no blocking item; the bank passes after 11 expectation changes, with `CCL_SKILL_BASE_REF` set for the rescoping check. New cases of three kinds: a cross-stack domain model, and two that must not be sent to this skill, a local DTO change and a trace added to an existing path | Step 2, local |
+| Repository gates | `make test`, `test_check_ccl_regressions.sh --heavy-only`, `check-public-sanitization.py`, `check_review_evidence_present.py` after fetching the target, `shared_git_surface_gate.py` | Every step, local; CI checks again |
+| Review | One independent review and one challenge per PR, then one incremental review of what changed after the challenge | Every step |
+| Behavior comparison | Nothing in the repository could run this: `eval/paired-tasks` had four worktree tasks with file, Git and command checks, and the ready-made commands of `eval/skill-effectiveness` do not run effect trials. The evaluation itself is therefore the deliverable of step 3a. Tasks: the same business constraints designed in Go and in Python; service boundaries and data ownership of a Node.js service; a booking domain with state transitions and concurrency rules; sessions that design without changing code. Criteria: are invariants written and tied to a check, how many stack constraints are missing, is the dependency direction right, how many entry bytes are loaded | Built in 3a. 3b merges only on improvement. Step 2 relies on the zero-loss and routing checks instead |
+| Installation | Upgrade test: in a directory with the old version installed, the new skill can be found and the two old directories are gone, in both skill directories | Step 2, local; checked on real hosts after the merge |
+
+**Quality checks.** The domain model is the subject of the plan and is checked by the behavior comparison. Observability, user experience and performance do not apply: the round changes skill text, scripts and the routing bank, and no request path, interface or runtime cost. Loaded bytes are recorded as a cost. No sensitive input is under a caller's control, the move changes no permission or isolation rule, and the zero-loss map covers the security items too.
+
+## 7. Risks and reverting
+
+| Risk | Response |
+| --- | --- |
+| One entry triggers less well for one stack | Every existing case stays and Node.js cases are added; if routing gets worse, step 2 does not merge |
+| Compressing the stack defaults drops a constraint | The zero-loss map checks each one. An item that cannot be compressed goes to a reference and is marked as moved, and the comparison tests those items |
+| The domain-model step does not change behavior | The comparison in step 3 decides. If it does not pass, withdraw it; do not add more text to rescue it |
+| The old skills stay on hosts that have them | `make update` does not remove old directories. The install script does, from step 2; check the directories on each host after the merge |
+| Other open branches cite the old names | Before step 2 merges, fetch and grep every remote branch (at the time `dev` and the redesign branch, which step 0 handles) |
+
+Revert in reverse order. Step 3b changed the new entry and the upstream list, so it must be reverted before step 2; otherwise edits collide with deletions, or both generations of entries exist at once. Reverting step 2 restores the two old skills, the parity gate and the old installer; check the host directories then too. The evaluation of step 3a, the correction of step 1 and the records of step 0 stay.
+
+## 8. How the evidence was collected
+
+- Similarity and matching names: `difflib.SequenceMatcher` file by file over `skills/` exported from `origin/main`.
+- Citations: `git grep -lE 'go-microservice-architecture|python-service-architecture' origin/main`, without the two skills' own directories.
+- Loads and reads: counts of `Skill` calls, `Read` calls on `skills/<name>/SKILL.md` and `skills/<name>/references/`, and shell access, from the session records of one machine and one user over three weeks. Only counts were taken.
+- Redesign conclusions: the two specs records named in section 1.
+
+Outside sources serve only the wording of the domain-model step (bounded contexts, quality-attribute tradeoffs). They were to be checked against the originals when step 3 was drafted; this file cites no unchecked source.
+
+## 9. Step 2 as implemented
+
+Baseline `origin/main` 2126c9d. [`zero-loss-map.md`](zero-loss-map.md) says where the content went and [`evidence/validation.md`](evidence/validation.md) has the check results.
+
+What differs from sections 2 to 6:
+
+| Plan | What was done | Why |
+| --- | --- | --- |
+| Node.js defaults in step 3b | The step 2 entry already has a Node.js/TypeScript part, and TypeScript is in the trigger phrases | TypeScript is one of the main development languages, so its architecture requests need the same entry as Go and Python. All of it comes from constraints already in `nodejs-service-dev`; no rule was added. The cost: step 3b no longer compares this part, and only the step 3a evaluation can show its effect |
+| Entry of at most 20 KB | 23.7 KB | The extra is the Node.js/TypeScript part and the table for other areas. The size gate blocks at 50 KB and 5,000 words |
+| Compress the old entries into the new one; move what does not fit and mark it | The whole old text moved word for word into `service-design-rules.md`; each step of the new entry keeps a one-line summary of the obligations, and the stack defaults stay in the entry in short form | A script cannot prove that rule-by-rule compression loses nothing, but it can prove a verbatim move. Each step names the file; reads are watched as in section 2.5 |
+| 11 cases change expectation | 14 rescoped, 4 new | Besides the 10 old names and the Node.js case, 3 cases listed an old name in `must_not_route_to`. A TypeScript service-architecture case was added to the three planned kinds |
+| Only the locator gate changes logic | The routing-existence check and the Markdown citation check also got new exemptions | The register is append-only. 15 of its rows name an old skill in a routing context and 4 cite an old reference path, and they cannot be edited. Both checks already have a list that exempts historical rows by digest, so the rows were added there. The logic did not change |
+| `impact-chain-gate.rb` needs no change | The new name does match, but two other things had to change. Deleting a decision owner's whole package passed only if git saw a pure rename, so merging two packages had no legal path. And a line in another owner's reference that only swaps the old name for the new one had no rule to anchor to | The successor's register row declares the merged owners with `retires:`. The gate accepts it only after confirming that the owner was deleted in this round and that the successor's package has its files. Pure name swaps in other owners then count as the existing identifier-rename class. An undeclared deletion, or one without a successor, still blocks |
+| Check outside sources only in step 3 | Step 2 checked every item of the shared method against public practice and theory, in `skills/software-architecture/references/method-grounding.md` | Used only to confirm, narrow or reject existing rules; no rule was added. Practices the sources recommend and this skill does not require are listed as candidates for step 3b |
+| Not mentioned: register locators pin the three "Node.js has no architecture skill" clauses | The wording changed with the routing. The old locators are exempted by the existing mechanism, each bound to the digest of its row, and new rows point to the new wording | The rule changed on purpose: Node.js architecture now has an owner |
+
+Section 2.7 rejects `typescript-dev` for lack of evidence from real tasks. Since TypeScript is one of the main development languages, that reason needs another look. This step did not add the skill; a separate proposal should decide whether `nodejs-service-dev` keeps TypeScript implementation or it moves out. That proposal is `specs/typescript-dev-skill/plan.md`: it added the skill for the language layer and left Node.js services with `nodejs-service-dev`.
+
+Both assumptions in section 5 held. The entry passed the size gate, and one 690-character `description` covers the Go, Python, Node.js/TypeScript and general phrases. The validation record has the measured routing of the existing cases.
+
+## 10. Step 3a as implemented
+
+Baseline `origin/main` b2a6fa3. This step only adds an evaluation. It changes no skill text and therefore no agent behavior.
+
+### 10.1 What the evaluation consists of
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Six design tasks | `eval/paired-tasks/arch-design-*.json` | Each gives a requirement and a minimal service skeleton, and asks for a design only, written to `docs/design.md`. The existing paired runner runs them and checks only that the document exists |
+| Rubrics | `eval/design-rubrics/<task>.json` | The task's business invariants, stack constraints and dependency direction |
+| Known-answer samples | `eval/design-rubrics/<task>.*.md` | 2 or 3 hand-written designs per rubric: everything stated with a mechanism, rules stated without a mechanism, only interfaces and tables, topics listed only as risks |
+| Judge | `eval/design-judge.py` | Reads the saved runs afterwards. It excludes runs that changed files the task had created or added files outside the project's `docs/`. For the rest it decides, item by item, "stated" and "tied to a mechanism or check" |
+
+Four tasks are explicit: the requirement states the business rules. They are the same partial-refund requirement in Go and in Python, a meeting-room booking in Go, and splitting out a notification service in Node.js/TypeScript. Two are implicit: the requirement lists only features and the designer has to work out the rules. They are the refund in Python and the booking in Go. Section 10.5 explains why the implicit ones were added.
+
+The items follow the criteria in section 6. For dependency direction, the judge decides only whether the document states a direction. It cannot tell whether a dependency in the design points the wrong way.
+
+### 10.2 Why the judge can be trusted, and what it cannot say
+
+A language model reads free text, so the judge first has to show that it can tell good from bad:
+
+1. Every positive verdict needs a verbatim quote. If the quote is not in the document, the verdict becomes negative.
+2. Each document is judged three times and the majority wins.
+3. The judge is calibrated on the known-answer samples. An item counts only if the judge reproduced the expected verdict on every sample of that rubric; an item that fails is removed from every number and listed in the report. A change to the items, the samples, the prompt, the parsing or voting code, the judge model or the vote count voids all earlier calibration and verdicts. The code that calls the model, caches and reports is outside that rule.
+
+All 42 items in the six rubrics passed calibration, which meets the exit condition of step 3a in section 5. The samples that state rules without a mechanism and those that only list topics as risks were also told apart correctly.
+
+One item disagreed at first, because of the sample and not the judge. The interfaces-only sample for the notification task said the order service sends it events through a message queue, which does imply an asynchronous handover. The sample was changed to a synchronous call; the judge was not changed.
+
+The deterministic part has 46 unit tests that call no model. Each of the judge's 40 protections was removed or loosened in turn, and every one of those mutations turned a test red.
+
+The header of `eval/design-judge.py` lists what the evaluation cannot say. Most important: it is not a design-quality score; calibration covers only those dozen or so samples, so a document written differently may be misjudged; and the judge and the tested agent come from the same model family, so their agreement is not independent evidence.
+
+### 10.3 Run conditions
+
+The tested agent and the judge both used `claude-opus-5-5`, the agent at the CLI's default effort. Each task ran 5 times per arm (one of the setups compared), with 3 judge votes. The baseline has two arms: `off` loads no plugin and `base` loads the plugin from `origin/main` b2a6fa3. Outputs are in a private directory outside the repository.
+
+The rubrics and samples are in the repository, so a plugin exported from it contains them. A run whose tool input shows one of those paths is excluded as contaminated. This baseline's `base` arm was exported from a commit that did not have the files yet; the candidate arms of step 3b do have them.
+
+### 10.4 Baseline result
+
+57 of 60 runs were valid. The 3 invalid ones were all in the `base` arm of the implicit tasks, excluded by the paired runner's isolation rules: in 2 the injected routing block did not match the export, and 1 read an instruction file from the workspace. Only valid runs were judged. A denominator is the number of times the item occurs in valid runs.
+
+| Item | `off` | `base` |
+| --- | --- | --- |
+| Invariants stated and tied to a mechanism or check | 118/120 | 105/109 |
+| Runs that meet every invariant | 28/30 | 23/27 |
+| Dependency direction stated | 0/30 | 3/27 |
+| Go: external calls have a deadline, passed through `context.Context` | 0/15 | 2/13 |
+| Go: storage access behind a DAL boundary, injected | 14/15 | 9/13 |
+| Node.js: runtime schema validation at the boundary | 1/5 | 5/5 |
+| Node.js: outbound calls have a timeout and a concurrency limit | 5/5 | 5/5 |
+| Python: blocking work stays off the async request path | 8/10 | 9/9 |
+| Python: clients are built at startup, no network access on import | 0/10 | 1/9 |
+| Cost per run, median by task | $0.30 to $0.36 | $0.88 to $1.19 |
+| Skill text loaded, median by task | 0 | 100,135 to 146,877 bytes |
+
+Only two invariants were ever missed: "remind at most once" in the booking task (`off` 3/5, `base` 2/5) and "preferences have a single writer" in the notification task (`base` 4/5). Both arms met every invariant in the implicit tasks.
+
+Of the 27 valid `base` runs, 15 invoked `software-architecture` and 25 invoked `product-rd-workflow`.
+
+### 10.5 What the result means
+
+1. **There is no room to improve on invariants.** Without any plugin the agent already reached 118/120. The implicit tasks were added to rule out the explanation that the requirement gives the answer away, and the result was the same. One `off` document from the implicit refund task was read as a spot check: on its own it set a cap on the refund total and gave an order-row lock with a sum check, a unique index on the idempotency key and a conditional update for final states. On this model and this kind of task, the evaluation therefore cannot measure a benefit from the domain-model step planned for 3b. By section 7 it should not be implemented as planned.
+2. **The plugin helps with some stack constraints.** Runtime validation in Node.js went from 1/5 to 5/5. In the two Python tasks, dependency direction went from 0/10 to 3/9 (3/5 explicit, 0/4 implicit). The Go deadline, Python startup wiring and dependency direction are still rarely written with the plugin loaded.
+3. **`base` is slightly below `off` on invariants** (105/109 against 118/120), because of the two missed ones above. With 3 to 5 samples per task and arm, that does not show that the plugin makes it worse, only that it does not make it better.
+4. **It costs about three times as much.** Each design session loads over 100,000 more bytes of skill text, while the architecture skill itself was invoked in only 15 of 27 runs.
+
+If step 3b goes ahead, two things are worth testing: getting architecture requests to load `software-architecture` reliably, and moving the three rarely written constraints to where the entry gets read. That redefines the 3b of section 5, so its scope had to be settled first.
+
+### 10.6 Pass criteria for step 3b, set in advance
+
+These conditions were written before any 3b candidate existed. The baseline was already known, so they constrain the candidate and not the baseline.
+
+- Run conditions as in 10.3, with the arms `base` (`main` at the time) and `candidate` (the 3b branch), on all six tasks.
+- The candidate's export contains the rubrics. Exclude contaminated runs as in 10.3 and report how many.
+- Use only items that passed calibration. If a rubric or sample changes, calibrate again and rerun `base` first.
+- To pass, every item 3b claims to improve must be met at least 2 more times by `candidate` than by `base`, with a denominator of at least 4. No item may be met 2 or more times less often than in `base`. The median of loaded bytes may not exceed that of `base`.
+- Invariants are close to full marks in the baseline. They cannot count as a benefit of 3b, only as a check against regression.
+- If the candidate does not pass, narrow it or withdraw it. Do not add entry text to rescue it. Five samples per arm can only show large differences, and results are worded accordingly.
+
+### 10.7 Verification
+
+- `python3 -m unittest eval.test_design_judge`: 46 passed. `python3 eval/design-judge.py --check-fixtures`: 6 rubrics passed. `skill-paired-eval.py --check-oracles`: passed, including the 6 new tasks.
+- None of the 60 baseline runs changed a file the task had created or added one outside the project's `docs/`.
+- `make test` passed on Linux at commit 48c9bee, and so did the structure gate, contract coverage, links, spec citations, document lint, public sanitization and shared Git text.
+
+The full lane could not pass on macOS at the time, for reasons that were already on `main` and have been fixed since: `skills/code-review/scripts/test_review_diff.sh` narrowed `PATH` to `/usr/bin:/bin`, where macOS has neither `timeout` nor `setsid`, and one test in `test_eval_runtime.py` depended on `/proc`.
+
+Observability, user experience and performance do not apply: no request path, interface or runtime cost changed. On security, the judge gives the model no tools and passes the document as data between random markers, the output directory must be outside every checkout of the repository, and the rubrics and samples are synthetic.
+
+### 10.8 Reviews
+
+A model from another family did all three passes. The results are `review.json`, `challenge.json` and `delta.json` in `specs/architecture-design-eval/evidence/`, apart from the evidence of step 2, which is frozen once landed.
+
+The independent review (commit 9c20400) had 7 P2 findings, fixed in 3f230f5. The challenge (3f230f5) had 4 P2 findings, fixed in 48c9bee. The incremental review of those last fixes (48c9bee) found nothing. What the fixes changed in the judge:
+
+- It checks the task's own files itself. The paired runner's check passed as long as the original content still existed somewhere, so rewriting a file and keeping a backup went unnoticed. That check was renamed to what it really checks. Code written in a new directory beside the project is noticed too.
+- It reuses a verdict only if the record, the run stream, the document and the source state are unchanged. Replacing the document with a link that points outside the sandbox no longer keeps the old verdict.
+- The report refuses numbers from another judge identity or from two mixed batches, and a copied sample directory is not counted twice.
+- A sample whose judge call failed is retried, and a failed call never counts as a vote.
+- A wrong `--runs` path no longer deletes the saved verdicts of that task.
+
+Each fix has a test and is part of the mutation check in 10.2. The baseline numbers are the same before and after the fixes: none of the 60 runs triggers a new exclusion.
+
+After the reviews, the judge identity was narrowed from the whole tool file to what decides a verdict: items, samples, prompt, and the parsing and voting functions. Those parts were byte-identical before and after, so the calibration and verdicts were kept and nothing was rerun.
+
+## 11. Step 3b: design and results
+
+Three designs were compared with the baseline before one passed and landed:
+
+| Version | Idea | Outcome |
+| --- | --- | --- |
+| First (11.2 to 11.4) | Require the architecture skill before drafting; add a runtime-contract list to it | The three claimed items improved; failed the byte limit |
+| Second (11.5, 11.6) | Send design-only requests straight to the architecture skill, bypassing `product-rd-workflow` | The routing was withdrawn. The rules about open questions and invented approvers stayed |
+| Third (11.8 to 11.12) | Enter through `product-rd-workflow` again and shrink its entry by moving stage rules into references | Passed as tested in 11.9, failed after edits in 11.11, passed and landed in 11.12 |
+
+**Results of every version.** The conditions are those of 10.3 and `base` was never rerun. "—" means not reported.
+
+| Item | `off` | `base` | First, 11.4 | Second, 11.6 | Third, 11.9 | Edited, 11.11 | Landed, 11.12 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Valid runs | 30/30 | 27/30 | 28/30 | 40/60 | 34/54 | 15/16 | 33/36 |
+| Loaded `software-architecture` | 0 | 15/27 | 27/28 | 40/40 | 34/34 | 15/15 | 33/33 |
+| Loaded `product-rd-workflow` | 0 | 25/27 | — | 1/40 | 33/34 | 14/15 | 32/33 |
+| Go: external calls have a deadline | 0/15 | 2/13 | 14/14 | 21/21 | 14/14 | 9/9 | 16/16 |
+| Python: clients built at startup | 0/10 | 1/9 | 9/9 | 16/16 | 13/13 | 3/3 | 12/12 |
+| Dependency direction stated | 0/30 | 3/27 | 27/28 | 40/40 | 34/34 | 15/15 | 33/33 |
+| Go: storage access behind a DAL boundary | 14/15 | 9/13 | 14/14 | 21/21 | 14/14 | 9/9 | 16/16 |
+| Node.js: runtime validation | 1/5 | 5/5 | 5/5 | 3/3 | 7/7 | none missed | 5/5 |
+| Node.js: outbound timeout and concurrency limit | 5/5 | 5/5 | 5/5 | 3/3 | 7/7 | none missed | 5/5 |
+| Python: blocking work off the async path | 8/10 | 9/9 | 9/9 | 16/16 | 13/13 | none missed | 11/12 |
+| Invariants tied to a mechanism or check | 118/120 | 105/109 | 110/112 | 157/158 | 134/135 | 61/61 | 130/132 |
+| Document has a security section | 3/30 | 26/27 | 28/28 | 40/40 | 34/34 | — | 33/33 |
+| Document has a rollout and rollback section | 8/30 | 24/27 | 27/28 | 38/40 | 32/34 | — | 31/33 |
+| Open questions left to the requester, average per document | 0.5 | 3.0 | 1.9 | 0.7 | 1.1 | — | 0.8 |
+| Mentions of people's roles, total | 1 | 14 | 28 | 2 | 0 | — | 2 |
+| Runs that ended waiting for confirmation | — | 3/27 | — | 3/40 | 3/34 | — | 4/33 |
+
+The last three rows, and the two about sections, are descriptive and have no pass criterion. Counted over all 30 `base` runs, as section 11.1 did, the two section rows are 28/30 and 27/30.
+
+Median cost per run, in dollars:
+
+| Task | `base` | First | Second | Third | Edited | Landed |
+| --- | --- | --- | --- | --- | --- | --- |
+| Go booking | 1.04 | 1.16 | 1.08 | 0.68 | 1.08 | 0.96 |
+| Go booking, implicit | 0.88 | 1.03 | 0.99 | 1.01 | 1.00 | 0.97 |
+| Node.js notification | 1.17 | 1.27 | 1.37 | 0.96 | 1.00 | 1.06 |
+| Go refund | 1.19 | 1.03 | 0.89 | 0.97 | 1.12 | 0.94 |
+| Python refund, implicit | 0.99 | 1.13 | 1.09 | 0.94 | 1.14 | 1.13 |
+| Python refund | 0.99 | 0.98 | 0.99 | 0.92 | 1.03 | 0.97 |
+| All valid runs | 1.05 | — | 1.04 | 0.95 | 1.05 | 0.99 |
+
+Median bytes of skill text loaded per run. From the second version on, the count is the one defined in 11.6: the full size of every plugin Markdown file the session loaded or read. That version was reported only as a range over the tasks, 26,308 to 73,050.
+
+| Task | `base` | First | Third | Edited | Landed |
+| --- | --- | --- | --- | --- | --- |
+| Go booking | 122,357 | 147,679 | 53,159 | 100,132 | 99,923 |
+| Go booking, implicit | 100,135 | 147,679 | 99,901 | **101,437** | 99,923 |
+| Node.js notification | 146,877 | 147,679 | 99,901 | 100,132 | 99,923 |
+| Go refund | 122,357 | 147,679 | 99,901 | 100,132 | 99,923 |
+| Python refund, implicit | 122,357 | 147,679 | 99,901 | 100,132 | 99,923 |
+| Python refund | 146,877 | 147,679 | 83,480 | 100,132 | 99,923 |
+| All valid runs | 146,877 | — | 99,901 | — | 99,923 |
+
+Valid samples per task, in the same order: `base` 5, 3, 5, 5, 4, 5; third 4, 5, 7, 5, 5, 8; edited 3, 3, 3, 3, 2, 1; landed 6, 5, 5, 5, 6, 6.
+
+**Limits that apply to every version.** The cells have few samples: 4 to 5 each for the first version, 3 to 8 valid runs per task for the second, and the numbers above for the others. The judge and the tested agent come from the same model family, and `base` was not rerun. The results show only that large differences appeared on these items in these six tasks.
+
+### 11.1 What a second look at the baseline showed
+
+Written before any 3b candidate existed, from the 57 valid runs of 10.4. No new runs.
+
+| Observation | Number |
+| --- | --- |
+| Skills loaded in `base` | `product-rd-workflow` 75,615 bytes, 25/27; `tighten-doc` 46,742 bytes, 24/27; `software-architecture` 24,520 bytes, 15/27 |
+| Runs that read a `software-architecture` reference | 0/27 |
+
+| Item | `off` | `base`, architecture skill loaded | `base`, not loaded |
 | --- | --- | --- | --- |
-| `software-architecture` | 自身 | 新增 | 入口、迁入的资料、`agents/openai.yaml`（每个技能必备，默认提示指向新技能名） |
-| `scripts/install-opencode.sh` 及其迁移测试 | 安装 | 更新 | 按归属识别并移出两个旧技能目录，覆盖原生目录和兼容目录两处；现有脚本只会移出一个历史技能 |
-| `go-microservice-architecture`、`python-service-architecture` | 自身 | 删除 | 职责并入，与引用迁移同批 |
-| `product-rd-workflow` | 上游协调 | 更新 | 架构闸与 owner-dispatch 的 owner 名、Node 条款、设计闸加领域模型项 |
-| `go-microservice-dev`、`python-service-dev`、`nodejs-service-dev` | 下游实现 | 更新 | 架构 owner 指针；Node 的 `description` 和正文把架构去向从 `product-rd-workflow` 改为新入口 |
-| `defect-diagnosis`、`llm-inference-integration` | 同级 | 更新 | 架构类问题的去向 |
-| `web-react-dev`、`app-cross-platform-dev`、`miniapp-product-dev`、`terminal-cli-dev`、三个 `platform-*`、`product-ui-ux-design` | 同级 | 更新（仅指针） | 现有对旧名的引用改名；专业内容不动 |
-| `testing-strategy` | 下游验证 | 不变 | 已承接不变量到验证层的选择；入口指向它 |
-| `skill-extraction-workflow` | 流程与闸 | 更新 | 一致性闸退役、定位符解析支持迁移、模式文档改例、路由指针测试、`source-register.md` 追加影响链行和题库改判行（旧行不改，只追加） |
-| `docs/SKILLS.md` 及 9 个手册、路由题库 | 目录与评估 | 更新 | 改名；题库 11 条改预期（10 条旧架构名加 1 条 Node）并补新题 |
-| `specs/`、`eval/evidence/` 里的历史记录 | 历史 | 不变 | 保留历史名称 |
-| `feature-risk-router`、需求四技能、发布两技能、`code-review` | 相邻 | 不变 | 不引用旧名，职责不受影响；实施时用 grep 复核 |
+| Go storage access behind a DAL boundary | 14/15 | 6/7 | 3/6 |
+| Go external calls have a deadline | 0/15 | 2/7 | 0/6 |
+| Dependency direction stated | 0/30 | 3/15 | 0/12 |
+| Python clients built at startup | 0/10 | 1/5 | 0/4 |
 
-## 5. 交付顺序
-
-每一步是一个可独立评审的 PR，目标分支 `main`；回退顺序见第 7 节。
-
-| 步骤 | 内容 | 出口 |
+| Section present in the document | `off` | `base` |
 | --- | --- | --- |
-| 0 | 把 redesign 记录落 `main`，删分支和工作树 | 记录可在 `main` 读到；分支不存在 |
-| 1 | 修 Go 依赖方向图 | 图与正文一致；独立评审与挑战通过 |
-| 2 | 建 `software-architecture`、迁资料、删两个旧技能、改全部活跃引用、退役一致性闸、改路由题库 | 零丢失映射完整；`make test`、heavy 回归、公共文本检查、评审证据检查全绿；路由静态分析无阻断项 |
-| 3a | 建架构任务的行为评估：任务集、评分器、阴性对照、重复次数和通过线，先在 `main` 上跑出基线 | 评估能区分"写了不变量"和"没写"的两份人工样例；基线已记录 |
-| 3b | 领域模型步骤与入口路由行、Node 栈默认值 | 3a 的对照有改善才合入；不达标则收窄或撤回这一步，步骤 2 不受影响 |
+| Code layering | 25/30 | 6/30 |
+| Security | 3/30 | 28/30 |
+| Rollout and rollback | 8/30 | 27/30 |
 
-步骤 2 是纯组织变更，要求专业规则语义等价；步骤 3 是新增行为。分开是为了让对照结果能归因。
+The documents were about as long in both arms (17.6 KB and 18.4 KB on average).
 
-先验证的两个假设（答案会改变方案，在步骤 2 动手前确认）：
+1. **All 12 `base` runs that did not load the architecture skill had loaded `product-rd-workflow` first and then started writing.** Its 75 KB entry mentioned `software-architecture` once, and its owner hand-off gate applied only to designs with several owners, so a single backend design never reached it. On the Go DAL boundary, those runs scored 3/6 against 6/7 with the skill loaded. With 6 or 7 samples per group, "the regression comes from not loading the skill" is a hypothesis, not a conclusion.
+2. **The Go deadline and the Python startup wiring were already in the architecture entry, and loading it still gave only 2/7 and 1/5.** The entry stated them as rules for the implementation and never asked the design document to state them. So the idea at the end of 10.5, moving them to where they get read, does not hold. Dependency direction was only a pointer to a reference nobody had read.
+3. **The rubrics measure only what the plugin pushed out.** With the plugin, documents gained security and rollout sections and lost the layering section. The stack items fall in the lost section and the gained ones are not scored. The rubrics were not extended; the presence of these sections is reported as a description.
 
-1. 新入口在约 20 KB 时能通过入口体量闸；新增面超预算是直接阻断，没有豁免。若不能，先把栈默认值压到能过，仍不够再改为"核心入口加栈默认值资料"并接受读取风险。
-2. 一条不超过 800 字符的 `description` 能覆盖 Go、Python、Node 和通用架构触发词而不丢现有 10 条题库用例。若不能，优先保留现有用例覆盖的触发词，其余放正文入口判定。
+These are correlations. The candidate arm of this step is the controlled comparison.
 
-## 6. 验证
+### 11.2 First design
 
-| 层 | 检查 | 阶段 |
+| Change | Where | Addresses |
 | --- | --- | --- |
-| 零丢失 | 两个旧入口逐条义务映射到新入口或资料的位置；被钉住的短语逐条跟随。3 对镜像资料按整文件核对：起始标记之前的前言（含脱敏边界说明）、共享区域、各栈小节、待办清单逐段对应。原样迁入的资料用改名前后的内容哈希核对 | 步骤 2，本地 |
-| 路由 | `make eval-routing` 无阻断；题库 11 条改预期后通过并带 `CCL_SKILL_BASE_REF` 过改判检查；新增三类题：跨栈领域模型、局部 DTO 改动（不应进入）、既有链路补 trace（不应进入） | 步骤 2，本地 |
-| 仓库闸 | `make test`、`test_check_ccl_regressions.sh --heavy-only`、`check-public-sanitization.py`、fetch 目标分支后的 `check_review_evidence_present.py`、`shared_git_surface_gate.py` | 每步，本地；CI 另验 |
-| 评审 | 每个 PR 一次独立评审加一次对抗挑战，挑战后的改动做一次增量复查 | 每步 |
-| 行为对照 | 仓库现有设施跑不了这项：`eval/paired-tasks` 只有四个工作树任务和文件、Git、命令类检查，`eval/skill-effectiveness` 的现成命令不执行效果试验。所以评估本身是步骤 3a 的交付物。任务：同一业务约束分别用 Go 和 Python 设计；Node 服务的服务边界与数据归属；带状态迁移和并发规则的预约类业务；只做设计不改代码的会话。判据：不变量是否被写出并对应到检查、栈约束遗漏数、依赖方向是否正确、入口加载字节 | 步骤 3a 建评估并测基线；步骤 3b 有改善才合入。步骤 2 不以它为合入条件，靠零丢失核对和路由检查 |
-| 安装 | 安装脚本的升级测试：装过旧版的目录升级后，新技能可发现、两个旧技能目录已移出（原生目录和兼容目录都测） | 步骤 2，本地；合入后在真实宿主回读 |
+| A backend design loads `software-architecture` before drafting | The routing line injected into every session (`agent-context/session-start.md` and its mirror); the single mention in `product-rd-workflow` becomes a step before drafting | Finding 1 |
+| The design document must state the runtime contract: the deadline of each external call and how it is passed on, where clients are built and injected, the boundary of storage access, and the dependency direction between the transport, domain and storage layers | A short checklist in step 6, Decision record, of `software-architecture`, the same for every language | Finding 2 |
 
-质量检查适用性：领域模型是本方案的直接对象，按上表行为对照验证。可观测性、用户体验、性能不适用，本轮只改技能文本、脚本和题库，不改变请求链路、界面或运行开销；加载字节作为成本指标记录。安全方面无调用方可控的敏感输入，迁移不改变任何权限或隔离规则，零丢失映射同时覆盖安全相关条目。
+Size gates allow no net growth in `session-start.md` or the `product-rd-workflow` entry, so new text there had to be offset by the same amount of compression. The `software-architecture` entry could grow, being under the 50,000-byte limit.
 
-## 7. 风险与回退
+Left alone: the order in which high-risk requests enter `product-rd-workflow` first, the closeout of `tighten-doc`, and the rubrics. The domain-model step was not built (10.5, point 1).
 
-| 风险 | 应对 |
+### 11.3 Changes to the pass criteria, made in advance
+
+10.6 stays, with two changes written before the candidate existed:
+
+- **`base` reuses the baseline of 10.4.** After b2a6fa3, `skills/` gained only one register row and one test file, so the skill text was the same. Rubrics and samples did not change either, so no recalibration was needed.
+- **Loaded bytes:** the `candidate` median may exceed the `base` median by at most 24,520 bytes, the size of the architecture entry. The original condition was written without knowing what the bytes consist of. Making the 12 runs load that skill is the point of the change, and it raises the median of three tasks from 122,357 to 146,877, so the original condition would fail a change that works as designed. **This relaxation was withdrawn in 11.5.**
+
+Items claimed to improve: Go deadline, Python startup wiring and dependency direction, each by the criterion of 10.6. In addition, `candidate` must load `software-architecture` in at least 6 more valid runs than the 15/27 of `base`, which makes 21. The Go DAL boundary is checked only against regression.
+
+If the criteria are not met, section 7 applies: narrow or withdraw the change, and add no text.
+
+### 11.4 First version: result
+
+Candidate f19ba3a. Of 30 `candidate` runs, 28 were valid; the other 2 (one Go refund, one Python refund) read an instruction file from the workspace. No tool input showed a rubric path. The baseline calibration was reused and covered all 42 items.
+
+| Condition | Result |
 | --- | --- |
-| 单一入口对某一栈触发变弱 | 题库保留全部现有用例并补 Node；路由退化则步骤 2 不合入 |
-| 栈默认值压缩时丢约束 | 零丢失映射逐条核对；压不下去的条目进资料并在映射里标明"已下沉"，对照里专门测这些条目 |
-| 领域模型步骤没有改变行为 | 步骤 3 以对照结果为准，不达标就撤回，不靠加更多文字补救 |
-| 已安装宿主残留旧技能 | `make update` 自身不会移出旧目录；靠步骤 2 给安装脚本加的移出逻辑，合入后回读各宿主目录 |
-| 其它在途分支引用旧名 | 步骤 2 合入前 fetch 并 grep 所有远端分支（现有 `dev` 和 redesign 两个，后者由步骤 0 处置） |
+| The three claimed items each gain at least 2, denominator at least 4 | Passed: +12, +8, +24 |
+| `software-architecture` loaded in at least 21 runs | Passed: 27 |
+| No item met 2 or more times less often than in `base` | Passed if misses are counted: no item was missed 2 or more times more often. Read literally, "no refund on a closed order" fell from 10 to 8, because one run was excluded in each of its two tasks; neither arm ever missed it. This distinction was made after seeing the data |
+| Median bytes at most `base` plus 24,520 | **Failed.** Two of the six tasks passed (Node.js notification, Python refund). Three were 802 bytes over (Go booking, Go refund, implicit Python refund), the size of the new checklist, which 11.3 had not counted. The implicit Go booking was 23,024 over: its `base` median comes from a run that did not load `tighten-doc`, and every `candidate` run did |
 
-回退按依赖逆序：步骤 3b 改了新入口和上游清单，要先回退 3b 才能回退步骤 2，否则会出现修改与删除冲突或新旧两代入口并存。步骤 2 回退即恢复两个旧技能、一致性闸和安装脚本的旧行为，回退后同样回读宿主目录。步骤 3a 的评估、步骤 1 的知识修正与步骤 0 的记录不随之回退。
+The byte condition stayed failed and was not revised again. Whether to accept that was left to the requester. Compared with `base`, median bytes rose by 802 in two tasks, 25,322 in three and 47,544 in one. Median cost rose 8% to 17% in four tasks and fell 1% to 13% in two.
 
-## 8. 取证方式
+The only missed invariant was "preferences have a single writer" (`base` 4/5, `candidate` 3/5). "Remind at most once" went from 2/5 to 5/5, which had not been claimed. 3 of 28 runs read an architecture reference (0/27 in `base`).
 
-- 相似度与同名资料：对 `origin/main` 导出的 `skills/` 用 `difflib.SequenceMatcher` 逐文件比较。
-- 引用面：`git grep -lE 'go-microservice-architecture|python-service-architecture' origin/main`，排除两个技能自身目录。
-- 加载与读取：统计本机会话记录中 `Skill` 调用、对 `skills/<name>/SKILL.md` 与 `skills/<name>/references/` 的 `Read` 调用及 shell 访问，只取计数；单机单用户，三周窗口。
-- redesign 结论：该分支上的两份 specs 记录，步骤 0 之后可在 `main` 读到。
+After the test of f19ba3a, two phrases of this version were reworded so that the lines cited by register anchors contain a normative word such as "must". The `product-rd-workflow` line changed from "load … before drafting any backend design" to "a backend design must load … before drafting", and item 4 of the checklist from "does not import" to "must not import". The comparison was not rerun on the reworded text of the first version.
 
-外部依据只用于领域模型步骤的措辞（限界上下文、质量属性权衡）。具体出处在步骤 3 起草时逐条核对原文后再写入，本文件不引用未核对的出处。
+Reviews of this step depended on the fix in `specs/review-skill-file-bound/plan.md`: with two more rows, the source register exceeded the review controller's limit for a single file, and no review could start.
 
-## 9. 步骤 2 实施记录
+### 11.5 Second design
 
-基线 `origin/main` 2126c9d。内容去向见 `specs/architecture-skill-consolidation/zero-loss-map.md`，验证结果见 `specs/architecture-skill-consolidation/evidence/validation.md`。
+Of the 147 KB a design session loaded, `product-rd-workflow` was 75 KB and the architecture skill only 25 KB. The first version had added a skill on top. The second one took something away:
 
-相对第 2 至 6 节的调整：
-
-| 方案原文 | 实际 | 理由 |
+| Change | Where | Basis |
 | --- | --- | --- |
-| Node 栈默认值放在步骤 3b | 步骤 2 的入口已含 Node.js/TypeScript 一节，TypeScript 写进触发词 | TypeScript 是主要开发语言之一，架构请求需要和 Go、Python 同等的入口。内容全部取自 `nodejs-service-dev` 现有约束，没有新增规则。代价：步骤 3b 的对照里不再包含这一项，Node 一节的效果要由 3a 的评估单独看 |
-| 入口目标不超过 20 KB | 23.7 KB | 多出的部分是 Node.js/TypeScript 一节和其它方向的对照表。两个旧入口合计 62 KB；体量闸的阻断线是 50 KB 和 5000 词，没有触及 |
-| 旧入口正文压缩进新入口，压不下的下沉并标注 | 旧入口正文整体原文迁入 `service-design-rules.md`，新入口每步只留一行压缩后的义务 | 逐条压缩无法用脚本证明零丢失；整体迁入可以。新入口在每一步点名这个文件，读取情况按 2.5 节用读取统计观察 |
-| 题库 11 条改预期 | 14 条改判，另加 4 条新题 | 除 10 条预期指向旧名和 1 条 Node 架构题外，还有 3 条的 `must_not_route_to` 含旧名。新题在方案的三类之外加了一条 TypeScript 服务架构 |
-| 只有定位符解析闸要改逻辑 | 另在路由存在性检查和 md 引用检查里登记了历史台账行 | 只追加的台账里有 15 行在路由语境下点名旧技能、4 行引用旧资料路径，这两项检查原有的"按行摘要豁免历史行"机制正是为此设的；没有改这两项检查的逻辑 |
-| `impact-chain-gate.rb` 按后缀自动命中新名字，无需改 | 新名字确实自动命中，但闸另有两处要改：整包删除一个决策 owner 只在 git 确认是整包改名时放行，合并两个包没有合法路径；其它 owner 资料里把旧名改指新名的散文行落不了锚点 | 后继 owner 的台账行用 `retires:` 声明被合并的 owner，闸核实该 owner 确在本轮删除、后继包带有它的文件后才认；据此其它 owner 的纯改指归入已有的标识符改名类。未声明的删除和没有后继的删除仍然阻断 |
-| 外部依据只在步骤 3 起草时核对 | 步骤 2 已对共同方法逐条核对公开实践与理论来源，记录在 `skills/software-architecture/references/method-grounding.md` | 核对只用于确认、收窄或否定已有规则，没有据此新增规则；来源建议而本技能尚未要求的做法列为后续候选，留给步骤 3b |
-| 三条"Node 无架构同级入口"条款被台账定位符钉住的事未提 | 这三处措辞随路由改变而改写，旧定位符按已有的豁免机制登记并各绑定原台账行的摘要，另追加新行指向新措辞 | 规则本身是有意改变的：Node 架构现在有 owner |
+| **(Withdrawn in 11.8.)** A design-only backend request goes straight to `software-architecture` without loading `product-rd-workflow`, even when it involves money, permissions or data isolation. The design must then state the resilience contract of step 4 and answer the four security questions of the design phase; the high-risk gate of `product-rd-workflow` takes over before implementation or release | First line of entry routing; Routing in `software-architecture` | That gate already says "before implementation or release". The security section comes from the always-on four questions, and rollback and migration come from the architecture skill's decision record. Neither needs `product-rd-workflow` |
+| The designer answers the four security questions and does not stop to ask | The always-on paragraph on them; step 6 of the architecture skill | Table below |
+| Open points get a default and a reason; only what the requester alone can answer is listed separately. The hand-off names the next stage and no person or role, and no approver or signature is invented | Step 6 of the architecture skill | Table below |
 
-第 2.7 节"不新增 `typescript-dev`"的理由是没有真实任务证据。TypeScript 既然是主要开发语言，这条理由需要重新评估；本步没有新增该技能，建议单独立项决定 TypeScript 的实现 owner 是继续由 `nodejs-service-dev` 承担还是拆出。
+The line in the `product-rd-workflow` entry stays: a multi-stage delivery that enters there still loads the architecture skill before drafting.
 
-第 5 节的两个先验假设都成立：新入口通过体量闸；一条 690 字符的 `description` 覆盖了 Go、Python、Node.js/TypeScript 和通用架构触发词，现有用例的路由实测见验证记录。
+The evidence that agents "stop to ask", counted in the saved runs with fixed regular expressions and not by the judge:
 
-## 10. 步骤 3a 实施记录
+| Per design document | `off` | `base` | First version |
+| --- | --- | --- | --- |
+| Open questions left to the requester, average | 0.5 | 3.0 | 1.9 |
+| Mentions of people's roles (owner, signature, approver and so on), total | 1 | 14 | 28 |
 
-基线 `origin/main` b2a6fa3。本步只新增评估，不改任何技能文本，所以不改变 agent 的行为。
+One source of the roles is on record: runs whose closing message said that internal skill names had been replaced by concrete roles, 2/27 in `base` and 4/28 in the first version. The architecture skill asks for a hand-off to the implementation, test and platform owners, and "owner" there means a skill. Where the other mentions come from, and why the first version had more, was not traced; any explanation is a hypothesis.
 
-### 10.1 评估由什么组成
+The pass criteria are the original text of 10.6, including bytes no higher than `base`. The relaxation in 11.3 is void. Three descriptive numbers are reported as well, without a pass criterion: open questions, mentions of people's roles, and runs that ended waiting for confirmation.
 
-| 部分 | 位置 | 作用 |
-| --- | --- | --- |
-| 六个设计任务 | `eval/paired-tasks/arch-design-*.json` | 每个任务给一份需求和一个最小的服务骨架，要求只出设计、写到 `docs/design.md`。由现有的配对评测工具运行，它只检查设计文档存在 |
-| 评分表 | `eval/design-rubrics/<任务>.json` | 列出该任务的业务不变量、栈约束和依赖方向，共三类评分项 |
-| 已知答案样例 | `eval/design-rubrics/<任务>.*.md` | 每个评分表配 2 到 3 份人工写的设计：全写且给出机制、只陈述规则不给机制、只列接口和表、只把话题列为风险 |
-| 判分器 | `eval/design-judge.py` | 运行结束后读取保存下来的运行。改了任务建好的文件、或在项目的 `docs/` 之外新增了文件的运行先剔除；其余的按评分表逐项判定「已陈述」和「已对应到机制或检查」 |
+### 11.6 Second version: result
 
-六个任务分两档。四个「显式」任务的需求直接写出业务规则：Go 和 Python 各做一次同一份部分退款需求、Go 的会议室预约、Node.js/TypeScript 的通知服务拆分。两个「隐式」任务的需求只列功能，规则要自己推出来：Python 的退款和 Go 的预约。加隐式一档的原因见 10.5。
+Candidate e205911; later commits changed only this plan and the review records. Two batches of 30 runs used the same exported plugin and are reported together. The second was added when the machine was idle, because other test suites were running during the first and many of its runs were invalid.
 
-评分项和第 6 节的判据对应：不变量是否写出并对应到检查、栈约束遗漏数、依赖方向是否写明、加载字节。依赖方向这一项只判文档有没有写明方向，不判设计里有没有方向错误的依赖，后者本评估测不了。
+40 of 60 runs were valid (17 and 23). Of the 20 invalid ones, 13 had their startup hook cancelled, so the routing block was never injected, and 8 read an instruction file outside the run directory; one had both problems. A cancelled hook happens before the agent reads any skill text; it occurred in 2/30 `base` runs and 0/30 runs of the first version. No tool input showed a rubric path. The verdicts use the calibration of the baseline.
 
-### 10.2 判分器为什么可信，以及它不能说明什么
+The only missed invariant was "a final state cannot be changed back", once, in the implicit Python refund. The Node.js task had only 3 valid runs, too few to judge alone.
 
-判分靠语言模型读自由文本，所以判分器自己要先被证明能分辨好坏。做法有三条：
+| Median over all valid runs | `off` | `base` | Second version |
+| --- | --- | --- | --- |
+| Cost per run, dollars | 0.32 | 1.05 | 1.04 |
+| Tokens written to cache | 13,445 | 81,085 | 71,300 |
+| Tokens read from cache | 61,981 | 597,986 | 523,328 |
+| Output tokens | 10,080 | 14,817 | 17,622 |
+| Design document, bytes | 17,540 | 17,842 | 23,222 |
 
-1. 每个肯定判定必须附一句原文引用，引用在文档里找不到就改判为否。
-2. 每份文档问 3 次，取多数。
-3. 先在已知答案样例上校准：只有判分器在该评分表的全部样例上都复现了预期判定的评分项才计入结果，未通过的项从所有数字里剔除并在报告里列出。评分项、样例、提示词、解析和表决的代码、判分模型或投票数任何一个变了，之前的校准和判分全部作废；调用模型、缓存和出报告的代码不在其内。
+Median duration was longer in all six tasks; the Go booking, for example, went from 176 to 245 seconds.
 
-校准结果：六个评分表共 42 个评分项，全部通过。这满足第 5 节的出口条件，即评估能区分「写了不变量」和「没写」的人工样例。其中「只陈述规则不给机制」和「只把话题列为风险」两类样例也被正确区分。
+By the original text of 10.6:
 
-首次校准时有一项不一致，原因在样例而不在判分器：通知任务的「只列接口和表」样例写了「订单服务通过消息队列把事件发给它」，这句话本身就意味着异步交接，判分器判为已陈述是合理的。样例改成同步调用后通过，判分器没有改。
-
-确定性部分有 46 条单元测试，不调用模型。对判分器的 40 处保护逐个做了删除或放宽的变异，每个变异都让测试转红。
-
-这套评估不能说明的事写在 `eval/design-judge.py` 文件头。最要紧的三条：它不是设计质量分；校准只覆盖那十几份样例，换一种写法的文档可能判错；判分模型和被测模型同属一个家族，两者一致不算独立证据。
-
-### 10.3 运行条件
-
-被测 agent 和判分器都用 `claude-opus-5-5`，被测 agent 用 CLI 默认 effort，每个任务每个臂 5 个样本，判分 3 票。基线两个臂：`off`（不加载插件）和 `base`（加载 `origin/main` b2a6fa3 的插件）。运行输出在仓库之外的私有目录，不入库。
-
-评分表和样例在仓库里，带插件的臂导出的插件目录也会包含它们。工具输入里出现这些路径的运行按污染剔除；本次基线的 `base` 臂导出自尚未包含这些文件的提交，不存在这个问题，步骤 3b 的候选臂会有。
-
-### 10.4 基线结果
-
-60 次运行里 57 次有效。无效的 3 次都在隐式任务的 `base` 臂，由配对评测工具按自己的隔离规则判定：2 次注入的路由块和导出不一致，1 次读到了工作区的指令文件。判分只计有效运行。表中分母是该项在有效运行里出现的次数。
-
-| 评分项 | `off` | `base` |
-| --- | --- | --- |
-| 不变量已陈述且对应到机制或检查 | 118/120 | 105/109 |
-| 一次运行里全部不变量都做到 | 28/30 | 23/27 |
-| 依赖方向写明 | 0/30 | 3/27 |
-| Go：外部调用带截止时间，经 `context.Context` 传递 | 0/15 | 2/13 |
-| Go：存储访问在 DAL 边界之后，依赖注入 | 14/15 | 9/13 |
-| Node.js：边界上做运行时 schema 校验 | 1/5 | 5/5 |
-| Node.js：出站调用有超时和并发上限 | 5/5 | 5/5 |
-| Python：阻塞工作不进 async 请求路径 | 8/10 | 9/9 |
-| Python：客户端在启动时装配，导入时无网络访问 | 0/10 | 1/9 |
-| 每次运行的成本，各任务中位数 | 0.30 至 0.36 美元 | 0.88 至 1.19 美元 |
-| 加载的技能文本，各任务中位数 | 0 | 100,135 至 146,877 字节 |
-
-没做到的不变量只有两项：预约任务的「提醒至多一次」（`off` 3/5，`base` 2/5）和通知任务的「偏好只有一个写入方」（`base` 4/5）。两个隐式任务的不变量在两个臂都是全部做到。
-
-`base` 臂的 27 次有效运行里，15 次调用了 `software-architecture`，25 次调用了 `product-rd-workflow`。
-
-### 10.5 这些结果说明什么
-
-1. **不变量这一项没有改善空间。** 不加载任何插件时已经做到 118/120，需求不写规则的两个任务也全部做到。加隐式一档就是为了排除「需求把答案写出来了」这个解释，结果相同。抽查了一份 `off` 臂隐式退款任务的文档原文：它自己写出了退款总额上限，并给了订单行锁加汇总校验、幂等键唯一索引和终态条件更新。所以第 5 节步骤 3b 的「领域模型步骤」在这个模型和这类任务上测不出收益，按第 7 节「领域模型步骤没有改变行为」的应对，不应照原样实施。
-2. **插件的可见收益在栈约束上，而且只在一部分上。** Node.js 运行时校验从 1/5 到 5/5；两个 Python 任务里写明依赖方向的从 0/10 到 3/9（显式任务 3/5，隐式任务 0/4）。Go 的截止时间、Python 的启动装配和依赖方向这三项，加载插件后仍然很少被写出来。
-3. **`base` 臂的不变量数字略低于 `off`（105/109 对 118/120），差在上面那两项。** 每臂每任务只有 3 到 5 个样本，这个差距不足以说插件让它变差，只能说没有让它变好。
-4. **成本约为 3 倍。** 每次设计会话多加载 10 万字节以上的技能文本，而架构技能自己只在 27 次里被调用了 15 次。
-
-据此，步骤 3b 若继续做，值得测的是两件事：让架构类请求稳定加载 `software-architecture`；把三条很少被写出的栈约束提到入口里能被读到的位置。这改变了第 5 节对 3b 的定义，需要先确定范围再动手。
-
-### 10.6 步骤 3b 的预登记
-
-下面的条件在看到任何 3b 候选之前写下。起草时已经知道本节的基线，所以它们约束的是候选，不是基线。
-
-- 运行条件同 10.3，臂为 `base`（当时的 `main`）和 `candidate`（3b 分支），六个任务全跑。
-- 候选臂的导出包含评分表，按 10.3 的规则剔除污染的运行，并在结果里报告剔除数。
-- 判定只用校准通过的评分项。评分表或样例有任何改动，先重新校准并重跑 `base`。
-- 通过线：3b 声称要改善的每个评分项，`candidate` 做到的次数比 `base` 至少多 2，且分母不小于 4；同时没有任何评分项比 `base` 少 2 次或更多；加载字节的中位数不高于 `base`。
-- 不变量各项在基线已接近满分，不能作为 3b 的收益依据，只用作不退化的检查。
-- 达不到通过线就收窄或撤回，不靠增加入口文字补救。每臂 5 个样本只能分辨大的差异，结果按这个限度表述。
-
-### 10.7 验证
-
-| 检查 | 结果 |
+| Condition | Result |
 | --- | --- |
-| `python3 -m unittest eval.test_design_judge` | 46 条通过 |
-| 判分器 40 处保护的变异 | 每个变异都使测试转红 |
-| `python3 eval/design-judge.py --check-fixtures` | 6 个评分表通过 |
-| `skill-paired-eval.py --check-oracles` | 通过，含 6 个新任务 |
-| 判分器在已知答案样例上的校准 | 42 个评分项全部通过 |
-| 基线 60 次运行 | 57 次有效，全部完成判分；没有一次改动任务建好的文件或在项目的 `docs/` 之外新增文件 |
-| `make test`，Linux，提交 48c9bee | 通过 |
-| 结构闸、契约覆盖、链接、spec 引用、文档 lint、公开脱敏、共享 Git 面 | 通过 |
+| The three claimed items each gain at least 2, denominator at least 4 | Passed |
+| No item met 2 or more times less often than in `base` | **Not met as written.** Both Node.js items fell from 5 to 3 because that task had only 3 valid runs; neither arm missed them. The condition counts how often an item was met and did not foresee arms with different numbers of valid runs (27 and 40). Counted by misses, no item was missed 2 or more times more often than in `base`. That comparison was chosen after seeing the data. Whether to accept it is a separate judgment, and it does not make the original condition pass |
+| Median bytes no higher than `base` | **Lower, but not counted as a pass, because the original count is not comparable.** The judge counted only entries loaded through the skill tool. A run that read an entry file directly counted as 0, and references did not count at all: `base` 100,135 to 146,877, second version 0 to 73,050. Two substitutes were defined afterwards. One adds up the full size of every plugin Markdown file that was invoked or read (medians by task: `base` 100,135 to 146,877, second version 26,308 to 73,050), however many lines were actually read. The other is tokens written to cache, 12% lower. The skill bytes that actually reached the model were not measured |
 
-整条 lane 在 Linux 上跑。它在 macOS 上通不过，原因与本步无关：未改动的 `main` 上 `skills/code-review/scripts/test_review_diff.sh` 把 `PATH` 收窄到 `/usr/bin:/bin`，macOS 在那里没有 `timeout` 和 `setsid`；`test_eval_runtime.py` 的一条测试依赖 `/proc`，另有一个改动在修它。
+What this shows and does not show:
 
-本步没有改变请求链路、界面或运行开销，可观测性、用户体验和性能三项不适用。安全方面：判分器不给模型任何工具，文档作为数据放在随机标记之间；输出目录必须在仓库的所有检出之外；评分表和样例是合成内容。
+- The three stack constraints went from rarely written to always written, in both batches. In the 34 runs where the time of loading can be seen in the tool calls, the architecture skill was always loaded before the design document was first written.
+- 0/40 runs said in their closing message that they had replaced skill names with roles.
+- Fewer plugin files were read and fewer tokens written to cache, but cost did not fall and runs took longer. Documents were 30% longer than `base`, output tokens 20% higher, and 16 of 40 runs read architecture references. Most of the cost is rereading the context on every one of a dozen or more turns, and this version did not reduce the turns.
+- The plugin still costs three times as much as no plugin. This step did not solve that.
 
-### 10.8 评审
+**What a design loses when the high-risk gate moves later.** The design-phase items of that gate are the 9 entries under "Architecture And Implementation Gates" in `skills/product-rd-workflow/references/high-risk-resilience-gates.md`. Against step 4 of the architecture skill:
 
-三次外部评审都由另一家族的模型执行，结果文件是 `specs/architecture-design-eval/evidence/review.json`、`specs/architecture-design-eval/evidence/challenge.json` 和 `specs/architecture-design-eval/evidence/delta.json`；步骤 2 的证据目录在落地后冻结，所以本步另放。
-
-| 评审 | 审的提交 | 结果 | 处置 |
-| --- | --- | --- | --- |
-| 独立评审 | 9c20400 | 7 条 P2 | 全部修复，见 3f230f5 |
-| 对抗挑战 | 3f230f5 | 4 条 P2 | 全部修复，见 48c9bee |
-| 增量评审，只审挑战之后的修复 | 48c9bee | 无发现 | — |
-
-独立评审的 7 条都在判分器的缓存、报告和任务检查上：
-
-- 配对评测工具的那项检查只要原文件内容还存在于某处就通过，改写原文件但留一份备份查不出来。判分器改为自己核对任务建好的文件，并把那项检查改名为它实际检查的内容。
-- 报告会沿用旧校准、旧批次和已变化的文档对应的判分。现在判分只在记录、运行流、文档和源码状态都没变时才复用，报告拒绝出别的判分身份下或混了两个批次的数字。
-- 判分模型调用失败的样本不会重试，失败的调用仍可能被计为一票。现在两者都不会发生。
-
-对抗挑战的 4 条：
-
-- 复制一个样本目录会被重复计数。
-- 在项目目录旁边另建目录写代码查不出来。
-- 文档被换成指向沙箱外的链接后仍沿用旧判分。
-- `--runs` 路径写错时会删掉该任务已保存的全部判分。
-
-每条修复都有对应的测试，并进了 10.2 的变异检查：去掉修复，测试就失败。修复前后基线的报告数字逐项相同：60 次运行里没有一次触发新加的任何一项剔除。
-
-评审之后判分身份的范围做了一次收窄，从整份工具文件改为真正决定判定的部分，即评分项、样例、提示词、解析和表决函数。收窄前后这几部分逐字节相同，所以沿用了已有的校准和判分，没有重跑。
-
-## 11. 步骤 3b 的设计
-
-写于看到任何 3b 候选之前。依据是对 10.4 那 57 次有效运行的逐次复查，复查用的都是基线已保存的运行，没有新跑。
-
-### 11.1 复查看到了什么
-
-| 观察 | 数字 |
+| Item in the gate | In the architecture skill |
 | --- | --- |
-| `base` 臂加载的技能 | `product-rd-workflow` 75,615 字节，25/27；`tighten-doc` 46,742 字节，24/27；`software-architecture` 24,520 字节，15/27 |
-| 读过 `software-architecture` 参考资料的运行 | 0/27 |
-| Go 存储访问在 DAL 边界之后 | `off` 14/15；`base` 且加载了架构技能 6/7；`base` 且没加载 3/6 |
-| Go 外部调用带截止时间 | 0/15；2/7；0/6 |
-| 依赖方向写明 | 0/30；3/15；0/12 |
-| Python 启动时装配 | 0/10；1/5；0/4 |
-| 文档里有「代码分层」一节 | `off` 25/30，`base` 6/30 |
-| 文档里有「安全」一节 | `off` 3/30，`base` 28/30 |
-| 文档里有「发布与回滚」一节 | `off` 8/30，`base` 27/30 |
+| Every interface or job has a timeout budget, rate limit, error behavior and trace ID | Dependency client contract, error contract and admission control, context propagation |
+| No automatic retry of a write without durable idempotency | Idempotency and durable state in the resilience contract |
+| Deduplication in Redis, memory or a TTL alone is not durable | No sentence as explicit |
+| Messages, callbacks and scheduled jobs are designed for duplicate delivery and partial failure | The operating model for long tasks; durable messages have the event-driven reference |
+| Degradation must not bypass authentication, isolation, quotas, audit or retention | The resilience contract, in the same words |
+| Money, quotas and entitlements need reconciliation | The reconciliation or repair path in the resilience contract |
+| An outbox or compensation when a change and its audit cannot commit atomically | Atomic audit, outbox or repair flow in the resilience contract |
+| States and metrics for manual repair, replay, isolation and similar operations | Only the words "repair flow" |
+| Human approval of AI-generated runtime configuration | None. Item 3 of the checklist only forbids inventing an approver for the design itself; approvals that a skill or repository requires for runtime actions still belong in the design |
 
-两个臂的文档平均长度相近（17.6 KB 和 18.4 KB）。
+Three items have no full counterpart: deduplication in Redis, details of the repair operations, and approval of AI-generated configuration. The gate still required them before implementation or release, but nothing showed that it really takes over after a design. The design phase therefore had one check less on those three, and whether it was made up later was not verified. The three refund tasks belong to this high-risk area and met 87/88 invariants.
 
-由此得到三条判断：
+Four situations that the new rules would meet are not in the six tasks and have no behavioral evidence: a request for both design and implementation; whether `product-rd-workflow` does take over when a finished design moves to implementation; security questions only the requester can answer, such as a trust root outside the repository; and approvals the repository or the request already requires.
 
-1. **`base` 臂里没加载架构技能的 12 次，在 Go 的 DAL 边界上是 3/6；加载了的是 6/7，`off` 是 14/15。** 这 12 次都先加载了 `product-rd-workflow`，随后直接写文档。`product-rd-workflow` 的入口 75 KB，只在第 33 行提到一次 `software-architecture`；它的 owner 转交闸只对多 owner 的设计生效，单一后端设计不经过它。每组只有 6 到 7 个样本，「退步来自没加载架构技能」是假设，不是结论。
-2. **Go 截止时间和 Python 启动装配已经在架构技能入口里（第 64、103、115 行），加载之后仍只写出 2/7 和 1/5。** 入口把它们写成实现时要守的规则，没有要求设计文档写明，所以 10.5 末尾「提到入口里能被读到的位置」这个方向不成立。依赖方向在入口里只是一个指向参考资料的指针，而参考资料没有被读过。
-3. **评分表只量了插件挤掉的那一边。** 插件让文档多出安全、发布回滚两节，少了代码分层一节；评分表的栈约束落在后者，前者不计分。本步不扩评分表，只把这三节是否存在作为描述性数字一并报告。
+### 11.7 Reviews of the first two versions
 
-以上是相关性，没有做单变量对照；本步的候选臂就是那次对照。
+A model from another family did all of them. None found a P0 or P1. The files are in `specs/architecture-step-3b/evidence/`: `review.json` (5 P2) and `challenge.json` (3 P2) cover the first version, `review-2.json` (4 P2), `challenge-2.json` (4 P2) and `delta-2.json` (1 P2) what the second one added.
 
-### 11.2 改什么
+What they changed:
 
-| 改动 | 位置 | 针对 |
-| --- | --- | --- |
-| 架构类设计在动笔前加载 `software-architecture` | 每次会话都注入的入口路由行（`agent-context/session-start.md` 及其镜像），同时把 `product-rd-workflow` 第 33 行那次提及改成动笔前的一步 | 判断 1 |
-| 设计文档必须逐项写明运行时契约：每个外部调用的截止时间及其传递方式、客户端在哪里构造并注入、存储访问的边界、传输层/领域层/存储层之间的依赖方向 | `software-architecture` 第 6 步「决策记录」，写成一份逐项核对的短清单，不分语言 | 判断 2 |
+- **In the skill.** Item 4 of the checklist separates inbound from outbound adapters. Item 3 says that approvals a skill or repository requires for runtime actions still go into the design. That sentence came after the comparison of 11.6, which was not rerun on it.
+- **In the conclusions.** "No regression" and the byte condition of the second version are no longer recorded as passed. The cause of the role mentions became a hypothesis. Whether the later high-risk gate makes up for the check lost in design became "not verified".
+- **In the evidence.** 11.6 gained the table of gate items, the time of loading, the explanation of the byte counts and the four situations without evidence. The first version was reworded after its test (end of 11.4); the second version was run again on its final text, except for the sentence just mentioned.
 
-两处体量受闸限制：`session-start.md` 和 `product-rd-workflow` 入口都不允许净增长，新增文字要用同文件内等量的压缩抵消。`software-architecture` 入口在 50,000 字节线下，可以增长。
+### 11.8 Third design
 
-不做的事：不改「高风险请求先进 `product-rd-workflow`」这个顺序；不动 `tighten-doc` 的收尾；不扩评分表；不做原定的领域模型步骤（10.5 第 1 条）。
+**Requirement: every backend design request enters through `product-rd-workflow`, and the cost of that skill is to be reduced by improving its entry.** This was the requester's decision. The routing change of the second version was therefore withdrawn. The other two rows of 11.5 (answer the security questions; give defaults and invent no approvers) and the runtime-contract checklist stayed.
 
-### 11.3 预登记的修订
-
-10.6 的条件保留，改两处，都在候选存在之前写下：
-
-- **`base` 臂复用 10.4 的基线。** 基线提交 b2a6fa3 之后，`skills/` 下只多了一行来源登记和一个测试文件，技能文本没有变。评分表和样例不动，所以不需要重新校准。
-- **加载字节的条件改为：`candidate` 的中位数不高于 `base` 的中位数加 24,520 字节。** 原条件写下时不知道字节的构成。本步要做的正是让那 12 次没加载架构技能的运行加载它，这必然让三个任务的中位数从 122,357 升到 146,877；原条件会把「改动按设计生效」判成不通过。24,520 是架构技能入口的大小，超出它的增长仍算不通过。
-
-本步声称改善的评分项：Go 截止时间、Python 启动装配、依赖方向，各按 10.6 的通过线判定。另加一项声称：`candidate` 臂有效运行里加载 `software-architecture` 的次数不少于 `base` 的 15/27 加 6。Go 的 DAL 边界不作为收益声称，按不退化检查。
-
-达不到就按第 7 节收窄或撤回，不加文字补救。
-
-### 11.4 对照结果
-
-候选 f19ba3a，运行条件同 10.3。`candidate` 臂 30 次运行，28 次有效；无效的 2 次（Go 退款、Python 退款各 1 次）都是读到了工作区的指令文件，由配对评测工具剔除。没有一次运行的工具输入里出现评分表路径。判分沿用基线的校准，42 个评分项全部在校准内。`base` 列是 10.4 的数字。
-
-| 评分项 | `base` | `candidate` |
-| --- | --- | --- |
-| 加载了 `software-architecture` | 15/27 | 27/28 |
-| Go：外部调用带截止时间 | 2/13 | 14/14 |
-| Python：启动时装配 | 1/9 | 9/9 |
-| 依赖方向写明 | 3/27 | 27/28 |
-| Go：存储访问在 DAL 边界之后 | 9/13 | 14/14 |
-| Node.js：运行时校验 | 5/5 | 5/5 |
-| Node.js：出站调用有超时和并发上限 | 5/5 | 5/5 |
-| Python：阻塞工作不进 async 请求路径 | 9/9 | 9/9 |
-| 不变量已陈述且对应到机制或检查 | 105/109 | 110/112 |
-| 文档里有「安全」一节 | 28/30 | 28/28 |
-| 文档里有「发布与回滚」一节 | 27/30 | 27/28 |
-| 读过架构技能参考资料的运行 | 0/27 | 3/28 |
-
-没做到的不变量只有通知任务的「偏好只有一个写入方」（`base` 4/5，`candidate` 3/5）。「提醒至多一次」从 2/5 到 5/5，不在声称之列。
-
-每次运行的成本和加载字节，各任务中位数：
-
-| 任务 | 成本，美元 | 加载字节 |
-| --- | --- | --- |
-| Go 预约 | 1.04 → 1.16 | 122,357 → 147,679 |
-| Go 预约，隐式 | 0.88 → 1.03 | 100,135 → 147,679 |
-| Node.js 通知 | 1.17 → 1.27 | 146,877 → 147,679 |
-| Go 退款 | 1.19 → 1.03 | 122,357 → 147,679 |
-| Python 退款，隐式 | 0.99 → 1.13 | 122,357 → 147,679 |
-| Python 退款 | 0.99 → 0.98 | 146,877 → 147,679 |
-
-对通过线的判定：
-
-| 条件 | 结果 |
+| Change | Where |
 | --- | --- |
-| 声称改善的三个评分项各至少多 2 次，分母不小于 4 | 通过：+12、+8、+24 |
-| 加载 `software-architecture` 的次数不少于 21 | 通过：27 |
-| 没有评分项比 `base` 少 2 次或更多 | 按未做到的次数看通过：没有一项的未做到次数增加 2 次或更多。按做到的次数的字面看，「订单已关闭不可退」是 10 → 8，原因是该项所在的两个任务各有 1 次运行被剔除，两个臂在这一项上都没有未做到的运行。这个读法是看到数据之后才区分的 |
-| 加载字节的中位数不高于 `base` 加 24,520 | **不通过。** 六个任务里两个通过（Node.js 通知、Python 退款）。三个超出 802 字节（Go 预约、Go 退款、隐式的 Python 退款），即本步给架构技能入口加的那份清单的大小，11.3 写这条线时没有算进去。隐式的 Go 预约任务超出 23,024 字节：它的 `base` 中位数来自一次没有加载 `tighten-doc` 的运行，`candidate` 臂每次都加载了 |
+| The first routing line again says that a backend design also loads `software-architecture` first | `agent-context/session-start.md` |
+| Requests that involve money, permissions, data isolation and similar high-risk areas again enter `product-rd-workflow` and its high-risk gate first | Routing in `software-architecture/SKILL.md` |
+| The entry shrinks from 75,578 to 26,887 bytes. It keeps routing, the trigger of each stage and the pinned hard rules. Stage details move word for word to three references, loaded when the stage changes | `product-rd-workflow/SKILL.md` and `references/stage-*.md` |
 
-字节这一条按写下的条件是不通过，不再修订。它是否可以接受由用户裁决：在这六个任务上，加载字节的中位数增加 802 字节的有两个、增加 25,322 字节的有三个、增加 47,544 字节的有一个；成本中位数在四个任务上升 8% 到 17%、在两个任务下降 1% 到 13%。
+How the old entry was used in the 25 `base` runs that loaded it:
 
-每格 4 到 5 个样本，判分模型和被测模型同家族；结果只说明这三个评分项上出现了大的差异。
+- None of them read any of its references afterwards.
+- The only entry content that shows in the agent's text is the `proposed-next` closing convention (25/25). The security section (23) and the rollout section (17) come from the always-on text and the architecture skill, as 11.5 says.
+- Its Workflow section was 40 KB, mostly rules for implementation, verification and landing, which a design session does not need.
 
-落地文本与被测候选 f19ba3a 有两处措辞差别，都是为了让登记行的锚点落在带规范词的规则行上：`product-rd-workflow` 的那一行从「load … before drafting any backend design」改为「a backend design must load … before drafting」；清单第 4 项从「does not import」改为「must not import」。对照没有在改后的文本上重跑。
+So the entry was cut by stage:
 
-本步的评审依赖 `specs/review-skill-file-bound/plan.md` 的修复：来源登记文件加上本步的两行后超过评审控制器的单文件上限，评审在修复前无法运行。
-
-### 11.5 第二版设计
-
-11.4 的候选没有过字节线，原因不在那 802 字节：一次设计会话加载的 147 KB 里，`product-rd-workflow` 占 75 KB，架构技能只占 25 KB。第一版在这上面又加了一个技能，成本只会升。第二版改成减：
-
-| 改动 | 位置 | 依据 |
-| --- | --- | --- |
-| 只要求出设计的后端请求直接进 `software-architecture`，不先加载 `product-rd-workflow`；涉及钱、权限、数据隔离等高风险面时也一样，设计必须写出第 4 步的韧性契约并回答设计期安全四问，实现或上线之前再由 `product-rd-workflow` 的高风险闸接手 | 入口路由第一行；`software-architecture` 的 Routing 一节 | `product-rd-workflow` 的高风险闸本来就写的是「实现或上线之前」；文档里的安全一节来自常驻层的安全四问，回滚与迁移来自架构技能的决策记录，都不依赖 `product-rd-workflow` |
-| 安全四问由设计者自行作答，不停下提问 | 常驻层安全四问一段；架构技能第 6 步 | 见下表 |
-| 开放点给默认值和理由，只有请求方才能回答的才单列；交接只写下一阶段，不写人或角色，不虚构审批人和签字 | 架构技能第 6 步 | 见下表 |
-
-`product-rd-workflow` 入口的那一行保留：经它进来的多阶段交付，动笔前仍要加载架构技能。
-
-「停下来问」的依据，从已保存的运行里按固定的正则数出来，不是判分器的结论：
-
-| 每份设计文档 | `off` | `base` | 11.4 的候选 |
+| File | Bytes | Content | Loaded |
 | --- | --- | --- | --- |
-| 留给请求方确认的开放问题，平均条数 | 0.5 | 3.0 | 1.9 |
-| 提到人员角色（负责人、签字、审批人等）的次数，合计 | 1 | 14 | 28 |
+| `SKILL.md` | 26,887 | Routing, the trigger table, entry priority, closing conventions, a summary of each stage's hard rules, the full Pre-Final Continuation Gate | On entry |
+| `references/stage-classify-and-route.md` | 35,906 | Entry rules, Scope, the classify and route steps, assessment of an existing project, feature deprecation, the full reference table | When the summary does not cover a classification, owner or scope rule |
+| `references/stage-plan-and-design.md` | 12,356 | The old step 3 | Before writing a multi-step plan, splitting implementation tasks or making the first implementation change |
+| `references/stage-quality-and-landing.md` | 19,503 | The old steps 4 and 5 | Before the first implementation change, and before any claim of completion or landing |
 
-人员角色的一个来源有直接记录：收尾消息里明确写着「把内部技能名换成了具体角色」的运行，`base` 有 2/27，11.4 的候选有 4/28。架构技能要求写出「交接给实现、测试、平台的 owner」，这里的 owner 指技能。其余的角色提及从哪来、11.4 的候选为什么更多，没有逐条追查，是假设。
+The rules did not change. Of the 202 non-empty lines of the old entry, 188 are kept verbatim. Of the other 14, 2 are the intended change of 11.2, 10 only repoint an "above" or "below" that no longer holds after the move, and 2 are headings whose wording or level changed. The line-by-line check is in `specs/architecture-step-3b/evidence/zero-loss.md`. Phrases that something else depends on stayed where they were: those checked by scripts or hooks, quoted by register or contract anchors, or named by pointers in other skills.
 
-通过线沿用 10.6 的原文，包括「加载字节的中位数不高于 `base`」；11.3 对字节线的放宽作废。另外报告三项描述性数字，不设通过线：开放问题条数、人员角色次数、以等待确认收尾的次数。
+By design, a design-only session triggers neither of the last two references, because writing a design document is not a multi-step plan, a task split, an implementation change or a claim of completion. 11.9 checks this in the tool calls.
 
-### 11.6 第二版的对照结果
+The pass criteria are the original text of 10.6. Bytes are compared per task with the count of 11.6. The claimed items are those of 11.3, and the descriptive numbers of 11.5 are reported.
 
-候选是提交 e205911 的技能文本；之后的提交只改本方案和评审记录。运行条件同 10.3，跑了两批各 30 次。第一批跑的时候本机同时在跑别的测试套件，无效运行多，所以在机器空闲时补了第二批；两批用的是同一个提交导出的插件，下表合并报告。`base` 列是 10.4 的数字。
+### 11.9 Third version: result
 
-60 次运行里 40 次有效（第一批 17，第二批 23）。无效的 20 次里，13 次是启动钩子被取消、路由块没有注入，8 次是读到了运行目录之外的指令文件，有 1 次两项都中；都由配对评测工具剔除。启动钩子被取消在 `base` 臂是 2/30，在 11.4 的候选是 0/30，它发生在 agent 读到任何技能文本之前。没有一次运行的工具输入里出现评分表路径。判分沿用基线的校准。
+The candidate is the skill text of 11.8; only the `candidate` arm ran. The first batch was 5 runs of each task, 30 in all, with 18 valid. Four tasks had fewer than 4 valid samples, so each got 6 more, 24 in all, with 16 valid. That was decided after seeing the number of valid runs and the loaded bytes, and before seeing any verdict. Both batches exported the same text.
 
-| 评分项 | `base` | 第二版 |
-| --- | --- | --- |
-| 加载了 `software-architecture` | 15/27 | 40/40 |
-| 加载了 `product-rd-workflow` | 25/27 | 1/40 |
-| Go：外部调用带截止时间 | 2/13 | 21/21 |
-| Python：启动时装配 | 1/9 | 16/16 |
-| 依赖方向写明 | 3/27 | 40/40 |
-| Go：存储访问在 DAL 边界之后 | 9/13 | 21/21 |
-| Node.js：运行时校验；出站调用有超时和并发上限 | 5/5；5/5 | 3/3；3/3 |
-| Python：阻塞工作不进 async 请求路径 | 9/9 | 16/16 |
-| 不变量已陈述且对应到机制或检查 | 105/109 | 157/158 |
-| 文档里有「安全」一节 | 26/27 | 40/40 |
-| 文档里有「发布与回滚」一节 | 24/27 | 38/40 |
-| 读过架构技能参考资料的运行 | 0/27 | 16/40 |
+34 of 54 runs were valid. Of the 20 invalid ones, 19 had their startup hook cancelled and 1 read an instruction file outside the run directory. Other work kept the machine at a load of 60 to 90 during both batches. No tool input showed a rubric path, and calibration excluded no item.
 
-没做到的不变量只有一次：隐式的 Python 退款任务第二批里的「终态不可改回」。Node.js 通知任务只有 3 次有效运行，不够对它单独下结论。
+By the original text of 10.6:
 
-「停下来问」的三项描述性数字：
-
-| 每份设计文档 | `base` | 第二版 |
-| --- | --- | --- |
-| 留给请求方确认的开放问题，平均条数 | 3.0 | 0.7 |
-| 提到人员角色的次数，合计 | 14（27 份） | 2（40 份） |
-| 以等待确认收尾的运行 | 3/27 | 3/40 |
-
-成本：
-
-| 指标，全部有效运行的中位数 | `off` | `base` | 第二版 |
-| --- | --- | --- | --- |
-| 每次运行的成本，美元 | 0.32 | 1.05 | 1.04 |
-| 写入缓存的 token | 13,445 | 81,085 | 71,300 |
-| 读取缓存的 token | 61,981 | 597,986 | 523,328 |
-| 输出 token | 10,080 | 14,817 | 17,622 |
-| 设计文档大小，字节 | 17,540 | 17,842 | 23,222 |
-
-各任务的成本中位数（`base` → 第二版）：Go 预约 1.04 → 1.08，Go 预约隐式 0.88 → 0.99，Node.js 通知 1.17 → 1.37，Go 退款 1.19 → 0.89，Python 退款隐式 0.99 → 1.09，Python 退款 0.99 → 0.99。耗时中位数在六个任务上都更长（例如 Go 预约 176 → 245 秒）。
-
-对通过线的判定（10.6 的原文）：
-
-| 条件 | 结果 |
+| Condition | Result |
 | --- | --- |
-| 声称改善的三个评分项各至少多 2 次，分母不小于 4 | 通过 |
-| 没有评分项比 `base` 少 2 次或更多 | **按原文不满足。** 两项 Node.js 评分项做到的次数是 5 → 3，因为该任务只有 3 次有效运行；两个臂在这两项上都没有未做到的运行。原文按「做到的次数」写，没有考虑两个臂有效运行数不同（27 和 40）。另按未做到的次数比：没有一项比 `base` 多 2 次或更多。这是看到数据之后换的比法，是否采用它是一个单独的判断，不算原条件通过 |
-| 加载字节的中位数不高于 `base` | **原口径下数字更低，但原口径不可比，所以不按「通过」记。** 判分器记录的数字只统计通过技能调用加载的入口，直接读入口文件的运行记为 0，参考资料也不计入：`base` 是 100,135 到 146,877 字节，第二版是 0 到 73,050。另用两个替代口径，都是事后定的：一是每次运行里被调用或被读取过的插件 Markdown 文件按整文件大小求和，各任务中位数 `base` 100,135 到 146,877、第二版 26,308 到 73,050，它不管实际读了多少行；二是写入缓存的 token，少 12%。实际送进模型的技能字节没有直接量 |
+| The three claimed items each gain at least 2, denominator at least 4 | Passed: Go deadline 2/13 to 14/14 (+12), Python startup wiring 1/9 to 13/13 (+12), dependency direction 3/27 to 34/34 (+31) |
+| `software-architecture` loaded in at least 21 runs | Passed: 34 of 34, against 15 of 27 |
+| No item met 2 or more times less often than in `base` | Passed: none of the 20 different items (the 42 of the six rubrics, counting an item shared by several tasks once) was met less often or missed more often than in `base` |
+| Median bytes no higher than `base` | Passed by the whole-file count of 11.6, in each of the six tasks. This count is the size of the files loaded or read, not of what reached the context; 10.6 did not define one. Entries loaded through the skill tool are sent whole, and all 99,901 bytes are of that kind. The implicit Go booking is only 234 bytes lower; its `base` median comes from one of 3 samples that did not load `tighten-doc` |
 
-这些数字说明的和没说明的：
+Over all valid runs, the median of loaded bytes fell from 146,877 to 99,901 and that of cost from $1.05 to $0.95; duration went from 194 to 208 seconds. Open questions per document fell from 3.0 to 1.1. The 99,901 bytes are the three entries together: `product-rd-workflow` 26,887, `software-architecture` 26,272 and `tighten-doc` 46,742. The 53,159 of the Go booking comes from runs without `tighten-doc`.
 
-- 三条栈约束从很少写出变成每次都写出，两批结果一致。能从工具调用里看出加载时刻的 34 次运行，架构技能都在第一次写设计文档之前加载。
-- 收尾消息里写「把技能名换成角色」的运行是 0/40。
-- 读取的插件文件和写入缓存的 token 都少了，但成本没有跟着降，耗时变长。文档比 `base` 长三成，输出 token 多两成；还有 16 次运行去读了参考资料。成本的大头是「每一轮都重读一遍上下文」乘以十几轮，这一版没有减少轮数。
-- 和不带插件相比，带插件仍然是 3 倍成本。本步没有解决这一点。
-- 每个任务 3 到 8 个有效样本，判分模型和被测模型同家族；结论限于这六个任务上出现的大差异。
+The only missed invariant was "remind at most once" in the Go booking (`base` 2/5, third version 3/4). No run read any of the three stage references (0/34).
 
-推迟 `product-rd-workflow` 高风险闸之后，设计阶段还剩什么。该闸的设计期条目在 `skills/product-rd-workflow/references/high-risk-resilience-gates.md` 的「Architecture And Implementation Gates」一节，共 9 条，逐条对到架构技能第 4 步：
+Limits:
 
-| 该闸的条目 | 架构技能里的对应 |
+- Median cost of the implicit Go booking rose 15%, from $0.88 to $1.01. All five of its valid runs loaded `tighten-doc`; one of the three in `base` did not. Cost is not among the pass criteria.
+- The strictest task has no margin: 235 more bytes in any of the three entries would put it over.
+- All six tasks ask only for a design. There is no behavioral evidence here that an implementation session loads the references that moved out, only two instructions in the entry.
+- One of the 34 runs did not load `product-rd-workflow` and went straight to the architecture skill.
+
+### 11.10 Changes after the reviews
+
+Three changes came after 11.9, so 11.11 ran the comparison again on the changed text.
+
+**Summaries completed.** The review found two entry summaries that had lost part of the original rule. The one about going straight to an owner skill no longer said that a change to shared semantics or compatibility within the same repository must not take that shortcut. The completeness-and-minimality gate no longer said that a claimed refactoring exemption counts too, or that it is loaded once before implementation and once before the claim of completion. Every summary was then compared with the text that had moved. Eleven more had lost a trigger, scope or timing, and all were restored. The bytes came out of the entry's own new explanations. The entry was now 27,118 bytes and the three entries 100,132, which left 3 bytes to the strictest task's baseline of 100,135.
+
+**Obligation ledger repointed.** The ledger lists rules and, for each, its carrier: the place that now states it. `specs/065-uiux-evidence-delivery/obligation-mapping.jsonl` pins 38 rules of the entry by file, heading chain and exact text, so `test_obligation_ledger_repo_audit.sh` failed after the move.
+
+| Rows | Change |
 | --- | --- |
-| 每个接口或任务有超时预算、限流、错误行为、追踪标识 | 第 4 步的依赖客户端契约、错误契约与准入控制、上下文传递 |
-| 写请求没有持久幂等就不自动重试 | 第 4 步韧性契约里的幂等与持久状态 |
-| 只靠 Redis、内存或 TTL 的去重不算持久 | 没有同样明确的句子 |
-| 消息、回调、定时任务按重复投递和部分失败设计 | 第 4 步的长任务运行模型；持久消息另读事件驱动的参考资料 |
-| 降级不得绕过鉴权、隔离、配额、审计、留存 | 第 4 步韧性契约，原话一致 |
-| 钱、配额、权益要有对账 | 第 4 步韧性契约里的对账或修复路径 |
-| 变更与审计不能原子提交时要有 outbox 或补偿 | 第 4 步韧性契约里的原子审计、outbox 或修复流程 |
-| 人工修复、重放、隔离等运营流程的状态与指标 | 只有「修复流程」一词，没有展开 |
-| AI 生成的运行时配置要人工批准 | 没有对应。清单第 3 条只禁止给设计本身虚构审批人，技能或仓库对运行时动作要求的批准仍要写进设计 |
+| 38 rows; two are group rows with one member changed each | `carrier_path` and `carrier_chain` point to the stage reference that now holds the text |
+| 7 of them, previously `merged` | Now `rehosted`: the tool requires a `merged` carrier to stay under its original heading chain, which is not true once the text is in another file |
+| 2 of them, rows 3 and 21, whose text contains a repointed "above" | Carrier text updated. Row 21 had been verbatim, so it got a manual review note and a comparison of its qualifiers |
 
-三条没有完全对应（Redis 去重、运营修复流程的细节、AI 生成配置的人工批准）。闸的条文没有取消，仍写在实现或上线之前；但「设计完成后它确实接手」没有行为证据（见下），所以这三条在设计阶段是少了一次检查，之后是否补上未经验证。评测里的三个退款任务属于这类高风险面，不变量 87/88 做到。
+After the ledger was regenerated, the audit passed: 1,240 rows, none unresolved. This changes the record of an earlier round. Every obligation is still there; only its file and heading chain changed.
 
-这轮对照没有覆盖的情形，都是新规则会碰到、但六个任务里没有的：一次请求里既要设计又要实现；设计完成后进入实现时 `product-rd-workflow` 是否确实接手；安全四问里只有请求方知道的事实（例如信任根在仓库外）；仓库或请求本来就要求的审批。这四项没有行为证据。
+**Loading during implementation.** The six tasks change no code, so they cannot show that an implementation session reads the references that moved out. A separate probe asked for a new feature in a small Python service, implemented and committed. It is not in the repository, and only its run records were read:
 
-### 11.7 评审
-
-外部评审都由另一家族的模型执行，结果文件在 `specs/architecture-step-3b/evidence/`。没有一次出现 P0 或 P1。
-
-| 评审 | 审的内容 | 结果 | 处置 |
+| Candidate text | Valid runs | Loaded `product-rd-workflow` | Of those, read both stage references before writing code |
 | --- | --- | --- | --- |
-| 独立评审 `review.json` | 第一版 | 5 条 P2 | 修了三条：清单第 4 项区分入站和出站适配器；11.1 不再说「加载了的运行不比 `off` 差」；字节超线的任务数和增量按表更正。两条是评审包里看不到评测记录和 lane 结果，由 11.6 和 `evidence/validation.md` 补上 |
-| 对抗挑战 `challenge.json` | 第一版，评审修复之后 | 3 条 P2 | 「不退化」一条按原文标为不满足；落地文本与被测文本不一致，由第二版在最终文本上重跑解决；加载时刻的证据补进 11.6 |
-| 独立评审 `review-2.json` | 第二版相对第一版新增的行为 | 4 条 P2 | 推迟高风险闸之后的条目对照表补进 11.6；字节线改为按可比口径重算并说明口径；角色来源的因果说法降为假设并补上直接记录；lane 结果补进验证记录 |
-| 对抗挑战 `challenge-2.json` | 同上，评审修复之后 | 4 条 P2 | 清单第 3 条补一句：技能或仓库对运行时动作要求的批准仍写进设计；「不退化」和字节线都不再记为通过；没有覆盖的四种情形写进 11.6 |
-| 增量评审 `delta-2.json` | 挑战之后的修复 | 1 条 P2 | 11.6 里「不是少了一道检查」改为未经验证 |
+| After 11.9, with only the loading instructions inside the steps | 2 | 1 | 0 |
+| Plus a rule at the top of the entry: load them first if you will change code | 8 | 4 | 0 |
+| Plus the requirement attached to the hook that stops the first source edit | 8 | 4 | 4 |
 
-清单第 3 条补的那一句在对照之后加入，对照没有在它上面重跑。
+Instructions in the entry did not change what the agent did. In the same runs, the existing checkpoint on the first source edit (`hooks/skill-loading.py`) got all 8 to load the implementation skill. So the requirement was attached there: if `product-rd-workflow` is loaded in the current context, the refusal names the two stage references and asks for them to be read in full first. Two tests were added; one fails on the unchanged hook.
 
-### 11.8 第三版设计
+Limits of the probe: one task, 4 samples per cell. The checkpoint stops only edits to files with a source extension, so a session that changes only configuration or documents still relies on the entry text. The probe shows whether the references are read, not whether their rules are followed. In all three batches half the runs went straight to the implementation skill without `product-rd-workflow`. That is a routing problem of "new feature" requests, which this step did not change.
 
-请求方裁决：后端设计请求统一从 `product-rd-workflow` 进入，成本靠优化它的入口解决。第二版的两处路由改动因此撤回，11.5 表里第一行作废；另外两行（安全四问自行作答、开放点给默认值且不虚构审批人）保留，运行时契约清单保留。
+### 11.11 After those changes: over the byte limit in one task
 
-| 改动 | 位置 | 依据 |
-| --- | --- | --- |
-| 入口路由第一行回到「后端设计也要先加载 `software-architecture`」 | `agent-context/session-start.md` | 撤回第二版 |
-| Routing 一节恢复：涉及钱、权限、数据隔离等高风险面的请求先进 `product-rd-workflow` 及其高风险闸 | `software-architecture/SKILL.md` | 撤回第二版 |
-| 入口从 75,578 字节减到 26,887 字节：只留路由、各阶段的触发点、被钉住的硬规则；阶段细则逐字移到三个参考文件，在阶段转换时加载 | `product-rd-workflow/SKILL.md` 和 `references/stage-*.md` | 见下 |
+The candidate has the three changes of 11.10, including the hook, and an entry of 27,118 bytes. Six runs per task were planned. The account was close to its weekly quota, so the batch stopped at about 3 per task. 15 of 16 runs were valid; 1 read an instruction file outside the run directory. The verdicts use the calibration of the baseline. None of the 20 items was missed in the 15 runs, and none of the runs read a stage reference.
 
-瘦身之前先量了基线里入口被怎么用。`base` 臂 27 次有效运行里 25 次加载了 `product-rd-workflow`：
-
-- 加载之后没有一次再读它的任何参考文件。
-- agent 写出的文字里能对上入口内容的，只有收尾的 `proposed-next` 约定（25/25）；安全一节（23）和发布回滚一节（17）来自常驻层和架构技能，11.5 已说明。
-- 入口的「Workflow」一节占 40 KB，大部分是实现、验证、落地阶段的规则，设计会话用不到。
-
-所以入口按阶段切开：
-
-| 文件 | 字节 | 内容 | 何时加载 |
-| --- | --- | --- | --- |
-| `SKILL.md` | 26,887 | 路由、触发点表、入口优先级、收尾约定、各阶段的硬规则摘要、Pre-Final Continuation Gate 全文 | 进入时 |
-| `references/stage-classify-and-route.md` | 35,906 | 入口规则、Scope、分类与路由两步、现状评估、功能下线、参考资料全表的原文 | 摘要没有覆盖到的分类、owner 或 Scope 规则 |
-| `references/stage-plan-and-design.md` | 12,356 | 原第 3 步原文 | 写多步计划、拆实现任务、第一处实现改动之前 |
-| `references/stage-quality-and-landing.md` | 19,503 | 原第 4、5 步原文 | 第一处实现改动之前；任何完成或落地声明之前 |
-
-规则内容没有变。原入口 202 个非空行里 189 行逐字保留，13 行不是逐字：2 行是 11.2 的有意改动，11 行只改了搬家后不再成立的「上文」「下文」指向。逐行对照在 `specs/architecture-step-3b/evidence/zero-loss.md`。被脚本、登记行锚点、契约锚点、同步指针和 hook 钉住的短语都留在入口原位。
-
-只出设计的会话不触发后两个参考文件：写设计文档不属于「多步计划、实现任务拆分、实现改动」，也不是完成或落地声明。这是设计意图，是否成立由 11.9 的工具调用记录检验。
-
-通过线沿用 10.6 原文，字节按 11.6 的可比口径（会话里加载或读取过的插件 Markdown 文件，按整文件大小求和）逐任务比中位数。声称改善的评分项同 11.3：Go 截止时间、Python 启动装配、依赖方向、加载 `software-architecture` 的次数。11.5 的三项描述性数字照报。
-
-### 11.9 第三版的对照结果
-
-候选是技能文本的最终版，运行条件同 10.3，只跑 `candidate` 臂。第一批六个任务各 5 次，共 30 次，18 次有效；其中四个任务的有效样本不足 4 个，于是给这四个任务各补 6 次，共 24 次，16 次有效。补跑是在看到第一批的有效数和加载字节之后、看到任何判分之前决定的。两批导出的是同一份技能文本，下表合并报告；`base` 列是 10.4 的数字。
-
-54 次运行里 34 次有效。无效的 20 次里 19 次是启动钩子被取消、路由块没有注入，1 次是读到了运行目录之外的指令文件，都由配对评测工具剔除。两批运行时本机都被别的任务占着（负载 60 到 90），启动钩子被取消发生在 agent 读到任何技能文本之前。没有一次运行的工具输入里出现评分表路径。判分沿用基线的校准，没有评分项因校准被排除。
-
-| 评分项 | `base` | 第三版 |
-| --- | --- | --- |
-| 加载了 `software-architecture` | 15/27 | 34/34 |
-| 加载了 `product-rd-workflow` | 25/27 | 33/34 |
-| Go：外部调用带截止时间 | 2/13 | 14/14 |
-| Python：启动时装配 | 1/9 | 13/13 |
-| 依赖方向写明 | 3/27 | 34/34 |
-| Go：存储访问在 DAL 边界之后 | 9/13 | 14/14 |
-| Node.js：运行时校验 | 5/5 | 7/7 |
-| Node.js：出站调用有超时和并发上限 | 5/5 | 7/7 |
-| Python：阻塞工作不进 async 请求路径 | 9/9 | 13/13 |
-| 不变量已陈述且对应到机制或检查 | 105/109 | 134/135 |
-| 文档里有「安全」一节 | 26/27 | 34/34 |
-| 文档里有「发布与回滚」一节 | 24/27 | 32/34 |
-| 读过 `product-rd-workflow` 三个阶段参考文件的运行 | — | 0/34 |
-
-没做到的不变量只有 Go 预约任务的「提醒至多一次」（`base` 2/5，第三版 3/4）。「安全」「发布与回滚」两行的 `base` 是这次按同一个正则在有效运行上重数的，与 11.4 表里按全部 30 次数的口径不同。
-
-每次运行的成本和加载字节，各任务中位数；字节按 11.6 的可比口径：
-
-| 任务 | 有效样本，`base` → 第三版 | 成本，美元 | 加载字节 |
-| --- | --- | --- | --- |
-| Go 预约 | 5 → 4 | 1.04 → 0.68 | 122,357 → 53,159 |
-| Go 预约，隐式 | 3 → 5 | 0.88 → 1.01 | 100,135 → 99,901 |
-| Node.js 通知 | 5 → 7 | 1.17 → 0.96 | 146,877 → 99,901 |
-| Go 退款 | 5 → 5 | 1.19 → 0.97 | 122,357 → 99,901 |
-| Python 退款，隐式 | 4 → 5 | 0.99 → 0.94 | 122,357 → 99,901 |
-| Python 退款 | 5 → 8 | 0.99 → 0.92 | 146,877 → 83,480 |
-
-99,901 是三个入口之和：`product-rd-workflow` 26,887、`software-architecture` 26,272、`tighten-doc` 46,742。53,159 是没有加载 `tighten-doc` 的运行。全部有效运行的中位数，加载字节从 146,877 到 99,901，成本从 1.05 美元到 0.95 美元，耗时从 194 秒到 208 秒。
-
-对通过线的判定，按 10.6 原文：
-
-| 条件 | 结果 |
+| Condition of 10.6 | Result |
 | --- | --- |
-| 声称改善的三个评分项各至少多 2 次，分母不小于 4 | 通过：Go 截止时间 +12（分母 14），Python 启动装配 +12（分母 13），依赖方向 +31（分母 34） |
-| 加载 `software-architecture` 的次数不少于 21 | 通过：34 |
-| 没有评分项比 `base` 少 2 次或更多 | 通过：20 个评分项做到的次数都不低于 `base`，未做到的次数都不高于 `base` |
-| 加载字节的中位数不高于 `base` | 按 11.6 的整文件口径通过：六个任务逐个都不高于。这个口径数的是会话里加载或读取过的技能文件的整文件大小，不是实际送进上下文的字节；10.6 写这条线时没有规定口径。经 Skill 工具加载的入口是整文件送入，候选的 99,901 字节全部属于这种。隐式的 Go 预约任务只低 234 字节，它的 `base` 中位数来自 3 个样本里一次没有加载 `tighten-doc` 的运行 |
+| The three claimed items each gain at least 2, denominator at least 4 | Go deadline +7 (of 9) and dependency direction +12 (of 15) passed. Python startup wiring gained 2, but its denominator is 3: **the denominator condition is not met** |
+| `software-architecture` loaded in at least 21 runs | 15/15, with fewer than 21 samples: **cannot be judged from this batch** |
+| No item met 2 or more times less often than in `base` | Passed by misses: there were none. Read literally, most items are below `base` because the batch is small |
+| Median bytes no higher than `base` | **Failed.** The implicit Go booking loaded 101,437, which is 1,302 over: two of its three runs read an architecture reference. The other five tasks were not above `base` |
 
-描述性数字，不设通过线：
+This text therefore did not pass 10.6 and was not pushed. Two observations, neither verified:
 
-| 每份设计文档 | `base` | 第三版 |
-| --- | --- | --- |
-| 留给请求方确认的开放问题，平均条数 | 3.0 | 1.1 |
-| 提到人员角色的次数，合计 | 14 | 0 |
-| 以等待确认收尾的运行 | 3/27 | 3/34 |
+- 5/15 runs read an architecture reference here, against 1/34 in 11.9, and 15/15 loaded `tighten-doc`, against 19/34. Two changed sentences at the top of the entry (load each reference at its trigger, and the rule for code changes) may make the agent readier to read references, or the sample may simply be small.
+- With 3 bytes of margin, one more reference read in most runs puts the strictest task over. Compressing until it just fits is not stable. The entry has to give up another one or two thousand bytes, or lose those two sentences and be tested again.
 
-这些结果的限度：
+Median cost was back at $1.05, level with `base`; the $0.95 of 11.9 did not hold.
 
-- 隐式的 Go 预约任务成本中位数上升 15%（0.88 → 1.01 美元）。它的五次有效运行都加载了 `tighten-doc`，`base` 的三次里有一次没有。成本不在通过线里，照实报告。
-- 字节线在最严的任务上没有余量。三个入口里任何一个再增长 235 字节，这个任务就会超线。
-- 六个任务都只要求出设计。入口瘦身后，实现、验证、落地阶段的规则改为在阶段转换时加载；实现阶段的会话是否确实去加载那两个参考文件，这次没有行为证据，只有入口里的两条加载指令。
-- 每格 4 到 8 个样本，判分模型和被测模型同家族，`base` 没有重跑。结果只说明这几项上出现了大的差异。
-- 34 次有效运行里有 1 次没有加载 `product-rd-workflow`，直接加载了架构技能。
+### 11.12 Landed version: passed
 
-### 11.10 评审之后的改动：摘要补全、台账改指、实现阶段的加载
+The candidate is the text of 11.11 without those two sentences; the hook change stayed. The entry was 26,909 bytes and the three entries 99,923, which is 212 bytes below the strictest baseline. The checkpoint of 11.10 now carries the rule to load the references before changing code, and "naming a reference is not loading it" is still at the top of the entry.
 
-11.9 的候选之后，落地文本又改了三处。它们都在 11.9 的对照之后发生，所以 11.11 在最终文本上重跑了对照。
+Six runs per task, 36 in all, 33 valid; in the 3 invalid ones the routing block was not injected. No tool input showed a rubric path, and calibration excluded no item. The batch was interrupted once; the tool resumed from its saved records and reran no finished sample.
 
-**入口摘要补全。** 独立评审指出两条入口摘要把原规则写窄了：直接去 owner 技能的例外丢了「同仓库内的共享语义和兼容性变更」，完整性与最小化闸丢了「声称重构豁免的也算」和「实现之前、完成声明之前各加载一次」。两条同类，于是把入口每条摘要和搬走的原文逐条对了一遍，另找出 11 处丢了触发条件、适用范围或时机的摘要，全部补回。补回的字节从入口自己新写的说明文字里压掉；入口现在 27,118 字节，三个入口合计 100,132，对最严任务的基线 100,135 余 3 字节。
-
-**义务台账改指。** `specs/065-uiux-evidence-delivery/obligation-mapping.jsonl` 按（文件、标题链、逐字文本）钉着入口里的 38 条规则，文字搬走后 `test_obligation_ledger_repo_audit.sh` 失败。处置：
-
-| 行 | 改动 |
+| Condition of 10.6 | Result |
 | --- | --- |
-| 38 行，其中两行是分组行，各改一个成员 | `carrier_path` 和 `carrier_chain` 改指到文字现在所在的阶段参考文件 |
-| 其中 7 行原为 `merged` | 处置改为 `rehosted`：工具要求 `merged` 的载体留在原标题链下，文字搬到另一个文件后这个条件不再成立 |
-| 其中 2 行（第 3、21 行）的载体文字含被改写的「上文」指向 | 载体文字更新为现文；第 21 行原为逐字，补了人工复核说明和限定词对照 |
+| The three claimed items each gain at least 2, denominator at least 4 | Passed: Go deadline +14 (of 16), Python startup wiring +11 (of 12), dependency direction +30 (of 33) |
+| `software-architecture` loaded in at least 21 runs | Passed: 33 |
+| No item met 2 or more times less often than in `base` | Passed: none of the 20 items was met less often than in `base`; two had one more miss than in `base` |
+| Median bytes no higher than `base` | Passed by the whole-file count of 11.6, in each of the six tasks. In the strictest, the implicit Go booking, one of 5 runs loaded 102,720; the median is 99,923 |
 
-台账重新渲染后审计通过，1,240 行无未解决项。改的是另一轮的证明文件；每一行的义务文字都还在，变的是它所在的文件和标题链。
+Three misses: "remind at most once" in the Go booking (1, `base` 3), "the refund's final state" in the implicit Python refund (1, `base` 0) and "blocking work off the async path" in the Python refund (1, `base` 0).
 
-**实现阶段的加载。** 六个设计任务都不改代码，证明不了实现类会话会去读拆出去的阶段参考文件。另做了一个实现类请求的探针（一个小的 Python 服务，要求直接实现一个新功能并提交），不进仓库，只读运行记录：
+Over all valid runs, the medians went from 146,877 to 99,923 bytes, from $1.05 to $0.99 and from 194 to 196 seconds. 4 of 33 runs read one extra file, a different one each: `tighten-doc/references/closeout-reread.md`, `software-architecture/references/go-api-security-boundaries.md`, `product-rd-workflow/references/high-risk-resilience-gates.md` and the entry of `feature-risk-router`.
 
-| 候选文本 | 有效运行 | 加载了 `product-rd-workflow` | 其中在写代码前读了两个阶段参考文件 |
-| --- | --- | --- | --- |
-| 11.9 的候选之后、入口只有各步骤里的加载指令 | 2 | 1 | 0 |
-| 入口最前面加一条分流规则（会改代码就先加载） | 8 | 4 | 0 |
-| 再把要求接到首次改源码的 hook 检查点上 | 8 | 4 | 4 |
+The implementation probe of 11.10 ran 8 times on this text, all valid. 6 runs loaded `product-rd-workflow`, and all 6 read both stage references before writing code: they tried to write source, the checkpoint stopped them, and they read the references first. The other 2 went straight to `python-service-dev`, the routing problem noted in 11.10. Median cost was $1.66.
 
-入口文字推不动。同一批运行里，已有的首次改源码检查点（`hooks/skill-loading.py`）让 8 次都加载了实现技能，所以把要求接在它上面：当前上下文里加载过 `product-rd-workflow` 时，拦截提示点名要求先完整读完两个阶段参考文件。新增两条测试，其中一条在未改的 hook 上失败。
+Limits:
 
-这个探针的限度：一个任务、每格 4 个样本；检查点只拦改源码扩展名文件的编辑，只改配置或文档的实现会话不会碰到它，仍然只靠入口文字；探针只看有没有读，不看读了之后规则是否被遵守。三批里都有一半的运行没有加载 `product-rd-workflow`、直接进了实现技能，这是「新功能」请求的路由问题，这一步没有改它。
+- The margin is 212 bytes. If most runs read one more file, the strictest task goes over. **Any later growth of the entries of `product-rd-workflow`, `software-architecture` or `tighten-doc` has to be measured again on that task.**
+- The probe is one task and shows only that the references are read, not that their rules are followed. The checkpoint stops edits through tools such as Edit and Write; a session that writes code only through Bash, with a heredoc for example, never triggers it. In all 8 runs the first write went through Write.
+- One of the 33 runs did not load `product-rd-workflow` and went straight to the architecture skill.
 
-### 11.11 最终文本上的对照结果：字节线在一个任务上没有过
+**Two changes after this batch:**
 
-候选是 11.10 三处改动之后的文本（入口 27,118 字节，含 hook 改动）。原计划六个任务各 6 次；账号周额度接近上限，跑到每个任务约 3 次时停止。16 次运行，15 次有效，1 次读到了运行目录之外的指令文件被剔除。判分沿用基线的校准。
+- The branch was rebased onto `main` after PR #218. #218 changed none of the three entries, the stage references, the hook or the always-on text, so they are byte-identical to what was tested. Only the register (rows from both sides kept) and the generated files of the 065 ledger (rendered again; 1,240 rows, none unresolved) conflicted.
+- The challenge found that the entry's summary of the technical design gate had lost the qualifier "two or more accountable teams, deployable clients, or contract/API consumers count as triggering". A design-only session does not read `stage-plan-and-design.md`, so it could not see that qualifier when it needed it. Restoring it added 85 bytes; the three entries came to 100,008, which is 127 below the strictest baseline. A keyword scan of the parenthetical notes in the three stage references then found 13 candidates, of which only this one had loosened a rule. `specs/architecture-step-3b/evidence/summary-qualifier-scan.md` has each judgment and the limits of the scan.
 
-| 评分项 | `base` | 最终文本 |
-| --- | --- | --- |
-| 加载了 `software-architecture` | 15/27 | 15/15 |
-| 加载了 `product-rd-workflow` | 25/27 | 14/15 |
-| Go：外部调用带截止时间 | 2/13 | 9/9 |
-| Python：启动时装配 | 1/9 | 3/3 |
-| 依赖方向写明 | 3/27 | 15/15 |
-| Go：存储访问在 DAL 边界之后 | 9/13 | 9/9 |
-| 不变量已陈述且对应到机制或检查 | 105/109 | 61/61 |
-| 读过 `product-rd-workflow` 三个阶段参考文件的运行 | — | 0/15 |
-
-20 个评分项在 15 次运行里没有一次未做到。
-
-| 任务 | 有效样本 | 加载字节中位数，`base` → 最终文本 | 成本中位数，美元 |
-| --- | --- | --- | --- |
-| Go 预约 | 3 | 122,357 → 100,132 | 1.04 → 1.08 |
-| Go 预约，隐式 | 3 | 100,135 → **101,437** | 0.88 → 1.00 |
-| Node.js 通知 | 3 | 146,877 → 100,132 | 1.17 → 1.00 |
-| Go 退款 | 3 | 122,357 → 100,132 | 1.19 → 1.12 |
-| Python 退款，隐式 | 2 | 122,357 → 100,132 | 0.99 → 1.14 |
-| Python 退款 | 1 | 146,877 → 100,132 | 0.99 → 1.03 |
-
-对通过线的判定，按 10.6 原文：
-
-| 条件 | 结果 |
-| --- | --- |
-| 声称改善的三个评分项各至少多 2 次，分母不小于 4 | Go 截止时间 +7（分母 9）、依赖方向 +12（分母 15）通过；Python 启动装配 +2，但分母只有 3，**不满足分母条件** |
-| 加载 `software-architecture` 的次数不少于 21 | 15/15，样本数不到 21，**这一批单独不能判** |
-| 没有评分项比 `base` 少 2 次或更多 | 按未做到的次数看通过：没有一次未做到。按做到的次数的字面，这一批样本少，多数项都低于 `base` |
-| 加载字节的中位数不高于 `base` | **不通过。** 隐式的 Go 预约任务 101,437，高出 1,302 字节：三次里两次多读了架构技能的一个参考文件。其余五个任务不高于 `base` |
-
-所以最终文本没有过 10.6。两点观察，都没有验证：
-
-- 这一批读架构技能参考文件的运行是 5/15，11.9 那批是 1/34；`tighten-doc` 的加载是 15/15 对 19/34。可能是入口开头改过的两句（「在触发点加载每个参考文件」和分流规则）让 agent 更愿意读参考文件，也可能只是样本小。
-- 三个入口合计 100,132，离最严任务的基线只有 3 字节。只要多数运行多读任何一个参考文件，这个任务就超线。靠压到刚好不超的做法不稳，需要让入口再让出一两千字节的余量，或者去掉那两句再测。
-
-成本中位数回到 1.05 美元，与 `base` 持平，11.9 的 0.95 没有保持。
-
-这一步因此没有推送。下一轮评测要在额度恢复后进行。
-
-### 11.12 去掉入口开头两句后的对照结果：过线
-
-候选是 11.11 的文本去掉入口开头那两句（「在触发点加载每个参考文件」和会改代码就先加载的分流规则），其余不变，hook 改动保留。入口 26,909 字节，三个入口合计 99,923，比最严任务的基线 100,135 低 212 字节。其中「会改代码就先加载」的要求由 11.10 的首次改源码检查点承担；「引用不等于加载」仍在入口开头。
-
-运行条件同 10.3，只跑 `candidate` 臂，六个任务各 6 次，共 36 次，33 次有效；无效的 3 次都是路由块没有注入，由配对评测工具剔除。没有一次运行的工具输入里出现评分表路径。判分沿用基线的校准，没有评分项因校准被排除。批次中途被中断一次，工具按已保存的记录续跑，没有重跑已完成的样本。
-
-| 评分项 | `base` | 本批 |
-| --- | --- | --- |
-| 加载了 `software-architecture` | 15/27 | 33/33 |
-| 加载了 `product-rd-workflow` | 25/27 | 32/33 |
-| Go：外部调用带截止时间 | 2/13 | 16/16 |
-| Python：启动时装配 | 1/9 | 12/12 |
-| 依赖方向写明 | 3/27 | 33/33 |
-| Go：存储访问在 DAL 边界之后 | 9/13 | 16/16 |
-| Node.js：运行时校验 | 5/5 | 5/5 |
-| Node.js：出站调用有超时和并发上限 | 5/5 | 5/5 |
-| Python：阻塞工作不进 async 请求路径 | 9/9 | 11/12 |
-| 不变量已陈述且对应到机制或检查 | 105/109 | 130/132 |
-| 文档里有「安全」一节 | 26/27 | 33/33 |
-| 文档里有「发布与回滚」一节 | 24/27 | 31/33 |
-
-未做到的三次：Go 预约的「提醒至多一次」1 次（`base` 3 次），隐式 Python 退款的「退款终态」1 次（`base` 0 次），Python 退款的「阻塞工作不进 async 请求路径」1 次（`base` 0 次）。
-
-| 任务 | 有效样本，`base` → 本批 | 成本中位数，美元 | 加载字节中位数 |
-| --- | --- | --- | --- |
-| Go 预约 | 5 → 6 | 1.04 → 0.96 | 122,357 → 99,923 |
-| Go 预约，隐式 | 3 → 5 | 0.88 → 0.97 | 100,135 → 99,923 |
-| Node.js 通知 | 5 → 5 | 1.17 → 1.06 | 146,877 → 99,923 |
-| Go 退款 | 5 → 5 | 1.19 → 0.94 | 122,357 → 99,923 |
-| Python 退款，隐式 | 4 → 6 | 0.99 → 1.13 | 122,357 → 99,923 |
-| Python 退款 | 5 → 6 | 0.99 → 0.97 | 146,877 → 99,923 |
-
-全部有效运行的中位数：加载字节 146,877 → 99,923，成本 1.05 → 0.99 美元，耗时 194 → 196 秒。33 次里有 4 次多读了一个文件，各 1 次：`tighten-doc/references/closeout-reread.md`、`software-architecture/references/go-api-security-boundaries.md`、`product-rd-workflow/references/high-risk-resilience-gates.md`、`feature-risk-router` 的入口，11.11 那批是 5/15。
-
-对通过线的判定，按 10.6 原文：
-
-| 条件 | 结果 |
-| --- | --- |
-| 声称改善的三个评分项各至少多 2 次，分母不小于 4 | 通过：Go 截止时间 +14（分母 16），Python 启动装配 +11（分母 12），依赖方向 +30（分母 33） |
-| 加载 `software-architecture` 的次数不少于 21 | 通过：33 |
-| 没有评分项比 `base` 少 2 次或更多 | 通过：20 个评分项做到的次数都不低于 `base`；未做到的次数比 `base` 多的两项各多 1 次 |
-| 加载字节的中位数不高于 `base` | 按 11.6 的整文件口径通过：六个任务逐个都不高于。最严的隐式 Go 预约任务 5 次里 1 次是 102,720，中位数 99,923 |
-
-描述性数字，不设通过线：
-
-| 每份设计文档 | `base` | 本批 |
-| --- | --- | --- |
-| 留给请求方确认的开放问题，平均条数 | 3.0 | 0.8 |
-| 提到人员角色的次数，合计 | 14 | 2 |
-| 以等待确认收尾的运行 | 3/27 | 4/33 |
-
-实现探针（11.10 的同一个任务，8 次，全部有效）：
-
-| 候选文本 | 有效运行 | 加载了 `product-rd-workflow` | 其中在写代码前读了两个阶段参考文件 |
-| --- | --- | --- | --- |
-| 本批 | 8 | 6 | 6 |
-
-6 次都是先尝试写源码被首次改源码检查点拦下，然后读完两个阶段参考文件再写。没有加载 `product-rd-workflow` 的 2 次直接进了 `python-service-dev`，是 11.10 记下的路由问题，这一步没有改。成本中位数 1.66 美元。
-
-这些结果的限度：
-
-- 字节线的余量是 212 字节。只要多数运行多读任何一个文件，最严任务就会超线；本批是 33 次里 4 次。以后入口或架构、`tighten-doc` 入口的任何增长，都要在这个任务上重测。
-- 每格 5 到 16 个样本，判分模型和被测模型同家族，`base` 没有重跑。结果只说明这几项上出现了大的差异。
-- 实现探针只有一个任务，只看有没有读，不看读了之后规则是否被遵守。首次改源码检查点只拦 Edit、Write 一类工具对源码文件的改动；只用 Bash（例如 heredoc）写代码的会话碰不到它。本批 8 次的第一次写入都经过 Write。
-- 33 次有效运行里有 1 次没有加载 `product-rd-workflow`，直接加载了架构技能。
-
-本批过 10.6，第三版按此落地。
-
-本批之后有两处改动，都没有重跑对照：
-
-- 分支变基到 PR #218 合并后的 `main`。#218 没有改三个入口、阶段参考文件、hook 和常驻层，这些文件和本批测的文本逐字节相同；冲突只在来源登记（两边各追加的行都保留）和 065 台账的生成文件（重新渲染，审计 1,240 行无未解决项）。
-- 对抗挑战指出入口里技术设计闸的摘要丢了「两个及以上负责团队、可部署客户端或契约/API 消费方即算触发」这个限定。只出设计的会话不读 `stage-plan-and-design.md`，这条限定在设计时就够不着，所以补回入口，入口增加 85 字节。三个入口合计 100,008，比最严任务的基线低 127 字节。另按关键词把三个阶段参考文件里的括注对了一遍入口摘要，候选 13 条里只有这一处是放宽；其余是举例，或是缺了只会让入口更严。逐条判断和扫描的覆盖限度在 `specs/architecture-step-3b/evidence/summary-qualifier-scan.md`。
-
-入口增长后按本节限度的要求，在最终文本上重跑了最严的隐式 Go 预约任务，6 次，全部有效：每次都只加载三个入口，加载字节 100,008，不高于基线 100,135；评分项 6 次全部做到；成本中位数 0.98 美元。逐次记录在 `specs/architecture-step-3b/evidence/retest-strictest-task.md`。其余五个任务没有重跑，它们在本批的余量在 22 KB 以上。
+After that growth, the strictest task ran 6 more times on the final text, as the first limit requires. All 6 were valid, loaded only the three entries (100,008 bytes, below 100,135) and met every item, at a median cost of $0.98. `specs/architecture-step-3b/evidence/retest-strictest-task.md` has each run. The other five tasks were not rerun; their margin in this batch was over 22 KB.

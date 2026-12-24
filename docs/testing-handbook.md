@@ -1,193 +1,229 @@
 # Writing tests and test cases
 
-> **When to come here**: you want to know how to test something, or you are working on a test plan, coverage, regressions, a CI gate, test code or test cases in Feishu. **Two skills share this work**:
-> - [`testing-strategy`](../skills/testing-strategy/SKILL.md): which layer a case belongs to, and how to verify it.
-> - [`test-artifact-management`](../skills/test-artifact-management/SKILL.md): where cases come from, how to manage them, and how to report on them.
+Use this page to decide how to test a change, what to automate, and what counts as proof. Your coding agent does most of the work by loading one of two skills:
 
-## Three kinds of "automation": do not mix them up
+- [`testing-strategy`](../skills/testing-strategy/SKILL.md) decides which layer a test belongs in and what counts as proof.
+- [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) creates test cases, keeps them in a Feishu Bitable (also called a Base), and reports on them.
 
-When a team says "automated testing", it can mean three different things, each with its own owner and documents:
+## What people mean by "automated testing"
 
-| What people say | What it means | Owner | Documents |
+Teams use the phrase for three different things. Each has its own owner and its own documentation.
+
+| What they mean | What it involves | Owner | Read |
 |---|---|---|---|
-| Automated test **cases** | The harness: cases are generated from sources, stored in a Bitable, linked to tests with `tc()` and reported in CI | `test-artifact-management` | [Automated testing scheme](auto-test-scheme.md) · [manual](auto-test-manual.md) |
-| Automated testing (**by layer**) | Unit / contract / integration tests that run automatically and block bad changes as gates | `testing-strategy` + the stack's dev skill | This handbook + `testing-strategy` |
-| Automated **e2e** | Key flows run end to end automatically on a browser, real device or mini-program | `testing-strategy` (strategy) + the client skill (execution) | [Automated e2e](#automated-e2e) below + [client development handbook](client-dev-handbook.md) |
+| Managing test **cases** automatically | Cases are generated from requirements or code, stored in a Bitable, linked to tests with `tc()`, and reported in CI | `test-artifact-management` | [Automated testing scheme](auto-test-scheme.md) and [manual](auto-test-manual.md) |
+| Running tests automatically, **layer by layer** | Unit, contract and integration tests run on every change and block it when they fail | `testing-strategy` and the skill for your stack | This page |
+| Running **end-to-end** tests automatically | Key user flows run in a real browser or mini-program, or on a device | `testing-strategy` for the plan, the client skill for running it | [Automated e2e](#automated-e2e) below and the [client development handbook](client-dev-handbook.md) |
 
-The three form one chain: cases (what to write) → layers (where each belongs) → e2e (key flows verified end to end). The harness itself **does not care about layers**: any test with `tc()`, e2e included, goes into the same report.
+They build on each other. The cases say what to test, the layers say where to test it, and e2e proves the most important flows from start to finish. The reporting tool does not care which layer a test is in: any test marked with `tc()` appears in the same report.
 
-## Who owns what (sort this out first)
+## Which skill to use
 
-| Your question | Owner |
+| You want to | Use |
 |---|---|
-| Does this test belong in unit, integration or E2E? What do I mock? How do I set the CI gate? What counts as verified? | `testing-strategy` |
-| How do I generate cases from a requirement, code or a bug? How do they get into the Bitable? How do I attach `tc()`? How is the automated test report produced? | `test-artifact-management` |
-| How do I write the commands and config for pytest/Jest/Espresso? | The dev skill of that stack |
-| The test case Base does not exist, fields are missing, or the case records or report flow are not connected | `test-artifact-management` (`lark-base` for the table operations) |
+| Choose between unit, integration and e2e, decide what to mock, set up a CI gate, or know when something is verified | `testing-strategy` |
+| Turn a requirement, code or a bug into test cases, store them in a Bitable, attach `tc()`, or produce the test report | `test-artifact-management` |
+| Write commands or config for pytest, Jest or Espresso | The skill for that stack |
+| Create the Base for test cases, add missing fields, or connect its records and reports | `test-artifact-management`, with `lark-base` for the table operations |
 
-`test-artifact-management` first gets the scenario/risk matrix from `testing-strategy`; it does not skip that step. It also owns the test case Base for its whole life: setup, fields, content and records. For a general Wiki or another business Base, use `lark-wiki` / `lark-base` directly.
+`test-artifact-management` always gets the list of scenarios and risks from `testing-strategy` before it writes cases. It also owns the test case Base from start to finish: setup, fields, content and records. For a Wiki, or a Base that holds something else, use `lark-wiki` or `lark-base` directly.
 
-## testing-strategy: choosing a layer and verifying
+## Choose the test layer
 
 | Layer | What it tests | When it is required |
 |---|---|---|
-| unit | Pure logic, narrow changes | Almost always required |
-| Integration/contract | Across a boundary, interface contracts | When a boundary between services or modules changes |
-| E2E / host smoke | The real runtime path, rendering | When you touch platform APIs / lifecycle / streaming / permissions / navigation / storage / rendered state |
-| Manual/exploratory | What is hard to automate | In addition to automation, never instead of it |
+| Unit | Pure logic and small changes | Almost always |
+| Integration / contract | Behavior across a boundary, and interface contracts | When a boundary between services or modules changes |
+| E2E / host smoke | The real runtime path and what it renders | When you touch platform APIs, lifecycle, streaming, permissions, navigation, storage or rendered state |
+| Manual / exploratory | What is hard to automate | On top of automated tests, never in place of them |
+
+The *host* is whatever your code runs inside: a browser, a phone's operating system, or the app that runs a mini-program. A host smoke test starts the real thing there and checks that the basics work.
 
 ```mermaid
 flowchart TD
-  C["A change to test"] --> U["unit: pure logic (almost always)"]
-  U --> Q1{"Crosses a service or module boundary, or an interface contract?"}
-  Q1 -->|"yes"| I["Add the integration / contract layer"]
+  C["A change to test"] --> U["Unit tests for pure logic (almost always)"]
+  U --> Q1{"Does it cross a service or module boundary, or change an interface contract?"}
+  Q1 -->|"yes"| I["Add integration or contract tests"]
   Q1 -->|"no"| Q2
-  I --> Q2{"Touches platform APIs / lifecycle / streaming / permissions / navigation / storage / rendered state?"}
-  Q2 -->|"yes"| E["Add E2E / host smoke (blocking: must run when lower layers cannot prove it)"]
-  Q2 -->|"no"| OK["Enough"]
+  I --> Q2{"Does it touch platform APIs, lifecycle, streaming, permissions, navigation, storage or rendered state?"}
+  Q2 -->|"yes"| E["Add an e2e or host smoke test (it must run if lower layers cannot prove the change)"]
+  Q2 -->|"no"| OK["No further layer needed"]
 ```
 
-Core rules:
+## Rules for every change
 
-- **Reuse before you write**: before you start, grep for tests that already cover the same function, interface or scenario. Extend one if you can; do not build a parallel copy.
-- **Do not write change detectors**: if you snapshot data that is meant to change (a vendor catalog, a configuration version, a full list of enum values), you have not written a test. You have made noise that someone must sync by hand on every change.
-- **Test case first**: for a change in behavior, write the case, run it and see it RED before you write the implementation.
-- **You must test every code change**: build, grep, typecheck, lint and review only add supporting evidence; they do not replace tests. Run at least one relevant layer, and run the new tests in the same round.
-- **A mock does not prove runtime integration**: when UI connects to an API or shows generated content, you must have evidence of the real rendered states, and evidence for the contract and error handling.
-- **Visible UI uses one shared delivery record**: following [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md), Phase 0 first takes the full brief, or the light record for a low-risk copy-only change, and maps each criterion in it to an assertion layer, a render layer, a case and an oracle. Each affected client or host layer writes the canonical `client_entry` before its first implementation edit and returns the complete client member after the real run. Each changed or claim-bearing producer writes its own record/binding member only once. Phase 1 references the complete set and adds the commands and artifacts that belong to the tests. It then gives the result for each criterion, says whether the evidence as a whole is sufficient, and lists the limits of coverage and the gaps. A missing `client_entry` or an incomplete client member blocks, and so does a binding that is inconsistent or stale, or a producer that the client did not really run. The testing owner does not give the design verdict for the design owner.
-- **Report verification by layer**: mark a criterion that truly does not apply as `not-applicable` with a reason. If a criterion should be tested but the environment, the data or an owner is missing, mark it as `blocked`, with the remediation and an owner. Do not reduce the report to "the build passed".
-- **If a blocking layer fails, the work cannot be complete**: the contract allows these final combinations: `accepted + complete`, `rejected + design-rejected`, `pending + pre-runtime-test-ready|blocked`, `candidate + blocked`. Every other combination is invalid. `accepted + complete` also requires that the bound Phase 1 is `sufficient` with no required evidence gap; `insufficient` / `blocked` does not turn green because the design owner wrote accepted. If a blocking layer is missing, never call it "residual risk" or "ready".
-- **`planned` and `unavailable` are not empty labels**: `planned` must come with the exact command, and you must resolve it before the final verdict, before you mark the MR ready and before an ordinary MR. `unavailable-*` must come with a real attempt, the failure you saw, the residual risk and what would unblock it. Only the user can accept a handoff gap, in the current thread, for this specific change, after seeing the risk. Even then, it counts neither as a passed test nor as design acceptance.
-- **Evidence comes in three grades**: strong = deterministic, with assertions; medium = has assertions, but depends on a fixed DB, cache or network state; weak = only logs, sleeps, random input, calls to a real model, or non-blocking CI. **Weak evidence can only point to a risk; it cannot prove that something is correct**.
-- **Freeze the regression set and run it on every release**: put every fixed bug, incident and confirmed bad case into a frozen set that **runs on every release** ("we tested it once" is not regression coverage). Split the set so that you can afford to run it. Deterministic cases go into the blocking release gate. Cases that need live infrastructure, a model or a real index go into the pre-release gate, with a marker, an owner and a timeout. Do not push those into the fast gate, where they turn flaky.
-- **Judge coverage by how tests run, not by how many files there are**: classify by the command that runs a test, its markers, its dependencies and its place in CI. Do not count test files or infer coverage from file names.
-- **A skipped test has not run**: tests may be skipped on a condition (importorskip for a missing optional dependency, a platform marker) and also split across jobs. Together, these can leave a test that no job really runs while everything is green. That green means that the test did not run, not that it passed.
-- **Use the repository's own test wrapper**: it often sets up the required env, code generation, fixtures and timeouts, and keeps your run in line with CI. If you go around it with a command of your own, you are running something else.
+### Writing tests
 
-### Eight test engineering patterns for every stack
+- **Test every code change.** Run at least one relevant layer, and run any new tests before you hand over the change that adds them. A build, a code search, a type check, lint or a review adds evidence but does not replace a test.
+- **Write the test case first.** When behavior changes, write down the case and its test, run the test, and watch it fail before you write the implementation.
+- **Look for an existing test first.** Search for tests that already cover the function, interface or scenario. Extend one if you can instead of writing a second copy.
+- **Do not snapshot data that is supposed to change**, such as a vendor's catalog, a config version or a full list of enum values. Such a test catches nothing. It just makes someone update it after every change.
+- **Mocks do not prove that the real parts work together.** When a UI calls an API or shows generated content, also verify what it really renders in each state, that the API contract holds, and how it handles errors.
+- **Use the repository's own test command.** It often sets environment variables and timeouts, generates code and loads fixtures, so your run matches CI. A command you make up yourself may test something else.
 
-These eight are ways to write test code. They all belong to `testing-strategy`; they do not describe how skills relate to each other:
+### Judging the evidence
 
-| Pattern | What it does |
+- **Know how strong your evidence is.** Strong evidence is deterministic and has assertions. Medium evidence has assertions but needs a database, cache or network to be in a particular state. Weak evidence is no more than logs, sleeps, random input, calls to a live model, or a CI job that cannot block a change. **Weak evidence can point to a risk, but it cannot prove that something works.**
+- **Measure coverage by what actually runs.** Look at the command that runs a test, its markers, its dependencies and its place in CI. The number of test files and their names tell you nothing.
+- **A skipped test did not run.** Tests can be skipped when an optional dependency is missing or the platform does not match, and they can be split across CI jobs. Together, those two can leave a test that no job ever runs while everything stays green.
+- **Keep a permanent regression set and run it on every release.** Add a case for every bug you fix, every incident and every confirmed bad result. Testing something once does not protect the next release. Split the set in two so that you can afford to run all of it. Deterministic cases go in the fast gate that blocks a release. Cases that need live infrastructure, a live model or a real search index go in a separate pre-release gate, each with a marker, an owner and a timeout. In the fast gate they would fail at random.
+
+### Reporting the result
+
+- **Report each layer separately.** "The build passed" is not a test report. If a criterion really does not apply, mark it `not-applicable` and say why. If it should be tested but the environment, the data or an owner is missing, mark it `blocked`, and say what will fix that and who will do it.
+- **If you mark a check `planned`, give its exact command.** Run it before the final verdict, before you mark the MR ready, and before you open a normal MR (anything but a draft that is labeled as a handoff).
+- **Try a check before you mark it `unavailable-with-owner` or `unavailable-no-owner`.** Record what you tried, how it failed, the remaining risk, and what would make it possible. Only the user, the person the agent is working for, can accept that gap. They must do it in the current conversation, for this specific change, after seeing the risk. Even then, it counts neither as a passed test nor as design approval.
+- **Work is not complete while a blocking layer is failing or missing.** Do not call a missing one "residual risk" or "ready".
+
+### When the change is visible in the UI
+
+Design, testing and development share one delivery record, defined in [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md). It uses these terms:
+
+- **Producer:** whatever supplies what the UI shows, such as a backend, a configuration or a model.
+- **`client_entry`:** a short note that a client skill writes before its first edit. It quotes the rule that applies here and says what the rule led it to decide. It also names the target it will run on, the commands for the run and the capture, and the behavior that must not change.
+- **Client member:** the client's part of the record: what it ran, on what, and what it saw.
+- **Binding:** the exact version that a result belongs to, such as a commit or the hash of a file.
+
+The work goes in this order:
+
+1. **Phase 0, before implementation.** Testing takes the full design brief, or the short record for a low-risk change to wording. For each criterion it chooses the test layer that checks it, where it has to be seen on screen (browser, device or terminal), a test case, and an oracle (how you tell right from wrong).
+2. **During implementation.** Each affected client or host layer writes its `client_entry` before its first edit, and fills in its complete client member after the real run. The owner of each producer that changed, or that a claim relies on, writes its record and binding once.
+3. **Phase 1, after implementation.** Testing refers to all of these records, adds the test commands and artifacts, and gives a result for each criterion. It then says whether the evidence is enough overall, and lists the gaps and the limits of what was covered.
+
+A missing `client_entry` or an incomplete client member blocks the work. So does a binding that is inconsistent or out of date, or a producer that the client never actually used in its run.
+
+The final state pairs the design verdict with what happens next. Only these pairs are valid:
+
+| Final state | When it applies |
 |---|---|
-| AAA / Given-When-Then | Separates setup, behavior and assertion, so a failure points to its cause |
-| Test naming conventions | The name states behavior, condition and result; for every claim in the name, there must be a mutation that turns the test red |
-| Test smells | Spots tests that are fragile, obscure, duplicated, over-mocked or without a real assertion |
-| Object Mother / Test Data Builder | Reuses default fixtures so that only the difference in the current scenario stands out |
-| Behavior and state verification | Uses the contract to choose what to observe, the final state or the necessary interaction, so that the test does not fix implementation details in place |
-| Coverage: a floor, not a goal | Coverage is a minimum bar and never stands in for correctness; first check whether assertions really cover the risks |
-| Test isolation | Isolates data, time, environment and side effects, so results repeat and tests can run in parallel |
-| Parameterized / table-driven tests | Covers distinct inputs, boundaries and error classes with one behavior contract |
+| `accepted + complete` | The design is accepted, and the bound Phase 1 is `sufficient` with no required evidence gap |
+| `rejected + design-rejected` | The design failed a blocking criterion or the design owner's judgment |
+| `pending + pre-runtime-test-ready` | Only the run on the real client is missing, and a named person has the command to do it |
+| `pending + blocked` | Something else is missing, such as an owner, a decision, a permission or an environment |
+| `candidate + blocked` | The evidence is ready, but the design verdict has not been given yet |
 
-The reference also has three sections on maintenance: porting tests across stacks, sweeping assertions when a behavior is corrected, and checking defaults, unset paths and stateful helpers. They apply the methods above to those cases and do not change these eight basic patterns.
+If the design owner writes `accepted` while Phase 1 is `insufficient` or `blocked`, the change still does not pass. In the same way, the testing owner does not give the design verdict.
 
-### After the layer, choose the oracle and the strength of verification
+## Eight patterns for writing test code
 
-Unit, integration and E2E answer "**at which layer do we observe the risk**". The oracle answers "**how do we decide right from wrong**". Mutation testing then asks "**can these assertions really find an error**". If you choose a layer but do not design an oracle, you can still end up with tests that pass every time and prove nothing.
+These come from `testing-strategy` and apply to every stack.
+
+| Pattern | What it gives you |
+|---|---|
+| AAA / Given-When-Then | Setup, behavior and assertion are separate, so a failure points to its cause |
+| Test naming | The name says what happens, when, and with what result. For everything the name claims, some change to the code must make the test fail |
+| Test smells | You can spot tests that are fragile, obscure, duplicated, over-mocked or missing a real assertion |
+| Object Mother / Test Data Builder | Defaults are shared, so each test shows only what is different about its scenario |
+| State or behavior verification | The contract tells you whether to check the final state or a necessary interaction, so tests do not lock in implementation details |
+| Coverage as a minimum | Coverage is a floor and never proves correctness. First ask whether the assertions cover the risks |
+| Test isolation | Data, time, environment and side effects are isolated, so tests give the same result every time and can run in parallel |
+| Parameterized / table-driven tests | One behavior contract covers different inputs, boundaries and kinds of error |
+
+The [reference on writing test code](../skills/testing-strategy/references/test-code-authoring-patterns.md) also covers three maintenance jobs: moving tests to another stack, updating assertions after a behavior is corrected, and testing defaults, unset values and stateful helpers.
+
+## Make sure the test can fail
+
+Choosing a layer settles where you look for a problem. You still need an oracle, which tells you whether the result is right, and a way to check that the test would notice an error. Without them, a test can pass every time and prove nothing.
 
 ```mermaid
 flowchart LR
-  R["Scenario / risk"] --> L["Choose the lowest sufficient test layer"]
-  L --> O{"Choose the oracle"}
+  R["Scenario or risk"] --> L["Choose the lowest layer that can prove it"]
+  L --> O{"Choose an oracle"}
   O --> EX["Example assertion"]
-  O --> PF["Property / fuzz"]
-  O --> DF["Differential / equivalence"]
+  O --> PF["Property test / fuzzing"]
+  O --> DF["Differential / equivalence test"]
   O --> CC["Closed contract"]
-  EX --> M["Mutation testing: challenge how sensitive the suite is"]
+  EX --> M["Mutation testing: would the tests notice an error?"]
   PF --> M
   DF --> M
   CC --> M
-  A["ADR / architecture commitment"] --> F["Architecture fitness function"]
+  A["Architecture decision"] --> F["Architecture fitness function"]
   F --> G["CI gate"]
   M --> G
 ```
 
-| Technique | What it answers | When it fits | Valid evidence and common false greens |
+| Technique | Question it answers | Good for | How to do it properly |
 |---|---|---|---|
-| **Differential / equivalence testing** | Do two implementations or two paths keep the same contract? | Migrations, refactoring, porting between languages, gradual rollout on two paths, switching vendor or model | Both sides get the same input and dependency state, and you compare the business contract, not raw text that drifts easily. You must list known differences explicitly and cap the size of the list, so that exemptions cannot grow without limit |
-| **Mutation testing** | Can the existing tests catch the error they claim to protect against? | High-risk pure logic, key gates, places where "the test was green but the assertion did nothing" has happened | The unmutated control passes. The mutant still parses, builds and completes the fixture. The assertion responsible for the claim fails for the right reason, and the other assertions do not fail with it. If the mutant crashes, or the whole suite turns red together, the attribution is not valid |
-| **Property testing / fuzz** | Does a range of inputs always satisfy an invariant, and not just a few examples? | Parsers, serialization, state machines, combinations of boundaries, numeric and set logic | Write an independent invariant first, then generate inputs. You must be able to shrink a failing sample and replay it from a seed. Random input with no invariant and no reproducible sample is only noise |
-| **Closed-contract oracle** | Is "only these are allowed" really enforced in full? | Permissions, security, allowlists, protocol fields, final states and output schemas | List the allowed set independently, and cover the shape, origin, number, meaning and, where needed, order of the values. Also keep valid inputs that look almost invalid (near-misses), so that a gate built to catch everything does not reject normal input |
-| **Architecture fitness function** | Does the system drift away from its architecture commitments as it evolves? | Dependency direction, module boundaries, data access, breaking contract changes, performance or security budgets | Take the invariants in an ADR that a machine can check, and check them in CI. This protects structural commitments; it does not replace tests of user behavior, interface results and the runtime path |
+| **Differential / equivalence testing** | Do two implementations or paths keep the same contract? | Migrations, refactoring, ports to another language, rollouts that run two paths, changing vendor or model | Give both sides the same input and the same dependency state. Compare what the contract promises, not raw text that changes easily. List known differences and cap the length of that list, so exemptions cannot keep growing |
+| **Mutation testing** | Would these tests catch the error they are meant to catch? | High-risk pure logic, important gates, and places where a green test turned out to check nothing | Run the unchanged code first; it must pass. The changed code must still parse, build and get through the test setup. Then the assertion responsible for the claim must fail for the right reason while the others pass. If the changed code crashes, or the whole suite fails at once, you have learned nothing about that assertion |
+| **Property testing / fuzzing** | Does something hold for a whole range of inputs, not just a few examples? | Parsers, serialization, state machines, combinations of limits, numeric and set logic | Write down what must always be true before you generate input. You must be able to shrink a failing input and replay it from a seed. Random input that checks no rule, or that you cannot reproduce, is only noise |
+| **Closed-contract oracle** | Is "only these are allowed" fully enforced? | Permissions, security, allowlists, protocol fields, final states, output schemas | List the allowed values independently. Check their shape, origin, number, meaning and, where it matters, order. Include valid input that looks almost invalid, so the check does not reject normal use |
+| **Architecture fitness function** | Is the system drifting away from its architecture decisions? | Dependency direction, module boundaries, data access, breaking contract changes, performance or security budgets | Take the rules in an ADR that a machine can check, and check them in CI. This protects the structure; you still need tests for user behavior, interface results and the runtime path |
 
-These are **verification techniques that work across layers**. They are not five new test layers, and you should not turn the mutation score into one KPI for everything. Choose by risk. Differential testing gives you a stronger oracle for "did the implementation drift". Mutation testing checks whether the tests have teeth. Property tests and fuzzing cover more of the input space. Closed contracts fill in the boundary. Fitness functions protect the architecture commitments.
+These techniques work at any layer; they are not five more layers. Pick them by risk, and do not turn the mutation score into a target for everything.
 
-#### When a mutation walk is complete
+### Checking a test by breaking the code
 
-1. **Start from the claims.** List the test names, descriptions, parameter IDs and subtest labels this change touches. For every behavior they claim, you must be able to name a specific mutation that makes it fail. If you only work backwards from the existing assertions, you miss the things that a name claims and the code never checks.
-2. **Run the control first.** The unmutated version must pass. Then confirm that the mutant still parses, builds, completes the fixture and reaches the target path.
-3. **Look at attribution, not only red and green.** The assertion responsible for the claim must fail for the expected reason, and the other assertions should still pass. If the expected value and the implementation are computed from the same source, both drift together: that is only a change detector, not an independent oracle.
-4. **Check backwards for gaps, then restore.** Start from the rule, script or contract being protected: does every obligation point to a test that turns red when you delete it? Then undo the mutation, run green again, and confirm that the working tree is back to its state before the mutation.
+1. **Start from what the tests claim.** List the test names, descriptions, parameter IDs and subtest labels your change touches. For each behavior a test claims to check, name a specific code change that would make it fail. If you start from the assertions instead, you will miss claims that nothing checks.
+2. **Run the original code.** It must pass. Then make the change, and confirm that the code still parses and builds, that the test setup finishes, and that the run reaches the code you changed.
+3. **Look at why it failed.** The assertion responsible for the claim must fail for the reason you expected, and the others should still pass. If the expected value and the implementation come from the same source, they change together, and the test cannot tell right from wrong.
+4. **Then work back from the requirements.** Go through the rule, script or contract you are protecting. If you deleted any one of its requirements, would a test fail?
+5. **Undo the change.** Run the tests again, see them pass, and confirm that the working tree is as it was before.
 
-If the thing you are testing is destructive or irreversible, one manual walk is not enough. Build the mutation probes into the test suite and run them on an isolated copy or in a temporary environment. A non-zero exit code from the probe is not enough either: you must still prove that the right assertion failed for the right reason, and you must stop the probe from calling itself recursively or hitting the wrong target.
+If the thing you are testing destroys data or cannot be undone, doing this once by hand is not enough. Build these checks into the test suite and run them on an isolated copy or in a temporary environment. A non-zero exit code is not proof either: show that the right assertion failed for the right reason. Also make sure the check cannot trigger itself or run against the wrong target.
 
-> **Non-functional and specialized testing** (performance, security, accessibility and so on): `testing-strategy` also decides whether such tests go into a gate and what evidence they need. The owner of each domain decides how to run them.
+`testing-strategy` also decides whether performance, security, accessibility and other specialized tests belong in a gate, and what evidence they need. The owner of each area decides how to run them.
 
-## Scenario/risk matrix (write it before the tests)
+## List the risks before you write the tests
 
-For a change that is high-risk or visible in the product, write a small matrix before you write a pile of tests. Choose the rows by **risk**; do not test every permutation. Each row is one distinct risk scenario, marked with the cheapest layer that is enough to prove it.
+For a change that is high-risk or that users will see, first write a small table. Give each distinct risk one row, and pick the cheapest layer that can prove it.
 
-| Scenario | Risk | Layer | Assertion (pass / fail) |
+| Scenario | Risk | Layer | Passes when |
 |---|---|---|---|
 | Main success path | The feature does not work | Integration | The response contract and the stored data are correct |
-| Invalid parameters | Bad data gets stored | unit | Rejected, nothing written |
-| Unauthorized access | Data leak | Integration | No permission = rejected |
-| Concurrent duplicate submission | Repeated side effect | Integration | Idempotent / deduplicated |
-| Large data volume / failure halfway | Financial loss / truncation | E2E smoke | Can be retried; no truncated result is delivered |
+| Invalid parameters | Bad data gets stored | Unit | The request is rejected and nothing is written |
+| Unauthorized access | Data leaks | Integration | A caller without permission is rejected |
+| The same request sent twice at once | The side effect happens twice | Integration | The operation is idempotent, or the duplicate is dropped |
+| A large amount of data, or a failure partway through | Financial loss or an incomplete result | E2E smoke | The operation can be retried, and no incomplete result is delivered |
 
-> Keep the matrix small and accurate: it covers different **risks**, not every permutation. **Upstream**, it starts from the coverage matrix that comes out of requirement shaping (feature points + risk points × acceptance; see the [feature delivery handbook](feature-delivery-handbook.md)). The requirement says what to cover; this matrix decides at which layer to prove it and how. **Downstream**, it decides which test code to write.
+Keep the table short: cover different risks, not every combination. It starts from the features and risks agreed on when the requirement was worked out (see the [feature delivery handbook](feature-delivery-handbook.md)). The requirement says what to cover, and this table says where and how to prove it. It then tells you which tests to write.
 
 ## Automated e2e
 
-`testing-strategy` owns the e2e strategy, and the client skills (browser / real device / mini-program) run the tests. Key points:
+`testing-strategy` plans the e2e tests, and the client skills run them in a browser, on a device or in a mini-program.
 
-- **Test only the key flows**: the user and caller journeys that matter most, and what you need to release with confidence. Do not send every branch through a browser.
-- **Assert visible results, do not just click controls**: for a frontend page that calls an API, you must verify loading / success / failure / disabled-retry, and catch console errors and failed network requests.
-- **Cover one real success path and one real failure path**; the failure must be readable and must not crash.
-- **What a smoke test looks like on each client**:
-  - Web → open the real page in a browser with controlled data or a stable backend.
-  - App → a device or simulator.
-  - Mini-program → compile and preview in the developer tools or on a real device; verify route/scene parameters, states and host capabilities (share / pay / subscribe / scan / webview bridge).
-- **A host smoke that depends on the runtime is blocking**: this applies when you touch platform requests or chunking, the final state of a stream, background and foreground recovery, host navigation, permission or capability dialogs, bridge callbacks, storage or session recovery, or host-rendered error states. If lower layers cannot prove the change, you must run the host smoke.
-- **Try to fix the environment before you mark something unavailable**: start the emulator/browser/server, wait until it is ready, restart the client daemon, run the repository's setup script, rerun the discovery command. For devices, first check `adb devices -l` and that the device is ready. Only if it still does not work, record `pre-runtime-test-ready` (a handoff with an owner, not merge-ready) or `blocked`.
-- **Test a combined flow at three levels before you accept it**: module-level (the changed module itself) + chain-level (upstream and downstream contracts, end-to-end recovery and rollback) + product-level (what users see does not get worse). Checking only the local metrics of one submodule is not enough.
+- **Test only the flows that matter most** to users and callers, and those you need before you can release with confidence. Do not run every branch through a browser.
+- **Check what the user sees.** Clicking through controls is not a test. If a page calls an API, check the loading, success and failure states, that controls are disabled when they should be, and that retry works. Also catch console errors and failed network requests.
+- **Cover one real success and one real failure.** The failure must show a readable message and must not crash.
+- **Use the real thing for each client:**
+  - Web: open the real page in a browser, with controlled data or a stable backend.
+  - App: use a device or simulator.
+  - Mini-program: compile and preview it in the developer tools or on a real device. Check route and scene parameters, states, and host features such as sharing, payment, subscriptions, scanning and the webview bridge.
+- **Run a host smoke test when lower layers cannot prove the change.** The work is then not complete until it passes. This applies to platform requests, chunked responses, the final state of a stream, going to the background and coming back, host navigation, permission or capability dialogs, bridge callbacks, storage or session recovery, and error states that the host renders.
+- **Try to fix the environment before you call it unavailable.** Start the emulator, browser or server and wait until it is ready. Restart the client tool's daemon, run the repository's setup script, and list the available devices or targets again. For Android, run `adb devices -l` first and confirm that the device is ready. If it still does not work, record `pre-runtime-test-ready` (a named person will finish the test; the change is not ready to merge) or `blocked`.
+- **When a flow spans several modules, check three levels before you accept it.** First the module that changed. Then the whole flow: the contracts upstream and downstream, and recovery and rollback from end to end. Then the product: what users see is no worse than before. Good metrics for one module are not enough.
 
-## test-artifact-management: source → TC → code → report
-
-The chain:
+## From a requirement to a test report
 
 ```mermaid
 flowchart LR
-  SRC["Requirement / Figma / code / API contract / bug"] --> TC["Structured TCs (Bitable, grouped views + activity log)"]
-  TC --> HOOK["Test code attaches tc('TC-XX') (helpers for 4 stacks)"]
-  HOOK --> RPT["CI automated test report (residual risk + diff against the last run + MR comment)"]
+  SRC["Requirement, Figma, code, API contract or bug"] --> TC["Test cases in a Bitable (grouped views and an activity log)"]
+  TC --> HOOK["Tests marked with tc('TC-XX')"]
+  HOOK --> RPT["CI report (remaining risk, changes since the last run, MR comment)"]
 ```
 
-Helpers for 4 stacks: pytest marker / Go `tc.Mark` / Vitest `tcTest` / Dart `tcTest`.
+- Test cases live in the Bitable. Each test names its case with `tc("TC-XX")`, and `test/results/tc-map.jsonl` stores the link. There are helpers for four stacks: a pytest marker, `tc.Mark` in Go, and `tcTest` in Vitest and in Dart.
+- After a bug, `defect-diagnosis` finds the cause, `test-artifact-management` creates a P0 case labeled `[回归]` (regression), and the skill for your stack writes the test and links it.
+- When a requirement changes or a feature is removed, mark its cases `废弃` (retired), not `跳过` (skipped), and follow the feature deprecation steps in `product-rd-workflow`.
 
-- TCs live in the Bitable. Test code attaches `tc("TC-XX")` with a marker or wrapper, and the sidecar `test/results/tc-map.jsonl` keeps the mapping.
-- Bug → regression TC: `defect-diagnosis` produces the RCA → `test-artifact-management` generates a P0 `[回归]` (regression) TC → the stack skill writes the test and links it.
-- If a requirement changes or a feature is taken offline, mark the TC `废弃` (retired), not `跳过` (skipped), and follow the Feature Deprecation cascade in product-rd-workflow.
+The [manual](auto-test-manual.md) and the [scheme](auto-test-scheme.md) explain how a team sets this up: helpers, make targets, the Feishu report, how CI differs from a local run, and how to find tests whose case no longer exists.
 
-For how a team sets this up (helper markers, make targets, the Feishu report, CI and local differences, orphan detection), see the [automated testing manual](auto-test-manual.md) and the [automated testing scheme](auto-test-scheme.md).
+## Example: testing a new API endpoint
 
-## Worked example: adding tests to a new interface
+1. `testing-strategy` chooses the layers. Checking parameters is pure logic, so it gets unit tests. Storage and the response contract get integration tests.
+2. `test-artifact-management` creates cases in the Bitable from the API contract: a normal request, invalid parameters, and the same request sent twice at once.
+3. You write the tests with `tc("TC-XX")`, run them, and see them fail.
+4. You implement the endpoint, and the tests pass.
+5. CI posts the report on the MR, with the changes since the last run.
 
-1. `testing-strategy` chooses the layers: pure parameter validation → unit; storage + response contract → integration.
-2. `test-artifact-management` generates TCs from the interface contract into the Bitable: normal, invalid parameters, concurrent duplicate submission.
-3. Write the test code with `tc("TC-XX")` and see it RED first.
-4. Implement the interface → the tests turn green.
-5. The CI report is posted on the MR automatically, with a diff against the last run.
+## Common mistakes
 
-## Common pitfalls
-
-- **Running the tests first and adding the cases afterwards**: if this has already happened, stop, add the cases and report honestly what you did. Do not claim TDD.
-- **Deleting or skipping a failing test to get green**: fix the code or correct the invalid test; do not skip it.
-- **Marking a TC as skipped instead of retired**: when a feature goes offline, you must follow the retirement cascade, or orphan tests are left to rot.
+- **Writing the test cases after the tests have already run.** If this has happened, stop, add the cases, and say what you did. Do not call it TDD.
+- **Deleting or skipping a failing test to get a green run.** Fix the code, or correct the test if the test is wrong.
+- **Marking a case as skipped when its feature is gone.** Retire it and follow the deprecation steps. Otherwise its tests stay behind with nothing to test.
 
 ## Further reading
 
-- [`testing-strategy` skill](../skills/testing-strategy/SKILL.md) · [`test-artifact-management` skill](../skills/test-artifact-management/SKILL.md)
-- [Mutation testing and attribution](../skills/testing-strategy/references/run-killing-mutation-walk.md) · [property tests and determinism](../skills/testing-strategy/references/test-data-and-determinism.md) · [closed-contract oracles](../skills/testing-strategy/references/design-closed-contract-oracles.md) · [architecture fitness functions](../skills/testing-strategy/references/fitness-functions.md)
-- [Automated testing scheme](auto-test-scheme.md) · [automated testing manual](auto-test-manual.md)
-- [Finding and fixing bugs](defect-diagnosis-handbook.md)
+- Skills: [`testing-strategy`](../skills/testing-strategy/SKILL.md), [`test-artifact-management`](../skills/test-artifact-management/SKILL.md)
+- Techniques: [mutation testing](../skills/testing-strategy/references/run-killing-mutation-walk.md), [property tests and determinism](../skills/testing-strategy/references/test-data-and-determinism.md), [closed-contract oracles](../skills/testing-strategy/references/design-closed-contract-oracles.md), [architecture fitness functions](../skills/testing-strategy/references/fitness-functions.md)
+- Guides: [automated testing scheme](auto-test-scheme.md), [automated testing manual](auto-test-manual.md), [finding and fixing bugs](defect-diagnosis-handbook.md)

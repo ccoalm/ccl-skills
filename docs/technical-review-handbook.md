@@ -1,87 +1,91 @@
 # Reviewing a technical design
 
-> To review a technical design well, do not just ask a clever model to pick holes in it. **Look at which concerns the design touches, and route each one to its owner skill.** The implementer first reviews the design against those owners' criteria until nothing new turns up. Then an external or second review model (Codex, Claude and so on) challenges it independently. The authoritative gates are in the source of each owner skill; this handbook shows how to use them.
+> Asking a clever model to pick holes in a design is not a review. **Find out which concerns the design touches, and check each one against the skill that owns it.** The person or agent who wrote the design does this first and keeps going until nothing new turns up. Then a second model, such as Codex or Claude, challenges it independently. The gates themselves are defined in the owner skills; this handbook shows how to use them. If this page and a skill differ, follow the skill.
 
 ## When to use it
 
-- You need to review a technical design or a draft of one (yours or someone else's).
-- The design spans several owners (backend architecture + platform + security + testing…).
+- You need to review a technical design or a draft of one, yours or someone else's.
+- The design touches several areas, such as backend architecture, platform, security and testing.
 
-**Not for**:
+**Use something else** when:
 
-- A narrow diff or a change to one file → [`code-review`](../skills/code-review/SKILL.md)
-- You want to be questioned about the direction one question at a time, instead of receiving review comments → [`grill-me`](../skills/grill-me/SKILL.md)
-- Polishing the wording only → [`tighten-doc`](../skills/tighten-doc/SKILL.md)
-- Reproducing and classifying one bug → [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md)
+- you are reviewing a narrow diff or a change to one file → [`code-review`](../skills/code-review/SKILL.md)
+- you want to be questioned about the direction, one question at a time, instead of getting review comments → [`grill-me`](../skills/grill-me/SKILL.md)
+- only the wording needs work → [`tighten-doc`](../skills/tighten-doc/SKILL.md)
+- you are reproducing and classifying one bug → [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md)
 
-## The flow at a glance
+## The steps
 
 ```mermaid
 flowchart TD
-  S["A technical design needs a review"] --> E["① List the concerns the design touches"]
-  E --> L["② Confirm the smallest complete set of owners it touches, and load them as needed (from the design stage, not only for the review)"]
-  L --> R["③ The implementer self-reviews by owner / risk axis until nothing new turns up"]
-  R --> X["④ Freeze the candidate and hand it to code-review for an independent review / challenge"]
-  X --> F["⑤ Trace findings to first-hand evidence; a fix makes a new candidate, which is self-reviewed again"]
-  F --> C["⑥ After the final external review, bind the exact candidate; human authority stays outside"]
-  C --> T["⑦ Close with tighten-doc and sync in the existing style"]
+  S["A technical design needs a review"] --> E["① List the concerns it touches"]
+  E --> L["② Find the smallest set of owner skills that covers all of them, and load it before you draft the design, not only for the review"]
+  L --> R["③ The author checks the design against each owner's criteria and each risk until nothing new turns up"]
+  R --> X["④ Freeze this version and hand it to code-review for an independent review and challenge"]
+  X --> F["⑤ Check each finding against the code or other direct evidence. Each fix creates a new version, which the author reviews again"]
+  F --> C["⑥ After the last external review, record the exact commit or content hash it covered. A model's review never makes a decision that is reserved for a person"]
+  C --> T["⑦ Finish with tighten-doc, keep the document's existing style, and update any other copy of it"]
 ```
 
-## ① Route each concern to its owner skill
+## Which skill owns which concern
 
-| Concern the design touches | Owner skill |
+| What the design touches | Owner skill |
 |---|---|
-| Backend architecture: service boundaries / contracts / data ownership / consistency | [`software-architecture`](../skills/software-architecture/SKILL.md) |
-| Connectivity: mesh / lanes / mTLS / retries, timeouts, circuit breaking / baggage propagation | [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) |
-| Release: several environments / gradual rollout / promotion / secret distribution / rollback | [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) |
-| Observability: audit / logs and traces / SLI/SLO / alerts | [`platform-observability`](../skills/platform-observability/SKILL.md) |
-| Risk level / high-risk gates / the boundary for security confirmation | [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) |
-| LLM / agent / RAG / evaluation | [`llm-inference-integration`](../skills/llm-inference-integration/SKILL.md) |
-| Choosing test layers / acceptance | [`testing-strategy`](../skills/testing-strategy/SKILL.md) |
-| Visible UI / interaction | [`product-ui-ux-design`](../skills/product-ui-ux-design/SKILL.md) |
-| Delivery across stages / lifecycle gates | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) (the entry router) |
-| Running a production release / release documents | [`release-coordination`](../skills/release-coordination/SKILL.md) / [`release-doc-writer`](../skills/release-doc-writer/SKILL.md) |
-| The design lacks a factual basis (selection, competitors, domain) | [`multi-perspective-research`](../skills/multi-perspective-research/SKILL.md) produces the research; the decision still goes back to the owners in this table |
+| Backend architecture: service boundaries, contracts, data ownership, consistency | [`software-architecture`](../skills/software-architecture/SKILL.md) |
+| Connectivity: service mesh, traffic lanes (separate routes for environments and test traffic), mTLS, retries, timeouts, circuit breaking, baggage propagation | [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) |
+| Release: multiple environments, gradual rollout, promotion, secret distribution, rollback | [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) |
+| Observability: audit records, logs and traces, SLI/SLO, alerts | [`platform-observability`](../skills/platform-observability/SKILL.md) |
+| Risk level, high-risk gates, what needs confirmation from security | [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) |
+| LLM, agent, RAG, evaluation | [`llm-inference-integration`](../skills/llm-inference-integration/SKILL.md) |
+| Test layers and acceptance | [`testing-strategy`](../skills/testing-strategy/SKILL.md) |
+| Visible UI and interaction | [`product-ui-ux-design`](../skills/product-ui-ux-design/SKILL.md) |
+| Delivery across stages, lifecycle gates | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md), which routes the work |
+| Running a production release, release documents | [`release-coordination`](../skills/release-coordination/SKILL.md) / [`release-doc-writer`](../skills/release-doc-writer/SKILL.md) |
+| Open research questions: alternatives, competitors, the domain | [`multi-perspective-research`](../skills/multi-perspective-research/SKILL.md) does the research; the owners in this table still make the decision |
 
-> Security cuts across concerns and has no single owner. `feature-risk-router` sets the risk level and the gates; each owner covers its own part of the substance (fail-closed and authorization in architecture, mTLS/zero-trust in connectivity, audit and masking in observability). If you have only set a risk level, you have not reviewed security.
+> No single skill owns security. `feature-risk-router` sets the risk level and the gates, and each owner checks its own part: architecture covers authorization and failing closed, connectivity covers mTLS and zero trust, and observability covers audit records and masking. Setting a risk level is not a security review.
 
 ## Four firm rules
 
-1. **First list the concerns and confirm the smallest complete set of owners this design touches** (not every skill), and load the relevant SKILL.md files or sections as needed. Do not discover them one by one along the way, and do not patch domain by domain. If you miss one concern (for example, the design uses a mesh and you did not load the connectivity skill), the review is incomplete.
-2. **Self-review until nothing new turns up; then hand over for the independent review**: the implementer first follows the real change and the owners' criteria through the affected branches, states and failure paths. They add the security, privacy, authority and data-loss axes according to the risk, and run verification until it passes as expected. "I think it is fine" is not a self-review, and a self-review cannot replace, shorten or soften the independent review that follows.
-3. **The owner skill is the review gate; a second review model only adds to it**: a second model runs below or after the self-review against the owners' criteria and is never the gate itself. (When a model is the host doing the work, it still follows the owner skills; "only adds" refers only to its role as a second reviewer.)
-   - Which client to choose, and how to make sure the review comes from another model family, belongs to [`code-review`](../skills/code-review/SKILL.md). Do not assemble CLI commands by hand.
-4. **The owner covers the substance of the design as well as the review**: calling the entry router (`product-rd-workflow`) does not mean that the owners have been dispatched. You must load the owner skills in the design stage, to produce the substance, and not only when you review.
+1. **List the concerns first, then find the smallest set of owners that covers all of them.** You do not need every skill, and of each owner you load only the SKILL.md and the sections that matter for the design. But load the whole set before you start drafting. Do not discover owners one at a time along the way or patch one area after another. If you miss one, the review is incomplete: for example, the design uses a mesh and you never loaded the connectivity skill.
+2. **The author reviews first, until nothing new turns up, and only then hands over.** Follow the real change through every branch, state and failure path it affects, using the owners' criteria. Also check security, privacy, authority (who may decide or do each thing) and data loss as far as the risk requires, and run the checks until they pass as expected. "I think it is fine" is not a review. The author's review also never replaces, shortens or softens the independent one that follows.
+3. **The owner skill is the gate; a second model only adds to it.** The second model's review comes after the check against the owners' criteria and is never the gate itself. This is about its role as second reviewer: a model that does the work itself follows the owner skills like anyone else.
+   - [`code-review`](../skills/code-review/SKILL.md) decides which client to use and makes sure the reviewer comes from another model family. Do not put CLI commands together by hand.
+4. **Owners shape the design as well as review it.** Calling `product-rd-workflow` does not bring in the owners. You must load their skills while you design, to produce the content, and not only when you review.
 
-> The authoritative definitions of these four are in the technical design gate of [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md), in the candidate binding and review chain of [`code-review`](../skills/code-review/SKILL.md), and in the delegation rules of [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md).
+> These rules are defined in the technical design gate of [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md), in how [`code-review`](../skills/code-review/SKILL.md) binds a review to the exact content it covered, and in the delegation rules of [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md).
 
-## A retrospective after the review explains failures and stable successes
+## What a review needs
 
-- If a defect escaped, a high-priority problem came back, nobody reviewed a key concern, the user had to correct the same thing repeatedly or a production incident happened, you must trace it to a point where you could have prevented it.
-- If one kind of design goes through review smoothly several times in a row, say which checks, boundaries or evidence made it succeed, and judge whether they are worth making the default.
-- If your root cause stops at "the rule was not applied / a matter of discipline / will pay attention / put it in personal memory", you have only said "carelessness" in other words. That is not a root cause.
-- When the root cause is "**the rule was there but did not trigger**", keep asking "**why was there no mechanism to trigger it**", and put the trigger mechanism (a trigger, gate or validator) into a **shared skill**. Personal memory does nothing for another agent or project.
-- For retrospectives and lasting lessons, use [`skill-extraction-workflow`](../skills/skill-extraction-workflow/SKILL.md). When you change the behavior of a skill, complete the independent fact check, the adversarial check and the check for sensitive information separately.
+- **A design detailed enough to review.** A spec and a plan are not enough, and starting implementation with only those is a process defect. The design must contain:
+  - interfaces, contracts and data flow;
+  - the key decisions and the options you rejected;
+  - what can fail, and how high-risk parts are handled: idempotence, server-side quotas, concurrency, rollback;
+  - acceptance items for each owner: release plan, metrics, test strategy, rollback drill.
+- **A risk level.** Set one by default, not only when the risk is unclear: put a technical design through [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) first to get its risk tags and the gates it needs. Money, permissions, data isolation and contracts with external consumers are high risk.
+- **A record of the author's own review that others can check**: which files and which exact version you covered, which owners and risks, which key paths you walked, and which verification commands you actually ran, with their results. Fix the problems you find until nothing new turns up, and only then freeze the version for the independent review. Do not hand over unfinished work so that an external model finds the main problems for you.
+- **A written record of the result.** Each finding gets a severity, an owner, the evidence it rests on and what was done about it. Also record what is still open and who or what did the review. For high risk, add whether it was signed off and by whom. Keep the record as an artifact, such as a commit or a page with a version history; telling someone is not enough.
+- **Human sign-off for high risk.** This covers money, permissions, data isolation, and contract or API changes for external consumers, in all three stages: design, implementation and launch. The independent adversarial review comes first. Then the person responsible signs off, before the merge or launch. If nobody is named as responsible, look in the [session policy](../agent-context/session-policy.md) under "The requester is the only accountable person": it says when the person who asked for the work is the one who signs. Local implementation that can be undone does not have to wait for the sign-off, unless a stricter rule of the user, the repository or the team says so.
+- **A clean document.** Every time you rewrite the whole document or sync it to another copy, such as a wiki page, run the final checks of [`tighten-doc`](../skills/tighten-doc/SKILL.md). Say which copy is the source of truth, and check that the copies match. Keep the review history and the document's own version notes out of it.
+- **Evidence behind the conclusion.** Every review conclusion must name the owners, their findings and what was done about each one. Without that, do not say that the design passed.
 
-## Key gates
+## Learning from the review
 
-- **What you review must be a design detailed enough to review, not a spec + plan** (going into implementation with only a spec + plan is a process defect). It must contain:
-  - interfaces/contracts and data flow;
-  - key decisions + rejected alternatives;
-  - failure modes and high-risk handling (idempotence / server-side quotas / concurrency / rollback);
-  - acceptance items by owner (release plan / observability metrics / test strategy / rollback drill).
-- **Set the risk level by default, not only "when it is unclear"**: by default, put a technical design through [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) first to get its risk tags and the gates it needs. Money, permissions, data isolation and contracts with external consumers are high risk.
-- **A review produces a record**: give each finding a severity, an owner, an evidence anchor and a disposition. Also record the open items and the identity of the reviewer or tool. For high risk, add the sign-off status and who signed. Store the record as an artifact; saying it aloud is not enough.
-- **Others must be able to check the self-review too**: record the candidate scope, the owners and risk axes, the key paths you walked, and the verification commands you really ran with their results. Implementers fix the problems on their own side until nothing new turns up, and only then freeze the candidate for the independent review. Do not hand over an unfinished candidate so that an external model finds the main problems for you.
-- **High risk needs human sign-off**: this covers money, permissions, data isolation, and contract or API changes for external consumers, in all three stages: design, implementation and launch. The independent adversarial review comes first, and the owner signs off before the merge or launch.
-- **Close the document**: every time you rewrite the whole document or sync it again, run the closeout of [`tighten-doc`](../skills/tighten-doc/SKILL.md). Name the source of truth and check that both sides match after a sync. Keep the history of the review and the document's own version notes out of the deliverable.
-- **Without evidence, do not claim a pass**: a review conclusion must include the owner, the findings and their disposition.
+- **When something went wrong**, trace it to a point where you could have prevented it. That applies when a defect escaped, a high-priority problem came back, nobody reviewed a key concern, the user had to correct the same thing again and again, or production had an incident.
+- **When one kind of design keeps passing smoothly**, work out which checks, boundaries or evidence made the difference and whether they should become the default.
+- **Do not stop at "the rule was not followed", "we need more discipline", "I will be more careful" or "I will remember it".** That only says that someone was careless. It is not a root cause.
+- **If the rule existed but nobody applied it**, ask why nothing triggered it. Then put the missing trigger, gate or validator into a **shared skill**. Personal memory does nothing for another agent or project.
+- **Use [`skill-extraction-workflow`](../skills/skill-extraction-workflow/SKILL.md)** for retrospectives and lessons worth keeping. When you change how a skill behaves, complete three separate checks: an independent fact check, an adversarial check and a check for sensitive information.
 
-## Worked example: reviewing a "unified configuration and secrets platform" design
+## Worked example: a unified platform for configuration and secrets
 
-1. List the concerns: architecture + connectivity (Istio/lanes) + release (several environments/promotion) + observability (audit/alerts) + security.
-2. The implementer reviews the design owner by owner until nothing new turns up, and runs all the checks. Then they freeze the candidate and hand it to `code-review` for a challenge by another model family.
-3. The review finds four problems, and they are fixed. Failed audit writes now fail open or closed **by risk level** (failing closed everywhere would destroy availability). There is a **definition of the metric** for how long a revoked permission takes to stop working. Security alerts have **tiers** (page or notification). The design now protects against a forged env.
+1. List the concerns: architecture, connectivity (Istio and lanes), release (multiple environments and promotion), observability (audit and alerts) and security.
+2. The author reviews the design owner by owner until nothing new turns up and runs all the checks. Then they freeze that version and hand it to `code-review` for a challenge by another model family.
+3. The review finds four problems, and they are fixed:
+   - When an audit write fails, the platform now blocks or continues **depending on the risk level**. Blocking every time would have destroyed availability.
+   - The time a revoked permission takes to stop working now has a **defined metric**.
+   - Security alerts now have **levels**: some page someone, others only notify.
+   - The design now protects against a forged environment name.
 
 ## Further reading
 
