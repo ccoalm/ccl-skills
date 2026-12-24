@@ -176,11 +176,13 @@ def _collect(tmp_path, monkeypatch, links, **files):
     ([_link("a.test.ts::two\nlines\r\nand a\ttab", "TC-1")], [("a.test.ts", "two lines and a tab")], {"TC-1": "通过"}),
     ([_link("a.test.ts::Auth\u2028login", "TC-1")], [("a.test.ts", "Auth\u2028login")], {"TC-1": "通过"}),
     ([_link("a.test.ts::login", "TC-1", root=["/work/shop"])], [("a.test.ts", "login")], {"TC-1": "通过"}),
+    ([_link("a.test.ts::reads b_test.dart::login", "TC-1"), _link("a.test.ts::reads b_test.dart::login", "TC-2")],
+     [("a.test.ts", "reads b_test.dart::login")], {"TC-1": "通过", "TC-2": "通过"}),
 ], ids=["several links of one test", "rows with the same title", "the same case in two folders",
         "pytest: the body and the clean-up fail", "pytest: a plugin runs a failed test again",
         "pytest: one file has the results of two folders", "Jest writes a blank before the name",
         "an XML reader makes blanks of line breaks and tabs",
-        "a line separator in the name", "a folder that is not text"])
+        "a line separator in the name", "a folder that is not text", "the name contains a Dart test"])
 def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch):
     found = _collect(tmp_path, monkeypatch, links, unit=results)
     assert found["linked"] == linked
@@ -242,6 +244,8 @@ _PYTEST_LOGINS = [("tests.test_a", "test_login"), ("tests.test_a", "test_login",
     ([_link("test/a_test.dart::login", "TC-1"), _link("test/a_test.dart::login", "TC-2")], [("test.a", "login")], 1),
     ([_link("a.test.ts::Auth login", "TC-1"), _link("a.test.ts::Auth login", "TC-2")],
      [("a.test.ts", "Auth login"), ("a.test.ts", " Auth login", "failure")], 2),
+    ([_link("a.test.ts::reads test_b.py::login", "TC-1")],
+     [("a.test.ts", "reads test_b.py::login"), ("a.test.ts", "reads test_b.py::login", "failure")], 2),
     ([_link("tests/test_a.py::test_login", "TC-1")], [("orders.tests.test_a", "test_login")], 0),
     ([_link("a.test.ts::login", "TC-1")], [("b.test.ts", "login")], 0),
     ([_link("login", "TC-1")], [("a.test.ts", "login")], 0),
@@ -254,7 +258,9 @@ _PYTEST_LOGINS = [("tests.test_a", "test_login"), ("tests.test_a", "test_login",
         "pytest: one file has the results of two folders, and only one has a case",
         "pytest: two test files get the same class name",
         "Dart: two tests with this name have different cases, and only one ran",
-        "Jest: a test in a group and one outside of it", "another folder has a file with this name",
+        "Jest: a test in a group and one outside of it",
+        "another test with this name has no case, and the name contains a pytest test",
+        "another folder has a file with this name",
         "another file has a test with this name", "a link without a file"])
 def test_link_counts_for_no_test_if_its_own_is_missing_or_not_clear(links, results, same_name, tmp_path, monkeypatch):
     found = _collect(tmp_path, monkeypatch, links, unit=results)

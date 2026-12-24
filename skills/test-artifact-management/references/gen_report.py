@@ -180,6 +180,12 @@ def _normalize_tc_id(tc_id: str) -> str:
     return tc_id.replace("_", "-")
 
 
+def _file_and_name(link: dict) -> tuple[str, str]:
+    """The test file, or in Go the package, and the name of the test. The name can contain `::` too."""
+    file, _, name = link["test"].partition("::")
+    return file, name
+
+
 def _names_in_results(link: dict) -> list[tuple[str, str]]:
     """The class name and the test name under which the test of a link can stand in a result file,
     the most certain one first.
@@ -187,7 +193,7 @@ def _names_in_results(link: dict) -> list[tuple[str, str]]:
     Go, Vitest and Jest write what the helper recorded. pytest and junitreport (Dart) make a
     dotted name of the test file.
     """
-    file, _, name = link["test"].partition("::")
+    file, name = _file_and_name(link)
     if file.endswith(".py"):
         # The same steps as in `mangle_test_address` of pytest.
         address, bracket, parameters = link["test"].partition("[")
@@ -246,12 +252,14 @@ def _is_clear(links: list[dict], results: list[dict]) -> bool:
     suites = len({result["suite"] for result in results})
     # pytest writes several results for one test if its body and its clean-up both fail, or if a
     # plugin runs it again. But it writes one suite for the whole run, and runs each test in it once.
-    tests = suites if ".py::" in links[0]["test"] else len(results)
+    file, _ = _file_and_name(links[0])
+    tests = suites if file.endswith(".py") else len(results)
     cases: dict[object, set[str]] = defaultdict(set)
     written: dict[str, int] = defaultdict(int)
     for number, link in enumerate(links):
+        file, _ = _file_and_name(link)
         # A test can have several links. Only the Dart helper always writes one for each test.
-        test = number if ".dart::" in link["test"] else (link["root"], link["test"])
+        test = number if file.endswith(".dart") else (link["root"], link["test"])
         cases[test].update(link["tc_ids"])
         for tc_id in set(link["tc_ids"]):
             written[tc_id] += 1
