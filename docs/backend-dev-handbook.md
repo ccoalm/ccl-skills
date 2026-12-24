@@ -28,7 +28,7 @@ flowchart TD
 ```
 
 - If the architecture is unclear, use `software-architecture` first, then `*-dev`. Design a new Python service with microservice boundaries by default; a monolith, script or package is the exception.
-- For a contract between services in different languages, use `software-architecture`. The side whose boundary changes owns the contract.
+- For a contract that crosses languages, between services or between a service and a client, use `software-architecture`. The side whose boundary changes owns the contract.
 
 ## When a backend change reaches the client
 
