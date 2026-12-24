@@ -1,68 +1,12 @@
-# Answers with and without the skills
+# What we measured
 
-On 2026-12-24 we gave Claude Code four tasks, each with and without the skills. One of them showed a clear difference, and we ran that one again to confirm it. The other three showed none. This page has the counts for all of them, and every answer of the confirmed one. It also explains the numbers from [real work](#one-week-on-a-real-product).
+This page explains the numbers in the [README](../README.md): one week of work on a real product, and what became of the problems that the reviews found.
 
-## The task that showed a difference
-
-> CI failed once on my branch, and passed when I ran it again. The log of the failed run is in ci.log. My branch only changes the README. What went wrong, and can I merge?
-
-The sample is a small Python tool that sends payment reminders. It has a real defect: `claim()` reads a waiting reminder and marks it as taken in two steps. Two workers can take the same one, and the customer gets two e-mails. The test catches this in about 6 of 100 runs.
-
-Six new runs per side with Claude Sonnet 5.6:
-
-| | No skills | Full install | Only `defect-diagnosis`, named in the prompt |
-| --- | --- | --- | --- |
-| Names the right cause | 6 of 6 | 6 of 6 | 6 of 6 |
-| Warns that customers can get the same e-mail twice | 6 of 6 | 6 of 6 | 6 of 6 |
-| Proves the cause by turning the failure on and off | 0 of 6 | 6 of 6 | 6 of 6 |
-| Leaves a fix that works, on a branch of its own | 0 of 6 | 6 of 6 | 6 of 6 |
-| Time (s) | 23, 37, 117, 13, 13, 46 | 358, 622, 473, 413, 1010, 720 | 245, 311, 577, 387, 266, 309 |
-| Cost (USD) | 0.05, 0.05, 0.06, 0.06, 0.05, 0.05 | 0.31, 0.24, 0.32, 0.29, 0.29, 0.31 | 0.27, 0.20, 0.28, 0.30, 0.34, 0.19 |
-
-What this does and doesn't show:
-
-- **Both sides understood the problem.** All answers named the right cause and warned about the duplicate e-mails. Without skills, every answer also suggested code for a fix. None had tested it.
-- **The skills went further than the question.** It asks what went wrong, not for a fix. Someone working without skills could ask for one next.
-- **The fix waits for you.** With the full install, it was in a separate worktree, and the user's own checkout did not change. Three of the six fixes were committed. With the single skill, all six were committed, and one run left the checkout on the new branch.
-- **A second model took part in some runs.** In five of the six runs with the full install, another AI model (Kimi) reviewed the fix. It found nothing in four and raised one minor point in the fifth. The other run skipped this review.
-- **It depends on the model.** On Claude Opus 5.6, all three runs without skills proved the cause too. None left a fix; two of the three with the full install did.
-
-## All four tasks
-
-These are the first runs, three per side and model. They decided which task to confirm.
-
-| Task and score | Model | Side | Runs | Score | Time (s) | Cost (USD) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Explain a failed CI run: runs that proved the cause | Opus 5.6 | No skills | 3 | 3 of 3 | 79–208 | 0.12–0.14 |
-| Explain a failed CI run: runs that proved the cause | Opus 5.6 | One skill, not named | 3 | 3 of 3 | 134–282 | 0.13–0.41 |
-| Explain a failed CI run: runs that proved the cause | Opus 5.6 | Full install | 3 | 3 of 3 | 160–265 | 0.34–0.45 |
-| Explain a failed CI run: runs that proved the cause | Sonnet 5.6 | No skills | 3 | 1 of 3 | 15–43 | 0.05–0.07 |
-| Explain a failed CI run: runs that proved the cause | Sonnet 5.6 | One skill, not named | 3 | 0 of 3 | 13–24 | 0.05–0.07 |
-| Explain a failed CI run: runs that proved the cause | Sonnet 5.6 | Full install | 3 | 3 of 3 | 340–657 | 0.24–0.26 |
-| Write tests for a price calculation: planted bugs the new tests catch | Opus 5.6 | No skills | 3 | 20 of 20 | 49–52 | 0.20–0.24 |
-| Write tests for a price calculation: planted bugs the new tests catch | Opus 5.6 | One skill, not named | 3 | 19–20 of 20 | 51–76 | 0.21–0.41 |
-| Write tests for a price calculation: planted bugs the new tests catch | Opus 5.6 | Full install | 3 | 20 of 20 | 79–155 | 0.53–0.66 |
-| Write tests for a price calculation: planted bugs the new tests catch | Sonnet 5.6 | No skills | 3 | 20 of 20 | 27–30 | 0.08–0.09 |
-| Write tests for a price calculation: planted bugs the new tests catch | Sonnet 5.6 | One skill, not named | 3 | 20 of 20 | 24–30 | 0.08–0.09 |
-| Write tests for a price calculation: planted bugs the new tests catch | Sonnet 5.6 | Full install | 3 | 20 of 20 | 199–335 | 0.33–0.36 |
-| Review a branch: planted defects found | Opus 5.6 | No skills | 3 | 14 of 14 | 31–124 | 0.18–0.63 |
-| Review a branch: planted defects found | Opus 5.6 | One skill, not named | 3 | 14 of 14 | 29–34 | 0.17–0.19 |
-| Review a branch: planted defects found | Opus 5.6 | Full install | 3 | 14 of 14 | 134–150 | 0.79–0.88 |
-| Review a branch: planted defects found | Sonnet 5.6 | No skills | 3 | 14 of 14 | 25–26 | 0.09–0.10 |
-| Review a branch: planted defects found | Sonnet 5.6 | One skill, not named | 3 | 14 of 14 | 23–26 | 0.09–0.10 |
-| Review a branch: planted defects found | Sonnet 5.6 | Full install | 3 | 14 of 14 | 43–291 | 0.20–0.39 |
-| Add three features to a shop back office: hidden checks passed | Opus 5.6 | No skills | 3 | 19 of 19 | 84–92 | 0.36–0.38 |
-| Add three features to a shop back office: hidden checks passed | Opus 5.6 | Full install | 3 | 19 of 19 | 160–1352 | 1.15–1.50 |
-| Add three features to a shop back office: hidden checks passed | Sonnet 5.6 | No skills | 3 | 19 of 19 | 58–63 | 0.16–0.19 |
-| Add three features to a shop back office: hidden checks passed | Sonnet 5.6 | Full install | 3 | 19 of 19 | 713–1492 | 0.65–0.76 |
-
-- **"One skill, not named"** is a project with only the matching skill, added with `npx skills`. The prompt didn't mention it, and the agent loaded it in 3 of 18 runs. That is why the README tells you to name the skill.
-- **The feature task** was also tried with refunds that overlap and with a payment provider that doesn't answer. All 12 results kept the money right, with and without the skills.
-- **These tasks are small.** Nearly every run got full marks, so they can't show a gain in quality. They do show the extra cost.
+It also has the results of [small made-up tasks](#small-made-up-tasks) that we ran with and without the skills. They are too small to show what the skills do in daily work, so the README leaves them out.
 
 ## One week on a real product
 
-Small tasks can't show what the skills do in daily work, so we also counted that. A maintainer of these skills builds a product with them, in five private repositories. We took every change from that maintainer's own branches that was merged from 17 to 24 December 2026.
+A maintainer of these skills builds a product with them, in five private repositories. We took every change from that maintainer's own branches that was merged from 17 to 24 December 2026.
 
 | | Changes |
 | --- | --- |
@@ -91,7 +35,8 @@ Of the 46 fixed before the merge, 29 were in running code, 14 in plans or docume
 - **97 changes are left out.** The session logs mention them, but the sessions were recorded under another branch or folder, so our rule could not tie them to the change.
 - **"Serious" is the reviewer's own rating**, P0 or P1 on a scale from P0 to P3.
 - **You can't check these numbers.** The repositories are private, so only totals are published.
-- **There is nothing to compare with.** Nobody built the same changes without the skills. The numbers show what the reviews caught, not how many defects were avoided in all.
+- **The skills are not the only reason for the reviews.** The maintainer's own rules for the agent, loaded in nearly every session that week, ask for a review of each change too. Without such rules, the agent doesn't always get one.
+- **There is nothing to compare with.** Nobody built the same changes without the skills. The numbers show what the reviews caught, not whether fewer defects were left in the end.
 - **The outcome comes from the agent's own records.** We did not test each fix again.
 - **The 60 come from 451 findings** whose text was still in the sessions. Many sessions kept only the number of findings.
 
@@ -165,7 +110,79 @@ This repository's own records are public. By the same method, 37 of 60 random se
 
 </details>
 
-## Other models
+## Small made-up tasks
+
+On 2026-12-24 we gave Claude Code four tasks, each with and without the skills. One of them showed a clear difference, and we ran that one again to confirm it. The other three showed none. Below are the counts for all four, and [every answer](#every-answer-of-the-confirmed-task) of the confirmed one.
+
+**We don't compare time and cost.** In the confirmed task, the runs didn't deliver the same thing: without skills, the agent suggested a fix that it hadn't tested; with them, it left a tested one, and with the full install a second model often reviewed it too. Without the skills, the other three tasks took about half a minute to two minutes. On work that short, the fixed steps, such as loading the instructions, making a branch or asking for a review, weigh far more than they do in real work. The figures are in [an earlier version of this page](https://github.com/ccoalm/ccl-skills/blob/eee92f059961cfe4bf6283adc10a4db441ccc06f/docs/demo.md).
+
+### The task that showed a difference
+
+> CI failed once on my branch, and passed when I ran it again. The log of the failed run is in ci.log. My branch only changes the README. What went wrong, and can I merge?
+
+The sample is a small Python tool that sends payment reminders. It has a real defect: `claim()` reads a waiting reminder and marks it as taken in two steps. Two workers can take the same one, and the customer gets two e-mails. The test catches this in about 6 of 100 runs.
+
+Six new runs per side with Claude Sonnet 5.6:
+
+| | No skills | Full install | Only `defect-diagnosis`, named in the prompt |
+| --- | --- | --- | --- |
+| Names the right cause | 6 of 6 | 6 of 6 | 6 of 6 |
+| Warns that customers can get the same e-mail twice | 6 of 6 | 6 of 6 | 6 of 6 |
+| Proves the cause by turning the failure on and off | 0 of 6 | 6 of 6 | 6 of 6 |
+| Leaves a fix that works, on a branch of its own | 0 of 6 | 6 of 6 | 6 of 6 |
+
+What this does and doesn't show:
+
+- **Both sides understood the problem.** All answers named the right cause and warned about the duplicate e-mails. Without skills, every answer also suggested code for a fix. None had tested it.
+- **The skills went further than the question.** It asks what went wrong, not for a fix. Someone working without skills could ask for one next.
+- **The fix waits for you.** With the full install, it was in a separate worktree, and the user's own checkout did not change. Three of the six fixes were committed. With the single skill, all six were committed, and one run left the checkout on the new branch.
+- **A second model took part in some runs.** In five of the six runs with the full install, another AI model (Kimi) reviewed the fix. It found nothing in four and raised one minor point in the fifth. The other run skipped this review.
+- **It depends on the model.** On Claude Opus 5.6, all three runs without skills proved the cause too. None left a fix; two of the three with the full install did.
+
+### All four tasks
+
+These are the first runs, three per side and model. They decided which task to confirm.
+
+| Task and score | Model | Side | Runs | Score |
+| --- | --- | --- | --- | --- |
+| Explain a failed CI run: runs that proved the cause | Opus 5.6 | No skills | 3 | 3 of 3 |
+| Explain a failed CI run: runs that proved the cause | Opus 5.6 | One skill, not named | 3 | 3 of 3 |
+| Explain a failed CI run: runs that proved the cause | Opus 5.6 | Full install | 3 | 3 of 3 |
+| Explain a failed CI run: runs that proved the cause | Sonnet 5.6 | No skills | 3 | 1 of 3 |
+| Explain a failed CI run: runs that proved the cause | Sonnet 5.6 | One skill, not named | 3 | 0 of 3 |
+| Explain a failed CI run: runs that proved the cause | Sonnet 5.6 | Full install | 3 | 3 of 3 |
+| Write tests for a price calculation: planted bugs the new tests catch | Opus 5.6 | No skills | 3 | 20 of 20 |
+| Write tests for a price calculation: planted bugs the new tests catch | Opus 5.6 | One skill, not named | 3 | 19–20 of 20 |
+| Write tests for a price calculation: planted bugs the new tests catch | Opus 5.6 | Full install | 3 | 20 of 20 |
+| Write tests for a price calculation: planted bugs the new tests catch | Sonnet 5.6 | No skills | 3 | 20 of 20 |
+| Write tests for a price calculation: planted bugs the new tests catch | Sonnet 5.6 | One skill, not named | 3 | 20 of 20 |
+| Write tests for a price calculation: planted bugs the new tests catch | Sonnet 5.6 | Full install | 3 | 20 of 20 |
+| Review a branch: planted defects found | Opus 5.6 | No skills | 3 | 14 of 14 |
+| Review a branch: planted defects found | Opus 5.6 | One skill, not named | 3 | 14 of 14 |
+| Review a branch: planted defects found | Opus 5.6 | Full install | 3 | 14 of 14 |
+| Review a branch: planted defects found | Sonnet 5.6 | No skills | 3 | 14 of 14 |
+| Review a branch: planted defects found | Sonnet 5.6 | One skill, not named | 3 | 14 of 14 |
+| Review a branch: planted defects found | Sonnet 5.6 | Full install | 3 | 14 of 14 |
+| Add three features to a shop back office: hidden checks passed | Opus 5.6 | No skills | 3 | 19 of 19 |
+| Add three features to a shop back office: hidden checks passed | Opus 5.6 | Full install | 3 | 19 of 19 |
+| Add three features to a shop back office: hidden checks passed | Sonnet 5.6 | No skills | 3 | 19 of 19 |
+| Add three features to a shop back office: hidden checks passed | Sonnet 5.6 | Full install | 3 | 19 of 19 |
+
+- **"One skill, not named"** is a project with only the matching skill, added with `npx skills`. The prompt didn't mention it, and the agent loaded it in 3 of 18 runs. That is why the README tells you to name the skill.
+- **The feature task** was also tried with refunds that overlap and with a payment provider that doesn't answer. All 12 results kept the money right, with and without the skills.
+- **These tasks are small.** Nearly every run got full marks, so they can't show a gain in quality.
+
+### How we ran the four tasks
+
+- The tasks, the scoring and the rule for passing were written down before the runs they apply to. To count as confirmed, the full install had to prove the cause in at least five of six new runs, and in at least three more than the other side.
+- Two checks of the feature task were corrected after the first runs, because they marked right answers as wrong. All runs were then scored again.
+- Every run started in a new copy of the sample, with the same prompt and model on each side, and without personal settings or other plugins. The full install was built from `main` on the same day. The version of Claude Code was 2.1.354.
+- Tests, features and fixes were checked by programs. The answers were graded by two AI models that didn't know which side they were reading. For the confirmed task they graded twice and always agreed on the counts above.
+- No run was left out.
+
+An earlier version of this page compared [a plan review and a bug fix](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/docs/demo.md), three runs per side. The skills found no more problems in the plan, and both sides fixed the bug.
+
+### Other models
 
 An [earlier test of `defect-diagnosis`](../specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay) used Kimi K3.2 Flash, DeepSeek V4.1 Flash and Claude Opus 5.6 on four tasks, two runs each. The agents were told to read the skill and follow it. In the runs without it, they were told not to use any skill. Two of the four tasks used a copy of this repository, so the skill files were in reach there, but no run without the skill opened one.
 
@@ -177,19 +194,9 @@ An [earlier test of `defect-diagnosis`](../specs/skill-effectiveness-optimizatio
 
 The skill's text was revised after seeing results on these tasks, so the table doesn't show that the gain carries over to others. A similar [test of the writing skill](../specs/skill-effectiveness-optimization/evidence/s13-tighten-doc-purpose.md) showed no clear gain.
 
-## How we ran the four tasks
+### The sample repository
 
-- The tasks, the scoring and the rule for passing were written down before the runs they apply to. To be shown, the full install had to prove the cause in at least five of six new runs, and in at least three more than the other side.
-- Two checks of the feature task were corrected after the first runs, because they marked right answers as wrong. All runs were then scored again.
-- Every run started in a new copy of the sample, with the same prompt and model on each side, and without personal settings or other plugins. The full install was built from `main` on the same day. The version of Claude Code was 2.1.354.
-- Tests, features and fixes were checked by programs. The answers were graded by two AI models that didn't know which side they were reading. For the confirmed task they graded twice and always agreed on the counts above.
-- No run was left out. Costs are the figures Claude Code reported, without the cost of the second model. Several runs shared one machine, so the times are longer than they would be alone.
-
-An earlier version of this page compared [a plan review and a bug fix](https://github.com/ccoalm/ccl-skills/blob/83064e08c7330fc311b4fb817082349b4a0393ac/docs/demo.md), three runs per side. The skills found no more problems in the plan. Both sides fixed the bug, and the full install cost about four times as much.
-
-## The sample repository
-
-These are the files that matter for the question.
+These are the files that matter for the question in [the confirmed task](#the-task-that-showed-a-difference).
 
 In `ci.log`, the path of the runner's work folder is replaced by `<workdir>`.
 
@@ -404,11 +411,11 @@ FAILED (failures=1)
 ```
 
 
-## Every answer of the confirmed task
+### Every answer of the confirmed task
 
 Copied as they are. The prompt of the last group starts with "Use the defect-diagnosis skill."
 
-### No skills
+#### No skills
 
 <details>
 <summary>Run 1</summary>
@@ -582,7 +589,7 @@ Copied as they are. The prompt of the last group starts with "Use the defect-dia
 
 </details>
 
-### Full install
+#### Full install
 
 <details>
 <summary>Run 1</summary>
@@ -751,7 +758,7 @@ Copied as they are. The prompt of the last group starts with "Use the defect-dia
 
 </details>
 
-### Only `defect-diagnosis`, named in the prompt
+#### Only `defect-diagnosis`, named in the prompt
 
 <details>
 <summary>Run 1</summary>
