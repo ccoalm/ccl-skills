@@ -249,7 +249,7 @@ Five earlier held-out tasks, which this page does not describe, were run as well
 
 ### Editing wikis and long documents
 
-Twelve tasks, written by Kimi, DeepSeek and Codex: nine edits of a long document (three of them only about shortening), two updates of an old page from meeting notes, and one consolidation of four pages that repeat each other. The table shows the edits and the held-out page update; the text below it covers the page update used for development, the shortening tasks and the consolidation.
+Twelve tasks, written by Kimi, DeepSeek and Codex: nine edits of a long document (three of them only about shortening), two updates of an old page from meeting notes, and one consolidation of four pages that repeat each other.
 
 | Task | Version | Drafts | Original facts kept | Answered correctly | Unsupported statements per draft |
 | --- | --- | ---: | ---: | ---: | ---: |
