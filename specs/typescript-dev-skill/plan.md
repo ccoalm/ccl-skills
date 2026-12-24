@@ -2,17 +2,17 @@
 
 **Status:** landed. The results are in [evidence/validation.md](evidence/validation.md).
 
-## 1. The result to improve
+## 1. Problem and goal
 
-The stack skills here are divided by runtime or framework: Go services, Python services, Node.js services, React, mobile apps, mini-programs. TypeScript appeared only in the description of `nodejs-service-dev`, as backend work. TypeScript that is not a service had no owner: browser libraries, type packages, Bun and Deno scripts, types shared in a monorepo, and publishing a library's `.d.ts`. An agent answered from general knowledge or was drawn to the Node.js service skill, the closest match by meaning.
+The stack skills here are divided by runtime or framework: Go services, Python services, Node.js services, React, mobile apps, mini-programs. TypeScript appeared only in the description of `nodejs-service-dev`, as backend work. TypeScript that is not a service had no owner: browser libraries, type packages, Bun and Deno scripts, types shared in a monorepo, and publishing a library's `.d.ts`. Agents either answered from general knowledge or fell back on the Node.js service skill, the closest match by meaning.
 
-The aim is quality. In any TypeScript project, one skill gives checkable guidance on type design, tsconfig, module resolution, type-check gates, a library's type output and the boundary for outside input. Its siblings keep the runtime rules.
+The aim is quality. In any TypeScript project, one skill gives guidance that can be checked, on type design, tsconfig, module resolution, type-check gates, the declarations a library ships, and validating input from outside. Its siblings keep the runtime rules.
 
 Out of scope: runtime rules for Node.js, React, mobile and mini-programs; service architecture; test layers and coverage policy; the external contract of a CLI.
 
 ## 2. Classification
 
-Failure and correction: a TypeScript project that has nothing to do with Node.js services finds no owner. The baseline routing in section 6 reproduces it.
+Changes to skills here are classed as a failure and its correction, a stable success, or insufficient evidence. This one is a failure and its correction: a TypeScript project that has nothing to do with Node.js services finds no owner. The baseline routing in section 6 reproduces it.
 
 ## 3. Causes
 
@@ -21,19 +21,21 @@ The state before this change:
 | ID | Cause | Evidence | Kind |
 | --- | --- | --- | --- |
 | C1 | Stack skills are divided by runtime, so no skill owns the language layer | Every stack skill in `skills/` is named after a runtime or framework | Missing mechanism |
-| C2 | TypeScript hangs only on the description of the Node.js service skill, so work of another form is not routed | The `description` of `nodejs-service-dev` says backend and service code | Trigger too narrow |
-| C3 | TypeScript rules are spread over three or four skills and do not agree | Inventory in section 4: the strict family of options appears only in a React architecture reference, the typed-lint rules only in the fitness-functions table of testing | Drift |
+| C2 | Only the description of the Node.js service skill mentions TypeScript, so other TypeScript work is not routed | The `description` of `nodejs-service-dev` says backend and service code | Trigger too narrow |
+| C3 | TypeScript rules are spread over three or four skills, and nothing keeps them aligned | Inventory in section 4: the strict family of options appears only in a React architecture reference, the typed-lint rules only in the fitness-functions table of testing | Drift |
 | C4 | Go and Python can keep their language rules inside a service skill, because they are used almost only for services. TypeScript runs in browsers, Node.js, Bun, Deno and mobile, so the same division leaves its language layer without an owner | Comparison of the sibling skills | Outdated assumption |
 
-Adding trigger phrases to `nodejs-service-dev` alone would leave C1 and C4, and other forms would still have no owner. Creating the skill without changing the siblings' routing and content would turn C3 into drift between two places. So both are done.
+Adding trigger phrases to `nodejs-service-dev` alone would leave C1 and C4, and TypeScript outside Node.js would still have no owner. Creating the skill without changing the siblings' routing and content would turn C3 into drift between two places. So both are done.
 
-## 4. Where TypeScript rules were, and what happened to each (B1)
+## 4. Where TypeScript rules were, and what happened to each (batch B1)
+
+An entry is a skill's `SKILL.md`; the files under `references/` load on demand.
 
 | Location | Content | Decision | Why |
 | --- | --- | --- | --- |
 | `web-react-dev/references/react-architecture.md` §TypeScript Discipline: `strict` as the floor, `noUncheckedIndexedAccess` | tsconfig baseline | Move; the old place points to it | Applies to every TypeScript project |
 | Same section: outside input is `unknown`, narrowed by a schema, never `any` | Boundary rule | Move; React keeps one sentence and a pointer | Holds in every runtime |
-| Same section: discriminated unions for UI state, `never` to make illegal props uncallable, DOM event types, `React.FC`, branded types for cache and permission keys | Use in React | Unchanged | The general way to write unions and branded types is in the new skill; their use in React stays |
+| Same section: discriminated unions for UI state, `never` to rule out invalid combinations of props, DOM event types, `React.FC`, branded types for cache and permission keys | Use in React | Unchanged | The general way to write unions and branded types is in the new skill; their use in React stays |
 | `web-react-dev/references/react-architecture.md`, shared `tsconfig.base.json` | Sharing a tsconfig between apps | Unchanged | About choices in composing React apps; how project references work is in the new skill |
 | `web-react-dev/SKILL.md`, deterministic checks (typed lint, `strict`) | Points to fitness-functions §4.1.3 | Unchanged | Already a pointer |
 | `web-react-dev/references/web-quality-release.md`: the PR gate includes `tsc --noEmit`; Biome does not replace `tsc` | Web CI gate | Unchanged | Belongs to web release and agrees with the new skill |
@@ -48,7 +50,7 @@ Adding trigger phrases to `nodejs-service-dev` alone would leave C1 and C4, and 
 | `test-artifact-management/references/tc_helpers/tc.ts` | TypeScript source shipped with a skill | Changed | Did not compile under strict settings; see section 5 |
 | `defect-diagnosis/SKILL.md`, Prevention Routing | Where a lesson goes | Changed | One line: problems with TypeScript types, compilation, module resolution or type output go to the new skill |
 | `product-rd-workflow`, development routing (`SKILL.md`, `stage-classify-and-route.md`, `dispatch-owner-skills.md`) | List of stack owners | Changed | The language owner is added, with a note that it loads together with a runtime skill |
-| `app-cross-platform-dev`, `miniapp-product-dev` | TypeScript in React Native and Taro | Changed | They point to the new skill, from the references that run the type check (`mobile-quality-release.md`, `qa-release.md`). Both entries are at their historical word limit and may not grow |
+| `app-cross-platform-dev`, `miniapp-product-dev` | TypeScript in React Native and Taro | Changed | They point to the new skill, from the references that run the type check (`mobile-quality-release.md`, `qa-release.md`). Both entries are as large as the size check allows and may not grow (section 8) |
 | `terminal-cli-dev` | A Node.js CLI goes to `nodejs-service-dev` | Unchanged | That skill still implements a Node.js CLI in TypeScript; the type layer loads alongside |
 | `go-microservice-dev`, `python-service-dev` | Their own language rules | Unchanged | Neither language spans runtimes |
 | TypeScript mentions in `llm-inference-integration`, `test-artifact-management`, `product-ui-ux-design` | Examples or templates | Unchanged | Not language rules |
@@ -76,9 +78,9 @@ Adding trigger phrases to `nodejs-service-dev` alone would leave C1 and C4, and 
 
 ## 6. Test scenarios, failing first and then passing
 
-The routing cases are frozen in `eval/routing-tasks.jsonl` (ten `route-typescript-*` rows), and behavior tasks for four forms in `eval/behavior-fixtures.jsonl` (F41–F44).
+The routing cases are frozen in `eval/routing-tasks.jsonl` (ten `route-typescript-*` rows), and behavior tasks for four of these scenarios in `eval/behavior-fixtures.jsonl` (F41–F44: publishing a library, migration to strict, outside input, monorepo and compiler upgrade). The behavior tasks were not run in this round; a later one ran them (end of `evidence/validation.md`).
 
-| # | Form | Expected |
+| # | Scenario | Expected |
 | --- | --- | --- |
 | 1 | Publishing a library: ESM/CJS dual format and type resolution | `typescript-dev` |
 | 2 | tsconfig of a browser bundler project without React | `typescript-dev` |
@@ -88,9 +90,9 @@ The routing cases are frozen in `eval/routing-tasks.jsonl` (ten `route-typescrip
 | 6 | Discriminated union and exhaustiveness check in a Deno script | `typescript-dev` |
 | 7–10 | A Node.js service, a React component, locating a type-check failure in CI, test layers of a TypeScript project | The previous owner, not taken over by the new skill |
 
-Routing ran with `eval-routing-bank.rb --replicas 10`, the minimum needed to act on a result, and the model `claude-haiku-4-5`. RED is the skill tree before the change, GREEN the one after. Results: `evidence/validation.md`.
+Routing ran with `eval-routing-bank.rb --replicas 10`, the minimum sample for acting on a result, and the model `claude-haiku-4-5`. RED is the skill tree before the change, GREEN the one after. Results: `evidence/validation.md`.
 
-There is a second first-hand RED. The shipped `tc.ts` gives rc=2, with three errors on line 108, under `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` and `nodenext`. After the fix, both the `nodenext` and the `bundler` configuration give rc=0. Runtime behavior does not change: the capture group matches at least one character, so the branch for an empty string cannot be reached.
+A second failure was reproduced directly. The `tc.ts` that `test-artifact-management` ships gives rc=2, with three errors on line 108, under `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` and `nodenext`. The fix tests the captured file name itself (`if (f)`) and not only the match. After it, both the `nodenext` and the `bundler` configuration give rc=0. Runtime behavior does not change: the capture group matches at least one character, so the name is never empty after a match.
 
 ## 7. Sources
 
@@ -104,5 +106,5 @@ There is a second first-hand RED. The shipped `tc.ts` gives rc=2, with three err
 
 - **No entry in the always-on routing block.** The original plan had one. As a `leaf`, the skill is listed in `docs/SKILLS.md` instead (section 5).
 - **Sibling entries at their size limit.** `check-size-budget.sh` stops net growth of three entries, in bytes and body words, but not edits. The app and mini-program pointers went into references; `testing-strategy` got its line after its pointers were tightened.
-- **`skill-extraction-workflow`.** The extraction process had not noticed cause C4, and a routing gap has to leave a safeguard in that process. The sibling step of `extraction-quickstart.md` now says: first see by which dimension the siblings are divided; if a language spans runtimes and has no owner, record a coverage gap and not `unchanged`.
-- **Open:** the routing bank changed, so the old full routing baseline can no longer be compared. Only the ten new cases ran RED and GREEN. The full baseline was left for the next round.
+- **`skill-extraction-workflow`.** The process for turning lessons into skills had missed cause C4, and any routing gap must add a safeguard to that process. So the step of `extraction-quickstart.md` that compares sibling skills now says: first check how the siblings are divided; if a language spans runtimes and has no owner, record a coverage gap instead of `unchanged`.
+- **Open:** the routing bank changed, so the old full routing baseline can no longer be compared. Only the ten new cases ran before and after the change, so its effect on the rest of the bank was not measured. The full baseline was left for a later round.

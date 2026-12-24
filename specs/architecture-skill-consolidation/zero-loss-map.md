@@ -1,15 +1,15 @@
 # Step 2: where the content of the two old skills went
 
-Baseline `origin/main` 2126c9d. This file shows where each part of the two old architecture skills went and how that was checked. The scripts are in `specs/architecture-skill-consolidation/evidence/`, with their results in `validation.md` there.
+Baseline `origin/main` 2126c9d. This file shows where each part of the two old architecture skills went when step 2 of `specs/architecture-skill-consolidation/plan.md` ("the plan") merged them, and how that was checked. An entry is a skill's `SKILL.md`; the shared region of a reference is the text that was the same for both stacks. The scripts are in `specs/architecture-skill-consolidation/evidence/`, with their results in `validation.md` there.
 
 ## 1. How it was checked
 
 | Content | Where it went | Check |
 | --- | --- | --- |
-| Body of both old entries (platform boundaries, rules for staying general, the five workflow steps, architecture defaults) | `skills/software-architecture/references/service-design-rules.md`, by step, in three columns: shared, Go, Python. Each step of the entry keeps one compressed line of obligations | `entry_rules.py verify`: every block of the old entries (a paragraph, a table, or a top-level item with its children) either appears verbatim in the rules file or belongs to one of the 7 hand-merged groups below. 123 blocks verbatim, 13 hand-merged, 0 lost |
+| Body of both old entries (platform boundaries, rules for staying general, the five workflow steps, architecture defaults) | `skills/software-architecture/references/service-design-rules.md`, by step, in three columns: shared, Go, Python. Each step of the new entry keeps a one-line summary of the obligations | `entry_rules.py verify`: every block of the old entries (a paragraph, a table, or a top-level item with its children) either appears verbatim in the rules file or belongs to one of the 7 hand-merged groups below. 123 blocks verbatim, 13 hand-merged (the first group kept the wording of one side, so only its other side counts), 0 lost |
 | Skill Routing of both old entries | Routing in the new entry; the three items about platform owners are also verbatim in the rules file | Compared by hand, item by item: section 3 |
 | Reference Loading of both old entries | The Reference index table of the new entry | Script: every file in `references/` is in the table, and the table names no missing file |
-| The 3 mirrored pairs | One file each | `migrate_refs.py verify`: the script rebuilds each merged file from the two old ones, and the file on disk must be byte-identical. The shared regions were identical line by line on the baseline (the script asserts it); only 4 file-name citations that differ by stack changed |
+| The 3 mirrored pairs | One file each | `migrate_refs.py verify`: the script rebuilds each merged file from the two old ones, and the file on disk must be byte-identical. The shared regions were identical line by line on the baseline (the script asserts it); only 4 citations of stack-specific file names changed |
 | The other 43 references | Moved unchanged; the 9 pairs with the same name got a `go-` or `python-` prefix | Same script: 30 are byte-identical, 13 changed only links to renamed files or one phrase about the "sibling": section 2 |
 
 The scripts prove only that the content is the same and that no block was dropped. Whether a hand-merged block keeps the meaning of both sides is a human judgment, listed here for the reviewers.
@@ -100,7 +100,7 @@ In the three merged files, apart from the shared region and the two stack parts:
 | Choosing a test layer goes to `testing-strategy` first | No | Yes | Routing item 4 |
 | Inference, RAG and prompts belong to `llm-inference-integration` | No | Yes | Row 4 of the Routing table |
 | Another stack uses the other architecture skill; do not load the other stack's rules unless the work is a cross-language contract | Yes | Yes | Routing item 5: load only the defaults of the service's own stack |
-| The three `platform-*` owners and the service side this skill keeps | Yes | Yes | Compressed in the first three rows of the Routing table; the three originals of each side are in the rules file under "Platform boundary contract" |
+| The three `platform-*` owners and the service-side responsibilities this skill keeps | Yes | Yes | Compressed in the first three rows of the Routing table; the three original items of each side are in the rules file under "Platform boundary contract" |
 | Use a repository-specific skill only when the work is clearly about that repository | Yes | Yes | Routing item 5 |
 | References hold criteria and invariants; code patterns belong in the development skills | Yes | No | Last Routing item |
 | Before changing a rule that implementations must follow, name the downstream owner; if it applies across stacks, go through `skill-extraction-workflow` and mirror it or skip it explicitly | Yes | Yes | Last Routing item. "Mirror it in the other architecture skill" became "update or explicitly skip each stack part and development skill" |
@@ -112,17 +112,19 @@ The opening paragraphs of both old entries (assume no existing repository; set b
 
 | Content | Why |
 | --- | --- |
-| The 3 sentences "Mirror any change to this rule in" the other entry, on each side, and "maintainers must change both files when they change a shared region" in Reference Loading | There is one copy of the rules and of each shared region, so the obligation has no object |
-| The long lists in Reference Loading of what the three mirrored files contain | They explain a pointer and state no obligation; each file says what it covers at the top |
-| The sentences in the headers of the mirrored files that point to the parity script | The gate retired with the mirrored pairs |
+| The 3 sentences "Mirror any change to this rule in" the other entry, on each side, and "maintainers must change both files when they change a shared region" in Reference Loading | There is now one copy of the rules and of each shared region, so there is nothing left to mirror |
+| The long lists in Reference Loading of what the three mirrored files contain | They only describe the linked files and state no obligation; each file says at the top what it covers |
+| The sentences in the headers of the mirrored files that point to the parity script | The gate was removed together with the mirrored pairs |
 
 ## 5. Pinned text
+
+The register is `source-register.md`, the log of skill changes and their evidence. A locator in it names a file and an anchor, a phrase that must occur in that file.
 
 | Pinned by | Text | Now |
 | --- | --- | --- |
 | The locator in row 737 of the register | `human sign-off only before a destructive one` | Step 3 of the Method in the new entry; the locator resolves to the new path and the anchor still matches |
 | `test_routing_pointer_integrity.sh` | `Python 服务重构` (frontmatter) | In the new `description`, with `Go 服务重构` added |
-| Same test | 5 assertions on the Go dependency figure | They read `go-architecture-playbook.md`; its content is unchanged |
+| Same test | 5 assertions on the diagram of dependency direction for Go | They read `go-architecture-playbook.md`; its content is unchanged |
 | The other 11 register locators to old references | Their own anchors | They resolve to the new paths, and all anchors still match |
 
 ## 6. Rules of one stack that became part of the shared method
@@ -136,7 +138,7 @@ The plan moves the stack-neutral items of both workflows into the shared method.
 | Step 3 | Reads across services go through RPC, an API or an explicit read model, never shared table writes; settle schema, indexes, unique constraints, migration path and shard key before writing data access code | Go |
 | Step 4 | Internal trust rests on workload identity and not on network location; admission control is part of reliability design | Go |
 | Step 4 | Register for traffic only after the readiness check passes; readiness can be observed from outside; service paths have timeout budgets separate from administration, migration, repair and batch jobs | Python |
-| Step 5 | Package and runtime choices are reproducible; settle deployment resources, process model, concurrency, smoke checks, rollback and migration order before release | Python |
+| Step 5 | Package and runtime choices must be reproducible; settle deployment resources, process model, concurrency, smoke checks, rollback and migration order before release | Python |
 | Step 5 | Generation commands are in the repository, portable and free of local absolute paths | Go |
 
 Everything in the Node.js/TypeScript part comes from existing constraints in `nodejs-service-dev`: the runtime contract (step 1 of its workflow); event loop and cancellation, request context and outbound clients (step 2); explicit dependencies and no unjustified retries or caches (its hard rules). The sentence "types are erased at runtime, so validate with a runtime schema at the boundary" combines its rule "validate untrusted data at the owning boundary" with the official Node.js TypeScript documentation, cited in `method-grounding.md`.

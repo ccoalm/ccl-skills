@@ -39,7 +39,7 @@ Three conclusions from `feat/product-rd-redesign` shaped this plan. They are rec
 
 | Part | Content | Source |
 | --- | --- | --- |
-| Routing | When to use the skill and when not (a local DTO field, temporary component state or an implementation inside a settled design does not enter); which owner to load as well when the work reaches another area | New; replaces both Skill Routing sections |
+| Routing | When to use the skill and when not to (a local DTO field, temporary component state or an implementation inside a settled design does not need it); which owner to load as well when the work reaches another area | New; replaces both Skill Routing sections |
 | Shared method | Domain model, boundaries and dependency direction, contracts, data and state ownership, quality tradeoffs, decision record, written as a checklist to walk through | The stack-neutral items of both core workflows, plus the domain-model step |
 | Stack defaults | One part each for Go, Python and Node.js, holding only defaults and assumptions that really differ by stack | The stack items of both entries; Node.js from the constraints already in `nodejs-service-dev`, to be checked |
 | Reference index | One table grouped by topic | Both Reference Loading sections |
@@ -50,7 +50,7 @@ The stack defaults stay in the entry instead of moving to a "read this for your 
 
 **Planned, then dropped in step 3b** (10.5 and 11.2), because the evaluation showed nothing to gain from it. The design was as follows.
 
-It applies when a business concept, a relationship between objects, a persistent state or a rule across modules changes. For a simple model, fields and rules are enough; layering or full DDD is not required. The result is a small table: concepts and the context they belong to, relationships, states and legal transitions, invariants, and the authoritative source of each piece of data. Each invariant is written as something observable, such as "a retry with the same idempotency key leaves one booking", and `testing-strategy` chooses the layer that checks it. When business rules contradict each other, they go back to the requirement owner with the technical consequences; the architecture skill does not rewrite the promise.
+It applies when a business concept, a relationship between objects, a persistent state or a rule across modules changes. For a simple model, fields and rules are enough; layering or full DDD is not required. The result is a small table: concepts and the context they belong to, relationships, states and legal transitions, invariants, and the authoritative source of each piece of data. Each invariant is written as something observable, such as "a retry with the same idempotency key leaves one booking", and `testing-strategy` chooses the layer that checks it. When business rules conflict, they go back to the requirement owner with the technical consequences; the architecture skill does not change what was promised.
 
 Conclusion 2 says such text alone does not change behavior, so two places were to point at the step:
 
@@ -67,7 +67,7 @@ Frontend, client, LLM, terminal and platform architecture stay with their existi
 
 | References | Treatment |
 | --- | --- |
-| The 3 mirrored pairs | Merge each into one file: one copy of the shared region, then a Go part and a Python part. The existing gate guarantees that the shared regions are identical, so a script can prove nothing was lost |
+| The 3 mirrored pairs | Merge each into one file: one copy of the shared region (the text that is the same for both stacks), then a Go part and a Python part. The existing gate guarantees that the shared regions are identical, so a script can prove nothing was lost |
 | The other 9 pairs with the same name | Move unchanged with a `go-…` or `python-…` prefix; no hand-merging in this round |
 | The 25 stack-only references | Move unchanged; add a prefix where names collide |
 | The Go dependency figure | Fix separately before the move: the figure shows code dependencies only, and one sentence explains the runtime call direction |
@@ -96,7 +96,7 @@ Whether this kind of pointer works for architecture tasks was not known. The rea
 
 - **Parity gate.** `check-parallel-stack-parity.sh`, its test, its call in `check-ccl-skills.sh` and its entry in `test_check_ccl_regressions.sh` have nothing left to compare and are deleted in the same change.
 - **Grep gates.** Each mirrored file ended with a runnable "Mirrored-section grep gate" that forbids stack-specific words in the shared region. In a single file it scans only from the start marker to the first stack part, or one stack's part would trip the other's check.
-- **Source register.** 14 locators in `source-register.md` pointed at the two old skills or at the parity script. `register-firing-path-resolution.rb` checks the whole register and requires each file to exist, so appending rows is not enough. The script needs a tested way to resolve "this file moved to a new path", and the parity command must be registered as retired. This was expected to be the only change to gate logic in step 2, with its own failing-first test.
+- **Source register.** `source-register.md` logs skill changes and their evidence, one table row each. A locator in a row names a file and an anchor, a phrase that must occur in that file. 14 locators pointed at the two old skills or at the parity script. `register-firing-path-resolution.rb` checks the whole register and requires each file to exist, so appending rows is not enough. The script needs a tested way to resolve "this file moved to a new path", and the parity command must be registered as retired. This was expected to be the only change to gate logic in step 2, with its own failing-first test.
 - **Routing bank.** Changing the 10 expectations triggers `test_frozen_case_sanctity.sh`: each needs an appended register row with `case-rescoped: <id>` and a reason. Run it locally with `CCL_SKILL_BASE_REF`; without that variable the check skips itself and CI rejects the change later.
 - **`parallel-stack-references-pattern.md`.** The pattern still fits other pairs, so it stays, with a neutral example. It gains a second form: when callers do not enter by stack, one file holds the shared text plus a part per stack and needs no parity gate.
 - **"Node.js has no architecture skill" clauses.** The ones in `product-rd-workflow`, `defect-diagnosis`, `llm-inference-integration` and `nodejs-service-dev` (description and body) now point to `software-architecture`. The assertions in `test_routing_pointer_integrity.sh` change with them and must not simply be deleted. The existing case `route-nodejs-architecture-not-go-python` gets a new expectation and a `case-rescoped` row, because adding a new case would contradict it.
@@ -121,7 +121,7 @@ Whether this kind of pointer works for architecture tasks was not known. The rea
 | The review results in `evidence/*.json` on that branch | Not brought over | They review a dropped candidate and would confuse the review-evidence check of later rounds |
 | The remote branch, local branch and worktree | Deleted once the records were on `main` | The worktree held only ignored cache files |
 
-The records go in as a documentation-only PR that touches neither `skills/` nor `hooks/`; the branch is deleted only after reading them back from `main`. Any later attempt to slim `product-rd-workflow` is a new round and follows those conclusions: lines that affect behavior stay in the entry or become hooks, and the evaluation suite decides.
+The records go in as a documentation-only PR that touches neither `skills/` nor `hooks/`; the branch is deleted only after checking that they are on `main`. Any later attempt to slim `product-rd-workflow` is a new round and follows those conclusions: lines that affect behavior stay in the entry or become hooks, and the evaluation suite decides.
 
 ## 4. Which owners change
 
@@ -129,7 +129,7 @@ The records go in as a documentation-only PR that touches neither `skills/` nor 
 | --- | --- | --- |
 | `software-architecture` | New | Entry, moved references, and the `agents/openai.yaml` every skill needs, with its default prompt naming the new skill |
 | `go-microservice-architecture`, `python-service-architecture` | Deleted | Merged, in the same change as the citations |
-| `scripts/install-opencode.sh` and its migration test | Updated | Recognizes the two old skill directories by ownership and moves them out of both the native and the compatibility directory. Before, it could move out only one historical skill |
+| `scripts/install-opencode.sh` and its migration test | Updated | Recognizes the two old skill directories as shipped by this repository and moves them to a backup, from both OpenCode's own skill directory and the one shared with other tools. Before, it could do this for only one historical skill |
 | `product-rd-workflow` (upstream, coordinates) | Updated | Owner names in the architecture gate and owner-dispatch, the Node.js clause, the domain-model item in the design gate |
 | `go-microservice-dev`, `python-service-dev`, `nodejs-service-dev`, `defect-diagnosis`, `llm-inference-integration` | Updated | Where architecture questions go |
 | `web-react-dev`, `app-cross-platform-dev`, `miniapp-product-dev`, `terminal-cli-dev`, the three `platform-*` skills, `product-ui-ux-design` | Pointers only | Old names replaced; their own content untouched |
@@ -146,9 +146,9 @@ Each step is one PR to `main` that can be reviewed on its own. Section 7 gives t
 | Step | Content | Exit condition |
 | --- | --- | --- |
 | 0 | Land the redesign records on `main`; delete its branch and worktree | The records can be read on `main`; the branch is gone |
-| 1 | Fix the Go dependency figure | The figure matches the text; review and challenge pass |
+| 1 | Fix the Go dependency figure | The figure matches the text; the review passes, and so does the challenge, a second review that tries to break the fixed change |
 | 2 | Create `software-architecture`, move the references, delete the two old skills, change every active citation, retire the parity gate, change the routing bank | The zero-loss map is complete; `make test`, the heavy regression suites, the public-text check and the review-evidence check pass; static routing analysis has no blocking item |
-| 3a | Build a behavior evaluation for architecture tasks (tasks, judge, negative controls, repeat count, pass line) and measure `main` as the baseline | It tells apart two hand-written samples, one that states the invariants and one that does not; the baseline is recorded |
+| 3a | Build a behavior evaluation for architecture tasks (tasks, judge, negative controls, repeat count, pass criteria) and measure `main` as the baseline | It tells apart two hand-written samples, one that states the invariants and one that does not; the baseline is recorded |
 | 3b | The domain-model step, the routing line and the Node.js defaults | Merge only if step 3a's comparison improves. Otherwise narrow or withdraw it; step 2 is not affected |
 
 Step 2 only reorganizes, so the rules must keep their meaning. Step 3 adds behavior. They are separate so that a result can be traced to its cause.
@@ -162,12 +162,12 @@ Two assumptions could change the plan and had to be tested before step 2 started
 
 | Layer | Check | When |
 | --- | --- | --- |
-| Zero loss | Map every obligation in the two old entries to a place in the new entry or a reference, including each pinned phrase. Check the 3 mirrored pairs as whole files, part by part: the preface with its sanitization note, the shared region, the stack parts and the backlog list. Check references that moved unchanged by content hash | Step 2, local |
-| Routing | `make eval-routing` has no blocking item; the bank passes after 11 expectation changes, with `CCL_SKILL_BASE_REF` set for the rescoping check. New cases of three kinds: a cross-stack domain model, a local DTO change that must not enter, a trace added to an existing path that must not enter | Step 2, local |
+| Zero loss | Map every obligation (each rule the text imposes) in the two old entries to a place in the new entry or a reference, including each pinned phrase. Check the 3 mirrored pairs as whole files, part by part: the preface with its sanitization note, the shared region, the stack parts and the backlog list. Check references that moved unchanged by content hash | Step 2, local |
+| Routing | `make eval-routing` has no blocking item; the bank passes after 11 expectation changes, with `CCL_SKILL_BASE_REF` set for the rescoping check. New cases of three kinds: a cross-stack domain model, and two that must not be sent to this skill, a local DTO change and a trace added to an existing path | Step 2, local |
 | Repository gates | `make test`, `test_check_ccl_regressions.sh --heavy-only`, `check-public-sanitization.py`, `check_review_evidence_present.py` after fetching the target, `shared_git_surface_gate.py` | Every step, local; CI checks again |
 | Review | One independent review and one challenge per PR, then one incremental review of what changed after the challenge | Every step |
 | Behavior comparison | Nothing in the repository could run this: `eval/paired-tasks` had four worktree tasks with file, Git and command checks, and the ready-made commands of `eval/skill-effectiveness` do not run effect trials. The evaluation itself is therefore the deliverable of step 3a. Tasks: the same business constraints designed in Go and in Python; service boundaries and data ownership of a Node.js service; a booking domain with state transitions and concurrency rules; sessions that design without changing code. Criteria: are invariants written and tied to a check, how many stack constraints are missing, is the dependency direction right, how many entry bytes are loaded | Built in 3a. 3b merges only on improvement. Step 2 relies on the zero-loss and routing checks instead |
-| Installation | Upgrade test: in a directory with the old version installed, the new skill can be found and the two old directories are gone, native and compatibility | Step 2, local; read back on real hosts after the merge |
+| Installation | Upgrade test: in a directory with the old version installed, the new skill can be found and the two old directories are gone, in both skill directories | Step 2, local; checked on real hosts after the merge |
 
 **Quality checks.** The domain model is the subject of the plan and is checked by the behavior comparison. Observability, user experience and performance do not apply: the round changes skill text, scripts and the routing bank, and no request path, interface or runtime cost. Loaded bytes are recorded as a cost. No sensitive input is under a caller's control, the move changes no permission or isolation rule, and the zero-loss map covers the security items too.
 
@@ -178,10 +178,10 @@ Two assumptions could change the plan and had to be tested before step 2 started
 | One entry triggers less well for one stack | Every existing case stays and Node.js cases are added; if routing gets worse, step 2 does not merge |
 | Compressing the stack defaults drops a constraint | The zero-loss map checks each one. An item that cannot be compressed goes to a reference and is marked as moved, and the comparison tests those items |
 | The domain-model step does not change behavior | The comparison in step 3 decides. If it does not pass, withdraw it; do not add more text to rescue it |
-| The old skills stay on hosts that have them | `make update` does not remove old directories. The install script does, from step 2; read back each host directory after the merge |
+| The old skills stay on hosts that have them | `make update` does not remove old directories. The install script does, from step 2; check the directories on each host after the merge |
 | Other open branches cite the old names | Before step 2 merges, fetch and grep every remote branch (at the time `dev` and the redesign branch, which step 0 handles) |
 
-Revert in reverse order. Step 3b changed the new entry and the upstream list, so it must be reverted before step 2; otherwise edits collide with deletions, or both generations of entries exist at once. Reverting step 2 restores the two old skills, the parity gate and the old installer; read back the host directories then too. The evaluation of step 3a, the correction of step 1 and the records of step 0 stay.
+Revert in reverse order. Step 3b changed the new entry and the upstream list, so it must be reverted before step 2; otherwise edits collide with deletions, or both generations of entries exist at once. Reverting step 2 restores the two old skills, the parity gate and the old installer; check the host directories then too. The evaluation of step 3a, the correction of step 1 and the records of step 0 stay.
 
 ## 8. How the evidence was collected
 
@@ -202,9 +202,9 @@ What differs from sections 2 to 6:
 | --- | --- | --- |
 | Node.js defaults in step 3b | The step 2 entry already has a Node.js/TypeScript part, and TypeScript is in the trigger phrases | TypeScript is one of the main development languages, so its architecture requests need the same entry as Go and Python. All of it comes from constraints already in `nodejs-service-dev`; no rule was added. The cost: step 3b no longer compares this part, and only the step 3a evaluation can show its effect |
 | Entry of at most 20 KB | 23.7 KB | The extra is the Node.js/TypeScript part and the table for other areas. The size gate blocks at 50 KB and 5,000 words |
-| Compress the old entries into the new one; move what does not fit and mark it | The whole old text moved word for word into `service-design-rules.md`; each step of the new entry keeps one compressed line of obligations | A script cannot prove that rule-by-rule compression loses nothing, but it can prove a verbatim move. Each step names the file; reads are watched as in section 2.5 |
+| Compress the old entries into the new one; move what does not fit and mark it | The whole old text moved word for word into `service-design-rules.md`; each step of the new entry keeps a one-line summary of the obligations, and the stack defaults stay in the entry in short form | A script cannot prove that rule-by-rule compression loses nothing, but it can prove a verbatim move. Each step names the file; reads are watched as in section 2.5 |
 | 11 cases change expectation | 14 rescoped, 4 new | Besides the 10 old names and the Node.js case, 3 cases listed an old name in `must_not_route_to`. A TypeScript service-architecture case was added to the three planned kinds |
-| Only the locator gate changes logic | The routing-existence check and the Markdown citation check also got register entries | The append-only register has 15 rows that name an old skill in a routing context and 4 that cite an old reference path. Both checks already exempt historical rows by digest, which is made for this. Their logic did not change |
+| Only the locator gate changes logic | The routing-existence check and the Markdown citation check also got new exemptions | The register is append-only. 15 of its rows name an old skill in a routing context and 4 cite an old reference path, and they cannot be edited. Both checks already have a list that exempts historical rows by digest, so the rows were added there. The logic did not change |
 | `impact-chain-gate.rb` needs no change | The new name does match, but two other things had to change. Deleting a decision owner's whole package passed only if git saw a pure rename, so merging two packages had no legal path. And a line in another owner's reference that only swaps the old name for the new one had no rule to anchor to | The successor's register row declares the merged owners with `retires:`. The gate accepts it only after confirming that the owner was deleted in this round and that the successor's package has its files. Pure name swaps in other owners then count as the existing identifier-rename class. An undeclared deletion, or one without a successor, still blocks |
 | Check outside sources only in step 3 | Step 2 checked every item of the shared method against public practice and theory, in `skills/software-architecture/references/method-grounding.md` | Used only to confirm, narrow or reject existing rules; no rule was added. Practices the sources recommend and this skill does not require are listed as candidates for step 3b |
 | Not mentioned: register locators pin the three "Node.js has no architecture skill" clauses | The wording changed with the routing. The old locators are exempted by the existing mechanism, each bound to the digest of its row, and new rows point to the new wording | The rule changed on purpose: Node.js architecture now has an owner |
@@ -248,7 +248,7 @@ The header of `eval/design-judge.py` lists what the evaluation cannot say. Most 
 
 ### 10.3 Run conditions
 
-The tested agent and the judge both used `claude-opus-5-5`, the agent at the CLI's default effort. Each task ran 5 times per arm, with 3 judge votes. The baseline has two arms: `off` loads no plugin and `base` loads the plugin from `origin/main` b2a6fa3. Outputs are in a private directory outside the repository.
+The tested agent and the judge both used `claude-opus-5-5`, the agent at the CLI's default effort. Each task ran 5 times per arm (one of the setups compared), with 3 judge votes. The baseline has two arms: `off` loads no plugin and `base` loads the plugin from `origin/main` b2a6fa3. Outputs are in a private directory outside the repository.
 
 The rubrics and samples are in the repository, so a plugin exported from it contains them. A run whose tool input shows one of those paths is excluded as contaminated. This baseline's `base` arm was exported from a commit that did not have the files yet; the candidate arms of step 3b do have them.
 
@@ -283,7 +283,7 @@ Of the 27 valid `base` runs, 15 invoked `software-architecture` and 25 invoked `
 
 If step 3b goes ahead, two things are worth testing: getting architecture requests to load `software-architecture` reliably, and moving the three rarely written constraints to where the entry gets read. That redefines the 3b of section 5, so its scope had to be settled first.
 
-### 10.6 Pass line for step 3b, set in advance
+### 10.6 Pass criteria for step 3b, set in advance
 
 These conditions were written before any 3b candidate existed. The baseline was already known, so they constrain the candidate and not the baseline.
 
@@ -308,7 +308,7 @@ Observability, user experience and performance do not apply: no request path, in
 
 A model from another family did all three passes. The results are `review.json`, `challenge.json` and `delta.json` in `specs/architecture-design-eval/evidence/`, apart from the evidence of step 2, which is frozen once landed.
 
-The independent review (commit 9c20400) found 7 P2, fixed in 3f230f5. The challenge (3f230f5) found 4 P2, fixed in 48c9bee. The incremental review of those last fixes (48c9bee) found nothing. What the fixes changed in the judge:
+The independent review (commit 9c20400) had 7 P2 findings, fixed in 3f230f5. The challenge (3f230f5) had 4 P2 findings, fixed in 48c9bee. The incremental review of those last fixes (48c9bee) found nothing. What the fixes changed in the judge:
 
 - It checks the task's own files itself. The paired runner's check passed as long as the original content still existed somewhere, so rewriting a file and keeping a backup went unnoticed. That check was renamed to what it really checks. Code written in a new directory beside the project is noticed too.
 - It reuses a verdict only if the record, the run stream, the document and the source state are unchanged. Replacing the document with a link that points outside the sandbox no longer keeps the old verdict.
@@ -351,7 +351,7 @@ Three designs were compared with the baseline before one passed and landed:
 | Mentions of people's roles, total | 1 | 14 | 28 | 2 | 0 | — | 2 |
 | Runs that ended waiting for confirmation | — | 3/27 | — | 3/40 | 3/34 | — | 4/33 |
 
-The last three rows, and the two about sections, are descriptive and have no pass line. Counted over all 30 `base` runs, as section 11.1 did, the two section rows are 28/30 and 27/30.
+The last three rows, and the two about sections, are descriptive and have no pass criterion. Counted over all 30 `base` runs, as section 11.1 did, the two section rows are 28/30 and 27/30.
 
 Median cost per run, in dollars:
 
@@ -418,20 +418,20 @@ These are correlations. The candidate arm of this step is the controlled compari
 | A backend design loads `software-architecture` before drafting | The routing line injected into every session (`agent-context/session-start.md` and its mirror); the single mention in `product-rd-workflow` becomes a step before drafting | Finding 1 |
 | The design document must state the runtime contract: the deadline of each external call and how it is passed on, where clients are built and injected, the boundary of storage access, and the dependency direction between the transport, domain and storage layers | A short checklist in step 6, Decision record, of `software-architecture`, the same for every language | Finding 2 |
 
-Size gates allow no net growth in `session-start.md` or the `product-rd-workflow` entry, so new text there had to be offset by the same amount of compression. The `software-architecture` entry could grow, being under the 50,000-byte line.
+Size gates allow no net growth in `session-start.md` or the `product-rd-workflow` entry, so new text there had to be offset by the same amount of compression. The `software-architecture` entry could grow, being under the 50,000-byte limit.
 
 Left alone: the order in which high-risk requests enter `product-rd-workflow` first, the closeout of `tighten-doc`, and the rubrics. The domain-model step was not built (10.5, point 1).
 
-### 11.3 Changes to the pass line, made in advance
+### 11.3 Changes to the pass criteria, made in advance
 
 10.6 stays, with two changes written before the candidate existed:
 
 - **`base` reuses the baseline of 10.4.** After b2a6fa3, `skills/` gained only one register row and one test file, so the skill text was the same. Rubrics and samples did not change either, so no recalibration was needed.
 - **Loaded bytes:** the `candidate` median may exceed the `base` median by at most 24,520 bytes, the size of the architecture entry. The original condition was written without knowing what the bytes consist of. Making the 12 runs load that skill is the point of the change, and it raises the median of three tasks from 122,357 to 146,877, so the original condition would fail a change that works as designed. **This relaxation was withdrawn in 11.5.**
 
-Items claimed to improve: Go deadline, Python startup wiring and dependency direction, each by the pass line of 10.6. In addition, `candidate` must load `software-architecture` in at least 6 more valid runs than the 15/27 of `base`, which makes 21. The Go DAL boundary is checked only against regression.
+Items claimed to improve: Go deadline, Python startup wiring and dependency direction, each by the criterion of 10.6. In addition, `candidate` must load `software-architecture` in at least 6 more valid runs than the 15/27 of `base`, which makes 21. The Go DAL boundary is checked only against regression.
 
-If the line is not met, section 7 applies: narrow or withdraw, and add no text.
+If the criteria are not met, section 7 applies: narrow or withdraw the change, and add no text.
 
 ### 11.4 First version: result
 
@@ -448,7 +448,7 @@ The byte condition stayed failed and was not revised again. Whether to accept th
 
 The only missed invariant was "preferences have a single writer" (`base` 4/5, `candidate` 3/5). "Remind at most once" went from 2/5 to 5/5, which had not been claimed. 3 of 28 runs read an architecture reference (0/27 in `base`).
 
-Two phrases of the landed text differ from the tested f19ba3a, so that register anchors sit on lines with a normative word. The `product-rd-workflow` line changed from "load … before drafting any backend design" to "a backend design must load … before drafting", and item 4 of the checklist from "does not import" to "must not import". This was not rerun for the first version.
+After the test of f19ba3a, two phrases of this version were reworded so that the lines cited by register anchors contain a normative word such as "must". The `product-rd-workflow` line changed from "load … before drafting any backend design" to "a backend design must load … before drafting", and item 4 of the checklist from "does not import" to "must not import". The comparison was not rerun on the reworded text of the first version.
 
 Reviews of this step depended on the fix in `specs/review-skill-file-bound/plan.md`: with two more rows, the source register exceeded the review controller's limit for a single file, and no review could start.
 
@@ -473,7 +473,7 @@ The evidence that agents "stop to ask", counted in the saved runs with fixed reg
 
 One source of the roles is on record: runs whose closing message said that internal skill names had been replaced by concrete roles, 2/27 in `base` and 4/28 in the first version. The architecture skill asks for a hand-off to the implementation, test and platform owners, and "owner" there means a skill. Where the other mentions come from, and why the first version had more, was not traced; any explanation is a hypothesis.
 
-The pass line is the original text of 10.6, including bytes no higher than `base`. The relaxation in 11.3 is void.
+The pass criteria are the original text of 10.6, including bytes no higher than `base`. The relaxation in 11.3 is void.
 
 ### 11.6 Second version: result
 
@@ -534,11 +534,11 @@ What they changed:
 
 - **In the skill.** Item 4 of the checklist separates inbound from outbound adapters. Item 3 says that approvals a skill or repository requires for runtime actions still go into the design. That sentence came after the comparison of 11.6, which was not rerun on it.
 - **In the conclusions.** "No regression" and the byte condition of the second version are no longer recorded as passed. The cause of the role mentions became a hypothesis. Whether the later high-risk gate makes up for the check lost in design became "not verified".
-- **In the evidence.** 11.6 gained the table of gate items, the time of loading, the explanation of the byte counts and the four situations without evidence. The first version's landed text differed from the tested text; the second version was run again on its final text, except for the sentence just mentioned.
+- **In the evidence.** 11.6 gained the table of gate items, the time of loading, the explanation of the byte counts and the four situations without evidence. The first version was reworded after its test (end of 11.4); the second version was run again on its final text, except for the sentence just mentioned.
 
 ### 11.8 Third design
 
-**Requirement: every backend design request enters through `product-rd-workflow`, and its cost is to be solved by improving that entry.** The routing change of the second version was therefore withdrawn. The other two rows of 11.5 (answer the security questions; give defaults and invent no approvers) and the runtime-contract checklist stayed.
+**Requirement: every backend design request enters through `product-rd-workflow`, and the cost of that skill is to be reduced by improving its entry.** This was the requester's decision. The routing change of the second version was therefore withdrawn. The other two rows of 11.5 (answer the security questions; give defaults and invent no approvers) and the runtime-contract checklist stayed.
 
 | Change | Where |
 | --- | --- |
@@ -561,11 +561,11 @@ So the entry was cut by stage:
 | `references/stage-plan-and-design.md` | 12,356 | The old step 3 | Before writing a multi-step plan, splitting implementation tasks or making the first implementation change |
 | `references/stage-quality-and-landing.md` | 19,503 | The old steps 4 and 5 | Before the first implementation change, and before any claim of completion or landing |
 
-The rules did not change. Of the 202 non-empty lines of the old entry, 188 are kept verbatim. Of the other 14, 2 are the intended change of 11.2, 11 only repoint an "above" or "below" that no longer holds after the move, and 1 changed heading level. The line-by-line check is in `specs/architecture-step-3b/evidence/zero-loss.md`. Phrases pinned by scripts, register anchors, contract anchors, sync pointers or hooks stayed where they were.
+The rules did not change. Of the 202 non-empty lines of the old entry, 188 are kept verbatim. Of the other 14, 2 are the intended change of 11.2, 10 only repoint an "above" or "below" that no longer holds after the move, and 2 are headings whose wording or level changed. The line-by-line check is in `specs/architecture-step-3b/evidence/zero-loss.md`. Phrases that something else depends on stayed where they were: those checked by scripts or hooks, quoted by register or contract anchors, or named by pointers in other skills.
 
 By design, a design-only session triggers neither of the last two references, because writing a design document is not a multi-step plan, a task split, an implementation change or a claim of completion. 11.9 checks this in the tool calls.
 
-The pass line is the original text of 10.6. Bytes are compared per task with the count of 11.6. The claimed items are those of 11.3, and the descriptive numbers of 11.5 are reported.
+The pass criteria are the original text of 10.6. Bytes are compared per task with the count of 11.6. The claimed items are those of 11.3, and the descriptive numbers of 11.5 are reported.
 
 ### 11.9 Third version: result
 
@@ -579,7 +579,7 @@ By the original text of 10.6:
 | --- | --- |
 | The three claimed items each gain at least 2, denominator at least 4 | Passed: Go deadline 2/13 to 14/14 (+12), Python startup wiring 1/9 to 13/13 (+12), dependency direction 3/27 to 34/34 (+31) |
 | `software-architecture` loaded in at least 21 runs | Passed: 34 of 34, against 15 of 27 |
-| No item met 2 or more times less often than in `base` | Passed: none of the 20 items was met less often or missed more often than in `base` |
+| No item met 2 or more times less often than in `base` | Passed: none of the 20 different items (the 42 of the six rubrics, counting an item shared by several tasks once) was met less often or missed more often than in `base` |
 | Median bytes no higher than `base` | Passed by the whole-file count of 11.6, in each of the six tasks. This count is the size of the files loaded or read, not of what reached the context; 10.6 did not define one. Entries loaded through the skill tool are sent whole, and all 99,901 bytes are of that kind. The implicit Go booking is only 234 bytes lower; its `base` median comes from one of 3 samples that did not load `tighten-doc` |
 
 Over all valid runs, the median of loaded bytes fell from 146,877 to 99,901 and that of cost from $1.05 to $0.95; duration went from 194 to 208 seconds. Open questions per document fell from 3.0 to 1.1. The 99,901 bytes are the three entries together: `product-rd-workflow` 26,887, `software-architecture` 26,272 and `tighten-doc` 46,742. The 53,159 of the Go booking comes from runs without `tighten-doc`.
@@ -588,7 +588,7 @@ The only missed invariant was "remind at most once" in the Go booking (`base` 2/
 
 Limits:
 
-- Median cost of the implicit Go booking rose 15%, from $0.88 to $1.01. All five of its valid runs loaded `tighten-doc`; one of the three in `base` did not. Cost is not part of the pass line.
+- Median cost of the implicit Go booking rose 15%, from $0.88 to $1.01. All five of its valid runs loaded `tighten-doc`; one of the three in `base` did not. Cost is not among the pass criteria.
 - The strictest task has no margin: 235 more bytes in any of the three entries would put it over.
 - All six tasks ask only for a design. There is no behavioral evidence here that an implementation session loads the references that moved out, only two instructions in the entry.
 - One of the 34 runs did not load `product-rd-workflow` and went straight to the architecture skill.
@@ -597,9 +597,9 @@ Limits:
 
 Three changes came after 11.9, so 11.11 ran the comparison again on the changed text.
 
-**Summaries completed.** The review found two entry summaries that narrowed the original rule. The exception for going straight to an owner skill had lost shared semantics and compatibility changes within the same repository. The completeness-and-minimality gate no longer said that a claimed refactoring exemption counts too, or that it is loaded once before implementation and once before the claim of completion. Every summary was then compared with the text that had moved. Eleven more had lost a trigger, scope or timing, and all were restored. The bytes came out of the entry's own new explanations. The entry was now 27,118 bytes and the three entries 100,132, which left 3 bytes to the strictest task's baseline of 100,135.
+**Summaries completed.** The review found two entry summaries that had lost part of the original rule. The one about going straight to an owner skill no longer said that a change to shared semantics or compatibility within the same repository must not take that shortcut. The completeness-and-minimality gate no longer said that a claimed refactoring exemption counts too, or that it is loaded once before implementation and once before the claim of completion. Every summary was then compared with the text that had moved. Eleven more had lost a trigger, scope or timing, and all were restored. The bytes came out of the entry's own new explanations. The entry was now 27,118 bytes and the three entries 100,132, which left 3 bytes to the strictest task's baseline of 100,135.
 
-**Obligation ledger repointed.** `specs/065-uiux-evidence-delivery/obligation-mapping.jsonl` pins 38 rules of the entry by file, heading chain and exact text, so `test_obligation_ledger_repo_audit.sh` failed after the move.
+**Obligation ledger repointed.** The ledger lists rules and, for each, its carrier: the place that now states it. `specs/065-uiux-evidence-delivery/obligation-mapping.jsonl` pins 38 rules of the entry by file, heading chain and exact text, so `test_obligation_ledger_repo_audit.sh` failed after the move.
 
 | Rows | Change |
 | --- | --- |
@@ -607,7 +607,7 @@ Three changes came after 11.9, so 11.11 ran the comparison again on the changed 
 | 7 of them, previously `merged` | Now `rehosted`: the tool requires a `merged` carrier to stay under its original heading chain, which is not true once the text is in another file |
 | 2 of them, rows 3 and 21, whose text contains a repointed "above" | Carrier text updated. Row 21 had been verbatim, so it got a manual review note and a comparison of its qualifiers |
 
-After rendering the ledger again, the audit passed: 1,240 rows, none unresolved. This edits the proof of an earlier round. Every obligation is still there; only its file and heading chain changed.
+After the ledger was regenerated, the audit passed: 1,240 rows, none unresolved. This changes the record of an earlier round. Every obligation is still there; only its file and heading chain changed.
 
 **Loading during implementation.** The six tasks change no code, so they cannot show that an implementation session reads the references that moved out. A separate probe asked for a new feature in a small Python service, implemented and committed. It is not in the repository, and only its run records were read:
 
@@ -617,7 +617,7 @@ After rendering the ledger again, the audit passed: 1,240 rows, none unresolved.
 | Plus a rule at the top of the entry: load them first if you will change code | 8 | 4 | 0 |
 | Plus the requirement attached to the hook that stops the first source edit | 8 | 4 | 4 |
 
-Entry text did not move the agent. In the same runs, the existing checkpoint on the first source edit (`hooks/skill-loading.py`) got all 8 to load the implementation skill. So the requirement was attached there: if `product-rd-workflow` is loaded in the current context, the refusal names the two stage references and asks for them to be read in full first. Two tests were added; one fails on the unchanged hook.
+Instructions in the entry did not change what the agent did. In the same runs, the existing checkpoint on the first source edit (`hooks/skill-loading.py`) got all 8 to load the implementation skill. So the requirement was attached there: if `product-rd-workflow` is loaded in the current context, the refusal names the two stage references and asks for them to be read in full first. Two tests were added; one fails on the unchanged hook.
 
 Limits of the probe: one task, 4 samples per cell. The checkpoint stops only edits to files with a source extension, so a session that changes only configuration or documents still relies on the entry text. The probe shows whether the references are read, not whether their rules are followed. In all three batches half the runs went straight to the implementation skill without `product-rd-workflow`. That is a routing problem of "new feature" requests, which this step did not change.
 
@@ -649,7 +649,7 @@ Six runs per task, 36 in all, 33 valid; in the 3 invalid ones the routing block 
 | --- | --- |
 | The three claimed items each gain at least 2, denominator at least 4 | Passed: Go deadline +14 (of 16), Python startup wiring +11 (of 12), dependency direction +30 (of 33) |
 | `software-architecture` loaded in at least 21 runs | Passed: 33 |
-| No item met 2 or more times less often than in `base` | Passed: none of the 20 items was met less often than in `base`; two were missed once more |
+| No item met 2 or more times less often than in `base` | Passed: none of the 20 items was met less often than in `base`; two had one more miss than in `base` |
 | Median bytes no higher than `base` | Passed by the whole-file count of 11.6, in each of the six tasks. In the strictest, the implicit Go booking, one of 5 runs loaded 102,720; the median is 99,923 |
 
 Three misses: "remind at most once" in the Go booking (1, `base` 3), "the refund's final state" in the implicit Python refund (1, `base` 0) and "blocking work off the async path" in the Python refund (1, `base` 0).
@@ -661,7 +661,7 @@ The implementation probe of 11.10 ran 8 times on this text, all valid. 6 runs lo
 Limits:
 
 - The margin is 212 bytes. If most runs read one more file, the strictest task goes over. **Any later growth of the entries of `product-rd-workflow`, `software-architecture` or `tighten-doc` has to be measured again on that task.**
-- The probe is one task and shows only that the references are read, not that their rules are followed. The checkpoint stops edits through tools such as Edit and Write; a session that writes code only through Bash, with a heredoc for example, never meets it. In all 8 runs the first write went through Write.
+- The probe is one task and shows only that the references are read, not that their rules are followed. The checkpoint stops edits through tools such as Edit and Write; a session that writes code only through Bash, with a heredoc for example, never triggers it. In all 8 runs the first write went through Write.
 - One of the 33 runs did not load `product-rd-workflow` and went straight to the architecture skill.
 
 **Two changes after this batch:**

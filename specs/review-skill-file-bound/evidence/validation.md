@@ -1,6 +1,6 @@
 # Checks
 
-The code candidate is the tree of commit 82651fb. This file is the only content added after it.
+These checks ran on the tree of commit 82651fb. This file is the only content added after it.
 
 | Check | Environment | Result |
 | --- | --- | --- |
@@ -10,8 +10,8 @@ The code candidate is the tree of commit 82651fb. This file is the only content 
 | `python3 scripts/check-public-sanitization.py .` | macOS | Passed |
 | `check_review_evidence_present.py`, after fetching the target branch | macOS | Passed: 2 reviews, 1 challenge |
 | `shared_git_surface_gate.py --base-ref origin/main` | macOS | Passed |
-| Mutation: every read uses the whole package limit | A copy of the controller | The new case fails: it records the package limit three times, and the oversized package gets a hash |
+| Mutation: every read is given the whole package limit instead of what is left of it | A copy of the controller | The new case fails: it records the package limit three times, and the oversized package gets a hash |
 
-Three runs were invalid because of the environment and are not counted. The full lane stopped twice in suites unrelated to this change, once because the clone had no release tags and once because its history was shallow. The first heavy run found no merge base in a suite that clones again, because the clone had no local `main` branch. After fixing all three, each was run again once and passed.
+Three runs were invalid because of the environment and are not counted. The full lane (`make test`) stopped twice in suites unrelated to this change, once because the clone had no release tags and once because it was a shallow clone. The first `--heavy-only` run failed in a suite that clones the repository again and found no merge base, because the clone had no local `main` branch. After the clone was fixed, both commands were run again and passed.
 
-The full lane could not pass on macOS then. The reason was already on the unchanged `main` and had nothing to do with this change, so it ran on Linux.
+The full lane could not pass on macOS then, for a reason that was already on the unchanged `main` and had nothing to do with this change (this record does not name it), so it ran on Linux.

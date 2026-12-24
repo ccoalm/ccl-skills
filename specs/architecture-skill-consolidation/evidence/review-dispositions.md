@@ -1,5 +1,7 @@
 # Review findings of step 2 and what was done about them
 
+Step 2 of `specs/architecture-skill-consolidation/plan.md` merged two architecture skills into one. In this file, the challenge is a second review that tries to break the candidate once the first review's findings are fixed. `(absent)` marks a file that is not in the repository.
+
 ## Who reviewed what
 
 | Round | Reviewer | Result | Notes |
@@ -7,31 +9,31 @@
 | First pass, 6 partitions | OpenCode, deepseek-flash | Most partitions invalid | This client reads only about 50 KB at a time. It read just the first part of any larger partition and reported the truncation itself. A review that did not read its package is not evidence, so these results are not in the directory. Their valid findings were handled like any other; see the "OpenCode" rows below |
 | Review, R1–R6 | Codex, OpenAI | Conclusions for all 6 partitions | `review-R1.json` to `review-R6.json`. The new skill was not yet installed in the local Codex, so the review used a temporary `CODEX_HOME` with the candidate's `skills/`. Its credentials were a link to the user's own file, and the user's global Codex configuration was not changed |
 
-The partitions follow file groups of at most 200 KB each and together cover every file the candidate changed. Two kinds of content are in no review package and are proved by script instead: the 6 deleted mirrored references, from which `migrate_refs.py` rebuilds the merged files byte for byte, and the 30 references that were only renamed. R6 was sent as a rename-aware diff with only the 13 changed files.
+The partitions follow file groups of at most 200 KB each and together cover every file the candidate changed. Two kinds of change are in no review package and were verified by script instead: the 6 deleted mirrored references (`migrate_refs.py` rebuilds the merged files from them byte for byte) and the 30 references that were only renamed. R6 was sent as a rename-aware diff with only the 13 changed files.
 
 ## Findings of the first review
 
 | Source | Severity | Finding | What was done |
 | --- | --- | --- | --- |
 | Codex R2 | P1 | The content check behind `retires:` counted boilerplate files that the successor package already had, identical to those of the deleted package, as "content brought over" | Fixed: only blobs that are new in the successor in this round count. The counterexample (copy a boilerplate file in one round, delete and declare in the next) went red on the unchanged gate first and green after the fix |
-| Codex R2 | P1 | Folding consecutive mentions of one owner also applied to HEAD, so a duplicated path or value such as `a/a` could fold into a legal rename | Fixed: folding applies only to the rewritten baseline, HEAD is not normalized at all, and a bare slash no longer separates list items. In a counterexample where a third owner writes a duplicated path, a mutant gate with only these two places changed back lets it through (rc=0) and the new gate refuses it (rc=1) |
+| Codex R2 | P1 | Folding consecutive mentions of one owner also applied to HEAD, so a duplicated path or value such as `a/a` could fold into a legal rename | Fixed: folding applies only to the rewritten baseline, HEAD is not normalized at all, and a bare slash no longer separates list items. In a counterexample where a skill that is not part of the merge writes a duplicated path, the gate without these two fixes lets it through (rc=0) and the fixed gate refuses it (rc=1) |
 | Codex R2 | P2 | The Markdown citation exemption matched only file and cited path, so a new line reusing the same dead path would pass | Fixed: the key now includes the SHA-256 of the citing line. Test added: a new line with the same dead path is blocked, the historical line stays exempt |
 | Codex R2 | P2 | The installer grepped for the name anywhere in `SKILL.md`, so an example line in the body counted as frontmatter | Fixed: it reads only `name:` in the frontmatter. The test, a personal directory with another name in the frontmatter, the same name in the body and a marker file with that name, failed on the old script first |
 | Codex R1 | P2 | Node.js data modelling was sent to Go and Python references, and the RPC defaults of the shared method applied to Node.js too | Fixed: the data-modelling references are chosen by stack, and Node.js goes to `nodejs-service-dev`. The RPC/gRPC defaults are limited to Go and Python; Node.js uses the transport its platform contract names |
 | Codex R1 | P2 | The old Go entry's "external dependency bootstrap contract" had no trigger in the new entry | Fixed: one line in step 4. The full text is still in the rules file under "Architecture defaults" |
 | Codex R1 | P2 | The source table said that the outbox page supports "every durable side effect needs an outbox" | Fixed: limited to a state change that also sends a message, with a note that the audit and repair alternatives are a local rule |
-| Codex R3 | P2 | The register row of `python-service-dev` declared RED-baseline without a firing-path | Fixed: the pointer sentences of that skill and of its counterpart `go-microservice-dev` now have a normative verb, and the row anchors on that sentence |
+| Codex R3 | P2 | The row of `python-service-dev` in the source register, the log of skill changes and their evidence, declared RED-baseline (a check that failed before the change) without a firing-path (the text or script that puts the rule into effect) | Fixed: the pointer sentences of that skill and of its counterpart `go-microservice-dev` now have a normative verb, and the row quotes that sentence |
 | Codex R3 | P2 | The migration script did not compare the grep gate on the Python side | Fixed: it asserts that both gates are identical line by line once the stack names and sibling sentences are removed |
 | Codex R3 | P2 | The coverage of the entry-rules script was not exhaustive | Fixed: it asserts that every second-level heading of the old entries is either migrated or in an exclusion table with a reason, that the core workflow has exactly 5 steps, and that only the title and one introduction precede the first heading |
 | Codex R3 | P2 | The validation record still lacked per-case routing results and lane results | Added; the retest and the lane results on the final commit are in the last two sections of `validation.md` |
-| Codex R5 | P2 | The grep pattern of the multi-tenant file missed `golang\.org/x/time/rate`, which its list names | Fixed through the migration script (older than this change). `pika` in the list now matches the pattern's `\bpika\b` |
+| Codex R5 | P2 | The grep pattern of the multi-tenant file missed `golang\.org/x/time/rate`, which its list names | Fixed: the migration script adds it to the pattern, which already lacked it on the baseline. `pika` in the list now matches the pattern's `\bpika\b` |
 | Codex R5 | P2 | All three grep gates scanned from the top of the file, so the header text would be reported | Fixed: the scan runs from `## When this applies / does not apply` to the first stack part. No hits in any of the three |
 | OpenCode | P2 | Step 1 named playbooks for Go and Python only | Fixed: chosen by stack; Node.js uses the layering and dependency rules of the step itself |
 | OpenCode | P2 | In the shared region of `data-platform-architecture.md`, the name `data-modeling-and-migrations.md` became ambiguous after the merge | Fixed through the migration script: both stack files are named |
 | OpenCode | P2 | The bodies of the three `platform-*` skills still said to look for a service-architecture skill per language | Fixed: all three point to `software-architecture`; register rows added |
 | OpenCode | P2 | `docs/SKILLS.md` lost "platform selection" and "cross-repository" in the merge | Fixed |
 | OpenCode | P2 | The `why_expected` of one bank case still used an old skill name | Fixed; the field is not used for judging |
-| OpenCode | P2 | The source table reported Monolith First as "most" | Fixed: "almost all" of the cases the author knows of, marked as a personal observation |
+| OpenCode | P2 | The source table (`method-grounding.md`) said that Fowler's article "Monolith First" reports "most" cases | Fixed: "almost all" of the cases Fowler had heard of, marked as a personal observation |
 | OpenCode | P2 | The vendor list in `data-platform-architecture.md` is incomplete | Deferred: the text is from the baseline and has nothing to do with the move. Recorded as follow-up |
 
 ## Findings of the challenge
@@ -42,7 +44,7 @@ Codex challenged commit da1d184, after the review fixes, in 6 partitions: `chall
 | --- | --- | --- | --- |
 | R2 | P1 | The retirement-rename class looks only at changed paths, so "rename plus delete one reference" could slip through | Rejected by experiment: the gate before the challenge already refuses that case, because the deleted file is among the changed paths and the entries of baseline and HEAD do not match. An explicit check that both sides of the package have the same files and modes was added anyway, with the case as a regression test |
 | R2 | P2 | Folding had no identifier boundary, so `x and x-extra` could fold into `x-extra` | Fixed: only whole identifiers count, and only lists that contain a retired name in the baseline are folded. The two-round counterexample (first write the retired name and "successor-extra", then change it to "successor-extra") passes the old gate (rc=0) and is refused by the new one (rc=1). A valid rename passes both |
-| R2 | P2 | The installer could still move out a personal skill with the same name and a marker file | Fixed: for the two architecture directories, `SKILL.md` must also be byte-identical to a version in this repository's history. Without Git history to compare, the directory stays and the user is told. The old installer moves the test directory out; the new one keeps it |
+| R2 | P2 | The installer could still move a personal skill with the same name and a marker file to the backup directory | Fixed: for the two architecture directories, `SKILL.md` must also be byte-identical to a version in this repository's history. Without Git history to compare, the directory stays and the user is told. The old installer moves the test directory; the new one leaves it in place |
 | R1 | P2 | The "shared" column of the rules file read as if it applied to every stack, so Node.js would inherit the RPC defaults | Fixed: it says the column holds rules common to the old Go and Python entries, and that Node.js/TypeScript inherits none of them, the RPC/gRPC defaults in particular |
 | R5 | P2 | If the start heading was renamed, the gate command scanned nothing and reported no hits | Fixed: it first checks that each boundary heading occurs exactly once and otherwise reports that the scan did not run. Checked: no hits in the three files, a forbidden word in the shared region is found, the same word in a stack part is not reported, a renamed heading is an error |
 | R3 | P2 | The gate command checked that each heading occurs once but not their order; with the headings swapped it scanned nothing | Fixed with a single awk script: missing, repeated or swapped headings report that the scan did not run and exit non-zero. All four cases checked on each of the three files |
@@ -56,9 +58,9 @@ Codex reviewed each round of fixes against the commit the previous pass had seen
 
 | File | Scope | Findings and fixes |
 | --- | --- | --- |
-| `delta.json` | All fixes after the challenge | Two P2, both fixed. When the scan did not run, grep also returned 1, the same as "clean": the command now extracts the shared region first and exits 1 for clean, 0 for a hit and 2 for not run, checked with five cases on each of the three files. The rename class required the whole package to be regular files, so an unchanged executable script spoiled a pure rename: now the files and modes on both sides must match and only changed files must be plain text. The new positive case is refused by the old gate (rc=1) and passes the new one (rc=0) |
+| `delta.json` | All fixes after the challenge | Two P2, both fixed. When the scan did not run, grep also returned 1, the same as "clean": the command now extracts the shared region first and exits 1 for clean, 0 for a hit and 2 for not run, checked with five cases on each of the three files. The rename class did not allow any executable file in the package, so an unchanged script disqualified a pure rename: now the files and modes on both sides must match, and only changed files must be plain, non-executable text. The new positive case is refused by the old gate (rc=1) and passes the new one (rc=0) |
 | `delta2.json` | Those two fixes | Only a note about missing evidence |
-| `delta3.json` | The installer rewritten in pure bash (see "The installer's commands" below) | Two P2, both fixed. An empty first `name:` was skipped and a later one used: the first `name:` now decides, even if empty, with a test that the earlier code fails. `grep -q` exiting early could send SIGPIPE to `git`: the stream is now read to the end. This one is a precaution, because the installer does not set pipefail |
+| `delta3.json` | The installer rewritten in pure bash (see "The installer's commands" below) | Two P2, both fixed. An empty first `name:` field was skipped in favor of a later one: the first one now decides, even if empty, and a test covers this that fails on the earlier code. `grep -q` exiting early could send SIGPIPE to `git`: the stream is now read to the end. This one is a precaution, because the installer does not set pipefail |
 | `delta4.json` | The installer after that | Only a note about missing evidence. The SIGPIPE case cannot be reached there, so it has no regression test |
 | `delta5.json` to `delta8.json` | Four versions of the `test_eval_runtime` fix | `delta5`: keeping the parent alive lost the original boundary, and a zombie counted as alive. `delta6`: nothing confirmed that the group leader had exited. `delta7`: the time the leader reports is not the time it exits. All fixed; `delta8` has only a note about missing evidence |
 | `delta9.json` | The `test_skill_paired_eval` fix | Only a note about missing evidence |
@@ -66,7 +68,7 @@ Codex reviewed each round of fixes against the commit the previous pass had seen
 
 At the end no P0 or P1 was open, and every P2 was fixed or marked as deferred.
 
-**The installer's commands.** On the final commit, `make test-repo-gates` failed in `scripts/test_install_status.py`. That test allows the installer a fixed set of external commands without `awk`, which `frontmatter_name` and the lookup of historical fingerprints used, so an old `claude-code-review` directory was not recognized. The installer now reads frontmatter in pure bash and searches history with `grep`, and both installer tests pass.
+**The installer's commands.** On the final commit, `make test-repo-gates` failed in `scripts/test_install_status.py`. That test lets the installer use only a fixed set of external commands, and `awk` is not one of them. `frontmatter_name` and the lookup of historical fingerprints used `awk`, so an old `claude-code-review` directory was not recognized. The installer now reads frontmatter in pure bash and searches history with `grep`, and both installer tests pass.
 
 ## Findings about missing evidence
 
@@ -74,7 +76,7 @@ Every partition reported that it could not see the others: the gate implementati
 
 R6 noted that byte-identical text does not prove that links still work after a move. The Markdown citation check resolves every `references/` link, and all pass.
 
-Apart from `software-architecture`, the bodies of the selected skills were not in the packages. The Codex wrapper only calls installed skills by name. `native_skill_binding=established` in the results records that call; it does not prove that the model read each skill.
+Of the skills selected to guide the reviewer, only `software-architecture` had its text in the packages. The script that runs Codex calls the others by name, as installed on the machine. `native_skill_binding=established` in the results records that call; it does not prove that the model read each skill.
 
 ## Baseline test failures found in the local lanes
 
@@ -92,7 +94,7 @@ All three gave a real process start-up too little time on a loaded machine. The 
 
 `make test-code-review` on 9cc1a4a failed 3 Kimi cases in `test_cli_review_wrappers.sh`. The script under test, `kimi_review.sh`, and the test file were both identical to `origin/main` 2126c9d, so the failure came from the baseline; the last 3 CI runs of `main` were green.
 
-**Goal and limits, written before the edit.** Timing tests must not fail because of the wrapper's own start-up time on a loaded machine, and must still catch a probe without a time limit and a budget from which the probe's time is not deducted. Only the 3 failing Kimi cases in that file were in scope. `kimi_review.sh` was not changed, and the `probe_elapsed` cases of other clients did not fail and were left alone. Simply raising the fixed threshold could hide a broken limit, so the bounds subtract the start-up time measured in the same run and keep the original 2 s of slack. If the probe had still exceeded its limit without the start-up time, the limit itself would have been broken and not the fixture. The change to the budget case landed once before this was written down; the other two were edited afterwards.
+**Goal and limits, written before the edit.** Timing tests must not fail because of the wrapper's own start-up time on a loaded machine, and must still catch a probe without a time limit and a budget from which the probe's time is not deducted. Only the 3 failing Kimi cases in that file were in scope. `kimi_review.sh` was not changed, and the `probe_elapsed` cases of other clients did not fail and were left alone. Simply raising the fixed threshold could hide a broken limit, so the bounds subtract the start-up time measured in the same run and keep the original 2 s of slack. If the probe had still exceeded its limit without the start-up time, the limit itself would have been broken and not the fixture. The budget case had already been changed once before this was written down; the other two were edited only afterwards.
 
 | Test | Failure and diagnosis | Fix |
 | --- | --- | --- |
@@ -105,18 +107,18 @@ Three incremental reviews shaped this fix:
 - `delta11.json`, second version. With 8 s or more of start-up, a wrapper that deducts only the start-up also satisfies "at most 22", hence the second bound, tied to the measured time.
 - `delta12.json`, third version. Only a note that the package did not show the last line of `timeout_times` to be the formal call. In `kimi_review.sh`, `timeout` is called at line 867 (doctor), line 906 (probe) and lines 1020 and 1027 (formal review), so the formal call is always last, and both logs are cleared before each case.
 
-Mutation check of the third version: the test file cut after the third case, 7 copies of `skills/code-review` in parallel at a load of about 24–27. G is the number of seconds by which the formal timeout exceeds "30 minus the time used".
+Mutation check of the third version, which breaks the wrapper on purpose to see which case fails: the test file cut after the third case, 7 copies of `skills/code-review` in parallel at a load of about 24–27. G is the number of seconds by which the formal timeout exceeds "30 minus the time used".
 
 | Variant | Result |
 | --- | --- |
 | Unchanged | 0 failures, G=0 |
 | `ctlslow`: correct wrapper with 9 s more start-up | 0 failures, G=0, so slow start-up causes no false alarm |
 | M1: probe kill-after 10 s instead of 1 s | Only the "ignores its timeout signal" case red |
-| M2: probe limit 5 s longer | The probe timeout case red (with the previous version of the test, the "ignores" case too) |
+| M2: probe limit 5 s longer | The probe timeout case red. In the check of the previous version, the "ignores" case went red too; the reason for the difference was not recorded |
 | M3: formal timeout does not deduct the time used | Only the budget case red, G=16 |
 | M4: deducts the start-up and adds the probe's time back | Only the budget case red, G=8 |
 | `m4slow`: M4 with 9 s more start-up | Only the budget case red, G=9. Its formal timeout is 16, so the assertion "at most 22" alone would have passed it |
 
 That the full file passes under load is shown by the complete local lanes on the fixed commit, in `validation.md` under "Repository lanes".
 
-**Open.** This was the fourth case in one round of the same lesson: a timing test should subtract a start-up baseline measured in the same run and not use a fixed wall-clock limit. The owner is `testing-strategy`. This delivery covered only the repair of the lane, so the lesson is recorded as `pending` for a round of its own.
+**Open.** This was the fourth time in one round that the same lesson came up: a timing test should subtract a start-up baseline measured in the same run instead of using a fixed wall-clock limit. The lesson belongs in `testing-strategy`. This delivery covered only the repair of the failing test lane, so the lesson is recorded here as `pending`, for a separate change.

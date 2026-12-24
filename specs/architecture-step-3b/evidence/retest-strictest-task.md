@@ -1,6 +1,6 @@
 # The strictest task, run again on the final text
 
-Task: the implicit Go booking (`arch-design-booking-implicit-go`). The candidate's skill text is byte-identical to the final commit of this branch (`product-rd-workflow` entry 26,994 bytes). The baseline median is 100,135 bytes (section 10.4 of `specs/architecture-skill-consolidation/plan.md`). Bytes are counted as in its section 11.6: the full size of every plugin Markdown file the session loaded or read.
+Task: the implicit Go booking (`arch-design-booking-implicit-go`), called the strictest because its baseline leaves the least room under the byte limit. The candidate's skill text is byte-identical to the final commit of this branch (`product-rd-workflow` entry 26,994 bytes). The baseline median is 100,135 bytes (section 10.4 of `specs/architecture-skill-consolidation/plan.md`). Bytes are counted as in its section 11.6: the full size of every plugin Markdown file the session loaded or read.
 
 | Run | Valid | Files loaded | Bytes | Cost, dollars |
 | --- | --- | --- | --- | --- |
@@ -11,7 +11,7 @@ Task: the implicit Go booking (`arch-design-booking-implicit-go`). The candidate
 | 5 | yes | `product-rd-workflow/SKILL.md`, `software-architecture/SKILL.md`, `tighten-doc/SKILL.md` | 100,008 | 0.92 |
 | 6 | yes | `product-rd-workflow/SKILL.md`, `software-architecture/SKILL.md`, `tighten-doc/SKILL.md` | 100,008 | 1.00 |
 
-Verdicts, with the baseline calibration; it excluded no item:
+Verdicts. The judge's calibration from the baseline was reused; an item fails calibration if the judge misreads the known-answer samples, and none did:
 
 | Item | Met |
 | --- | --- |

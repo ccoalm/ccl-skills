@@ -1,6 +1,6 @@
 # Step 2: checks and results
 
-Baseline `origin/main` 2126c9d. Commands ran from the root of the candidate worktree unless stated otherwise.
+Step 2 of `specs/architecture-skill-consolidation/plan.md` merged two architecture skills into one. Baseline `origin/main` 2126c9d. Commands ran from the root of the candidate worktree unless stated otherwise.
 
 ## Zero loss
 
@@ -11,27 +11,29 @@ Baseline `origin/main` 2126c9d. Commands ran from the root of the candidate work
 | Entry index | Files in `references/` compared with the file names in the entry | All 48 are in the index, and the index names no missing file |
 | Shared regions of the merged files | The command under `## Shared-region grep gate` in each file | No hits in any of the three |
 
-The scripts prove that the content is the same and that no block was dropped. Whether the 7 groups of hand-merged rules keep both meanings is a human judgment; the zero-loss map lists each group.
+The scripts prove that the content is the same and that no block was dropped. Whether the 7 groups of hand-merged rules keep the meaning of both originals is a human judgment; `specs/architecture-skill-consolidation/zero-loss-map.md` lists each group.
 
 ## Failing first, then passing
 
 | Change | Red | Green |
 | --- | --- | --- |
 | The locator gate resolves files that moved | 7 new cases written first; on the unchanged gate the suite stops at the first one (expected rc=0, got rc=1) | `register_firing_path_resolution_tests_ok (66 assertions)` |
-| The installer moves out the two old architecture directories | Test extended first; on the unchanged script it stops at the assertion that the old Go directory is gone from the native location | `install_opencode_skill_migration_tests_ok` |
+| The installer moves the two old architecture directories to a backup | Test extended first; on the unchanged script it stops at the assertion that the old Go directory is gone from OpenCode's own skill directory | `install_opencode_skill_migration_tests_ok` |
 | Routing pointers | The candidate's suite on an export of the baseline (`POINTER_ROOT`): 15 assertions fail, 10 added in this round and 5 repointed to new paths | On the candidate, `routing_pointer_integrity_ok` |
 
 Each of the five protections of the migration table has a case that goes red: the rule text is rewritten after the move, the new path does not exist, the old path comes back, nothing cites the entry, and the target is outside the repository.
 
 ## Source register
 
+The source register is the log of skill changes and their evidence. A locator in it names a file and an anchor, a phrase that must occur in that file.
+
 `ruby skills/skill-extraction-workflow/scripts/register-firing-path-resolution.rb .` printed `register_firing_path_moved_paths_used: 12` and `register_firing_path_resolution_ok (671 locators resolved)`.
 
 - 12 locators to old skill files resolve to the new paths, and every anchor still matches.
 - 1 locator to the retired parity script and 3 to the rewritten "Node.js has no architecture skill" wording are exempted by the existing mechanism, each bound to the digest of its row. Rows added in this round point to the new wording.
-- The routing-existence check registers 15 historical rows and 1 row in the register of `platform-observability`, all by digest. The Markdown citation check registers 4 historical citations. A comment in the routing-drift test said that its saturation case filtered by the exemption table, but the code did not. That had been harmless because the names exempted earlier were no longer in the register. The filter and an assertion for each entry were added.
-- One row of the frozen obligation ledger in `specs/065-uiux-evidence-delivery` named the old Python entry as its carrier. Following cff2e76 and 748037c, the carrier now names the same obligation in the Routing section of the new entry. The readable index was regenerated and `test_obligation_ledger_repo_audit.sh` passes.
-- **Resolved later:** the new rows briefly took `source-register.md` to 1,053,439 bytes, above the review gate's limit of 1,048,576 for a single skill file, so no review that touches `skill-extraction-workflow` could start. The rows were compressed to bring it to 1,046,980, a margin of about 1.6 KB. One or two more rounds of normal additions reach the limit again, which needed a decision of its own: `specs/review-skill-file-bound/plan.md` then removed the limit per file.
+- The routing-existence check now exempts 15 historical rows and 1 row in the register of `platform-observability`, all by digest. The Markdown citation check exempts 4 historical citations. In the routing-drift test, one case puts a routing word on every scanned line. Its comment said that it filtered by the exemption table, but the code did not. That had been harmless because the names exempted earlier were no longer in the register. The filter was added, with an assertion for each entry of the table.
+- The obligation ledger in `specs/065-uiux-evidence-delivery` is a frozen list of rules, each with its carrier, the place that now states it. One row named the old Python entry. As in cff2e76 and 748037c, only the carrier was updated: it now names the same obligation in the Routing section of the new entry. The readable index was regenerated and `test_obligation_ledger_repo_audit.sh` passes.
+- **Resolved later:** the new rows briefly took `source-register.md` to 1,053,439 bytes, above the review gate's limit of 1,048,576 for a single skill file, so no review that touches `skill-extraction-workflow` could start. Shortening the new rows brought it to 1,046,980, a margin of about 1.6 KB. One or two more rounds of normal additions would hit the limit again, which needed a decision of its own: the change described in `specs/review-skill-file-bound/plan.md` then removed the limit per file.
 
 ## Routing
 
@@ -41,9 +43,9 @@ Bank structure, `bash skills/skill-extraction-workflow/scripts/test_routing_bank
 
 ## Measured routing
 
-`eval-routing-bank.rb --model sonnet --replicas 10`. The baseline `origin/main` 2126c9d ran only the 15 affected cases; the candidate also ran 4 new ones. A case fails if any of its 10 runs picks the wrong skill. The default haiku tier only screens, so the conclusions use the sonnet tier.
+`eval-routing-bank.rb --model sonnet --replicas 10`. The baseline `origin/main` 2126c9d ran only the 15 affected cases; the candidate also ran 4 new ones. A case fails if any of its 10 runs picks the wrong skill. The default haiku tier is only for screening, so the conclusions use the sonnet tier.
 
-Each result cell gives the verdict and how often each skill was chosen. "First run" used an earlier version of the candidate. After it, the only routing text that changed was one phrase in the description of `product-rd-workflow` ("no matching stack owner" became "no stack owner") and the wording of one pointer in the bodies of `python-service-dev` and `go-microservice-dev`. "Retest" ran all 19 cases again on e1f7eca. No `SKILL.md`, bank or `agent-context/` file changed after that, so it stands for the final commit. `error` means that the judging call itself failed; it is not counted as a wrong choice.
+Each result cell gives the verdict and how often each skill was chosen. "First run" used an earlier version of the candidate. After it, the only routing text that changed was one phrase in the description of `product-rd-workflow` ("no matching stack owner" became "no stack owner") and the wording of one pointer in the bodies of `python-service-dev` and `go-microservice-dev`. "Retest" ran all 19 cases again on e1f7eca. No `SKILL.md`, routing-bank or `agent-context/` file changed after that, so the retest also holds for the final commit. `error` means that the judging call itself failed. It is not counted as a wrong choice, so two cases passed on 9 and 8 valid runs.
 
 In the table, *architecture* stands for `software-architecture`. On the baseline, *go-arch* and *py-arch* stand for the two old skills `go-microservice-architecture` and `python-service-architecture`.
 
@@ -69,9 +71,9 @@ In the table, *architecture* stands for `software-architecture`. On the baseline
 | `route-local-dto-field-not-architecture` | — | new case | `go-microservice-dev` | PASS: 10 | PASS: 10 |
 | `route-add-trace-existing-path-not-architecture` | — | new case | `platform-observability` | PASS: 10 | PASS: 10 |
 
-Of the 15 shared cases, 4 failed on the baseline. The first run failed 1, `gap-rust-service`, which also fails on the baseline, and no case got worse. All 4 new cases passed, two of which check that a request does not enter the architecture skill.
+Of the 15 shared cases, 4 failed on the baseline. The first run failed 1, `gap-rust-service`, which also fails on the baseline, and no case got worse. All 4 new cases passed, including two that check that a request is not sent to the architecture skill.
 
-The retest failed 2. `gap-rust-service` failed as before. `miss-refactor-python-unqualified` asks to "refactor this Python user service" without saying whether part or all of it. It scored 8/2 on the baseline, 10/0 in the first run and 7/3 in the retest. The request is ambiguous and the difference is within sampling noise, so it is not judged a regression. Getting it to 10/10 would be a routing-boundary question for the evaluation of step 3a.
+The retest failed 2. `gap-rust-service` failed as before. `miss-refactor-python-unqualified` asks to "refactor this Python user service" without saying whether to refactor part of it or all of it. It scored 8/2 on the baseline, 10/0 in the first run and 7/3 in the retest. The request is ambiguous and the difference is within sampling noise, so it is not judged a regression. It was left as it is; getting it to 10/10 would be a routing question for the behavior evaluation, step 3a of the plan.
 
 ## Repository lanes
 
@@ -88,7 +90,7 @@ A first local round on `9cc1a4a` failed 3 Kimi timing cases in `test-code-review
 | regression-heavy | `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | 0 | `regression_heavy_lane_ok: 9 suites, jobs=8` |
 | public sanitization | `python3 scripts/check-public-sanitization.py .` | 0 | `public_sanitization_ok` |
 
-The rc=2 comes from leg 1 of abort-leak: `could not build the scenario in 3 attempts` (`wrapper ... was never reparented`). The leg needs process 1 to adopt the abandoned wrapper (ppid=1). On this machine sessions run under `systemd --user`, a child subreaper, which adopts orphans instead; the ppid of a real orphan was its pid and not 1. The scenario can therefore not be built here, whether the code is right or wrong, and `make` stopped at that first error before leg 2. With only the adopter changed (`unshare --user --map-current-user --pid --fork --mount-proc`, same checkout and environment), all three parts pass. The suite and the `review_gate` it tests are identical to `origin/main`; on the CI runner process 1 adopts orphans, and the last 3 CI runs of `main` were green.
+The abort-leak suite checks that stopping a review run leaves no abandoned wrapper process. The rc=2 comes from its leg 1: `could not build the scenario in 3 attempts` (`wrapper ... was never reparented`). The leg needs process 1 to adopt the abandoned wrapper (ppid=1). On this machine sessions run under `systemd --user`, a child subreaper, which adopts orphans instead; the ppid of a real orphan was its pid and not 1. So the scenario cannot be built here, whether the code is right or wrong, and `make` stopped at that first error before leg 2. In a PID namespace where process 1 does adopt orphans (`unshare --user --map-current-user --pid --fork --mount-proc`, same checkout and environment), leg 1 and both clients of leg 2 pass. The suite and the `review_gate` it tests are identical to `origin/main`; on the CI runner process 1 adopts orphans, and the last 3 CI runs of `main` were green.
 
 For the PR, after fetching `origin/main` (`2126c9d`), `check_review_evidence_present.py --base "$(git merge-base origin/main HEAD)"` printed `review_evidence_present_ok: 18 review, 6 challenge`.
 

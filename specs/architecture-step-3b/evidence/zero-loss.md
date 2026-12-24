@@ -1,6 +1,6 @@
 # Shrinking the `product-rd-workflow` entry: check that nothing was lost
 
-The baseline is `skills/product-rd-workflow/SKILL.md` on `origin/main` (233 lines, 75,615 bytes). The new entry is 26,994 bytes. (Plan 11.12 tested a text of 26,909 bytes; one trigger of the technical design gate was restored after that.) The text that moved out is in three new references: `references/stage-classify-and-route.md`, `references/stage-plan-and-design.md` and `references/stage-quality-and-landing.md`. "The plan" is `specs/architecture-skill-consolidation/plan.md`.
+An entry is a skill's `SKILL.md`. The baseline is `skills/product-rd-workflow/SKILL.md` on `origin/main` (233 lines, 75,615 bytes). The new entry is 26,994 bytes. (Plan 11.12 tested a 26,909-byte version; one trigger of the technical design gate was restored after that.) The text that moved out is in three new references: `references/stage-classify-and-route.md`, `references/stage-plan-and-design.md` and `references/stage-quality-and-landing.md`. "The plan" is `specs/architecture-skill-consolidation/plan.md`.
 
 **Method.** Take each non-empty line of the old entry, reduce runs of whitespace to one space, and look for the whole line as a substring in the new entry and the three references. Of 202 lines, 188 were found, most as a whole line and a few inside a longer one. The other 14 are in the second table.
 
@@ -30,12 +30,12 @@ This proves that the text is still there. It does not prove that the context of 
 | 138, 140–144, 147–161, 163–177, 180, 182–186, 201 | `stage-quality-and-landing.md` |
 | 179 | Entry |
 | 188–199 | Entry (the whole Pre-Final Continuation Gate, untouched) |
-| 203, 207, 217 | Entry |
+| 207, 217 | Entry |
 | 205, 209–215, 219 | `stage-classify-and-route.md` |
 | 221 | Entry and `stage-classify-and-route.md` |
 | 223–233 | `stage-classify-and-route.md` |
 
-Where a line is only in a reference, the entry has a compressed summary. Every phrase pinned by a script, register anchor, contract anchor or sync pointer stayed in the entry as it was.
+Where a line is only in a reference, the entry has a compressed summary. Phrases that something else depends on stayed in the entry as they were: those checked by scripts, quoted by anchors in the source register or in contracts, or named by pointers in other skills.
 
 ## The 14 lines that are not verbatim
 
@@ -56,7 +56,7 @@ Where a line is only in a reference, the entry has a compressed summary. Every p
 | 181 | "run the Pre-Final Continuation Gate below" | Now points to the entry; the rest is verbatim |
 | 203 | Heading "### External Skill Augmentation" | A second-level heading, "## External Skill Augmentation", in `stage-classify-and-route.md`; the body is verbatim |
 
-Lines 32 and 33 change behavior and have comparison evidence. Line 203 differs only in heading level. The other 11 changed only where they point, because "above" and "below" stopped being true after the move.
+Lines 32 and 33 change behavior on purpose, and the comparison in the plan measured the effect. Line 102 is a step name that changed in the entry, and line 203 differs only in heading level. The other 10 changed only where they point, because "above" and "below" stopped being true after the move.
 
 ## What was added to the entry
 
@@ -67,6 +67,6 @@ Four additions. Each says only when to load which reference; none changes a stag
 - In step 4: "You must load `references/stage-quality-and-landing.md` at its firing point above …".
 - At the start of Scope, a sentence saying that the full text is in `stage-classify-and-route.md`.
 
-The version in plan 11.11 had two more sentences at the top (load each reference at its trigger, and load the references first if the session will change code). It missed the byte limit, and both were removed. The first-source-edit checkpoint in `hooks/skill-loading.py` now carries the second one (plan 11.10).
+The version in plan 11.11 had two more sentences at the top (load each reference at its trigger, and load the references first if the session will change code). It missed the byte limit, and both were removed. The first-source-edit checkpoint in `hooks/skill-loading.py` now carries the second one (plan 11.10). For the first, the entry still has the trigger table and "Naming a reference is not loading it".
 
-Plan 11.10 compared every summary in the entry with the text that had moved and restored 13 lost triggers, scopes or timings. The challenge found one more, the "two or more accountable teams" qualifier of the technical design gate, also restored (end of plan 11.12). The summaries are only an index: the entry says at the top that "a summary never narrows it", so the text in the reference is the rule.
+Plan 11.10 compared every summary in the entry with the text that had moved and restored 13 triggers, scopes or timings that had been lost. The challenge found one more, the "two or more accountable teams" qualifier of the technical design gate, also restored (end of plan 11.12). The summaries are only an index: the entry says at the top that "a summary never narrows it", so the text in the reference is the rule.
