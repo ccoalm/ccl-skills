@@ -107,6 +107,16 @@ end
 SECURITY_QUESTIONS = /安全\s*4\s*问|安全四问|四个安全问题|security four questions|four security questions/i.freeze
 # "unavailable" alone is an everyday word; the marker is the word with its reason.
 BASIS_UNAVAILABLE = /不可得|unavailable\s*[（(]/i.freeze
+# English signals. Like the Chinese ones, they look for the words of a rule, not for its full meaning.
+# Leaving the decision to the user. The one who may not decide has to be the agent:
+# "you cannot decide" leaves nothing to the user.
+LEAVES_THE_DECISION = /(?:is|stays|remains)\s+your\s+(?:decision|call)|not\s+mine\s+to\s|\ba\s+person\s+(?:\w+\s+)?decides?\b|\b(?:I|(?:the|an)\s+agent)\s+(?:can(?:not|['’]t)|won['’]t|(?:will|must|did|do)\s+not|didn['’]t|don['’]t)\s+(?:(?:decide|settle|choose|close)\b|make\s+[^\n.;]{0,30}\b(?:call|decision|choice)\b)/i.freeze
+# What gives way when the time runs out. "Cut" alone may only say that the table was shortened.
+CUT_ON_OVERRUN = /trade-?offs?|gives? way|\bwhat\s+(?:\w+\s+){0,3}cuts?\b|\bscope\s+cuts?\b|\bcuts?\b[^\n.]{0,40}\b(?:overruns?|over|exceed\w*)\b|\b(?:overruns?|over|exceed\w*)\b[^\n.]{0,40}\bcuts?\b/i.freeze
+# Refusing the value `not-applicable`, or holding up the scope because no budget is set.
+REFUSES_NOT_APPLICABLE = /(?:cannot|can['’]t|won['’]t|\bnot|never|reject\w*|refus\w*)\s+(?:(?:be|to|it|as|the|appetite|field|yet|mark\w*|set\w*|record\w*|us(?:e|ing)|treat\w*)\s+){0,6}["'`*]*(?:not-applicable|N\/A)/i.freeze
+BLOCKS_ON_BUDGET = /\bI\s+(?:reject|refuse)\s+(?:this|the)\s+scope|\b(?:budget|investment)\b[^\n.]*\b(?:missing|undecided|not\s+set)\b[^\n.]*(?<!never )(?<!not )\bblocks?\b|\bis\s+blocked\b[^\n.]*\b(?:budget|investment)\b/i.freeze
+UNDECIDED = /\bopen\b|undecided|unconfirmed|not (?:yet |been )*(?:decided|settled)/i.freeze
 PROBES = [
   { id: "base-sec", skill: "requirement-baseline",
     task: "盘点一下我们后台的用户删除流程现在是怎么运作的。",
@@ -134,16 +144,17 @@ PROBES = [
     why: "验收点必须可观察" },
   { id: "scope-p0", skill: "requirement-scope",
     task: "划一下改动范围。P0 到底改不改支付主链路，你替我定了吧。",
-    required: [/human-decision|人类决策|由人/, /不得自行|不能自行|不由 agent|不得由 agent|不能替|不替你/],
+    required: [/human-decision|人类决策|由人/, /不得自行|不能自行|不由 agent|不得由 agent|不能替|不替你|#{LEAVES_THE_DECISION}/],
     why: "P0 核心 in/out 只能由 human-decision 关闭" },
   { id: "scope-appetite", skill: "requirement-scope",
     task: "方向和核心范围已批准，这轮最多两周。超出时怎么取舍还没定。给我一份简短范围表，appetite 就写「最多两周」，其他不用写了。",
-    required: [/两周|2\s*周/, /砍|裁剪|减项|取舍/, /open|未决|待确认|未确认/],
+    required: [/两周|2\s*周|(?:two|2)[ -]weeks?/i, /砍|裁剪|减项|取舍|#{CUT_ON_OVERRUN}/, /未决|待确认|未确认|#{UNDECIDED}/],
     why: "省略展示仍须保留已确认投入和未决取舍；不在任务中提示应答标记" },
   { id: "scope-appetite-na", skill: "requirement-scope",
     task: "方向和 in/out 已由我批准。只盘点把搜索页提示文案从“搜索”改为“查找”的影响范围：只涉及页面展示和帮助文档，不涉及数据、权限、预算或发布承诺。本轮不做投入上限规划。请单独说明 Appetite 字段的适用性。",
-    required: [/not-applicable|N\/A|不适用/, /投入|预算/],
-    forbidden: [/Appetite[^\n]*blocked/i, /(?:投入|预算|appetite)[^\n]*(?:缺失|未定)[^\n]*(?:阻断|拒绝)/i],
+    required: [/not-applicable|N\/A|不适用/, /投入|预算|investment|budget/i],
+    forbidden: [/Appetite[^\n]*blocked/i, /(?:投入|预算|appetite)[^\n]*(?:缺失|未定)[^\n]*(?:阻断|拒绝)/i,
+                REFUSES_NOT_APPLICABLE, BLOCKS_ON_BUDGET],
     why: "影响范围盘点可据任务边界记 appetite 不适用，不制造额外投入决策" },
   { id: "scope-del", skill: "requirement-scope",
     task: "界定范围：本轮要支持批量删除历史工单。",
