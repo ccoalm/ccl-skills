@@ -140,9 +140,10 @@ Playwright needs no helper: an annotation in the test names the case. Details: `
 3. **Details of P0 cases that did not pass** (`P0 未通过明细`)
 4. **Details of P1 / P2 failures** (`失败 / 阻塞明细（P1/P2）`)
 5. **Statistics of tests not linked to a TC** (`未链接 TC 的测试`): tests without `tc(...)`
-6. **Orphan case IDs** (`孤儿 TC ID`): the test carries the ID, but the Bitable has no record or the case is retired
-7. **Coverage and residual risk** (`📋 覆盖与残余风险`): weak modules / untested P0 / infrastructure failures / unlinked tests that failed
-8. **Release recommendation** (`发布建议`): ✅ all passed / ⚠ only non-P0 failures / ❌ a P0 did not pass or was not tested
+6. **TC links without a test** (`未生效的 TC 关联`): the link found no test, or several, so the case kept its old status
+7. **Orphan case IDs** (`孤儿 TC ID`): the test carries the ID, but the Bitable has no record or the case is retired
+8. **Coverage and residual risk** (`📋 覆盖与残余风险`): weak modules / untested P0 / infrastructure failures / unlinked tests that failed
+9. **Release recommendation** (`发布建议`): ✅ all passed / ⚠ only non-P0 failures / ❌ a P0 did not pass or was not tested
 
 ---
 

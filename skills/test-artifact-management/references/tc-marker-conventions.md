@@ -20,8 +20,9 @@ The function name stays clean — TC linking is metadata, not coupling.
 
 `root` is the folder in which the path of the test file starts. In Go, it is the folder of the module.
 
-Truncate before each test run (the Makefile template does this automatically).
-Stale entries from deleted tests must not survive a clean run.
+**Delete this file before each test run.** The Makefile template and `gen_report.py --run-tests` do
+that. Otherwise it keeps the links of earlier runs. A test that was renamed or deleted then leaves a
+link without a test, and a test without a link can look as if it had one.
 
 **All tests of a unit write to one file in the unit's folder.** The helper finds that folder
 itself: it starts in the folder in which the tests run and goes up until it finds
@@ -63,11 +64,18 @@ into a test case. It is not clear if
 
 `gen_report.py` lists every link that it did not use: in the report under `未生效的 TC 关联`, and as a
 number in the comment on the pull request. With `TC_SIDECAR_STRICT=1`, such a link fails the run. The
-status of its case does not change. Usual causes:
+status of its case does not change. The report gives one of these reasons:
+
+- `结果里没有这个测试`: no result has this file and name.
+- `有多个同名测试，分不清是哪一个`: several could be meant, see above.
+- `无法读取`: this line of the sidecar, or the whole file, cannot be read.
+
+Usual causes:
 
 - The run stopped early, or the test command selects only some of the tests. In Dart and Flutter, a
   test that `--name` or `--exclude-tags` leaves out still has a link.
 - No suite in `test_suites` reads the result file.
+- Someone ran tests by hand after the last `make test`, and then only created the report.
 - Jest runs without `JEST_JUNIT_CLASSNAME="{filepath}"`, or pytest runs with `--junit-prefix`.
 - `tcTest` is inside a plain `describe` or `group`. Use `tcDescribe` or `tcGroup`.
 - The helper and `gen_report.py` are not from the same version. Copy both again.

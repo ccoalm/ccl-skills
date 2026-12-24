@@ -325,7 +325,7 @@ For **how to write e2e tests, what to assert, the smoke tests for each client, a
 make report-run
 ```
 
-It deletes the results of the last run → runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing).
+It deletes the results of the last run → runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing; with `TC_SIDECAR_STRICT=1`, also if a TC link has no test).
 
 ### 4.2 GitLab CI
 
@@ -353,9 +353,10 @@ Template: `test-artifact-management/references/ci_templates/gitlab-ci.yml`
 3. Details of P0 cases that did not pass (`P0 未通过明细`)
 4. Details of P1 / P2 failures (`失败 / 阻塞明细（P1/P2）`)
 5. Statistics of tests not linked to a TC (`未链接 TC 的测试`) (tests without `tc(...)`)
-6. Orphan TC IDs (`孤儿 TC ID`) (the test carries the ID, but the Bitable has no record or the case is retired)
-7. Coverage and residual risk (`📋 覆盖与残余风险`)
-8. Release recommendation (`发布建议`) (✅ / ⚠ / ❌)
+6. TC links without a test (`未生效的 TC 关联`) (the case kept its old status)
+7. Orphan TC IDs (`孤儿 TC ID`) (the test carries the ID, but the Bitable has no record or the case is retired)
+8. Coverage and residual risk (`📋 覆盖与残余风险`)
+9. Release recommendation (`发布建议`) (✅ / ⚠ / ❌)
 
 ### 4.4 Format of the MR comment
 

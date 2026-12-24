@@ -64,7 +64,15 @@ This works since Playwright 1.42, also for skipped tests, for groups, with sever
 - in the comment on the pull request, with one line
 - by the exit code: with `TC_SIDECAR_STRICT=1`, the run fails. The exceptions are `--fail-on=never`, and a run in which a suite with `matrix_gate: false` has no results. Such a suite must not make the run fail, and its links have no test
 
-The blocking check of the test matrix does not report them. It leaves out some suites, and it fails anyway if a case has no result.
+A line of the links file that cannot be read is a lost link too, and so is a file that cannot be read.
+Until now, both were skipped without a word.
+
+**The links must come from the run that wrote the results.** The script counts how often a test has
+written its link. If the file still has the links of an earlier run, a test without a link can look as if
+it had one, and a renamed test leaves a link without a test. So `gen_report.py --run-tests` now deletes
+the file first, as `make test` does.
+
+The blocking check of the test matrix does not report lost links. It leaves out some suites, and it fails anyway if a case has no result.
 
 **What changes in the helpers:**
 
@@ -109,8 +117,13 @@ These links are reported, not lost silently:
 - The Dart helper needs `sh`, which most Windows machines do not have.
 - Two tests in one file with the same full name, if they do not have the same cases.
 - There is no helper for tools like Cypress and Espresso. A project can write the lines itself.
+- Nobody has tried the helpers on Windows.
 
-Two cases are not reported. In Jest before 29.6, `tc()` in the body of `test.concurrent` gets the name
+The blocking check of the test matrix keeps the links of the last run, because it leaves out some suites.
+If someone then only creates the report, two tests with the same file and name can look as if each had a
+link. The same happens after tests that were run by hand. The last complete run has reported such a pair.
+
+Two more cases are not reported. In Jest before 29.6, `tc()` in the body of `test.concurrent` gets the name
 of another test; the page and the helper forbid this use. And if two folders of a project have a test file with the same path and a test with the same name, only one of the two is linked, and exactly this one has no result, the link counts for the other test. The result file does not say in which folder its tool was started.
 
 ## Runs that end differently
@@ -119,6 +132,8 @@ of another test; the page and the helper forbid this use. And if two folders of 
 | --- | --- | --- |
 | `TC_SIDECAR_STRICT=1`, and a link finds no test, or not a clear one | Passes if the tests pass | Fails, and the report lists the link |
 | The same without `TC_SIDECAR_STRICT` | Passes, and says nothing | Passes, and the report lists the link |
+| `TC_SIDECAR_STRICT=1`, and the links file or a line in it cannot be read | Passes if the tests pass | Fails, and the report names the line |
+| `gen_report.py --run-tests` a second time, after a case ID was removed from a test | The case still gets the result of this test | It does not |
 | Tests whose links were lost | Their cases keep the old status | Their cases get the result |
 | The blocking check of the test matrix, for a case that only such tests cover | Fails: the case has no result | Passes if the tests pass |
 

@@ -31,9 +31,8 @@ def test_load_sidecar_parses_and_normalizes(tmp_path):
     p = tmp_path / "tc-map.jsonl"
     p.write_text(
         '{"test": "tests/auth.py::test_login", "root": "/work/shop", "tc_ids": ["TC-SY-001"]}\n'
-        '{"test": "pkg::TestBulk", "tc_ids": ["TC_SY_002", "TC-SY-003"]}\n'
         '\n'  # blank line tolerated
-        'not-json line\n'  # skipped
+        '{"test": "pkg::TestBulk", "tc_ids": ["TC_SY_002", "TC-SY-003"]}\n'
     )
     assert g.load_sidecar(p) == [
         {"test": "tests/auth.py::test_login", "root": "/work/shop", "tc_ids": ["TC-SY-001"]},
@@ -143,7 +142,8 @@ def _link(test, *ids, root="/work/shop"):
 def _collect(tmp_path, monkeypatch, links, **files):
     """What gen_report.py makes of these links and result files.
     A result is a class name, a name, and what the test tool put into it, such as `failure`."""
-    (tmp_path / "links.jsonl").write_text("\n".join(map(json.dumps, links)), encoding="utf-8")
+    lines = [json.dumps(link, ensure_ascii=False) for link in links]
+    (tmp_path / "links.jsonl").write_text("\n".join(lines), encoding="utf-8")
     monkeypatch.setenv("TC_SIDECAR", str(tmp_path / "links.jsonl"))
     for file, results in files.items():
         suite = ET.Element("testsuite")
@@ -165,12 +165,32 @@ def _collect(tmp_path, monkeypatch, links, **files):
     ([_link("tests/test_a.py::test_login", "TC-1")],
      [("tests.test_a", "test_login", "failure"), ("tests.test_a", "test_login", "error")], {"TC-1": "失败"}),
     ([_link("a.test.ts::Auth login", "TC-1")], [("a.test.ts", " Auth  login")], {"TC-1": "通过"}),
+    ([_link("a.test.ts::Auth\u2028login", "TC-1")], [("a.test.ts", "Auth\u2028login")], {"TC-1": "通过"}),
 ], ids=["several links of one test", "rows with the same title", "the same case in two folders",
-        "pytest: the body and the clean-up fail", "other blanks"])
+        "pytest: the body and the clean-up fail", "other blanks", "a line separator in the name"])
 def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch):
     found = _collect(tmp_path, monkeypatch, links, unit=results)
     assert found["linked"] == linked
     assert found["untracked"] == found["lost_links"] == []
+
+
+@pytest.mark.parametrize("line", [
+    '{"test": "a.test.ts::login", "root": "/work/shop", "tc_i', '{"test": "a.test.ts::login"}',
+    '{"test": "a.test.ts::login", "tc_ids": []}', '{"tc_ids": ["TC-2"]}', "7", "\udcff",
+], ids=["cut off", "no IDs", "empty IDs", "no test", "not a link", "not UTF-8"])
+def test_line_that_cannot_be_read_is_a_lost_link(line, tmp_path, monkeypatch):
+    _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
+    with (tmp_path / "links.jsonl").open("a", encoding="utf-8", errors="surrogateescape") as links:
+        links.write("\n\n" + line)
+    found = g.collect_results([{"name": "unit", "results_file": str(tmp_path / "unit.xml")}])
+    assert found["linked"] == {"TC-1": "通过"}
+    assert found["lost_links"] == [{"test": "links.jsonl:3", "tc_ids": [], "found": 0}]
+
+
+def test_links_file_that_cannot_be_read_is_reported(tmp_path, monkeypatch):
+    (tmp_path / "tc-map.jsonl").mkdir()
+    monkeypatch.setenv("TC_SIDECAR", str(tmp_path / "tc-map.jsonl"))
+    assert g.collect_results([])["lost_links"] == [{"test": "tc-map.jsonl", "tc_ids": [], "found": 0}]
 
 
 _TWO_LOGINS = [("a.test.ts", "login"), ("a.test.ts", "login", "failure")]
@@ -207,7 +227,7 @@ def test_python_link_does_not_count_for_the_same_test_in_another_folder(links, l
 def test_result_file_that_belongs_to_two_suites_has_each_test_only_once(tmp_path, monkeypatch):
     _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
     found = g.collect_results([{"name": name, "results_file": str(tmp_path / "unit.xml")} for name in ("a", "b")])
-    assert (found["linked"], found["lost_links"]) == ({"TC-1": "通过"}, [])
+    assert (found["linked"], found["untracked"], found["lost_links"]) == ({"TC-1": "通过"}, [], [])
 
 
 def test_result_can_name_its_cases_itself(tmp_path):
@@ -3047,16 +3067,18 @@ def test_run_that_stops_before_the_tests_reports_nothing_of_the_last_run(command
 
 @pytest.mark.parametrize("path", [None, "", "{unit}/test/results/tc-map.jsonl"],
                          ids=["no path", "empty path", "absolute path"])
-def test_tc_id_removed_from_a_test_is_not_linked_any_more(path, tmp_path):
+@pytest.mark.parametrize("command", ["make report-run", _RUN_TESTS])
+def test_tc_id_removed_from_a_test_is_not_linked_any_more(command, path, tmp_path):
     project = _Project(tmp_path / "a folder")
+    project.results.mkdir(parents=True)
     if path is not None:
         project.env["TC_SIDECAR"] = path.format(unit=project.unit)
     project.set_outcomes({"unit": {A: True, B: True}})
-    project.sh("make report-run")
+    project.sh(command)
     updates = project.case_updates()
     assert updates == 2
     project.set_outcomes({"unit": {A: True, B: False}}, unlinked=(B,))
-    project.sh("make report-run")
+    project.sh(command)
     assert project.case_updates() == updates + 1  # only A
 
 
@@ -3084,14 +3106,15 @@ def test_run_that_cannot_start_deletes_nothing(tmp_path):
     assert (project.results / "unit.xml").exists() and (project.results / "device.xml").exists()
 
 
+@pytest.mark.parametrize("file", ["unit.xml", "tc-map.jsonl"])
 @pytest.mark.parametrize("command", ["make report-run", _RUN_TESTS])
-def test_run_that_cannot_delete_the_old_results_reports_nothing(command, tmp_path):
+def test_run_that_cannot_delete_the_old_results_reports_nothing(command, file, tmp_path):
     project = _Project(tmp_path)
-    (project.results / "unit.xml").mkdir(parents=True)  # a folder: neither rm -f nor unlink deletes it
+    (project.results / file).mkdir(parents=True)  # a folder: neither rm -f nor unlink deletes it
     project.set_outcomes({"unit": {A: True}})
     done = project.sh(command)
     assert done.returncode != 0
-    assert "test/results/unit.xml" in done.stderr and "Traceback" not in done.stderr
+    assert f"test/results/{file}" in done.stderr and "Traceback" not in done.stderr
     assert not (project.tmp / "report.md").exists()
     assert project.case_updates() == 0
 
@@ -3234,6 +3257,7 @@ def test_lost_links_section_gives_the_reason_and_shortens_a_long_list():
     assert f"| a.test.ts::row 0 | {A}, {B} | 结果里没有这个测试 |" in section
     assert f"| a.test.ts::row 1 | {A}, {B} | 有多个同名测试，分不清是哪一个 |" in section
     assert section.count("a.test.ts::") == 20
+    assert "| tc-map.jsonl:3 |  | 无法读取 |" in g._lost_links_section([{"test": "tc-map.jsonl:3", "tc_ids": [], "found": 0}])
     assert "另外 5 个" in section
 
 

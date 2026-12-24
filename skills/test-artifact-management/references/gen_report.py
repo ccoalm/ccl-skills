@@ -146,25 +146,31 @@ def load_sidecar(sidecar_path: Path) -> list[dict]:
       {"test": "<test file>::<name of the test>", "root": "<folder>", "tc_ids": ["TC-XX-NNN", ...]}
     `root` is the folder in which the path of the test file starts.
 
-    Missing/unreadable file → no links (not an error).
+    Missing file → no links (not an error). A file or a line that cannot be read gives a link
+    without IDs. It has no test, so it is reported like every link that gets lost.
     """
-    links: list[dict] = []
+    def unreadable(place: str) -> dict:
+        return {"test": place, "root": "", "tc_ids": []}
+
     if not sidecar_path.exists():
-        return links
+        return []
     try:
-        for raw in sidecar_path.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line:
-                continue
-            try:
-                entry = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if entry.get("test") and entry.get("tc_ids"):
-                links.append({"test": entry["test"], "root": entry.get("root", ""),
-                              "tc_ids": [_normalize_tc_id(tc_id) for tc_id in entry["tc_ids"]]})
+        lines = sidecar_path.read_text(encoding="utf-8", errors="replace").split("\n")
     except OSError:
-        pass
+        return [unreadable(sidecar_path.name)]
+    links: list[dict] = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        link = unreadable(f"{sidecar_path.name}:{number}")
+        try:
+            entry = json.loads(line)
+            ids = [_normalize_tc_id(tc_id) for tc_id in entry["tc_ids"]]
+            if ids:
+                link = {"test": str(entry["test"]), "root": entry.get("root", ""), "tc_ids": ids}
+        except (ValueError, LookupError, TypeError, AttributeError):
+            pass
+        links.append(link)
     return links
 
 
@@ -524,11 +530,13 @@ def _matrix_gate_enabled(suite: dict) -> bool:
 
 def _delete_old_results(suites: list[dict]) -> None:
     """Delete the files that the suites are about to write. If a suite crashes before it
-    writes them, the results of the last run must not count as the results of this one."""
+    writes them, the results of the last run must not count as the results of this one.
+    The old links must go too: _is_clear counts how often a test has written its link."""
     for suite in suites:
         for name in ("results_file", "coverage_file"):
             if suite.get(name):
                 Path(suite[name]).unlink(missing_ok=True)
+    _sidecar_path().unlink(missing_ok=True)
 
 
 def _clear_suite_result_files(suites: list[dict]) -> dict[str, Path]:
@@ -1934,7 +1942,7 @@ def _lost_links_section(lost_links: list[dict]) -> list[str]:
     lines = [
         "## 未生效的 TC 关联",
         "",
-        f"说明：测试代码里有 {len(lost_links)} 个 TC 关联找不到对应的测试，或分不清是哪个测试，"
+        f"说明：有 {len(lost_links)} 个 TC 关联找不到对应的测试、分不清是哪个测试，或无法读取，"
         "这些用例没有计入相应的测试结果。常见原因：",
         "",
         "- 测试中途停止，或测试命令只选了一部分测试",
@@ -1947,7 +1955,8 @@ def _lost_links_section(lost_links: list[dict]) -> list[str]:
         "|---|---|---|",
     ]
     for link in lost_links[:20]:
-        reason = "有多个同名测试，分不清是哪一个" if link["found"] else "结果里没有这个测试"
+        reason = ("无法读取" if not link["tc_ids"] else  # see load_sidecar
+                  "有多个同名测试，分不清是哪一个" if link["found"] else "结果里没有这个测试")
         lines.append(f"| {_md_cell(link['test'])} | {', '.join(link['tc_ids'])} | {reason} |")
     if len(lost_links) > 20:
         lines += ["", f"另外 {len(lost_links) - 20} 个未列出。"]

@@ -203,9 +203,10 @@ crashes is then reported without results, never with those of the last run. If s
 wrote these files, such as an earlier CI stage, leave `--run-tests` out. The matrix gate
 moves the files away instead, as described above.
 
-`--run-tests` does not delete the sidecar. The matrix gate leaves out suites with
-`matrix_gate: false`, and the links of their tests must stay. A TC ID that you removed from
-a test therefore stays linked until the next `make test`.
+`--run-tests` deletes the sidecar too, because all tests write their links again. The matrix gate
+keeps it: it leaves out suites with `matrix_gate: false`, and the links of their tests must stay.
+After the gate, a TC ID that you removed from a test is therefore still linked, until the next
+`make test` or `--run-tests`.
 
 ### CI (GitHub Actions example)
 
