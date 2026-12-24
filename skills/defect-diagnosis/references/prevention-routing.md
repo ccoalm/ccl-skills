@@ -12,6 +12,17 @@ Use this when deciding what should change after a defect.
 - Tooling prevention: deterministic generator, non-interactive command, safer default, file overwrite guard.
 - Skill prevention: concise rule in the smallest relevant skill/reference.
 
+## Postmortem Notes
+
+- Record timeline, impact, contributing causes, action items with owners and due dates, and what worked or did not in the response.
+- Link the guardrails so a reader can check that this class of defect now fails loudly.
+- A postmortem looks back at a failure. A design decision it triggers is written where decisions live, not in the postmortem.
+- Closing one hole, such as adding a unit test, leaves the alert, the runbook and the on-call steps as they were. Say which holes the team will close.
+
+## Delegating To An Assistant
+
+Safe: log and trace summaries, drafting reproduction scripts, listing hypotheses, refactoring after the fix. Never: the verdict, a fix without a test, the prevention routing decision.
+
 ## Skill Update Decision
 
 Add or update a skill only when all are true:

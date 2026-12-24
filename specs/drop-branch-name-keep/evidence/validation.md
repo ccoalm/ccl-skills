@@ -103,6 +103,8 @@
 
 `test_skill_paired_eval.py` 的 `test_a_guard_trip_on_the_last_samples_is_not_a_stop` 在整组并行运行时失败过一次，单独重跑 3 次都通过，判断是机器负载高时的计时偶发。
 
+Correction (2026-12-23): load was not the cause. The test assumed that all three parallel samples had started before the first one finished; when one started late, the stop switch kept it from running and the batch exited 3. Delaying any one launch by 3 seconds reproduces the failure every time. The test now holds each run until all three have started; see `specs/eval-test-race/evidence/reviews.md`.
+
 ## 残留
 
 - 长期集成分支要不要留，改由 Agent 按用途判断，脚本看不出来。清理脚本只删本地 worktree 和本地分支，提交仍在目标分支里；远端分支只在合并授权内删除。
