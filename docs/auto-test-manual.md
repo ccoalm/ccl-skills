@@ -63,7 +63,8 @@ project root/
    ```
    Source: $CS/skills/test-artifact-management/references/
        gen_report.py             → test/scripts/gen_report.py
-       tc_helpers/tc.{py,go,ts,dart}  → pick one for your stack, copy to test/tc.{py,go,ts,dart}
+       tc_helpers/tc.{py,ts,dart} → pick the one for your stack, copy to test/
+       tc_helpers/tc.go          → internal/testkit/tc/tc.go (Go needs its own package)
        makefile-template.md      → generate the project Makefile from it, or append to it
        bitable-setup.md          → for reference
        ci_templates/gitlab-ci.yml → .gitlab-ci.yml (or include it)
@@ -71,12 +72,13 @@ project root/
 
    The template defaults to `GEN_REPORT ?= test/scripts/gen_report.py`, so it works as is.
 
-2. **Copy the Makefile targets**. If the project already has a `Makefile`, append the `# Report` section following the 5-state matrix in `makefile-template.md`; if it has none, generate the full version.
+2. **Copy the Makefile targets**. If the project already has a `Makefile`, append the `# Report` section following the table of existing states in `makefile-template.md`; if it has none, generate the full version.
 
 3. **Install lark-cli and log in to Feishu** (first time, or on a new machine):
 
    ```bash
-   npm install -g @larksuiteoapi/lark-cli
+   npm install -g @larksuite/cli
+   lark-cli config init    # first time only: connect the CLI to a Feishu app
    lark-cli auth login --domain base --scope "base:app:create base:table:read base:table:create base:field:read base:field:create base:field:update base:view:write_only base:record:create base:record:read base:record:update"
    lark-cli auth login --domain docs --scope "docx:document:create docx:document:update"
    ```
@@ -167,7 +169,7 @@ addopts = ["-p", "tc"]
       "name": "go-unit",
       "layer": "unit",
       "test_type": "api-automation",
-      "command": "TC_SIDECAR=test/results/tc-map.go.jsonl mkdir -p test/results && go test ./... -v 2>&1 | go-junit-report > test/results/go.xml",
+      "command": "mkdir -p test/results && TC_SIDECAR=test/results/tc-map.go.jsonl go test ./... -v 2>&1 | go-junit-report > test/results/go.xml",
       "results_file": "test/results/go.xml"
     },
     {
@@ -261,7 +263,7 @@ A PM mainly reads three parts of the Feishu report: the release recommendation a
 **QA / PM: how you know you are done** (you do not have to wait for development to confirm):
 
 - [ ] Every feature point of this requirement has a case ID in the Bitable
-- [ ] All 12 fields of each case are filled in (case ID / module / feature point / priority / test layer / test type / preconditions / steps / expected result / status = `未测试` / owner / activity log started)
+- [ ] All 12 fields of each case are filled in (listed in §1.2); the status is `未测试` and the activity log is started
 - [ ] In `test/cases/test-matrix.md`, every module this requirement touches has a case ID in at least one cell; blocked cells state a reason and an owner
 - [ ] Development knows which TC IDs to attach in the test code (send a list, or @ them in a PR comment)
 - [ ] When the next report came out, you checked `P0 未通过明细` and `📋 覆盖与残余风险`, and none of your cases was missing
@@ -365,7 +367,7 @@ For **how to write e2e tests, what to assert, the smoke tests for each client, a
 make report-run
 ```
 
-It runs `test_suites` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing).
+It runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing).
 
 ### 4.2 GitLab CI
 
@@ -458,11 +460,12 @@ python test/scripts/gen_report.py \
 make report-validate-matrix MATRIX=test/cases/test-matrix.md
 ```
 
-It reports 3 kinds of drift:
+It reports 4 kinds of drift:
 
 - The matrix lists a case that the Bitable does not have.
 - The Bitable has a case that the matrix does not list.
 - The matrix lists a case marked `废弃` (retired).
+- The matrix claims a layer that no suite configured for that layer covers. It checks this only when suites set `layer`.
 
 **This target only prints. It exits with 0 and does not block CI or a merge** (in the template it even prints `NOT A GATE`). If you want CI to block, use the blocking variant; do not grep stdout yourself:
 
@@ -496,7 +499,7 @@ It prints the next free TC-XX-NNN for each module, so that people adding cases i
 
 **Q: CI is green, but the tests clearly failed?**
 
-A: Check whether the Makefile says `report-run: test`. That prerequisite is wrong: a red test stops make early, gen_report does not run, and `--fail-on` has no effect. `-$(MAKE) test` must be in the body.
+A: Check whether the Makefile says `report-run: test`. That prerequisite is wrong; §4.2 says why and what to write instead.
 
 **Q: I want to see on the PR what regressed, but why is no comment posted when CI is red?**
 
@@ -506,7 +509,7 @@ A: Look at the stderr of after_script in the GitLab runner log. If a tool is mis
 
 **Q: `lark-cli: command not found`?**
 
-A: You skipped the third step in §1.0. Run `npm install -g @larksuiteoapi/lark-cli`.
+A: You skipped the third step in §1.0. Run `npm install -g @larksuite/cli`.
 
 **Q: `lark-cli` reports `missing_scope` / `unauthorized`?**
 
@@ -518,11 +521,11 @@ A: The script was not copied into the project in §1.0. Copy `gen_report.py` to 
 
 **Q: The Bitable `+record-upsert` reports `field not found`, or creating a record fails?**
 
-A: `make report-init BITABLE_URL=...` only parses the URL and creates no fields. First add the 12 fields as `bitable-setup.md` describes (`用例ID` / `模块` / `功能点` / `优先级` / `测试层级` / `测试类型` / `前置条件` / `操作步骤` / `预期结果` / `状态` / `跟进人` / `信息流转`), then run init.
+A: `make report-init BITABLE_URL=...` only parses the URL and creates no fields. First add the 12 fields listed in §1.2, as `bitable-setup.md` describes, then run init.
 
 **Q: `make report-run` reports `基础设施失败` (infrastructure failure): N test suites produced no JUnit XML?**
 
-A: The XML path that `test_suites[].command` writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
+A: The XML path that the Makefile's `test` target writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
 
 **Q: Every test is reported as not linked to a TC?**
 
@@ -536,7 +539,7 @@ A: The mapping file could not be matched to the JUnit results. Check:
 
 **Q: What about a monorepo with several units?**
 
-A: One `.report-config.json`, one Bitable and one Feishu report per unit. The root Makefile delegates with `$(MAKE) -C <unit> ...`; do not merge the reports.
+A: One `.report-config.json`, one Bitable and one Feishu report per unit. See "Several units in one repository" in §1.4.
 
 **Q: Can a test go without a case ID?**
 
@@ -550,7 +553,7 @@ A: The worst result wins: `失败 > 阻塞 > 跳过 > 通过` (failed > blocked 
 
 **Q: Should a pytest `@skip` map to `阻塞` (blocked) or `跳过` (skipped)?**
 
-A: That depends on keywords in the reason. A reason containing `requires / needs / no driver / no device / service unavailable / platform / linux / windows / darwin / fixture not ready / environment / credential` → `阻塞` (caused by the environment); anything else → `跳过` (excluded by a person).
+A: That depends on keywords in the reason. A reason containing `requires / needs / no driver / no device / service unavailable / ci only / platform / linux / windows / darwin / fixture not ready / environment / credential` → `阻塞` (caused by the environment); anything else → `跳过` (excluded by a person).
 
 **Q: The number of cases keeps growing. Will the activity log field overflow?**
 A: By default the latest 100 entries are kept and older ones are dropped. To keep them all, set `TC_INFO_KEEP=0` (still limited by the maximum length of one Bitable field).

@@ -28,7 +28,7 @@ Project start → solution review (freeze the thresholds) → development (sever
 | Full traffic | — | — |
 | Retrospective | Benefits / bad cases / datasets / later improvements | — |
 
-The [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and the [checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) are authoritative for the full gates and veto items.
+The [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and the [checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) are authoritative for the full gates; the veto items are in [SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-一票否决项).
 
 ## By role
 
@@ -48,8 +48,6 @@ The [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and 
 | Who is it for, and which task gets better? | Users, scenario, entry point, target chain, launch scope |
 | Which business result improves, and what must not get worse? | Baseline of the business effect, guardrail metrics, observation period, data source, owner |
 | Why build, buy or iterate now? | For building it and for using a third party: ROI, effect, cost, delivery, risk and exit plan |
-
-For the full list of blocking items, the [veto items of the launch gate SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-一票否决项) and the [launch checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) decide.
 
 ## New capabilities and iterations differ
 
@@ -76,9 +74,7 @@ At the review, confirm every item on the [launch checklist](../skills/product-rd
 - **Can we loosen a threshold a little at the review?** No. If anyone changes a baseline, threshold, metric definition or stop rule on the spot at the review, the launch is vetoed. Make the change in the solution review and freeze it there. Record the reason, the affected scope and who approved it.
 - **We use a third-party large model / customer files / financial data / private user data?** You must have a security and compliance confirmation. Without one, the launch is vetoed.
 - **Which set can be the fixed benchmark?** A held-out set. Nobody has used it for training, fine-tuning, prompt tuning or threshold tuning, and nobody has kept making changes while looking at its results. Once a set has been touched, store it separately as a dev or training set and do not use it as the benchmark. See the [execution standard, §5 on managing evaluation sets](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md).
-- **What if people cannot review 100% of the high-risk cases?** Reduce the launch scope, or have product or compliance approve the residual risk and take responsibility for it. Never silently drop the review rate for high-risk cases to 0.
-
-The authoritative rules are the [veto items, SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-一票否决项) and the [checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md).
+- **What if people cannot review 100% of the high-risk cases?** Reduce the launch scope, or have product or compliance approve the residual risk and take responsibility for it. Never silently drop the review rate for high-risk cases to 0. The review rates come from [model and prompt evaluation](../skills/llm-inference-integration/references/model-prompt-evaluation.md).
 
 ## Keeping documents in sync
 

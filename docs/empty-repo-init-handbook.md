@@ -10,7 +10,7 @@ It does not replace [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.
 |---|---|
 | You are on day 1 of a new repository | [The flow at a glance](#the-flow-at-a-glance) → [Python](#python-repository-6-steps) or [Node](#node-repository-6-steps) |
 | You want to know which steps every stack needs | [Phase 0](#phase-0-common-setup-for-every-stack) |
-| You want to know why a skill is not listed | [Skills left out of the setup on purpose](#skills-left-out-of-the-setup-on-purpose) |
+| You want to know why a skill is not listed | [Skills you do not need on day 1](#skills-you-do-not-need-on-day-1) |
 | You want to know how a Vite project differs from plain Node | [The Vite variant](#the-vite-variant) |
 
 ---
@@ -64,7 +64,7 @@ After this phase, nobody edits main directly, every directory has an AGENTS.md, 
 
 | Step | Skill | When | Needed | How to call it |
 |---|---|---|---|---|
-| 0.1 | [`worktree-isolation`](../skills/worktree-isolation/SKILL.md) | As soon as the repository exists | **Required** | "Use worktree-isolation to create a feature branch worktree for this repository" |
+| 0.1 | [`worktree-isolation`](../skills/worktree-isolation/SKILL.md) | As soon as the repository exists and has a first commit (`git worktree add` fails without one) | **Required** | "Use worktree-isolation to create a feature branch worktree for this repository" |
 | 0.2 | [`agents-file-coverage-gate`](../skills/agents-file-coverage-gate/SKILL.md) | Once the worktree exists | **Required** | "Use agents-file-coverage-gate to set up AGENTS.md coverage in this repository" |
 | 0.3 | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | When the first real requirement arrives | **Required** | "Use product-rd-workflow to plan this new project: list the charter, the AC and the skill routing" |
 
@@ -105,7 +105,7 @@ When you finish, you have a FastAPI (or similar) backend that runs and has pytes
 "Only if it is really needed, use lark-wiki / lark-base to create the other Feishu resources I name"
 ```
 
-Follow [`bitable-setup`](../skills/test-artifact-management/references/bitable-setup.md) for the structure of the test case table and the write-back. Do not create a full set of general Feishu resources in advance.
+Follow [`bitable-setup`](../skills/test-artifact-management/references/bitable-setup.md) for the structure of the test case table and the write-back.
 
 ---
 
@@ -137,7 +137,7 @@ With TypeScript, also load [`typescript-dev`](../skills/typescript-dev/SKILL.md)
 | N3 | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | Decide test layers + browser/device automation | Test plan | **Required** |
 | N4 | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | Create `test/cases/`, set up or reuse the test case Base, connect `tc()` and the report/CI templates | Case Base, `test/cases/`, report configuration | **Required** (if you manage cases) |
 | N5 | `lark-wiki` / `lark-base` | Create other Wiki nodes or business tables only for a real need | The Feishu resources you asked for | Optional |
-| N6 | Manual setup | CI secrets, document app permission on the target Base, a dry run on your machine | — | Required if CI writes back |
+| N6 | Manual setup and a write canary | CI secrets, document app permission on the target Base, a read-only preflight, one authorized one-shot CI write-back | — | Required if CI writes back |
 
 ### Prompts (Node repository)
 
@@ -178,9 +178,9 @@ Vite is a build chain for Node, not a separate stack. Follow the Node flow and c
 
 ---
 
-## Skills left out of the setup on purpose
+## Skills you do not need on day 1
 
-| Skill | Why it is not part of the setup | When you will use it |
+| Skill | Why not yet | When you will use it |
 |---|---|---|
 | [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md) | No business code, so no bug to fix | The first real bug |
 | [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) | No concrete change, so no risk to tag | The first feature that carries risk |
@@ -198,11 +198,11 @@ Vite is a build chain for Node, not a separate stack. Follow the Node flow and c
 
 ## Check that each step is really done
 
-Every skill has commands to check itself. Run them one after another to verify the whole setup:
+Run these checks one after another to verify the whole setup. `$CS` is the root of a ccl-skills checkout:
 
 ```bash
 # Phase 0
-bash skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh --repo .
+bash "$CS"/skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh --repo . --enforce  # counts tracked and staged files only
 git worktree list | head      # should show a worktree that is not main
 
 # Phase 1 (Python example)

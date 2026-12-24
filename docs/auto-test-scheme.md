@@ -93,7 +93,7 @@ JUnit XML + test/results/tc-map.jsonl
 ## Helper libraries for 4 stacks
 
 > One helper library per stack. The APIs look different but do the same thing: write the case ID to the mapping file **when the test is registered**.<br>
-> It has to be registration, not run time, so that a skipped test keeps its case too.
+> The ID has to be recorded before the test can be skipped, so that a skipped test keeps its case too. In Python, TypeScript and Dart that means at registration. In Go it means `tc.Mark` on the first line, before `t.Skip`.
 
 | Stack | API | When it registers | Records a skip |
 | --- | --- | --- | --- |
@@ -152,4 +152,4 @@ Details: `test-artifact-management/references/tc-marker-conventions.md`.
 
 - **Daily use**: see the [automated testing manual](auto-test-manual.md)
 - **Template source (for reference; copy it into your project)**: `skills/test-artifact-management/` in the ccl-skills repository: `SKILL.md` (the full rules), `references/tc-marker-conventions.md` (connecting the helper library), `references/ci_templates/gitlab-ci.yml` (GitLab CI example)
-- In a real project, **copy every script and helper library into the repository** (`test/scripts/` and `test/tc.{py,go,ts,dart}` recommended); CI depends on no global path
+- In a real project, **copy every script and helper library into the repository** (`test/scripts/` and `test/tc.{py,ts,dart}` recommended; for Go, `internal/testkit/tc/tc.go`); CI depends on no global path
