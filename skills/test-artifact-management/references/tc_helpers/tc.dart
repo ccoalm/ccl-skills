@@ -3,15 +3,20 @@
 /// Dart's `test()` runs the body inside a callback and does not expose the
 /// currently-running test name to the body. We solve this by wrapping
 /// `test()` and `testWidgets()` so the TC IDs are recorded at registration
-/// time (keyed by the test description).
+/// time (keyed by the test file and the full name of the test).
+///
+/// Use `tcGroup` (not plain `group`), so that the helper knows the full name of
+/// a test, for example "Auth login success".
 ///
 /// Usage (pure Dart / dart test):
 /// ```dart
 /// import 'tc.dart';
 ///
 /// void main() {
-///   tcTest(['TC-SY-001'], 'login success', () {
-///     // ... assertions
+///   tcGroup('Auth', () {
+///     tcTest(['TC-SY-001'], 'login success', () {
+///       // ... assertions
+///     });
 ///   });
 /// }
 /// ```
@@ -52,47 +57,63 @@ String _sidecarPath() {
   }
 }
 
-/// Parse StackTrace.current to find the caller test file path.
-/// Returns empty string when not derivable.
-String _callerTestFile() {
-  final lines = StackTrace.current.toString().split('\n');
-  final cwd = Directory.current.path + Platform.pathSeparator;
-  for (final raw in lines) {
-    final line = raw.trim();
-    // Skip own frames + dart sdk + package frames
-    if (line.contains('tc.dart:') ||
-        line.contains('tcTest ') ||
-        line.contains('_record ') ||
-        line.contains('_callerTestFile') ||
-        line.contains('(dart:') ||      // SDK frames: "(dart:async/..."
-        line.contains('(package:')) continue; // package frames
-    // Match "<...> (FILE:line:col)" or "<...> FILE:line:col"
-    final m = RegExp(r'(?:[(\s]|^)(?:file:\/\/)?([^():\s]+_test\.dart):\d+:\d+\)?').firstMatch(line);
-    if (m != null) {
-      var f = m.group(1)!;
-      if (f.startsWith(cwd)) f = f.substring(cwd.length);
-      return f;
-    }
-  }
-  return '';
-}
+/// The names of the groups around the test that is being registered.
+final _groups = <String>[];
 
+/// Writes the link of the test that has this description in the current groups.
 void _record(String description, List<String> ids) {
   if (ids.isEmpty) return;
   final strict = const ['1', 'true', 'yes']
       .contains((Platform.environment['TC_SIDECAR_STRICT'] ?? '').toLowerCase());
+  // Only the stack trace tells which test file this is. It has a URI, in which
+  // a blank is %20.
+  final uri = RegExp(r'file:\S+_test\.dart(?=:\d)').firstMatch('${StackTrace.current}');
+  if (uri == null) {
+    final message = '$ids is not linked to "$description": it is not in a file *_test.dart';
+    if (strict) throw StateError(message);
+    stderr.writeln(message);
+    return;
+  }
+  final root = Directory.current.path;
+  var file = Uri.parse(uri[0]!).toFilePath();
+  if (file.startsWith(root + Platform.pathSeparator)) file = file.substring(root.length + 1);
+  final test = '$file::${[..._groups, description].join(' ')}';
+  final line = jsonEncode({'test': test, 'root': root, 'tc_ids': ids});
   try {
-    final file = File(_sidecarPath());
-    file.parent.createSync(recursive: true);
-    final f = _callerTestFile();
-    final testKey = f.isNotEmpty ? '$f::$description' : description;
-    final line = jsonEncode({'test': testKey, 'tc_ids': ids});
-    file.writeAsStringSync('$line\n',
-        mode: FileMode.append, flush: true);
+    final sidecar = File(_sidecarPath());
+    sidecar.parent.createSync(recursive: true);
+    // Test files run at the same time. With `FileMode.append`, one overwrites
+    // the lines of another. With `>>` of the shell, each line stays whole.
+    final append = Process.runSync('sh',
+        ['-c', r'printf "%s\n" "$1" >> "$2"', 'sh', line, sidecar.path]);
+    if (append.exitCode != 0) {
+      throw FileSystemException('${append.stderr}', sidecar.path);
+    }
   } catch (e) {
     if (strict) rethrow;
     // best-effort fallback (default)
   }
+}
+
+/// junitreport writes a skipped test without a reason as passed, and its case
+/// would count as passed too.
+dynamic _withReason(dynamic skip) => skip == true ? 'no reason given' : skip;
+
+/// Wrapper around `group()` that keeps its name for the tests in it.
+void tcGroup(
+  String description,
+  void Function() body, {
+  dynamic skip,
+  int? retry,
+}) {
+  group(description, () {
+    _groups.add(description);
+    try {
+      return body();
+    } finally {
+      _groups.removeLast();
+    }
+  }, skip: _withReason(skip), retry: retry);
 }
 
 /// Wrapper around `test()` that links the test to one or more TC IDs.
@@ -109,17 +130,15 @@ void tcTest(
   _record(description, tcIds);
   test(description, body,
       timeout: timeout,
-      skip: skip,
+      skip: _withReason(skip),
       tags: tags,
       onPlatform: onPlatform,
       retry: retry);
 }
 
-/// Flutter-only wrapper around `testWidgets`. Importable lazily; if the host
-/// project does not depend on flutter_test, comment this out or move to a
-/// separate file `tc_widgets.dart`.
-//
-// import 'package:flutter_test/flutter_test.dart';
+/// Flutter-only wrapper around `testWidgets`. In a Flutter project, remove the
+/// `//` below, and at the top import `package:flutter_test/flutter_test.dart`
+/// instead of `package:test/test.dart`.
 //
 // void tcTestWidgets(
 //   List<String> tcIds,
@@ -132,9 +151,13 @@ void tcTest(
 //   TestVariant<Object?> variant = const DefaultTestVariant(),
 //   dynamic tags,
 // }) {
-//   _record(description, tcIds);
+//   // `testWidgets` does not take a reason for `skip`, `test` does.
+//   if (skip == true) return tcTest(tcIds, description, () {}, skip: true, tags: tags);
+//   for (final value in variant.values) {
+//     final name = variant.describeValue(value);
+//     _record(name.isEmpty ? description : '$description (variant: $name)', tcIds);
+//   }
 //   testWidgets(description, body,
-//       skip: skip,
 //       timeout: timeout,
 //       semanticsEnabled: semanticsEnabled,
 //       variant: variant,
