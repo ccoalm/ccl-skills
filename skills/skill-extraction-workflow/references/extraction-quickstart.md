@@ -223,7 +223,7 @@ If in doubt, the charter step is cheap (20-30 min); doing it for borderline work
 - Decide whether the fix belongs in the target skill, this extraction workflow, a sibling skill, validation tooling, or only the final response.
 - If the user has corrected the same failure class more than once, use `references/source-to-skill-extraction.md#repeated-correction-escalation` before resuming extraction.
 - Do not start or resume extraction until the prevention rule or explicit non-skill reason is recorded, even when the correction arrives in a later request.
-- If the correction reveals that no automatic trigger existed, add the trigger before continuing the target extraction. A process fix that still depends on the user remembering to ask for沉淀 has not fixed the workflow.
+- If the correction reveals that no automatic trigger existed, add the trigger before continuing the target extraction. A process fix that still depends on the user remembering to ask for 沉淀 (an extraction) has not fixed the workflow.
 - Skill name or existing skill to update.
 - Target-output map: every possibly affected skill/reference/workflow, why it is in scope, what kind of lesson it owns, and whether it is expected to be updated, unchanged, routed, or pending.
 - The map must include every plausible owner per affected lifecycle stage, including sibling skills in the same stage. If no skill owns a stage, write the no-output reason; do not silently omit the stage.

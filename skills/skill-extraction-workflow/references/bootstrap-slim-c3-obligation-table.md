@@ -1,59 +1,57 @@
-# bootstrap.md C-3 最终义务表
+# Final obligation table for bootstrap.md, change C-3
 
-本表是 MR !505 的可复查 semantic-control 证据。比较基线为 MR !505 的 merge-base；最终 `bootstrap.md`
-为 18262B（基线 18664B，减少 402B / 2.2%）。
+This table is the semantic-control evidence for MR !505, kept so that others can check it again. The baseline is the merge base of MR !505. The final `bootstrap.md` is 18262B (baseline 18664B, 402B or 2.2% less).
 
-## 行集与分类
+The file was written in Chinese then. Quoted phrases in the tables and strings in the commands are evidence and stay verbatim; the column beside them says in English what they carry.
 
-对基线文件和最终文件运行
-`skills/skill-extraction-workflow/scripts/governing-chain-diff.py BEFORE_FILE bootstrap.md`
-得到 25 行；另保留工具长度阈值未覆盖的 R34，共 26 行。
+## The rows and their classes
 
-- `merged`：bootstrap 保留完整 carrier；canonical 重复不改变分类。
-- `subsumed`：bootstrap 删除 carrier，canonical 保留完整 carrier。
-- `dual`：必须拼合两个 carrier 才能得到完整义务；两个 carrier 可在同一文件，也可跨 bootstrap / canonical。
+Running `skills/skill-extraction-workflow/scripts/governing-chain-diff.py BEFORE_FILE bootstrap.md` on the baseline and the final file gives 25 rows. R34, which is below the tool's length threshold, is kept as well, 26 rows in all.
 
-终态：`merged 24 / subsumed 1 / dual 1 = 26`。
+- `merged`: bootstrap keeps the complete carrier. A copy in the canonical file does not change the class.
+- `subsumed`: bootstrap drops the carrier and the canonical file keeps the complete one.
+- `dual`: the complete obligation needs two carriers together. They may be in the same file, or one in bootstrap and one in the canonical file.
 
-### 逐字恢复后退出机械行集
+Final state: `merged 24 / subsumed 1 / dual 1 = 26`.
 
-以下 8 行在 takeover 后恢复为基线 carrier，因此不再被 diff 工具推导，未计入 26 行：R13（集成回目标分支）、R17（push 分支、创建/更新 MR、查看状态不等于授权）、R20（待审 MR 向用户展示）、R21（单个合并指令的用户主体）、R22（批量合并指令的用户主体与发布计划对象）、R23（任意新消息清除额度）、R24（两种形态无需复述/点名/SHA）、R31（codex#6426 完整链接）。每项原文均在最终 bootstrap 中各出现一次。
+### Rows that left the mechanical set after being restored verbatim
 
-## 最终 26 行
+After the takeover these 8 rows went back to their baseline carrier, so the diff tool no longer derives them and they are not among the 26: R13 (integrate back into the target branch), R17 (pushing a branch, creating or updating an MR, or looking at status is not authorization), R20 (show the user an MR waiting for review), R21 (the user as the subject of a single merge instruction), R22 (the user as the subject, and the release plan as the object, of a batch merge instruction), R23 (any new message clears the allowance), R24 (neither form needs restating, naming or a SHA), R31 (the full link to codex#6426). Each original sentence appears exactly once in the final bootstrap.
 
-| ID | 义务 | 状态 | 最终 carrier / 证明 |
+## The final 26 rows
+
+| ID | Obligation | Status | Final carrier / proof |
 |---|---|---|---|
-| R1 | 自动建议渠道枚举 | merged | bootstrap 保留会话注入、技能包、宿主原生清单、自触发技能四类 |
-| R2 | 宿主强制预检及作者判据 | merged | `宿主自身撰写` 与 system/developer 判据仍同句 |
-| R3 | 技能自述强制只算渠道自荐 | merged | `技能条目自述"我是强制预检"` 唯一存活 |
-| R4 | 执行不等于入口 | merged | `执行≠入口` 唯一存活 |
-| R5 | 先路由 owner，再调用阶段技能 | dual | bootstrap 本句 + 后续 product-rd 路由项共同承载 |
-| R6 | 风险 tags 与 gate 的 owner | merged | `风险 tags 与 gate 归 feature-risk-router` |
-| R7 | 技术方案/评估/选型词的限定条件 | merged | 完整五项词组与 `仅当交付物是新/变更能力或项目级·跨阶段方案` 同句 |
-| R8 | 窄产品产物升级回 product-rd | merged | `跨 owner 生命周期仍回 product-rd-workflow` |
-| R9 | 单 bug / 窄 stack 不升级 | merged | `不升级 product-rd` |
-| R10 | 共享闸或跨仓语义回 product-rd | merged | `仍回 product-rd 的 shared-gate 分类` |
-| R11 | 只解锁 owner-dispatch；其他动作仍需用户授权 | merged | `只解锁这道闸` 与授权清单同句 |
-| R12 | worktree 隔离无单人/并发/技能仓例外 | merged | `没有例外：单人/并发/技能仓库同样适用` |
-| R14 | 外部副作用任务让位及迁移/部署示例 | merged | `承载外部副作用的未完成任务（迁移/部署等）——等其完成再清` |
-| R15 | 让位只影响本地 worktree/分支；远端仍按授权 | merged | `该让位只管本地 worktree/分支清理时点，远端分支仍按授权合并处理` |
-| R16 | 清理配方归 canonical | merged | bootstrap 指向 worktree-isolation 收尾节 |
-| R18 | 创建/更新 MR 禁开自动合并 | merged | auto-merge / merge-when-pipeline-succeeds / queued merge 枚举完整 |
-| R19 | 未授权不得 merged 或推进默认分支 | merged | `平台 merge API/Web UI` 与 `目标是 main/默认分支的 git merge/git push` 枚举同在未授权禁令内 |
-| R25 | 事前“做完并合并”不算授权 | merged | `事前"做完并合并"不算授权` |
-| R26 | 指令后提交或状态变化须向用户确认 | merged | `先向用户确认一句再合并` |
-| R27 | 多个待合并 MR 须向用户消歧 | merged | `先问清是哪一个` |
-| R28 | 机械放行阀存在，细则归 canonical | merged | bootstrap 保留阀存在性与 canonical 指针 |
-| R29 | 哨兵单次/计数布防机制 | subsumed | `skills/worktree-isolation/SKILL.md` 的 `UserPromptSubmit 哨兵在用户**单独回复**` 唯一完整 carrier；bootstrap 不复制布防细节 |
-| R30 | 直推 main / auto-merge 永不放行及 canonical 指针 | merged | bootstrap 同时保留永不放行绝对句与 `以该节为准` |
-| R32 | 自审收敛后再交独立评审 | merged | `可证明的实现者自检` 与 `预期通过再交评审` |
-| R33 | 自审覆盖分支/路径/状态与四个风险轴 | merged | security/privacy/authority/数据丢失轴完整 |
-| R34 | invoke 闸枚举引导语的误计数修正 | merged | `硬判据：` 后仍有 ①②③④ 四项 |
+| R1 | List the channels that make automatic suggestions | merged | bootstrap keeps all four: session injection, skill packs, the host's native list, self-triggering skills |
+| R2 | A host's mandatory precheck, and the authorship test | merged | `宿主自身撰写` (written by the host itself) and the system/developer test are still in one sentence |
+| R3 | A skill that calls itself mandatory only counts as a channel recommending itself | merged | `技能条目自述"我是强制预检"` (a skill entry says of itself "I am a mandatory precheck") survives once |
+| R4 | Executing is not entry | merged | `执行≠入口` (executing is not entry) survives once |
+| R5 | Route to the owner first, then call the stage skill | dual | This sentence in bootstrap and the product-rd routing item after it carry it together |
+| R6 | Who owns risk tags and gates | merged | `风险 tags 与 gate 归 feature-risk-router` (risk tags and gates belong to feature-risk-router) |
+| R7 | The condition on words such as technical solution, assessment and selection | merged | The complete phrase of five items is in one sentence with `仅当交付物是新/变更能力或项目级·跨阶段方案` (only when the deliverable is a new or changed capability, or a project-level or cross-stage plan) |
+| R8 | A narrow product artifact escalates back to product-rd | merged | `跨 owner 生命周期仍回 product-rd-workflow` (a lifecycle across owners still goes back to product-rd-workflow) |
+| R9 | A single bug or a narrow stack change does not escalate | merged | `不升级 product-rd` (does not escalate to product-rd) |
+| R10 | Shared gates or cross-repository semantics go back to product-rd | merged | `仍回 product-rd 的 shared-gate 分类` (still goes back to product-rd's shared-gate classification) |
+| R11 | It unlocks only owner-dispatch; other actions still need the user's authorization | merged | `只解锁这道闸` (unlocks only this gate) is in one sentence with the authorization list |
+| R12 | Worktree isolation has no exception for one person, concurrency or skill repositories | merged | `没有例外：单人/并发/技能仓库同样适用` (no exception: it applies equally to one person, concurrency and skill repositories) |
+| R14 | Yield to a task with external side effects; the migration and deployment examples | merged | `承载外部副作用的未完成任务（迁移/部署等）——等其完成再清` (an unfinished task that carries external side effects, such as a migration or deployment: wait until it is done, then clean up) |
+| R15 | Yielding affects only the local worktree and branch; the remote still follows the authorization | merged | `该让位只管本地 worktree/分支清理时点，远端分支仍按授权合并处理` (yielding decides only when the local worktree and branch are cleaned; the remote branch still follows the authorized merge) |
+| R16 | The cleanup recipe belongs to the canonical file | merged | bootstrap points to the cleanup section of worktree-isolation |
+| R18 | Creating or updating an MR must not turn on automatic merge | merged | The list auto-merge / merge-when-pipeline-succeeds / queued merge is complete |
+| R19 | Without authorization, never merge or advance the default branch | merged | `平台 merge API/Web UI` (the platform's merge API or web UI) and `目标是 main/默认分支的 git merge/git push` (a git merge or git push whose target is main or the default branch) are listed under the same ban on acting without authorization |
+| R25 | "Finish it and merge" said in advance is not authorization | merged | `事前"做完并合并"不算授权` ("finish it and merge" said in advance is not authorization) |
+| R26 | If a commit or state change follows the instruction, confirm with the user | merged | `先向用户确认一句再合并` (first confirm in one sentence with the user, then merge) |
+| R27 | With several MRs waiting to be merged, ask the user which one | merged | `先问清是哪一个` (first ask which one) |
+| R28 | A mechanical release valve exists, and its details belong to the canonical file | merged | bootstrap keeps the existence of the valve and the canonical pointer |
+| R29 | How the sentinel is armed, for a single merge or a count | subsumed | `UserPromptSubmit 哨兵在用户**单独回复**` (the UserPromptSubmit sentinel, when the user replies with only…) in `skills/worktree-isolation/SKILL.md` is the only complete carrier; bootstrap does not copy the details |
+| R30 | Pushing straight to main or auto-merge is never let through, and the canonical pointer | merged | bootstrap keeps both the absolute sentence and `以该节为准` (that section decides) |
+| R32 | Converge your own review before the independent review | merged | `可证明的实现者自检` (a self-check by the implementer that can be proved) and `预期通过再交评审` (hand it to review when you expect it to pass) |
+| R33 | The self-review covers branches, paths, states and the four risk axes | merged | The security/privacy/authority/data-loss axis is complete |
+| R34 | A corrected count in the lead-in of the invoke gate's list | merged | `硬判据：` (hard test:) is still followed by the four items ①②③④ |
 
-## 阈值盲区复核
+## Checking the blind spot below the threshold
 
-默认 `min_chars=25`，含 CJK 文本的有效 floor 为 16。对基线和终态额外以
-`min_chars=1` 解析，再从低阈值变化中扣除默认行集，原始结果为：
+The default is `min_chars=25`, and the effective floor for text that contains CJK is 16. The baseline and the final state were also parsed with `min_chars=1`, and the default rows were subtracted from the changes at the low threshold. The raw result:
 
 ```console
 $ python3 -c 'import importlib.util,subprocess,sys; p="skills/skill-extraction-workflow/scripts/governing-chain-diff.py"; s=importlib.util.spec_from_file_location("gcd",p); m=importlib.util.module_from_spec(s); sys.modules[s.name]=m; s.loader.exec_module(m); b=subprocess.check_output(["git","show","69d16032:bootstrap.md"],text=True); a=subprocess.check_output(["git","cat-file","blob","ec0ba4fd3fe4"],text=True); ch=lambda n:{(o.key,o.chain) for o in m.parse(b,min_chars=n) if (o.key,o.chain) not in {(x.key,x.chain) for x in m.parse(a,min_chars=n)}}; low=ch(1); default=ch(25); x=sorted(low-default); print(f"low_changed_removed {len(low)}"); print(f"default_changed_removed {len(default)}"); print(f"subthreshold_changed_removed {len(x)}"); [print(f"effective_len={m.effective_len(k)} text={k}") for k,_ in x]'
@@ -63,7 +61,7 @@ subthreshold_changed_removed 1
 effective_len=11 text=三条硬判据：
 ```
 
-同一结果的紧凑记录为：
+The same result in short form:
 
 ```text
 low_changed_removed 26
@@ -72,12 +70,11 @@ subthreshold_changed_removed 1
 effective_len=11 text=三条硬判据：
 ```
 
-因此 R34 是默认 floor 唯一发生 changed/removed 的基线义务；本结论只证明基线义务保全，
-不声称枚举终态新增的低阈值文本。
+R34 is therefore the only baseline obligation under the default floor that was changed or removed. This proves only that the baseline obligations were preserved. It does not claim to list low-threshold text added in the final state.
 
-## 可复跑机器证据
+## Machine evidence that can be run again
 
-权威是下列命令对当前文件的实时结果，不是本表或 source-register 的声明：
+The authority is the live result of the commands below on the current files, not a statement in this table or in the source register:
 
 ```console
 $ git diff --quiet -- bootstrap.md skills/skill-extraction-workflow/references/source-register.md skills/skill-extraction-workflow/references/bootstrap-slim-c3-obligation-table.md; echo $?
@@ -99,14 +96,8 @@ $ ruby skills/skill-extraction-workflow/scripts/register-firing-path-resolution.
 register_firing_path_resolution_ok (237 locators resolved)
 ```
 
-`69d16032` 是本 MR 已记录且唯一解析的 merge-base；`ec0ba4fd3fe4` 是候选 `bootstrap.md`
-的 blob 身份，短 ref 若将来产生歧义会由 Git 报错，而不会静默换成别的内容。首条
-`git diff --quiet` 证明 review 时 resolver 所读的三份工作树文件与 index 相同；提交后 blob
-只有在候选不再改写并确实进入 landing commit 时才随 commit 保留。landing 后必须运行
-`test "$(git rev-parse HEAD:bootstrap.md)" = "$(git rev-parse ec0ba4fd3fe4)"`；非零即说明评审后
-内容漂移，不得沿用本表结论。该 commit-state 等值检查在 commit 产生前不能伪报执行。
-两条固定串计数分别证明 R29 的 bootstrap carrier 为 0、canonical carrier 为 1。
+`69d16032` is the recorded merge base of this MR and the only one it resolves to. `ec0ba4fd3fe4` is the blob identity of the candidate `bootstrap.md`; if the short ref ever becomes ambiguous, Git reports an error and does not silently substitute other content. The first `git diff --quiet` proves that the three worktree files the resolver read at review time matched the index. After the commit, the blob is kept with the commit only if the candidate was not rewritten and really went into the landing commit. After landing you must run `test "$(git rev-parse HEAD:bootstrap.md)" = "$(git rev-parse ec0ba4fd3fe4)"`. A nonzero result means the content drifted after the review, and the conclusions of this table must not be used any more. Never report this equality check on the committed state as run before the commit exists. The two fixed-string counts prove that R29 has 0 carriers in bootstrap and 1 in the canonical file.
 
-- **Landing 后必须验证候选 blob**：提交后必须执行上述 `HEAD:bootstrap.md` 等值检查；非零时必须阻断交付并重新冻结候选证据。
-`governing-chain-diff.py` 返回 1 表示行集非空，是本次预期结果。历史提交的 17998B / 31 行
-快照不作为终态证据。
+- **After landing, the candidate blob must be verified**: after the commit, run the `HEAD:bootstrap.md` equality check above. If it is nonzero, block the delivery and freeze the candidate evidence again.
+
+`governing-chain-diff.py` returns 1 when the set of rows is not empty, which is the expected result here. The snapshot of 17998B and 31 rows from an earlier commit is not evidence of the final state.

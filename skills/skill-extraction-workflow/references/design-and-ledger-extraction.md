@@ -90,7 +90,7 @@ Use this method when extracting from Figma into reusable skills:
    - Each row needs file name, file key, source status, inclusion decision, minimum read depth, actual read depth, extracted mechanisms, discarded domain details, and target skill/reference.
 2. Classify file and page status before extracting rules.
    - Current/formal files are primary evidence.
-   - `补充` and `探索` are not automatic exclusions; inspect them and compare against stronger current sources.
+   - Pages named `补充` (supplement) or `探索` (exploration) are not automatic exclusions; inspect them and compare against stronger current sources.
    - Deprecated, copied, old, archive, wrong-version, and explicitly discarded pages are excluded or weak support only unless they reveal a reusable negative pattern.
    - Component libraries and icon libraries provide component capability and handoff practice, not product IA.
 3. Read in layers.

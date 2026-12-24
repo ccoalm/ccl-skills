@@ -90,7 +90,7 @@ A `RED-baseline` row is only as good as the measurement behind it. The failure m
 | Base ref drift | The comparison resolved against a stale local ref, so the packet carried the upstream's newer fixes *reversed* and the reviewer raised findings against code that was already correct | Resolve the base at read time and prove it is current before comparing. A finding pointing at a file outside your own diff should trigger a base check **before you act on it either way** — do not rank the two: it is equally often a real completeness defect (an untouched consumer the changed contract broke), so verify the base rather than dismissing the finding |
 | Attribution with no base run | A red was reported as this change's regression; the identical failure reproduced on the unmodified base and was a pre-existing environment condition | Reproduce a failure on the unmodified base before attributing it to the change — "also red on base" is a result to record, not a step to skip (`product-rd-workflow/references/refactoring-discipline.md` owns the green-baseline-first form) |
 | Ceiling | The unchanged arm already passed 9/10, so no improvement was detectable | The arm you expect to fail must be *able* to fail; verify before comparing |
-| Vocabulary inheritance | Regex written after the new text; the old arm said the same thing in other words and scored 0 (`剥离` vs a regex for `剥掉`) | Grade the **obligation**, paraphrase-tolerant, by a grader blind to which arm produced the answer |
+| Vocabulary inheritance | Regex written after the new text; the old arm said the same thing in other words and scored 0 (`剥离` vs a regex for `剥掉`, two Chinese words for "strip off") | Grade the **obligation**, paraphrase-tolerant, by a grader blind to which arm produced the answer |
 | Tautology by construction | A "marker must be uniquely carried by this line" rule forced markers that only that line's vocabulary could satisfy — removing the line trivially removed the word | A validity constraint built for one polarity becomes a bias generator in the other: uniqueness is required of the **control**, never of the candidate (other carriers are the redundancy evidence, not an artifact) |
 | Underpowered null | n=3 nulls recorded as findings; one flipped to a large effect at n=10 | Nulls need power and replication; large separations survive small n, nulls do not |
 | Cross-run drift | Identical inputs, same n, unchanged arm scored 2/10 and 6/10 in two runs | Replicate; report the spread, never a point estimate |
@@ -126,59 +126,59 @@ Referenced from `SKILL.md`'s "The mechanism underneath" rule. This section holds
 
 **How to use them.** Vendor guidance and benchmarks are **hypotheses with good provenance** — they tell you what to test on your own corpus, they do not substitute for testing it. Citing them as settled is the same error as landing an unverified claim; so is overruling one with an underpowered probe.
 
-## 继承的约定读法：失败形态
+## An inherited reading of a convention: how it fails
 
-一道建立在**继承来的错误读法**之上的闸——把 `AGENTS.md` 读成存在「根索引」要求（实际并不存在）——在多轮 dual-track 里以不断打补丁的方式存活，直到用户问「参考网上优秀实践了么」，一手源（nearest-file-wins）才证伪了整个前提。
+A gate was built on **a wrong reading that someone had inherited**: that `AGENTS.md` requires a "root index". No such requirement exists. The gate survived round after round of dual-track review by being patched, until the user asked whether anyone had looked at good practice on the web. Only then did the primary source (the nearest file wins) disprove the whole premise.
 
-教训：前一个 agent 或前一次提交对某个具名约定的读法是 **hypothesis-grade**；在其之上 fix-forward 会把原始错误一并传播。
+The lesson: an earlier agent's or commit's reading of a named convention is **hypothesis-grade**. Fixing forward on top of it carries the original error along.
 
-### 同类的最高频实例：CLI flag 靠记忆不靠读
+### The most frequent case of this kind: CLI flags used from memory instead of read
 
-上面那条讲的是**继承自别人**的读法；本节讲**继承自自己记忆**的读法，两者同根——载体都是一个本仓不拥有的外部契约。
+The section above is about a reading **inherited from someone else**; this one is about a reading **inherited from your own memory**. The root is the same: both carry an external contract that this repository does not own.
 
-`SKILL.md` 已有的规则要求用 live tool（`--help` 或等价物）核验 flag 的存在与语义，但只写在**把 CLI 命令写进 reference 时**这一个作用域。真正复发的地方是**调用**时：一份跨上百个会话的失败记录语料里，「flag 靠猜不靠读」是最重复的机械失败类之一——同一个 `glab mr list --state` 在**八个互相独立的会话**里各失败一次，横跨数月；每次修法都相同（读 help、换 flag），每次都只修好了当次那一条实例，所以类原样返回。同族还有 `--jq`（3 次）、`--output`、`--pipeline-id`、`--branch`、`--old-text`、`--allow-scripts`。
+A rule in `SKILL.md` already requires checking with the live tool (`--help` or the equivalent) that a flag exists and what it means, but only in one scope: **when you write a CLI command into a reference**. The failure really recurs when a command is **run**. In a corpus of failure records from more than a hundred sessions, guessing a flag instead of reading it is one of the most repeated mechanical failures. The same `glab mr list --state` failed once in each of **eight independent sessions**, spread over months. The fix was the same every time (read the help, change the flag), and every time it repaired only that instance, so the class came back unchanged. The same family includes `--jq` (3 times), `--output`, `--pipeline-id`, `--branch`, `--old-text` and `--allow-scripts`.
 
-八次复发说明 prose 不收敛，所以落点是机械的：`hooks/remind-unverified-cli-flag.sh`（PreToolUse，仅提示不阻断），对 flag 词表跨版本发散的工具，按 (会话, 工具) 各提示一次；它**刻意不解析命令串**——合法 shell 写法的集合是开放的，早期的解析版本几乎每轮独立评审都被找出一种误处理的合法写法。
+Eight recurrences show that prose does not converge, so the control is mechanical: `hooks/remind-unverified-cli-flag.sh` (PreToolUse, a reminder that never blocks). For tools whose flag vocabulary diverges between versions, it reminds once per (session, tool). It **deliberately does not parse the command string**: the set of legal shell spellings is open-ended, and in almost every independent review the earlier parsing version turned out to mishandle another legal one.
 
-**谓词选择是这条里唯一承重的设计决定**：hook 认的是**工具身份**，不是「已知坏 flag」的清单。flag 清单是上游项目拥有的词表，上游每发一版就把控制打回原形——这正是本文件上一节所述「控制建立在自己不拥有的东西上」的形态，也是这个类跨多次落地反复回来的原因。工具名集合缓慢、有限、可由本仓拥有；flag 集合不是。代价是明写的：未列入的工具是**不触发**，这是刻意接受的残留，扩列表的判据是该工具已积累出记录在案的 flag 失败。
+**The choice of predicate is the only load-bearing design decision here.** The hook recognizes the **identity of the tool**, not a list of flags known to be bad. A flag list is a vocabulary that the upstream project owns, and every upstream release would undo the control. That is a control built on something it does not own, as the previous section describes, and it is why this class came back after several landings. The set of tool names is small, changes slowly, and can be owned by this repository; the set of flags cannot. The cost is stated openly: a tool that is not listed **does not trigger the hook**. That is an accepted residual, and the test for extending the list is that the tool has accumulated recorded flag failures.
 
 ### Cross-landing recurrence: the reviewer-isolation instance and the decision record (relocated from `SKILL.md`)
 
 The same predicate-ownership rule has an English-side worked instance and a required record. When a failure class returns in production after a previous landing already "fixed" it, and each prior fix registered the newly-seen value, name, or version on the same predicate rather than changing what the check is predicated on, the second occurrence is already the design signal: re-express the predicate over an **invariant the control owns** (shape, arity, type, or the verified property the check really needs), or accept the maintenance and say so. Either way the landing records a `keep / delete / narrow / replace` decision, **the invariant that took the vocabulary's place**, and **the residual risk accepted by the looser predicate**. Failure shape: a reviewer-isolation gate pinned to an upstream CLI's init field names and enum values took every reviewer lane down on three separate upstream releases; the first two landings each registered the new vocabulary — which guaranteed the third — until the predicate moved to shape.
 
-可执行形态：
+What to do:
 
-- 给列表内的外部 CLI 传长 flag 之前，**必须先在本机读过该 CLI 的 help 输出**；未读过就用，属于把记忆当一手源。
-- 一条命令因无法识别的 flag 失败时，**不得**先改用法之外的东西——先怀疑该 flag 在本机这个版本不受支持。语料里多次出现「以为是用法错、其实是这版没这个 flag」。
+- Before you pass a long flag to an external CLI on the list, **you must first have read that CLI's help output on this machine**. Using the flag without reading it treats memory as a primary source.
+- When a command fails because of an unrecognized flag, you **must not** start by changing something other than the usage. First suspect that this version on this machine does not support the flag. The corpus shows many cases of "I thought I was using it wrongly" where this version simply had no such flag.
 
-### 记录半边：把外部契约钉进控制时，同时钉住它的时效
+### The recording half: when you pin an external contract into a control, pin how long it holds
 
-上两节讲**读法**（读一手源、把谓词挂在自己拥有的东西上）；这一节讲**记录**。一旦本仓的某个控制**编码了**对外部契约的一次读取——闸强制它、脚本依赖它、recipe 假设它——控制自身必须带三样东西，且写在控制旁边，不是写在 commit message 或某轮私档里：
+The two sections above are about **reading** (read the primary source; attach the predicate to something you own). This one is about **recording**. Once a control in this repository has **encoded** a reading of an external contract (a gate enforces it, a script depends on it, a recipe assumes it), the control itself must carry three things, written next to the control and not in a commit message or a round's private archive:
 
-- **出处到条款级**：读的是哪一份一手源的哪一节，不是「按官方文档」。
-- **核验时点与被核对象的版本**：哪天核的、对着工具/宿主的哪个版本或哪个 pin 核的。
-- **失效条件**：必须写明什么变化会使这条结论不再成立（pin 的大版本被抬、宿主换了解析链、上游把该字段改成会读的）。
+- **The source, down to the clause**: which section of which primary source was read, not "per the official documentation".
+- **When it was verified, and against which version**: the date, and the version or pin of the tool or host.
+- **What invalidates it**: you must write down which change would make the conclusion no longer hold (the major version of the pin is raised, the host changes its resolution chain, upstream starts reading that field).
 
-缺这三样，下一个读到该控制的 agent 分不清它是**经过判断的决定**还是**没人敢动的化石**，唯一的复核方式是把整轮外部调研重做一遍——这正是「继承来的读法」能一路存活的原因：不是没人想核，是核一次的代价被隐藏了。三样都在时，复核退化成一次针对性的对照。
+Without these three, the next agent that reads the control cannot tell whether it is **a decision someone reasoned about** or **a fossil nobody dares to touch**, and the only way to check is to redo the whole external research. That is how an inherited reading stays alive: people do want to check it, but the cost of one check is hidden. With all three, a check shrinks to one targeted comparison.
 
 - A control whose annotation lacks any of the three must be treated as carrying an unverified reading: the next change to it re-reads the primary source instead of inheriting the claim, and a reviewer must not accept the inherited reading as established merely because the control has shipped for a long time.
 
-判据窄，别泛用：只对**控制依赖的外部契约**成立（宿主/工具/格式/协议的行为）。纯内部不变量不适用；「谁提出的」那一档归 `attribution-verification.md` 的源质量与 pending 语义，与本条不同 facet。
+The test is narrow; do not stretch it. It applies only to **external contracts that a control depends on** (the behavior of a host, tool, format or protocol). It does not apply to purely internal invariants. Who originated something is a different facet, covered by the source-quality and pending rules in `attribution-verification.md`.
 
-本轮两个活体实例（都是读代码时先撞上「这为什么在这」才发现的）：`verify-packed.mjs` 用机械闸禁止 `plugin.json` 带 `version`——这是一条关于宿主版本解析链的主张，落地时正确、但当时没留出处与时点；以及 `check-release-version.py` 依赖 `actions/checkout` 的 `fetch-depth: 0` 会取到 tag。两处已按上述三样补齐。
+Two live cases, both found because someone reading the code asked why it was there. `verify-packed.mjs` has a mechanical gate that forbids `version` in `plugin.json`. That is a claim about how the host resolves versions; it was right when it landed, but nobody recorded the source and the date. `check-release-version.py` depends on `fetch-depth: 0` in `actions/checkout` fetching the tags. Both now carry the three items.
 
-## 只据内部语料的「深度提炼」：失败形态
+## A "deep extraction" from internal material alone: how it fails
 
-一次仅以内部 launch-SOP 为源的「深度提炼」会落出**看起来完整**的规则集，却从未核过这套技能声称代表的**公开实践**；下一个用户于是问「参考网上优秀实践了么 / did you check industry practice」。
+A "deep extraction" whose only source is an internal launch SOP lands a set of rules that **looks complete** and has never been checked against the **public practice** the skill claims to represent. So the next user asks 「参考网上优秀实践了么」 (did you check industry practice).
 
-判据：凡规则带 state-of-the-art 主张，charter 的 evidence plan 必须含权威外部源类；只编码内部运行约束、且明标内部范围不作行业主张的规则，不受此限。
+The test: for every rule that makes a state-of-the-art claim, the evidence plan in the charter must include an authoritative external source class. A rule that only encodes an internal operating constraint, is clearly marked as internal in scope and makes no claim about the industry is exempt.
 
 ## External Grounding, Primary-Source & LLM-Evidence Gates (Relocated Detail)
 
 - Think across the full delivery lifecycle before editing: product intent, design/UX, implementation, debugging, test strategy, launch acceptance, iteration feedback, team onboarding, and normal users without source access. A rule that improves only one slice while leaving another slice ambiguous is incomplete or belongs in a narrower skill.
 - Evidence must come before new rules. Do not add a new conceptual layer, workflow gate, or strong claim first and then backfill supporting sources. If a useful rule appears before source review, keep it as a working hypothesis and do not land it until evidence confirms it, narrows it, or routes it elsewhere. For subjective design, UX, frontend/client, product, architecture, or review rules, unverified external expertise is not enough to land executable guidance.
-- The trigger is a *public-best-practice / state-of-the-art claim* (architecture, testing-strategy, LLM/inference, observability, release, security, design), not every rule: a rule that encodes an internal-only operating constraint or a postmortem-derived guard, stated with explicit internal scope and no state-of-art claim, does not need external grounding. For rules that do claim to represent industry practice, the charter's evidence plan MUST include authoritative external sources (standards, canonical vendor/tool docs, widely-cited literature, or ≥2 independent practitioner sources) used to confirm, refine, or contradict each such rule — or record per-rule why external grounding is not applicable. Verify any named attribution per the attribution rule; generic established terms (e.g. a well-known named problem or method confirmed by ≥2 independent sources) may be used without person-attribution. Failure shape 见本文件 §只据内部语料的「深度提炼」：失败形态。
-- A prior agent's or a prior commit's reading of that convention is **hypothesis-grade**: re-verify against the primary source before extending it, because a fix-forward built on an inherited interpretation propagates the original error. When the convention uses a term with stack-specific meanings (e.g. "package" = a manifest-bearing directory in npm but *every directory* in Go; likewise module/project/workspace), map it to each concrete target stack before encoding scope. Failure shape 见本文件 §继承的约定读法：失败形态。
+- The trigger is a *public-best-practice / state-of-the-art claim* (architecture, testing-strategy, LLM/inference, observability, release, security, design), not every rule: a rule that encodes an internal-only operating constraint or a postmortem-derived guard, stated with explicit internal scope and no state-of-art claim, does not need external grounding. For rules that do claim to represent industry practice, the charter's evidence plan MUST include authoritative external sources (standards, canonical vendor/tool docs, widely-cited literature, or ≥2 independent practitioner sources) used to confirm, refine, or contradict each such rule — or record per-rule why external grounding is not applicable. Verify any named attribution per the attribution rule; generic established terms (e.g. a well-known named problem or method confirmed by ≥2 independent sources) may be used without person-attribution. For the failure shape, see the section above on a "deep extraction" from internal material alone.
+- A prior agent's or a prior commit's reading of that convention is **hypothesis-grade**: re-verify against the primary source before extending it, because a fix-forward built on an inherited interpretation propagates the original error. When the convention uses a term with stack-specific meanings (e.g. "package" = a manifest-bearing directory in npm but *every directory* in Go; likewise module/project/workspace), map it to each concrete target stack before encoding scope. For the failure shape, see "An inherited reading of a convention: how it fails" above.
 - When the agent invokes any LLM tool during extraction — `codex consult / review / challenge`, `claude -p`, Gemini, an in-process model call, or paste-into-another-chat — the returned text is hypothesis-grade evidence requiring independent verification, identical to a self-generated draft.
 - This applies in BOTH directions: (a) when the LLM tool **finds a problem** (a "P0 here" / "this claim is wrong" finding), apply the existing rule (`treat challenge findings as valid until specifically verified or refuted`); (b) when the LLM tool **supports the draft** ("all 10 verified accurate" / "no P0 found" / "looks correct"), the support is NOT sufficient validation on its own — confident agreement from a sibling LLM does not raise the draft's evidence grade. **The supporting case is the easier-to-miss failure mode**: an agent that sees "codex says it's correct" is more likely to ship without primary-source verification than an agent that sees "codex says it's wrong" (the latter forces re-engagement).
 - Required discipline: every load-bearing factual claim, attribution, version number, API surface detail, or operational recipe in the diff that is **external or source-derived** and traces only to "an LLM said so" must have at least one non-LLM primary-source verification (WebFetch on the docs page, live `--help`, the actual repository file inspected directly, etc) recorded in provenance before closeout. Repo-local claims directly verifiable by reading inspected local files are exempt — the gate scopes to external facts and source-derived claims, not to obvious local edits. (The dual-track gate is the challenge-finding half of this rule; the supporting-finding half is here.)

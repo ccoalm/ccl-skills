@@ -7,27 +7,27 @@ description: "Turn lessons from past work into reusable agent skills. Triggers: 
 
 Turn observed experience into reusable skills without business-specific details. `writing-skills` and `skill-creator` define format and authoring discipline; this skill covers mining, filtering, generalizing, validating and landing. When shared-skill changes are ready, invoke `code-review` automatically before completion. Apply `code-review/references/development-completion.md` and this owner's required review/challenge gate.
 
-## Start here (30 秒定位)
+## Start here
 
-1. **跑流程**:`references/extraction-quickstart.md`（charter → source register → 分批 → draft / sibling-map / sanitize / dual-track / commit → closeout）。任何新提炼先读它。
-2. **三道必读闸**(任何 shared-skill 改动都过):
-   - R0 泄漏审计零命中 → `references/r0-leakage-audit.md`
-   - dual-track 评审 = 独立 review + 对抗 challenge → `references/dual-track-review-gate.md`
-   - 生命周期/provenance 隔离(WIP 进 per-host scratch,shared 树只放 label 化规则)→ `references/extraction-lifecycle-handoff.md`
-3. **长尾方法**:按场景查底部 `## Reference Loading`。
+1. **Run the process** in `references/extraction-quickstart.md` (charter → source register → batches → draft / sibling map / sanitize / dual-track / commit → closeout). Read it before any new extraction.
+2. **Three gates to read and pass for every shared-skill change**:
+   - The R0 leakage audit has zero hits → `references/r0-leakage-audit.md`
+   - Dual-track review: an independent review and an adversarial challenge → `references/dual-track-review-gate.md`
+   - Lifecycle and provenance isolation: work in progress goes into per-host scratch, and the shared tree holds only rules with sanitized labels → `references/extraction-lifecycle-handoff.md`
+3. **For anything less common**, look up the situation in `## Reference Loading` at the end.
 
-`## Core Rules` 持有红线/不变式定义,`## Extraction Workflow` 持有 Step 0–6 有序流程;两者互相指引、不重复抄写,**同一 facet 双写即 drift 缺陷**(冲突以 `## Core Rules` 为准,改写/删除既有规则按 `references/rule-consolidation.md` 零损失义务表治理)。
+`## Core Rules` holds the hard rules and invariants, and `## Extraction Workflow` holds the ordered Steps 0–6. They point to each other and never copy: **stating the same facet in both is a drift defect**. If they conflict, `## Core Rules` wins. To rewrite or delete an existing rule, use the zero-loss obligation table in `references/rule-consolidation.md`.
 
 ## Core Rules
 
-### Sanitization, provenance & naming（脱敏 / provenance / 命名）
+### Sanitization, provenance & naming
 
 - **R0 (mandatory clean-landing gate)**: Before marking any skill or reference change `R0-clean`, `landing-clean`, merge-ready, or cleanly landed, run the leakage audit (`audit_cmd` from the maintainer's private alias YAML) and require **zero hits** across all leakage categories — design-source file keys/URLs/node-ids, project/team identifiers, real subproject paths / repo / branch names, contributor names/emails, ticket ids, internal domains/hosts, and any non-distilled business/product noun pointing to one specific organization. **False-green guard**: the public fallback is public interim evidence only — the private alias audit (`alias_audit_ok`) has NOT run when those tokens print, so record `interim / R0 pending` and never treat `ccl_skill_check_ok`, `ccl_skill_check_interim_ok`, `generic_r0_leak_scan_ok`, or `alias_audit_unavailable` as clean-landing R0 evidence; the clean-landing signal is `ccl_skill_check_clean_ok` (`r0_status=private-ok`); no project alias is not a waiver (use the generic process-retro profile when no product corpus applies; neither the generic fallback nor an ad-hoc `grep` is the clean-landing gate). Before running R0 or recording `r0_status`/`interim`, read `references/r0-leakage-audit.md`.
 - **Pre-draft example domain selection** (preempts retroactive R0 cleanup cycles): R0 catches identifier leakage at audit time; this rule catches **scenario-domain leakage** at drafting time — scenario shape (entities + verbs + invariants together) reads as source-shaped to adversarial review even when identifiers are sanitized, so apply BOTH axes. Read `references/example-domain-preselect.md` before drafting an example set.
 - **Extraction lifecycle handoff**: project-specific provenance NEVER enters the shared skill tree — three phases (WIP in per-host scratch → closed-batch provenance in per-host private alias → shared tree carries only label-based capability rules); the shared-repo history (commit messages, branch names, and the entire MR/PR record) is itself shared tree and names only sanitized labels, never real source artifacts — when unsure a surface is shared, sanitize. Read `references/extraction-lifecycle-handoff.md` for phase migration, `known_debt`, and plugin-install rules.
 - Name extracted skills and reference files by reusable capability, not by the source artifact, source page, project nickname, migration task, or original UI label. Read `references/extraction-lifecycle-handoff.md` for provenance stripping, private alias lookup, and rename generalization.
 
-### Evidence, RCA, charter & attribution（证据 / RCA / charter / 出处核实）
+### Evidence, RCA, charter & attribution
 
 - **Charter-before-editing red-line**: do not read sources or edit skills until the complete charter in `references/source-to-skill-extraction.md#extraction-charter` is filled cell-by-cell. A remembered field subset is not a charter. Step 0 owns the procedure; this rule owns the hard stop. Core-Rule canonicality governs same-facet drift only and never narrows that field set to this bullet.
 - Classify every result — including task/session summaries and lessons-learned requests, not only failures — as **failure/correction**, **stable success**, or **unstable/insufficient evidence**. Before recording the class, read `references/incident-postmortem-extraction.md` — §Result Classification (the default class, and who may accept a relabel) and §Success reviews (work-as-done and re-examination triggers).
@@ -44,9 +44,9 @@ Turn observed experience into reusable skills without business-specific details.
 - Never fabricate evidence, source links, quotes, validation output, or install status to satisfy a gate. Record the gap honestly and state what would close it.
 - For repository evidence, do not conclude a source is empty or unavailable from the checked-out default branch alone. Read `references/coverage-exhaustion-traps.md` for non-default branch, full-coverage source-register, sampling, and evidence-gap rules.
 - **LLM consultation output is hypothesis-grade evidence, not verdict** (asymmetric corollary to the dual-track gate). Read `references/external-practice-controls.md` before citing or trusting any LLM consultation, review, or challenge output.
-- **Verify named attribution before drafting from memory** — memory-grade attribution is not evidence; author/method pairings ("X 提出 Y", "X is known for Y", "X cheatsheet/heuristic") drafted from recollection have a high error rate. An unverified pairing is recorded as `attribution pending` (blocks the complete/final claim) until resolved — verify, downgrade by removing the authority, or finalize `interim`. Read `references/attribution-verification.md` whenever a claim names origin, chronology, standard version, authority, or lineage.
+- **Verify named attribution before drafting from memory** — memory-grade attribution is not evidence; author/method pairings ("X introduced Y", "X is known for Y", "X cheatsheet/heuristic") drafted from recollection have a high error rate. An unverified pairing is recorded as `attribution pending` (blocks the complete/final claim) until resolved — verify, downgrade by removing the authority, or finalize `interim`. Read `references/attribution-verification.md` whenever a claim names origin, chronology, standard version, authority, or lineage.
 
-### Triggers, routing surfaces & isolation（触发 / 路由面 / 隔离）
+### Triggers, routing surfaces & isolation
 
 - **Missed-extraction diagnosis**: if the user asks why extraction did not trigger or how to repair a missed extraction gate, treat that as a `skill-extraction-workflow` correction task first. Read `references/extraction-quickstart.md` before diagnosing a missed extraction gate.
 - **Per-round re-invocation**: every new extraction round (different target skill / different domain / different source corpus / "提炼 X" / "extract industry best practices for X" / "borrow industry thinking for X") MUST start with a fresh `skill-extraction-workflow` Skill invocation by the agent, even when the workflow was invoked earlier in the same session. Read `references/extraction-quickstart.md` for per-round charter/closeout-gate verification.
@@ -57,21 +57,21 @@ Turn observed experience into reusable skills without business-specific details.
   - The benchmarked external packs are reference-only: route a missing method/tool-layer capability to that pack; only land a ccl-layer rule (domain/governance/cross-cutting) here, never a copy of the external skill. Verdicts: P/I/M/W, grep-anchored; M needs the functional-equivalent check.
 - Treat remembered tool, script, installed-skill, repo-root, validator, and executable paths as stale until re-resolved in the current workspace. Read `references/extraction-quickstart.md` before probing or executing any remembered tool/script path.
 
-### Owner-generalization, target-output & impact-chain mapping（owner / 目标映射 / impact-chain）
+### Owner-generalization, target-output & impact-chain mapping
 
 - **Map every owner/target before the first edit; verify the diff against it at closeout.** Every non-wording extraction needs, before editing, a target-output / owner-generalization map listing every plausible owning skill/reference/workflow — **derived from lifecycle impact** (product intent, design/UX, implementation, debugging, testing, launch, iteration, onboarding, no-source-access usage), not from memory — each marked `updated`, `unchanged`, `routed`, `not-applicable`, or `pending`. Before drafting or closing any target-output, editability, sibling, external-pack, class-wide, or provenance-to-target map, read `references/l0-l1-l2-routing.md`.
 - Prefer updating the smallest existing skill over creating a new one unless the trigger, owner, and workflow are clearly different; different runtime tools, release gates, or verification surfaces are evidence that the workflow may be different enough to split.
 - **Impact-chain: a decision-surface edit must map BOTH directions.** When the changed skill owns or executes an upstream decision surface (architecture, design, product workflow, testing strategy, release, observability, security), the map must span the whole chain: an implementation/dev edit checks the **upstream** owner (architecture for cross-boundary semantics, service boundaries, contracts, storage ownership, shared-package decisions; design for UI/UX judgment; testing-strategy for layer selection; product-rd-workflow for cross-stage gates), and an upstream-owner edit checks the **downstream** executable owners (implementation, client/runtime, test-case/test-mechanics, release/runbook, and the review gates that make the rule real). Upstream-owner changes require a non-empty impact-chain row in `references/source-register.md` (enforced by `scripts/check-ccl-skills.sh`); read `references/l0-l1-l2-routing.md`.
 - **Class-wide routing/trigger changes require COMPLETE-set coverage in one pass — the immediate-neighbor scan (`references/l0-l1-l2-routing.md`) does NOT apply.** The neighbor scan covers a *single discovered miss*; a change whose rule is "every skill of class C should advertise / scope / carry X" is out of its scope. Read `references/l0-l1-l2-routing.md` and `references/source-to-skill-extraction.md#member-join-inheritance` for COMPLETE-set enumeration and install-drift rules.
 
-### What to extract, content placement & domain (UI/UX) judgment（抽什么 / 内容放置 / 领域判断）
+### What to extract, content placement & domain (UI/UX) judgment
 
 - Extract behavior, decision rules, quality gates, evidence patterns, and routing boundaries; do not extract business nouns, repo names, IDs, one-off incidents, or stale implementation details.
 - Keep the skill entrypoint as the trigger and routing surface; move detailed variants, source-derived patterns, and examples into reference files. Each reference links one level from the entrypoint and stays inside the reference line budget; `references/attention-budget-ratchet.md` owns that budget, the write-side authoring norms, and the design invariants any size/budget gate must satisfy.
 - A skill must be executable, not only directional. For design, client, testing, debugging, or review skills, include concrete workflow steps, decision points, state/checklist coverage, and verification evidence so future agents do not produce work that is compliant but weak.
 - UI/UX, Figma, frontend, app, miniapp, or client sources carry six entrypoint-level obligations — cover the four judgment layers (aesthetics / interaction / behavioral / psychology) from source evidence before any layout/component/breakpoint/test rule; use observable proxies, never adjectives — read state families, navigation/entry/return paths, disabled reasons, recovery controls, timing/feedback, accessibility, responsive/device variants, and code state machines before claiming a behavioral or psychology rule; route each lesson across design / web / app / miniapp / testing / product-workflow owners via `references/uiux-routing-map.md` (for mini-program lessons `testing-strategy` owns layer/scenario selection while `miniapp-product-dev` owns host-platform implementation, developer-tool or real-device evidence, review/release mechanics, and runtime constraints); name per-layer what changed (new / confirmed / narrowed / no new evidence) and say so when a pass only improves execution/validation rather than implying new judgment knowledge; walk the judgment-dimension enumeration instead of re-deriving it; and never close a judgment-delta row whose visual direction/tokens fields were not inspected — mark it `pending` or `out of scope` and do not claim design-judgment extraction. Their canonical, verbatim text is `references/uiux-judgment-extraction.md` §Entrypoint obligations (relocated from this entrypoint; low-frequency detail per the placement rule above) — load it before drafting any design/client rule; Step 6's UI/UX validation rows point there.
 
-### Retrospectives, corrections & auto-triggered learning（复盘 / 纠正 / 自触发学习）
+### Retrospectives, corrections & auto-triggered learning
 
 - A reported `recurring cross-project agent failure` plus a question about a proposed prevention is a correction/extraction trigger. Read `references/correction-routing-map.md` for RCA, firing-path proof, self-defect, and repeated-correction escalation.
 - **复盘 / 纠正 / retro / postmortem / bug-hunt / review-follow-up is an extraction by default, not a chat-only retro**. Before handling any 复盘 / retro / postmortem / user correction, read `references/correction-routing-map.md`.
@@ -86,7 +86,7 @@ Turn observed experience into reusable skills without business-specific details.
 - **Prose rules compete for a finite attention budget, and joint satisfaction degrades with the number of constraints.** (Predecessor claim — only the most-salient rule applies, the rest dormant — **withdrawn**, unsupported.) **Descriptive, not permissive**: attention limits never excuse a violated rule, and are not a reason to refuse a needed one.
   - Wording-level dedup mechanics route to `tighten-doc`; the at-add-time consolidation check, the form-by-failure drafting table, the obligation-table format (incl. the verifiable-survivor-pointer rule), the package/support-file integrity axis, strict "subsumed" criteria, register-row boundary, and audit recovery: `references/rule-consolidation.md`.
 
-### Validation & the dual-track gate（验证 / dual-track 门）
+### Validation & the dual-track gate
 
 - Static validation is not extraction validation. Read `references/validation-and-landing.md` before closing any extraction.
 - A rule that exists but did not trigger is a validation-gate defect, not proof that the workflow is adequate.

@@ -50,7 +50,7 @@ For UI/UX, Figma, web, or app extraction, the visual direction/tokens layer must
 - Implementation mapping: the theme, token file, component library, CSS variables, or style layer that carries the source intent; if implementation code is unavailable, mark runtime token provenance unavailable and do not claim dev validation.
 - Acceptance owner: the design reference, web/app skill, testing matrix, or product workflow rule that must change. If no target changes, record why the existing rule already covers the evidence.
 
-A row that only says "tokens confirmed" or "视觉方向已确认" is incomplete. Downgrade it to `source inventory` until the fields above are filled or explicitly ruled out of scope.
+A row that only says "tokens confirmed" or "visual direction confirmed" is incomplete. Downgrade it to `source inventory` until the fields above are filled or explicitly ruled out of scope.
 
 ## Static Proxy Evidence
 

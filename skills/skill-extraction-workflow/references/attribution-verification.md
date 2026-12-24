@@ -4,7 +4,7 @@ Author-method / project-method pairings drafted from training-data recollection 
 
 ## Why This Rule Exists
 
-Claims of the form "X is known for Y", "Y was originated by X", "X 提出 Y", "X cheatsheet / heuristic / method", or any other author-method / project-method pairing have a high error rate when drafted from training-data recollection. Independent review (codex / external fact-check) catches this class routinely. The rule below removes the need for adversarial review to find these one by one.
+Claims of the form "X is known for Y", "Y was originated by X", "X introduced Y", "X cheatsheet / heuristic / method", or any other author-method / project-method pairing have a high error rate when drafted from training-data recollection. Independent review (codex / external fact-check) catches this class routinely. The rule below removes the need for adversarial review to find these one by one.
 
 ## Common Failure Shapes
 
@@ -30,7 +30,7 @@ Apply this ONLY when no hard trigger fires. If removing the named source materia
 
 ### Generic-Framing Carve-Out
 
-"Generic framing" ("业内常用" / "industry practice" / "commonly recommended") is acceptable ONLY when the executable guidance stands without any authority claim. If the rule needs a name to be believed, you cannot generic-frame it.
+"Generic framing" ("industry practice" / "commonly recommended") is acceptable ONLY when the executable guidance stands without any authority claim. If the rule needs a name to be believed, you cannot generic-frame it.
 
 ## Implicit Attribution Counts
 
@@ -70,4 +70,4 @@ Memory-grade attribution is not evidence. A claim landed on the assumption "I'm 
 
 ## Entrypoint Attribution Trigger & Generic-Framing Boundary (Relocated Detail)
 
-- any claim naming origin, chronology, standard version, authority, or named methodology lineage — including *implicit* forms (section/header placement, "based on X-style", `see also` lists, uncaptioned block quotes, single-author ref links; cannot be bypassed by moving to a header/bibliography). Generic framing ("业内常用" / "industry practice") is acceptable ONLY when the guidance stands without any authority claim. For the source-quality bar, the full implicit-attribution surface list, the failure shapes, and the pending-row resolution paths, see the rest of this file.
+- any claim naming origin, chronology, standard version, authority, or named methodology lineage — including *implicit* forms (section/header placement, "based on X-style", `see also` lists, uncaptioned block quotes, single-author ref links; cannot be bypassed by moving to a header/bibliography). Generic framing ("industry practice") is acceptable ONLY when the guidance stands without any authority claim. For the source-quality bar, the full implicit-attribution surface list, the failure shapes, and the pending-row resolution paths, see the rest of this file.
