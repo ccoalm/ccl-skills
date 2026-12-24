@@ -34,7 +34,7 @@ flowchart TD
   W -->|"increasing traffic safely and rolling back: gradual rollout, promotion gates, rollback, config"| REL["platform-release-engineering"]
 ```
 
-For a contract that crosses languages, between services or between a service and a client, use `software-architecture`. The side whose boundary changes owns the contract.
+For a contract that crosses languages, between services or between a service and a client, use `software-architecture`.
 
 ## Releasing a change
 
