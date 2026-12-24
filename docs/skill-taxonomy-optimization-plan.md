@@ -4,7 +4,7 @@ Status: closed. Everything planned here is on `main`. This page keeps the decisi
 
 ## The problem
 
-The maintainer could not tell the boundaries of the 32 skills apart and could not pick the right one when it mattered. This was a problem for human readers first, not a problem of how accurately agents routed requests. Five symptoms were measured:
+The maintainer could not tell the 32 skills apart or pick the right one when it mattered. This was a problem for human readers first, not a problem of how accurately agents routed requests. Five symptoms were measured:
 
 | # | Symptom | Handled in |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ On 2026-08-11 the maintainer raised the bar: routing accuracy had to improve, no
 | Routing | Five requests that kept reaching the wrong skill went from 0–4 correct out of 10 to 10 out of 10. The full question bank went from 120/130 to 124/130 with no regression |
 | Follow-up routing rounds | Two more misrouted requests fixed, one unstable request left alone on purpose, one gap in ownership closed |
 
-The work reached `main` through [PR #3](https://github.com/ccoalm/ccl-skills/pull/3) (merge `e144d54`), [PR #4](https://github.com/ccoalm/ccl-skills/pull/4) (`52c64d9`) and [PR #5](https://github.com/ccoalm/ccl-skills/pull/5) (`916584b`). After the merge, all three hosts were checked: Claude Code and OpenCode had injection files byte-identical to the repository, and the Codex smoke test passed. No old skill name was left at any active installation.
+After the layout change in PR #2, the rest reached `main` through [PR #3](https://github.com/ccoalm/ccl-skills/pull/3) (merge `e144d54`), [PR #4](https://github.com/ccoalm/ccl-skills/pull/4) (`52c64d9`) and [PR #5](https://github.com/ccoalm/ccl-skills/pull/5) (`916584b`). After the merge, all three hosts were checked: Claude Code and OpenCode had injection files byte-identical to the repository, and the Codex smoke test passed. No old skill name was left at any active installation.
 
 ## Layout
 
@@ -50,13 +50,13 @@ Things learned while doing it:
 
 ## Catalog
 
-`docs/SKILLS.md` lists every skill in the order of delivery, with one line on when to use it and one on when to use another skill instead. Each entry is marked `entry` or `leaf`. An `entry` skill has a rule in the text loaded at session start. A `leaf` skill is reached through its description or through another skill. At the time there were 13 and 19.
+`docs/SKILLS.md` lists every skill in the order in which work moves through them, from requirements to release, with one line on when to use it and one on when to use another skill instead. Each entry is marked `entry` or `leaf`. An `entry` skill has a rule in the text loaded at session start. A `leaf` skill is reached through its description or through another skill. At the time there were 13 and 19.
 
 `check-ccl-skills.sh` blocks a change when an entry points to a skill that does not exist, lacks one of its two lines, or is marked `entry` without a rule in the session text, or when the session text names a skill that does not exist.
 
 Three assumptions of the plan turned out to be wrong:
 
-1. **"The catalog check only warns."** It already blocked. The real hole was elsewhere: the check could never see a surplus name, and a skill counted as listed when another entry merely mentioned it. The check now reads entries by their heading.
+1. **"The catalog check only warns."** It already blocked. The real gap was elsewhere: the check did not notice names of skills that no longer exist, and it counted a skill as listed when another entry merely mentioned it. The check now reads entries by their heading.
 2. **"The session text may grow by up to 15%."** A stricter rule already blocked any growth of that file. The stricter rule won, and the file shrank by 119 bytes.
 3. **"Seven missing skills must be added to the session text."** Measured on 22 real requests with claude-haiku-4-5, adding them fixed nothing: 19/22 before and after with full descriptions, 20/21 against 21/22 with descriptions cut to 250 characters. Wrong answers only became more confident. The seven stayed out. The sample is small and from one model, so the finding is "no measurable gain", not "useless". Anyone who wants to add them should first measure a gain with `eval-routing-bank.rb --with-bootstrap`.
 
@@ -70,7 +70,7 @@ The plan was to merge three skills into one with three modes. That version was f
 
 1. **Published guidance advises against it.** The [Agent Layer skill design guide](https://agent-layer.dev/skill-design/) lists "Multi-mode skill with several major branches" as an anti-pattern and says to split skills with different triggers, outputs or decision rules. The three modes differed in all of these.
 2. **Reviews kept finding the same fault.** In four rounds, both reviewers independently found ways for one mode to be mistaken for another. A fault that returns in new forms comes from the design.
-3. **It routed worse.** Measured on 22 requests, two rounds each, with claude-haiku-4-5:
+3. **It routed worse.** Measured on 22 requests, two rounds each, with claude-haiku-4-5. Here and below, a total smaller than the number of runs means that some runs timed out or returned nothing readable:
 
 | Version | Correct | Accuracy |
 | --- | --- | --- |
@@ -158,9 +158,9 @@ These boundaries were settled here. The skill descriptions carry them today.
 
 ## Reading code as evidence of current behavior
 
-`requirement-baseline` took over this contract. Evidence from code describes what exists. It does not decide what should exist, and it does not prove what runs in production.
+These rules were settled here and moved into the skill `requirement-baseline`. Evidence from code describes what exists. It does not decide what should exist, and it does not prove what runs in production.
 
-**Fix the baseline first.** Someone with authority over the product or repository names the sources and the ref; a shared skill never assumes `main`. Pin every source to a commit before searching, and record the source, ref, commit and time. If a source keeps changing while you resolve it, try again; if it stays unstable, say so and do not mix commits. List sources you could not resolve before you conclude anything, and never replace them with a neighboring repository, a cached answer or memory. Build a new baseline when the question or a source changes.
+**Pin the baseline first.** Someone with authority over the product or repository names the sources and the ref; a shared skill never assumes `main`. Pin every source to a commit before searching, and record the source, ref, commit and time. If a source keeps changing while you resolve it, try again; if it stays unstable, say so and do not mix commits. List sources you could not resolve before you conclude anything, and never replace them with a neighboring repository, a cached answer or memory. Build a new baseline when the question or a source changes.
 
 **Then collect evidence.** Choose the smallest set of sources that can answer the question. Search for business terms, English terms, API names and field names, and record the ones without a match. Look separately at entry points, producers, consumers, configuration, validation and tests. Tie each claim to a path, symbol or line range in the pinned commits. Look for counterexamples. If a statement, a test, the configuration and the code disagree, show all of them and lower your confidence. Leave a claim unconfirmed rather than infer it from a neighboring module. Records use `skill-extraction-workflow/references/evidence-card-template.md`, plus the commit, the path with its line range, and whether the evidence supports or contradicts the claim.
 
@@ -190,7 +190,7 @@ Each was measured 10 times before and after with claude-haiku-4-5. The middle co
 | `route-change-worth-fixing-verdict` | 1/10 | not measured | 10/10 | `code-review` attracted questions about whether a change is worth making. It now sends them to `product-rd-workflow` |
 | `p3-transition-impl` | 3/10 | 6/10 | 10/10 | `worktree-isolation` claimed the start of any implementation. Narrowing it alone reached only 6/10; `product-rd-workflow` also had to say that it owns the step from approved plan to implementation |
 | `route-opencode-global-snapshot-audit` | 3/10 | 5/10 | 10/10 | One Chinese word means both "override" and "coverage". `skill-extraction-workflow` now names the check for shadowed skills |
-| `skip-pytest-cmd` | 4/10 | 2/10 | 10/10 | The redirect in `testing-strategy` depended on a layer having been chosen already, which a request does not show. It now depends on the kind of request |
+| `skip-pytest-cmd` | 4/10 | 2/10 | 10/10 | `testing-strategy` passed a request for a test command on only if the test layer (unit, integration and so on) had already been chosen, which a request does not show. It now goes by the kind of request |
 
 A sixth suspect, `mem-uiux-redesign-slice`, passed 10/10 and was dropped from the list.
 
@@ -201,7 +201,7 @@ A sixth suspect, `mem-uiux-redesign-slice`, passed 10/10 and was dropped from th
 
 An early version of the edits had removed English trigger text to get under a length warning. All of it was restored: 600 characters is only a warning, and a small sample shows "no measurable gain", never "not needed".
 
-This round is recorded as `interim` in one respect: its charter was written after the first four descriptions had been changed, and the workflow requires it before.
+This round stays recorded as `interim`, meaning that it did not meet every rule of the workflow. The workflow asks for a written charter (goal, scope and what counts as success) before any edit, and here it was written after the first four descriptions had been changed.
 
 ### Routing round: `route-opencode-project-config`
 
@@ -227,9 +227,9 @@ Evidence: `eval/evidence/routing-oncall-sop-2026-08-14/`.
 
 *Evidence pages cite this section by its original heading, "p3-log-plus-test 独立一轮落地记录".*
 
-**No change was made, on purpose.** The request asks for logging and for tests in one sentence. It scored 8/10; both misses went to `go-microservice-dev` with medium confidence, and none of 46 recorded rounds went to `testing-strategy`, which it must never reach. That is a request with an ambiguous main part, not a steady failure.
+**No change was made, on purpose.** The request asks for logging and for tests in one sentence. It scored 8/10; both misses went to `go-microservice-dev` with medium confidence, and none of 46 recorded rounds went to `testing-strategy`, which it must never reach. The request has two equally strong parts and no clear main one, so this is not a steady failure.
 
-The first explanation, that the expected skill lacks Chinese terms, was disproved: a sister question with the same terms passed 15/15 on the same description. Terms strong enough to win this sentence would start taking requests from `defect-diagnosis`, `app-cross-platform-dev` and `test-artifact-management`, for a gain of at most 2 in 10.
+The first explanation, that the expected skill lacks Chinese terms, was disproved: a sister question with the same terms passed 15/15 on the same description. Wording strong enough to win this request would start pulling others away from `defect-diagnosis`, `app-cross-platform-dev` and `test-artifact-management`, for a gain of at most 2 in 10.
 
 The question stays in the bank as a known unstable one. A failure rate of about 20–40% there is expected and does not indicate a regression.
 
@@ -257,7 +257,7 @@ Evidence: `eval/evidence/routing-bank-runner-round-2026-08-14/`.
 
 *Evidence pages cite this section by its original heading, "new-tighten-vs-owner 独立一轮落地记录".*
 
-Before: 3/10, and all seven misses went to `requirement-intent`. No description covered the request "the content of an existing spec or PRD is wrong and has to be corrected". The score lay in the range that the charter had reserved for the maintainer, who decided to fix it. The boundary now is:
+Before: 3/10, and all seven misses went to `requirement-intent`. No description covered the request "the content of an existing spec or PRD is wrong and has to be corrected". The charter had set the rule in advance: fix at 2/10 or lower, leave alone at 7/10 or higher, and ask the maintainer in between. The maintainer decided to fix it. The boundary now is:
 
 - Correcting the substance of an existing document is a change, and goes to `product-rd-workflow`.
 - Clarifying what is wanted goes to `requirement-intent`.
@@ -273,7 +273,7 @@ Evidence: `eval/evidence/routing-new-tighten-vs-owner-2026-08-15/`.
 
 ### Size limit on entry files
 
-Files loaded in every session and `SKILL.md` files already over 50 KB may not grow. During this work the check was given no way to recognize a moved file. Two attempts to do so were bypassed in review: Git's rename detection accepts any similar file as the origin, and a shell assignment cannot be read safely with a regular expression. So a moved file counts as new and is blocked, and a person decides. That is intended.
+Files loaded in every session and `SKILL.md` files already over 50 KB may not grow. During this work the check was given no way to recognize a moved file. Two attempts were dropped after reviewers showed how to get around them: Git's rename detection accepts any similar file as the origin, and a shell assignment cannot be read safely with a regular expression. So a moved file counts as new and is blocked, and a person decides. That is intended.
 
 **The only way past a red size check is a person who merges while it is red.** It happened three times:
 
@@ -290,11 +290,11 @@ Files loaded in every session and `SKILL.md` files already over 50 KB may not gr
 
 ### Evidence required for changed skills
 
-`impact-chain-gate.rb` requires a register row with evidence for every skill whose behavior changes. It could not be satisfied in several legitimate cases, because it judged a change by its shape. These were fixed:
+For every skill whose behavior changes, `impact-chain-gate.rb` requires a row in the source register (`skills/skill-extraction-workflow/references/source-register.md`) that points to the changed rule and to evidence. In several legitimate cases no row could satisfy it. These were fixed:
 
 - **Pure renames.** The check demanded a row for the old name and then rejected it because the file was gone. A rename now counts as `not-required identifier-rename`, but only if applying the rename to the old bytes reproduces the new file exactly. A wrong guess about the rename can only make the check stricter.
-- **Changes to a description only.** Such a change has no rule line to point to. The first idea, an exemption, was rejected in review: descriptions decide which requests reach a skill, so they are behavior. The row still needs `RED-baseline` and may now point to `file:skills/<owner>/SKILL.md#description`. The exemption for renames and this rule can be combined.
-- **Work in several rounds.** Rows are written per round, but the check looked at the whole difference. It now assigns each row to the round that added it. The strict requirement for evidence per skill still applies to the whole difference.
+- **Changes to a description only.** Such a change has no rule line to point to. The first idea, an exemption, was rejected in review: descriptions decide which requests reach a skill, so they are behavior. The row still needs `RED-baseline`, which is a recorded failure from before the change, and may now point to `file:skills/<owner>/SKILL.md#description`. The exemption for renames and this rule can be combined.
+- **Work in several rounds.** Rows are written per round, but the check looked at the full diff of the branch. It now assigns each row to the round that added it. The strict requirement for evidence per skill still applies to the full diff.
 - **A skill changed in one round and renamed in a later one** could avoid the requirement in both. Fixed in [specs/019](../specs/019-impact-chain-round-head-presence/plan.md), which also proved that following only the first parent of a merge is necessary.
 
 **Accepted risk.** To find the successor of an old path, the check combines Git's rename detection with a one-to-one match of all files in the skill. In principle it could mistake "delete skill A, add skill B" for a move if both have the same set of files. More hardening would only move the guess elsewhere. The cleaner design, which lets a row cite a path that existed on the base, was tried and works, but it needs a separate round to decide how a retired skill can carry evidence.
@@ -303,7 +303,7 @@ Files loaded in every session and `SKILL.md` files already over 50 KB may not gr
 
 ### Question bank runner
 
-In a full run, 5 of 130 questions were never graded: four timed out and one answer was not valid JSON. The first fix repaired broken answers, and three reviews in a row found new ways for a broken answer to count as a verdict. The repair was removed. A timeout or an unreadable answer is now asked once more. A failed login or a missing command is not retried.
+In a full run, 5 of 130 questions were never graded: four timed out and one answer was not valid JSON. The first fix repaired broken answers, and three reviews in a row found new ways for a broken answer to count as a verdict. The repair was removed. After a timeout or an unreadable answer, the question is now asked once more. A failed login or a missing command is not retried.
 
 ## What reviews and mistakes taught
 
@@ -312,7 +312,7 @@ In a full run, 5 of 130 questions were never graded: four timed out and one answ
 - **`make test | tail` returns the exit code of `tail`.** A failure was read as a pass. Another run passed because the shell had moved to a different checkout.
 - **A new check needs two tests:** it blocks what it should, and it leaves everything else alone. The second half was forgotten once.
 - **Save review inputs and results.** Two early review failures could never be explained because nothing had been stored. See [the record of that investigation](reviewer-lane-bootstrap-hijack.md).
-- **The design itself was never reviewed independently.** Reviews always looked at the differences. The mistaken merger of the requirement skills got through exactly there.
+- **The design itself was never reviewed independently.** Reviews only ever looked at diffs, which is how the mistaken merger of the requirement skills got as far as it did.
 
 All four parts and the follow-up rounds ended without an unresolved P0 or P1 finding. Reviews were done by Codex, because Claude had written the changes. Where the agent's review budget ran out, the maintainer approved extra rounds; the fixes made after the last round were shown to the maintainer with the merge decision and were not reviewed again.
 
