@@ -157,7 +157,7 @@ class Repository(unittest.TestCase):
         self.assertFalse(seen["root"].exists())
         receipt = json.loads(self.receipt.read_text())
         self.assertEqual(receipt["head"], self.head)
-        self.assertIn("快照", self.remind())
+        self.assertIn("The review covers only the commit", self.remind())
         self.flag.write_text("frozen\n")
         self.assertEqual(self.remind(), "")
         self.flag.write_text("later\n")
