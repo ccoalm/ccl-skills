@@ -9,7 +9,7 @@ After 035, the slowest job was `code-review-regressions` at 12m11s, with 15 suit
 ## What changed
 
 - **`test-code-review` is split into `test-code-review-1` and `test-code-review-2`,** each with its own CI job. The suites are divided by their measured times, so that both jobs take about as long. A comment in the Makefile records the times. Use it to rebalance when a suite is added.
-- **The runner has a new mode, `--heavy-only`.** `regression-heavy` uses it, and a new job, `regression-fast`, runs `--fast`. CI no longer calls `--full`; it remains the local command for everything. `--fast` and `--full` still run the same suites.
+- **The runner has a new mode, `--heavy-only`.** `regression-heavy` uses it, and a new job, `regression-fast`, runs `--fast`. CI no longer calls `--full`; it remains the local command for everything. `--fast` and `--full` each run the same suites as before.
 - **A suite that is not registered in a lane stops every lane.** It used to be only a warning, backed by a test that was itself registered in the fast lane. If that test had been removed from the list, nothing would have failed. Whoever adds a `test_*.sh` file must now register it before any lane passes.
 - **A new test, `test_regression_runner_lanes.sh`,** uses stub suites to check that each mode runs exactly its own lane, that no suite is in two lanes, that a failing suite fails the whole run, and that an unregistered suite is refused.
 
