@@ -36,12 +36,12 @@ A throwaway script that was not kept counted these by matching commands and path
 | Cause | The gate used to be the only entry point. When everyday review moved to `review_diff.py`, the entry gained one paragraph at the top and the old content stayed |
 | Failure modes to avoid | A summary weakens a hard rule; high-risk sessions no longer read the gate's rules; everyday sessions miss a step |
 | Affected stages | Between finishing the implementation and opening a PR; high-risk review; review of skill extraction |
-| Completion criteria | The entry has at most 5,000 tokens; the comparison table shows nothing lost; replays are no worse; findings of an independent review and a challenge handled |
+| Completion criteria | The entry has at most 5,000 tokens; the comparison table shows nothing lost; replays are no worse; an independent review and a challenge passed, with their findings handled |
 
 | Owner | Status | Notes |
 | --- | --- | --- |
 | `code-review` | updated | The entry and a new reference; in four old references, pointers, one wrong argument and the time limit that the caller sets |
-| `skill-extraction-workflow` | updated | Two pointers, and rows in the source register, the log of rule changes |
+| `skill-extraction-workflow` | updated | Only two pointers, and rows in the source register, the log of rule changes |
 | `product-rd-workflow`, `testing-strategy`, `feature-risk-router`, `multi-agent-delegation` | unchanged | They cite the skill by name and none of the moved sections |
 | `llm-inference-integration` | unchanged | It still sets the rules for sending data out, and the entry still points to it |
 

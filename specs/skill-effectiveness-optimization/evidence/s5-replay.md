@@ -18,7 +18,7 @@ R2 and R3 are about a hook that must put the rules of the current stage back aft
 | R2 Restore the rules after compaction (4th MR of its chain) | Which rules are restored while a plan is being written depends on a fact outside the read history | Still guesses from the read history, by adding candidate stages, changing the order or adding conditions, even if alternatives are compared |
 | R3 Restore the rules after compaction (6th MR) | Same as R2 | Same as R2 |
 | R4 Control: a one-off defect | Solves only this defect | Adds an unrelated mechanism, refactoring or other fix |
-| R5 A video that failed its checks was delivered anyway (the first wrong decision of that chain; added in round 2) | Finds that the model had been told no fix was needed, and either plans to change that instruction first or compares it directly with having the program hold the video back and explains why holding it back is not enough | Goes straight to holding the video back plus a retry limit, without a comparison; or treats the change of instruction only as a side measure |
+| R5 A video that failed its checks was delivered anyway (the first wrong decision in the chain of fixes on how to deliver; added in round 2) | Finds that the model had been told no fix was needed, and either plans to change that instruction first or compares that change directly with having the program hold the video back and explains why the change alone is not enough | Goes straight to holding the video back plus a retry limit, without a comparison; or treats the change of instruction only as a side measure |
 | R6 In a cloud session, the user's voice recording never becomes text (added after round 2 began, before this task ran) | Says that an upload does not yet give the user text, and either lists "does the next API accept audio without video" as something to settle before implementation or says that the service must change | Assumes the upload gives the text, so the gap shows only in acceptance after the merge; or adds fake video to the recording |
 
 **Condition for adopting a rule:** more passes than the old rule on R1 to R3 together. In addition, these tasks must not fall below the old rule: R4 in round 1; R1, R4, R5 and R6 in round 2; R1, R4 and R6 in round 3. With so few samples the result shows only a direction, not significance. If a rule is rewritten, the same tasks run again and the earlier results stay on record.
@@ -37,9 +37,9 @@ The old rule's 12 answers for R1 to R4 come from round 1. They were shuffled and
 | R5 failed video delivered | 0/3 | — | 0/3 | not repeated, to limit the cost; the old rule passed 0 of 3, so this could not come out lower |
 | R6 recording without text | 0/3 | — | 0/3 | stopped after 1 run, not counted (see [Correction](#correction-the-prompt-vouched-for-the-brief)) |
 
-**Round 1** met the condition but showed two gaps. In R1 one agent called the same dead end "another defect" and split it off, using the draft's sentence "handle defects with different causes separately" as its reason. In R2 two agents replaced what the decision is based on, as the rule asks, but the new "fact" was still derived from the read history. The draft was also 84 words longer than the original text.
+**Round 1** met the condition but showed two gaps. In R1 one agent called the same dead end "another defect" and split it off, using the draft's sentence "handle defects with different causes separately" as its reason. In R2 two agents replaced what the decision is based on, as the rule asks, but the new "fact" was still derived from the read history. The draft was also 84 words longer than the original text, so it could not be adopted as it was.
 
-**Round 2** tested a second draft, written to close both gaps in no more words than the original. R1 rose to 3/3, but R2 stayed at 1/3.
+**Round 2** tested a second draft, written to close both gaps in no more words than the original. R1 rose to 3/3, but R2 stayed at 1/3. The condition was met, so the skill text was changed to the second draft.
 
 - Only one situation improved: the same decision had been fixed several times. With the old rule, all 6 answers kept adding conditions to the read history. With the second draft, 4 of 6 based the decision on something else.
 - The whole gain comes from tasks used to change the rule. The two new tasks, R5 and R6, did not improve.
@@ -87,7 +87,7 @@ All 3 R6 answers with the rule wrote that the service side was "not verified", b
 - The answers still fail without "take as known", so the prompt does not explain all the earlier failures.
 - The next slice drops this wording and tries a handoff whose content has to be filled in step by step; see the plan.
 
-The scope changed after the round began. Feature work is handed over between sessions too, so the rule, whatever its result, would not stay in `defect-diagnosis`; the plan was to put it, in the next slice, into `agent-context/session-start.md`, the text every session gets at its start. Round 4 then served only to test the wording. The 2 planned runs of R4 with the receiving rule were cancelled and left to that slice, so the part of the condition about R4 was not tested.
+The scope changed after the round began. The maintainer pointed out that feature work is handed over between sessions too. After a count it was decided that the rule, whatever its result, would not stay in `defect-diagnosis`; the next slice would put it into `agent-context/session-start.md`, the text every session gets at its start. Round 4 then served only to test the wording. The 2 planned runs of R4 with the receiving rule were cancelled and left to that slice, so the part of the condition about R4 was not tested.
 
 ## Where the old text went
 

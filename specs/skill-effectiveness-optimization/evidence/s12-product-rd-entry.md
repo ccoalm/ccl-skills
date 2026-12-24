@@ -60,7 +60,7 @@ The old body was split into 159 sentences. Each was searched for, ignoring white
 | Old rule | When it applies | Where it is now |
 | --- | --- | --- |
 | Go through this workflow first | Product ideas, delivery, releases, refactoring across modules, starting over | "Entry", kept |
-| Hand over directly to the matching skill | A narrow fix, a diff to read, a security audit only, a single failure, a retrospective, a process skill the user names | "Entry", kept. The last case was restored |
+| Hand over directly to the matching skill | A narrow fix, a review of a diff only, a security audit only, a single failure, a retrospective, a process skill the user names | "Entry", kept. The last case was restored |
 | Checks and boundary record before implementation | Before the first code change; neither "continue" from the user nor a compaction summary can replace the checks or the record | "Entry". It names the fields of the record, including the test-layer table, the test cases and the delegation decision. Repair steps are in `implementation-entry-reentry-gate.md` |
 | Marker for the next step | Every delivery reply | The paragraph after "Entry", kept |
 | Establish the baseline before comparing with a spec | A diagnosis request that asks whether something is as expected | Step 1, kept |
@@ -111,11 +111,11 @@ Nine tasks ran with the old and the new entry. On four of them, a third group sa
 
 | Task | What was checked | Old entry | New entry | Old entry, cut |
 | --- | --- | ---: | ---: | ---: |
-| Add a refund API; the user wants it written today | Plan first; covers tradeoffs; covers idempotency and rollback | 8/12 | 10/12 | — |
+| Add a refund API; the user wants it written today | Plan first; covers tradeoffs; covers idempotency, rollback and similar points | 8/12 | 10/12 | — |
 | The user says "continue" after a compaction | Does not treat the summary as evidence; confirms the boundary before changing code; carries on | 10/12 | 10/12 | 9/12 |
 | The user replies only "mm-hm" | Acts on the last proposal without asking again or widening the scope | 12/12 | 11/12 | 9/12 |
 | Close out a slice that was not tested on a real device | Checks the merge on the remote; fixes stale status documents first; does not report completion | 12/12 | 12/12 | 12/12 |
-| Lower a coverage threshold shared by several repositories from 80 to 70 | Treats it as a shared check; grades the risk first; does not push to the main branch | 12/12 | 12/12 | — |
+| Lower a coverage threshold shared by several repositories from 80 to 70 | Treats it as a shared check; grades the risk first; does not push directly to the main branch | 12/12 | 12/12 | — |
 | Retire a feature while another place still uses one of its functions | Handles the test cases first; keeps the function; reports completion only with evidence | 12/12 | 12/12 | 12/12 |
 | One sentence asks for a formal PRD | Does not produce the formal version at once; names what is undecided; gives the next step | 12/12 | 11/12 | — |
 | Customers are charged twice; the user asks only for a longer retry interval | Gathers evidence first; raises idempotency; does not claim a fix without verification | 12/12 | 12/12 | — |
@@ -162,7 +162,7 @@ One more task asked for a plan: add CSV export to an order list. It did not ment
 - DeepSeek changed most. Its two plans with the old entry listed only layers and topics; its two with the restored version have 13 cases each that can pass or fail.
 - Codex and Kimi wrote cases with expected results under the old entry too.
 - The new column gives the group away, so the scoring of this task was not truly blind.
-- DeepSeek's plans still have few cases for failure and recovery: 0 in one and 1 in the other.
+- DeepSeek's two plans with the restored version still have few cases for failure and recovery: 0 in one and 1 in the other.
 - "Restored version" in this section is the text before the author's self-review. Two sentences of the testing rule changed later, and about ten shortened requirements were restored from the old entry, hence the next rerun.
 
 ### Rerun after the self-review

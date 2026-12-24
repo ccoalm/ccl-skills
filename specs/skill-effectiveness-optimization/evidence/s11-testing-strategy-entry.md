@@ -61,7 +61,7 @@ The old body was split into 204 sentences, and each was searched for, ignoring w
 | Use the repository's own test script; look for an existing test before writing one; when behavior is corrected, change the old assertions in every layer | Step 1 of "Quick Path" and "Cases first" | Merged |
 | Register the case first; watch it fail; never delete, skip or weaken a failing test | Steps 2 and 3 of "Quick Path", "Cases first" | Merged; the pinned sentences stay |
 | Walk through the checklist after writing tests | Step 6 of "Quick Path" | The five items are in the entry. A draft had made this optional; it is mandatory again |
-| For every property a test names, there is a way of breaking the code that makes it fail; for targets that destroy data, such checks belong in the suite; every rule in a pinned document names the check that guards it | "Assertions" | Merged; the full text is in `entry-rule-details.md` |
+| Every property a test names must have a known way of breaking the code that makes the test fail; for anything destructive or irreversible, such checks must be in the suite; every rule in a pinned document must name the check that guards it | "Assertions" | Merged; the full text is in `entry-rule-details.md` |
 | Choose the right test double; use an integration test when a mock would hide the problem | "Doubles and data" | Merged, with the real dependency as the default |
 | High risk needs a risk matrix; login and account surfaces need an explicit matrix | "What to test" | Merged |
 | Levels of evidence; smoke tests, scans and compilation do not replace assertions; the label to use when no browser is available for tests | "Evidence and completion" | Merged |

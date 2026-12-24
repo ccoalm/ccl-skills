@@ -1,6 +1,6 @@
 # S8: limits that a task brief adds on its own
 
-**Result.** Two versions of a follow-up question were tried, and also having the plan read by a new model session that has not seen the brief. None met the criteria set in advance. Nothing went live, and neither the skill nor the hook changed. Whether the question that went live in [S6](s6-replay.md) helps in real sessions cannot be judged yet, because no real session has seen it.
+**Result.** Two versions of a follow-up question were tried, and also having the plan read by a new model session that has not seen the brief. None met the criteria set in advance. Nothing went live, and neither the skill nor the hook changed. Whether the question that went live in [S6](s6-replay.md) helps in real sessions could not be judged when this page was written, because there was no sample yet.
 
 ## The problem
 

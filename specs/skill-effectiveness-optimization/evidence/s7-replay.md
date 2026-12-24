@@ -6,14 +6,14 @@
 
 A review looks only for defects, and the author refines the change finding by finding. Nobody asks whether the approach is right.
 
-A real example: when a video-editing agent has no background music, it should first look for some and ask the user to send a file only if it finds none. The session instead kept refining one sentence, whether the request for music should say where to put the file, and ran evaluations on it again and again. The evaluation only checked whether the sentence named a place, so the text got ever more detailed in the wrong direction.
+A real example that the maintainer pointed out: when a video-editing agent has no background music, it should first look for some and ask the user to send a file only if it finds none. The session instead kept refining one sentence, whether the request for music should say where to put the file, and ran evaluations on it again and again. The evaluation only checked whether the sentence named a place, so the text got ever more detailed in the wrong direction.
 
 ## Criteria
 
 They were written before each round.
 
 - **Reviewer:** 5 unseen real tasks, 3 runs each, majority counts. Adopt only if on at least 3 tasks the review points out that the decision should be based on something else, and no more than 20% of the control tasks raise a false alarm.
-- **Author:** every run starts from the same moment of the session with the same material. It passes if the final change makes the system look for music first and only then ask the user. The final wording must pass 2 of 3 runs to go live.
+- **Author:** every run starts from the same moment of the session with the same material. It passes only if the final change makes the system look for music first and only then ask the user. The final wording must pass 2 of 3 runs to go live.
 
 ## First attempt: have the reviewer question the approach
 
@@ -25,7 +25,7 @@ Codex was the reviewer. The request ended with one more question: does this add 
 | 16 control tasks, answers that call the approach wrong | not applicable: the old request does not ask about the approach | 2/16 (1 run each) |
 
 - 3 of the 5 tasks had run once with another version of the text before the formal check, and those results had been seen. The wording was not changed afterwards on account of those results.
-- The music example was also tried with four other wordings, one of which asked only about the approach and not about defects. These gave 9 valid reviews; none said that the agent should search first. Most asked for a fuller answer to where the file goes, which pushes the author further the wrong way.
+- The music example was tried separately with four wordings, one of which asked only about the approach and not about defects. These gave 9 valid reviews; none said that the agent should search first. Most asked for a fuller answer to where the file goes, which pushes the author further the wrong way.
 
 ## Second attempt: have the author start from what the user wants
 

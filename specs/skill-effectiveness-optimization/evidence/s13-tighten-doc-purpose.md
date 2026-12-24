@@ -99,7 +99,7 @@ The purpose does not override the fixed duties: leaving the substance to its own
 | Owner | Status | Notes |
 | --- | --- | --- |
 | `tighten-doc` | updated | Entry rebuilt on the five questions. `writing-judgments.md` gains a rewriting example and details moved from the entry. `figure-and-table-craft.md` gains sections on choosing a chart and on emphasis in body text. Item 2 of the closeout checklist now walks the five questions. A source table is new, and so is `wiki-upkeep.md` for updating and tidying wikis |
-| `docs/doc-writing-handbook.md` | updated | States the purpose and the five questions, replaces jargon with plain words, covers updating and tidying wikis |
+| `docs/doc-writing-handbook.md` | updated | States the purpose and the five questions; its rule on terms now says to replace them with plain words; covers updating and tidying wikis |
 | `docs/figure-and-table-handbook.md` | updated | The decision chart now includes data charts; following it used to end in "do not draw". New section on data charts and emphasis |
 | `eval/routing-tasks.jsonl` | updated | Four tasks on updating and tidying wikis; two of them belong to other skills |
 | `skill-extraction-workflow` | updated | New rows in the source register, the log of rule changes |
@@ -111,10 +111,10 @@ The purpose does not override the fixed duties: leaving the substance to its own
 
 `skills/tighten-doc/references/source-evidence-map.md` holds the links, what each source supports and its limits. The points used:
 
-- Writers improve a text noticeably when they do the reader's task themselves.
+- A revision makes a text noticeably easier to understand only when the writer has done the reader's task as a reader.
 - Filling in what readers would otherwise have to infer helps.
 - A term with an explanation next to it still reads as difficult.
-- When a model rewrites, it tends to drop qualifiers. A reminder to be accurate does not help; a list of items to check does.
+- When a model rewrites, it tends to drop qualifiers. A reminder to be accurate does not help, so the items to check have to be listed one by one.
 - Difficult text often follows the writer's own path of discovery. Clear text is organized around the reader's question, with ideas grouped in layers under one central judgment.
 - Each sentence follows from the one before, and each paragraph has a reason to be where it is.
 - With data, decide what to say before choosing a sentence, a table or a chart.
@@ -138,7 +138,7 @@ The old entry was compared sentence by sentence. Everything not kept word for wo
 | Do not compress past comprehension | "Lengthen a short sentence nobody can follow" in question 3, row 2 of the table in question 4, and the reread as the reader in workflow step 4. The long explanation of noun piles was deleted |
 | Conclusion first, short sentences, no pipe-separated lists, form that fits the content, links | Question 2. The figure bullet now first says how to choose between a sentence, a table and a chart, and absorbs "do not put every comparison of size into a table". The rest is verbatim |
 | Real document nodes on rich-text platforms such as Feishu; named links between related documents | One sentence stays in question 2; both original rules moved to `writing-judgments.md` |
-| One term for one thing; explain terms once in one place | Question 4. Plain words come first now. A name that must stay is explained at first use, and a glossary is for many scattered terms. How to find several names for one concept moved to `writing-judgments.md` |
+| One term for one thing; explain terms once in one place | Question 4. Plain words come first now. A name that must stay is explained at first use, and a glossary is set up only when there are many of them and they are scattered. How to find several names for one concept moved to `writing-judgments.md` |
 | Pronouns, plain words, sentence rules and natural Chinese | Question 4, verbatim |
 | State a claim only as strongly as its evidence allows; external baselines | Question 5, kept, with a new list of items to check |
 | Read one detail page before drafting and one before closeout | First workflow rule. Two bullets that said the same thing became one; both trigger points remain |
@@ -162,8 +162,8 @@ Fourteen rules are new:
 5. How to choose a sentence, a table or a chart, and how to mark emphasis.
 6. The items to compare one by one in question 5.
 7. A progress reply, or a request for a decision, must make sense when read alone.
-8. Keep three things apart: what is done, what is unsolved and what waits for someone else.
-9. Explain what a name or id is, and what it does, the first time the reader needs it to act or look something up.
+8. Keep three things apart: what is done, what is unsolved and what waits for the reader's decision.
+9. When a name or id that the reader will use or look up first appears, say what it is and what it is for.
 10. Before editing an existing document, list every item in it. Afterwards look for each one, and tell the user what was deleted.
 11. Find how flat metrics or tasks relate before grouping them.
 12. Walk through instructions from the start as a newcomer would.
@@ -249,7 +249,7 @@ Five earlier held-out tasks, which this page does not describe, were run as well
 
 ### Editing wikis and long documents
 
-Twelve tasks, written by Kimi, DeepSeek and Codex: nine edits of a long document (three of them only about shortening), two updates of an old page from meeting notes, and one consolidation of four pages that repeat each other.
+Twelve tasks: nine edits of a long document (three of them only about shortening), two updates of an old page from meeting notes, and one consolidation of four pages that repeat each other. Kimi, DeepSeek and Codex wrote the drafts.
 
 | Task | Version | Drafts | Original facts kept | Answered correctly | Unsupported statements per draft |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -304,10 +304,10 @@ All reviews were run by Codex. The challenge is a second review that tries to br
 
 In each of the first five groups, the fixes to the last incremental findings were checked by the author and not reviewed again. The record names what they were checked against for the first three: the source material, the handbook and register, and the old text.
 
-What the findings changed:
+The main things the findings changed (the receipts hold every finding):
 
 - **The rebuilt entry.** The trigger "reread before reporting completion" had been lost and was restored. An example of a receipt cited a test of the old version as proof that the new one was fixed. Seven findings in the three rounds were in the rewriting examples: examples that teach "do not change facts" had added or changed facts themselves. A new source-register row now requires that an example contain only what its source says.
 - **Names and ids.** Replacing every id with plain words would remove ticket numbers that the reader needs to look things up. Whether an id stays depends on whether the reader will use it or look it up, even if it is temporary. Only options that are still open need to be repeated.
-- **Editing documents.** When an old document is edited, decided points in the source material count as well. All of them must stay; other content may go if the user is told. A new draft need not include every item of its source. A typo-only edit does not need the item list for untouched parts, but shortening an ordinary paragraph does. If the last pass deletes anything, compare again. "Do not publish while ownership is unsettled" covers standards documents only.
-- **Wikis.** A synced copy could put internal content on a public page, so find out what readers may see before making a copy for people who cannot open the original, and do not reveal the names of internal pages in a retirement note. Reducing an old page to one sentence would destroy its body and comments. Do not retire an old page while a dispute about it is open, and do not add text to a document that has been signed off and must keep its original. Say that such a document has been superseded only after all its content has been moved and nothing is disputed. Distinguish "not yet tested" from "tested, but the result is not available".
+- **Editing documents.** When an old document is edited, decided points in the source material count as well. All of them must stay; other content may go if the user is told. A new draft need not include every item of its source. A typo-only edit needs no item list, and no edit needs one for the parts it does not touch, but shortening an ordinary paragraph does need one. If the last pass deletes anything, compare again. "Do not publish while ownership is unsettled" covers standards documents only.
+- **Wikis.** A synced copy could put internal content on a public page, so find out what readers may see before making a copy for people who cannot open the original, and do not reveal the name of an internal page to outside readers in a retirement note. Reducing an old page to one sentence would destroy its body and comments. Do not retire an old page while a dispute about it is open, and do not add text to a document that has been signed off and must keep its original. Say that such a document has been superseded only after all its content has been moved and nothing is disputed. Distinguish "not yet tested" from "tested, but the result is not available", and mark something that is live as "to be tested" only if it really has not been tested.
 - **The update rule.** A rule that the author must say why something can now be done forces them to invent a permission that the source does not give. Several such findings, where a rule made the author state something the source does not say, were replaced by one principle: if the source does not say it, do not say it for the source.
