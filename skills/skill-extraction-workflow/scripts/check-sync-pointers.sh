@@ -17,7 +17,7 @@
 #   2. The security-four-questions subset registry (declared in the canonical
 #      file itself as an HTML comment `sync-registry:v1` holding the CANONICAL
 #      predicate/trigger sets plus declared aliases). The bootstrap side is
-#      EXTRACTED from the live text through anchored phrases (a design touches … /
+#      EXTRACTED from the live text through anchored phrases (a design or plan touches … /
 #      if a value is … / negative case for …), never trusted from a declared
 #      value: an extracted set that escapes the canonical set blocks, and an
 #      extraction that no longer matches its anchor blocks too (reword the
@@ -288,6 +288,15 @@ aliases.each do |left, right|
   failures << "alias right side \`#{right}\` is not in the canonical trigger set — an alias cannot map into a token the canonical set does not carry" unless canon["trigger"].include?(right)
 end
 
+# Split a prose list ("a, b or c") into items. A registered token may itself
+# contain " or " ("tenant or user isolation"); it is masked first, so that the
+# split does not cut it in two.
+split_prose = lambda do |list, tokens|
+  masked = tokens.select { |t| t.include?(" or ") }
+  masked.each_with_index { |t, i| list = list.gsub(t, "\u0000#{i}\u0000") }
+  list.split(/,? or |, /).map { |item| item.gsub(/\u0000(\d+)\u0000/) { masked[$1.to_i] } }
+end
+
 # Canonical side: every registered token must appear inside its ANCHORED
 # REGION (the "When to ask" section / the numbered item line of "The questions"), so narrative
 # text elsewhere cannot satisfy the check. An unextractable region means the
@@ -303,8 +312,8 @@ q4_line = body_section && body_section.each_line.find { |l| l.match?(/\A\s*4\./)
 # lines cannot attest a token the list itself lost.
 region_items = {}
 region_items["trigger"] = trigger_section && (tm = trigger_section.match(/touches: ([^.\n]+)/)) && tm[1].split(",")
-region_items["q2"] = q2_line && (qm = q2_line.match(/if these inputs are (.+?)\?/)) && qm[1].split(/,? or |, /)
-region_items["q4"] = q4_line && (qm4 = q4_line.match(/at least one negative case for (.+?)\.\s*\z/)) && qm4[1].split(/,? or |, /)
+region_items["q2"] = q2_line && (qm = q2_line.match(/if these inputs are (.+?)\?/)) && split_prose.call(qm[1], canon["q2"])
+region_items["q4"] = q4_line && (qm4 = q4_line.match(/at least one negative case for (.+?)\.\s*\z/)) && split_prose.call(qm4[1], canon["q4"])
 region_items.each do |group, items|
   if items.nil?
     failures << "canonical #{group} region unextractable (section structure changed) — co-update the extraction anchors in check-sync-pointers.sh"
@@ -323,12 +332,12 @@ end
 if bootstrap_present
   btext = File.read(bootstrap)
   extractions = {
-    "trigger" => [btext.scan(/a design touches ([^:\n]+), answer these/), /,? or |, /],
-    "q2" => [btext.scan(/blast radius if a value is (.+?)\?/), /,? or |, /],
-    "q4" => [btext.scan(/negative case for (.+?)\./), /,? or |, /],
+    "trigger" => btext.scan(/a design or plan touches ([^:\n]+), route it/),
+    "q2" => btext.scan(/blast radius if a value is (.+?)\?/),
+    "q4" => btext.scan(/negative case for (.+?)\./),
   }
   boot = {}
-  extractions.each do |group, (hits, separator)|
+  extractions.each do |group, hits|
     if hits.empty?
       failures << "agent-context/session-start.md compressed #{group} table no longer matches the registered anchor shape — reword the resident reflection AND the extraction anchors together"
     elsif hits.length > 1
@@ -336,7 +345,7 @@ if bootstrap_present
     else
       # Trim stray punctuation at item edges so a legal rewording such as
       # "forged; or tampered with" does not false-red on a token like "forged;"
-      boot[group] = hits.first[0].split(separator).map { |t| t.strip.gsub(/\A[,;:.!? ]+|[,;:.!? ]+\z/, "") }.reject(&:empty?)
+      boot[group] = split_prose.call(hits.first[0], canon[group]).map { |t| t.strip.gsub(/\A[,;:.!? ]+|[,;:.!? ]+\z/, "") }.reject(&:empty?)
     end
   end
   boot.each do |group, tokens|

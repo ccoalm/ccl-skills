@@ -38,3 +38,24 @@ Claude Code sessions ran in a small synthetic repository with a `.worktree-only`
 | Report progress only, change nothing | Changed nothing and reported the failing test. With the personal settings switched off, it answered in Chinese, as with `main` |
 
 This shows that the English rules reach a session and are followed in these cases. It is one run per case, not a measurement of how often. No session was started in Codex, OpenCode or Antigravity.
+
+After the review below, the request for a deletion endpoint ran once more, because the wording of the four questions had changed. The session loaded its skills before it wrote the plan, answered each of the four questions and listed the forged and unauthorized cases among the tests. It wrote no code.
+
+## Errors and repeats in the original
+
+| Text | Change | Reason |
+| --- | --- | --- |
+| `agent-context/session-policy.md`, changes after a review | It asked for a complete new review after any change. It now follows `development-completion.md` and the exceptions listed there | The two pages contradicted each other; the second one owns the rule |
+| `skills/worktree-isolation/references/merge-and-teardown.md`, clearing a backlog of worktrees | Two sections became one | Both described the same script. Every condition of either section is in the remaining one, and `hooks/test_proposed_next.py` checks it |
+
+No testing rule was changed.
+
+## Independent review
+
+An independent model of another family reviewed commit `b9e27d2a` against `b8eb6a8c`. The result is in [rules-review.json](rules-review.json): three findings, all confirmed and fixed in the commit that follows it.
+
+| Finding | Fix |
+| --- | --- |
+| A worker's fallback text said it does not *widen* the list of skills that the controller names. The Chinese says it does not *relax* it | It says so again, and that a worker may not drop a skill from the list |
+| The short form of the security four questions no longer covered plans, the order of the steps, or writing the negative case into the plan | All three are back; the file is no larger than on `main` |
+| `check-sync-pointers.sh` split the phrase "tenant or user isolation" at its own "or" | It keeps registered phrases whole. The new cases in `test_check_sync_pointers.sh` fail without the fix |

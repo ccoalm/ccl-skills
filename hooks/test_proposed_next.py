@@ -2450,7 +2450,7 @@ class ProposedNextTests(unittest.TestCase):
         owner = ROOT / 'skills/worktree-isolation'
         self.assertNotIn('cleanup record', (owner / 'SKILL.md').read_text().split('## Step 0')[1].split('## ')[0])
         rules = (owner / 'references/merge-and-teardown.md').read_text()
-        self.assertIn('never run `--apply` on the batch', rules.split('**Clearing a backlog.**')[1].split('\n\n')[0])
+        self.assertIn('never run `--apply` on the batch', rules.split('**Clearing a backlog.**')[1].split('> **Interactive merge menu**')[0])
         self.assertNotIn('.cleanup.md', rules)
         sequence = rules.split('**Automatic cleanup sequence**')[1].split('\n\n')[1].split('\n')
         steps = [s for s in sequence if not s.startswith('   - ')]

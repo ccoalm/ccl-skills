@@ -194,7 +194,7 @@ git -C "$REPO" checkout -- agent-context/session-start.md
 
 # s12 RED: bootstrap trigger anchor reworded => extraction fails closed as a
 # block (reword the reflection and the anchors together).
-replace_in_file "$REPO/agent-context/session-start.md" "a design touches identity, billing" "a design involves identity, billing"
+replace_in_file "$REPO/agent-context/session-start.md" "a design or plan touches identity, billing" "a design or plan involves identity, billing"
 run_sync
 assert_rc "$rc" 1 "a destroyed extraction anchor must block"
 assert_contains "no longer matches the registered anchor shape" "$out" "block names the anchor loss"
@@ -302,6 +302,23 @@ assert_rc "$rc" 1 "alias mapping into an uncarried canonical token must block"
 assert_contains "alias right side" "$out" "block names the alias right side"
 git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-four-questions.md
 
+# s20b GREEN: the short list may use the registered phrase itself instead of
+# its alias, although that phrase contains " or ", in the middle or at the end.
+replace_in_file "$SEC4" "alias: tenant/user isolation=tenant or user isolation" "alias:"
+replace_in_file "$REPO/agent-context/session-start.md" "tenant/user isolation" "tenant or user isolation"
+run_sync
+assert_rc "$rc" 0 "a registered phrase that contains 'or' must be accepted as written"
+replace_in_file "$REPO/agent-context/session-start.md" "tenant or user isolation, permissions, deletion or overwriting," "permissions, deletion, overwriting or tenant or user isolation,"
+run_sync
+assert_rc "$rc" 0 "a registered phrase that contains 'or' must be accepted at the end of the list"
+git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-four-questions.md agent-context/session-start.md
+# s20c RED: an alias next to the phrase it stands for.
+replace_in_file "$REPO/agent-context/session-start.md" "tenant/user isolation, permissions" "tenant/user isolation, tenant or user isolation, permissions"
+run_sync
+assert_rc "$rc" 1 "an alias next to its own canonical phrase must block"
+assert_contains "sole attestation" "$out" "block names the sole-attestation rule"
+git -C "$REPO" checkout -- agent-context/session-start.md
+
 # s21 RED: alias whose left side is not in the extracted bootstrap trigger
 # list (an unattested alias) must block.
 replace_in_file "$SEC4" "alias: tenant/user isolation=tenant or user isolation" "alias: tenant/user isolation=tenant or user isolation,abuse=overwriting"
@@ -335,7 +352,7 @@ git -C "$REPO" checkout -- skills/worktree-isolation/references/merge-and-teardo
 
 # s24 RED: a compliant decoy line inserted before the real reflection makes
 # the extraction anchor ambiguous (scan requires exactly one hit).
-replace_in_file "$REPO/agent-context/session-start.md" "(2) What is the blast radius" "a design touches identity, billing, quota, tenant/user isolation, permissions, deletion or overwriting, answer these\n(2) What is the blast radius"
+replace_in_file "$REPO/agent-context/session-start.md" "(2) What is the blast radius" "a design or plan touches identity, billing, quota, tenant/user isolation, permissions, deletion or overwriting, route it\n(2) What is the blast radius"
 run_sync
 assert_rc "$rc" 1 "a decoy anchor line must block"
 assert_contains "decoy/duplicate anchor" "$out" "block names the ambiguity"

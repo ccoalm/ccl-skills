@@ -49,12 +49,14 @@ About 145,000 Chinese characters of instructions are left to rewrite, too much f
 | Rules | Root `AGENTS.md`, `agent-context/`, `worktree-isolation`, the security four questions, and the checks that quote them |
 | Docs | `docs/defect-diagnosis-handbook.md`, and a reread of the pages from batch 2 for sentences that still sound translated |
 | Delivery | `product-rd-workflow`, `testing-strategy`, the `requirement-*` skills, and the few Chinese lines left in stack and platform skills |
-| Writing and research | `tighten-doc`, `multi-perspective-research` |
+| Writing | `tighten-doc` |
+| Research | `multi-perspective-research` |
 | Test documents and extraction | `test-artifact-management`, `skill-extraction-workflow` |
 
 - **Written in English, not translated.** [writing-standard.md](writing-standard.md) says how to rewrite a page, gives the source of each writing rule and fixes one English term for each recurring Chinese one.
 - **No rule is lost.** After the rewrite, someone who did not write it compares each page with the Chinese one, rule by rule: every obligation, condition, exception, number and command. Testing requirements come first. A rule that moved or merged must name the line that now holds it.
-- **Behavior stays the same.** No rule becomes stricter or looser. Tests that look for a sentence look for the same obligation in English.
+- **Rules keep their meaning.** Rewriting makes no rule stricter or looser. Tests that look for a sentence look for the same obligation in English.
+- **Errors and repeats in the original are corrected.** A correction needs proof: the code, a command or the page that owns the rule. A repeat goes only when the remaining copy says as much. Testing rules may be corrected, never softened or shortened. Each evidence file lists what changed.
 - **The text loaded in every session does not grow.** `agent-context/session-start.md` stays at or below its size on `main`.
 - **Left for batch 4.** The rows of `skills/skill-extraction-workflow/references/source-register.md` written before this work are a record of past changes, like `specs/`. New rows are in English.
 
