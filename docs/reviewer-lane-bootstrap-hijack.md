@@ -24,9 +24,11 @@ The report blamed the ccl-skills plugin. Its hooks add routing instructions to e
 
 That cannot be the mechanism. `codex_review.sh`, the script that ran Codex at the time and has since been removed, already started the reviewer with `codex exec --disable hooks`. It refused to run (`codex_hook_disable_unavailable`) when Codex did not support switching hooks off. That code was already there when the failures happened; the first commit of this repository, `206facb3`, contains it.
 
+One observation in the report does not depend on that explanation: at every start Codex said `Skill descriptions were shortened to fit the skills context budget`, so the list of skills alone was already crowding the reviewer's context.
+
 ## What the check on 2026-08-10 showed
 
-The report itself said when it could be closed: with same-family reviewers excluded, `review_gate.sh` returns a result that matches the schema, with `findings` as a list and a status other than `inconclusive`. On 2026-08-10 it did:
+The report itself named the only condition for closing it: with same-family reviewers excluded, `review_gate.sh --mode review` returns a result that matches the schema, with `findings` as a list and a status of `passed` or `findings`, not `inconclusive`. Anything that merely looks as if it works again does not count. On 2026-08-10 the condition was met:
 
 | Input | Mode | Result |
 | --- | --- | --- |
