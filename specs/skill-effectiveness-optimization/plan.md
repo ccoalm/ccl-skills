@@ -2,7 +2,7 @@
 
 Status: the work on S1 to S5 is done. One decision is open: the last skill of S5, `multi-agent-delegation`, does not meet the mark set beforehand as a whole, so its evidence page does not recommend the merge, and the maintainer decides.
 
-S1 to S4 are merged. The comparison on small tasks in S4 was ended early; the section on its results gives the conclusion. S5 began by finding out where rework comes from. Handing work over between sessions came next, see `evidence/s6-replay.md`. S7 tried whether a review should question the approach, and that was not adopted. S8 looked at limits that a brief adds on its own and found no general remedy that met its mark. The entries of `code-review`, `testing-strategy`, `product-rd-workflow`, `tighten-doc`, `defect-diagnosis` and `multi-agent-delegation` have been improved; the section on the progress of S5 says how.
+S1 to S4 are merged. The comparison on small tasks in S4 was ended early; the section on its results gives the conclusion. S5 began by finding out where rework comes from. Handing work over between sessions came next, see `evidence/s6-replay.md`. S7 tried whether a review should question the approach, and that was not adopted. S8 looked at limits that a brief adds on its own and found no general remedy that met its mark. The entries of `code-review`, `testing-strategy`, `product-rd-workflow`, `tighten-doc`, `defect-diagnosis` and `multi-agent-delegation` have been rewritten; the section on the progress of S5 says how, and what was measured for each.
 
 Each slice has its own worktree. The slices are done in order, one at a time. Once a slice is merged, the session that did it opens a new session for the next one without being asked, until S5 is done.
 
