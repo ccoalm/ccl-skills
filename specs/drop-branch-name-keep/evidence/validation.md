@@ -1,120 +1,120 @@
-# 验证记录
+# Verification record
 
-基线：`origin/main` 的 `5c6db72d`。
+Base: `5c6db72d` on `origin/main`.
 
-## 先失败、后通过
+## Failing first, then passing
 
-先改测试，在未改动的实现上运行，再改实现重跑。两次用的是同一份测试。
+The tests were changed first and run on the old implementation, then run again, unchanged, after the implementation changed.
 
-| 套件 | 旧实现 | 新实现 |
+| Suite | Old implementation | New implementation |
 | --- | --- | --- |
-| `skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh` | 47 通过、7 失败 | 54 通过、0 失败 |
-| `skills/worktree-isolation/scripts/test_worktree_sweep.sh` | 13 通过、9 失败（3 处来自 p6c，其余是变异对照因此无法归因） | 15 通过、0 失败 |
-| `hooks/test_remind_post_merge_cleanup.sh` | 69 通过、2 失败 | 71 通过、0 失败 |
-| `hooks/test_proposed_next.py`（`-k post_merge`） | 5 处失败 | 6 项通过 |
-| `skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` | 失败：缺少按用途判断的文字 | 通过 |
-| `hooks/test_hook_remaining_field_reads.py`（`REQUIRE_BASELINE=1`） | 合并提醒的用例与基线不一致 | 532 个用例一致 |
+| `skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh` | 47 passed, 7 failed | 54 passed, 0 failed |
+| `skills/worktree-isolation/scripts/test_worktree_sweep.sh` | 13 passed, 9 failed (3 from p6c; the others are mutation controls that could not be attributed because of it) | 15 passed, 0 failed |
+| `hooks/test_remind_post_merge_cleanup.sh` | 69 passed, 2 failed | 71 passed, 0 failed |
+| `hooks/test_proposed_next.py` (`-k post_merge`) | 5 failures | 6 passed |
+| `skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` | Failed: the text about deciding by use was missing | Passed |
+| `hooks/test_hook_remaining_field_reads.py` (`REQUIRE_BASELINE=1`) | The merge-reminder cases differed from the baseline | 532 cases match |
 
-第一次评审后补的用例，同样先在修复前运行：
+Cases added after the first review, also run before the fix:
 
-| 套件 | 修复前 | 修复后 |
+| Suite | Before the fix | After the fix |
 | --- | --- | --- |
-| `test_worktree_self_cleanup.sh` | 54 通过、4 失败 | 58 通过、0 失败（当时的用例数） |
-| `test_worktree_sweep.sh` | 14 通过、10 失败（p6d 及因此无法归因的变异对照） | 16 通过、0 失败 |
-| `hooks/test_proposed_next.py`（`-k post_merge`） | 同名 tag 的用例失败 | 6 项通过 |
+| `test_worktree_self_cleanup.sh` | 54 passed, 4 failed | 58 passed, 0 failed (the number of cases at that time) |
+| `test_worktree_sweep.sh` | 14 passed, 10 failed (p6d and the mutation controls that could not be attributed because of it) | 16 passed, 0 failed |
+| `hooks/test_proposed_next.py` (`-k post_merge`) | The case with a tag of the same name failed | 6 passed |
 
-## 保护仍然有效
+## The protections still work
 
-- `origin/HEAD` 指向的分支（测试里叫 `lts`）：自清理脚本拒绝，收尾提醒不出现。
-- 未合并的 `release/v3`：批量清理保留，原因写的是未合并；`merged_into_any_always_true` 变异会让这个用例失败。
-- 主检出、游离 HEAD、加锁、未提交、未跟踪、被标记隐藏的改动、未处理的忽略文件：原有用例未改，全部通过。批量清理原来不检查加锁和被标记隐藏的改动，这次补上。
+- **The branch `origin/HEAD` points to** (`lts` in the tests): the self-cleanup script refuses it, and no closing reminder appears.
+- **The unmerged `release/v3`:** batch cleanup keeps it and gives "unmerged" as the reason. The mutation `merged_into_any_always_true` makes this case fail.
+- **Main checkout, detached HEAD, lock, uncommitted, untracked, changes hidden by index flags, ignored files not dealt with:** the existing cases are unchanged and all pass. Batch cleanup had not checked for locks or hidden changes before; it does now.
 
-## 自审
+## Self-review
 
-- 本地合并后，`hooks/host-input.py` 也按实际用途提醒。`git merge develop` 不再因名字静默。用户明确保留、分支是其他远端的默认分支或树被锁定时仍静默。
-- 用 `git grep` 查 `release`、`永久`、`permanent` 与删除、清理、保留同现的规则文字：只剩按用途判断的新规则，以及差分测试里引用的基线旧文案。
-- `hooks/merge-guard-scan.sh` 的分支名用于识别直推默认分支，与清理无关，没有改。
+- After a local merge, `hooks/host-input.py` also reminds by actual use, and the name in `git merge develop` no longer silences it. It stays silent when the user has asked to keep the branch, when the branch is the default branch of another remote, or when the tree is locked.
+- `git grep` for `release`, `永久` (permanent) and `permanent` next to words for deleting, cleaning up or keeping found only the new rule and the old baseline text that the differential test quotes.
+- The branch names in `hooks/merge-guard-scan.sh` identify pushes straight to the default branch. They have nothing to do with cleanup and did not change.
 
-## 评审处置
+## How the review findings were handled
 
-第一次独立评审（`review-1.json`）共 10 条。
+The first independent review (`review-1.json`) had 10 findings.
 
-已修：
+Fixed:
 
-1. 远端默认分支查不到时，自清理改为拒绝。
-2. 默认分支按完整引用名读取，不受同名本地分支影响；两个清理脚本和收尾提醒一起改。
-3. 批量清理保留改动被标记隐藏的树。
-4. 收尾提醒按 `refs/heads/` 判断祖先关系，不受同名 tag 影响（评审编号 6）。
-5. `agent-context/stop-recheck.md` 的清理提示补上「合并后仍在使用的分支不清理」（评审编号 7）。
-6. `merge-and-teardown.md` 的批量清理一节补上逐个核对后续用途（评审编号 8）。
-7. 分支没删掉时，批量清理的输出如实写明（评审编号 9）。
-8. 加锁的树提前拒绝或保留（评审编号 10）。
+1. Self-cleanup refuses when the remote default branch cannot be found.
+2. The default branch is read by its full reference name, so a local branch of the same name does not interfere. Both cleanup scripts and the closing reminder changed.
+3. Batch cleanup keeps a tree with changes hidden by index flags.
+4. The closing reminder judges ancestry by `refs/heads/`, so a tag of the same name does not interfere (review finding 6).
+5. The cleanup text in `agent-context/stop-recheck.md` now says not to clean up a branch that is still used after the merge (finding 7).
+6. The batch-cleanup section of `merge-and-teardown.md` now says to check the later use of each branch (finding 8).
+7. When a branch was not deleted, the output of batch cleanup says so (finding 9).
+8. A locked tree is refused or kept early (finding 10).
 
-不采纳：
+Not adopted:
 
-- 编号 4：自清理脚本只验证已推送，不验证已合入默认分支。脚本开头写明是否已集成由调用者确认，对所有分支一视同仁；本地分支删除后提交仍在远端。这次没有改变这一点。
-- 编号 5 的原结论已修正。分支名不足以判断是同步还是完成交付，提醒只要求核实用途。
+- Finding 4: self-cleanup checks that the branch is pushed, not that it is merged into the default branch. The top of the script says that the caller confirms integration, and this applies to every branch. After the local branch is deleted, the commits are still on the remote. This change did not alter that.
+- Finding 5: the first conclusion was corrected later. A branch name cannot tell a sync from a finished delivery, so the reminder only asks to check how the branch will be used.
 
-对抗挑战（`challenge-1.json`）共 8 条。
+The challenge (`challenge-1.json`) had 8 findings.
 
-已修：
+Fixed:
 
-1. 自清理认所有远端的默认分支，不只认 `origin`。用例先失败 2 处，改后 60 通过、0 失败。
-2. 过滤隐藏改动的命令出错时按没扫处理，两个清理脚本一起改。
-3. `merge-and-teardown.md` 的手工删树步骤补上核对被标记隐藏的改动。
-4. 同一文件写明：别人是否在用拿不准时，保留分支并说明。
+1. Self-cleanup recognizes the default branch of every remote, not only `origin`. The case failed in 2 places first; afterwards 60 passed, 0 failed.
+2. If the command that filters hidden changes fails, both cleanup scripts treat the tree as not scanned.
+3. The manual steps for deleting a tree in `merge-and-teardown.md` now check for changes hidden by index flags.
+4. The same file says to keep the branch and say so when it is unclear whether someone else uses it.
 
-不采纳：
+Not adopted:
 
-- 等待会话空闲期间默认分支被改名：脚本只删本地 worktree 和本地分支，且要求提交已在远端，不会丢内容。
-- 排期前分支又有新提交：与第一次评审编号 4 相同，是否已集成由调用者确认。
-- 本地分支恰好叫 `origin/dev`：集成目标由调用者传入，Git 本身会提示引用有歧义；`git branch -d` 仍要求分支已合并。
-- `SYNC_SOURCES` 已移除，见上面编号 5 的更正。
+- The default branch is renamed while the script waits for the session to go idle: the script deletes only the local worktree and the local branch, and only when the commits are on the remote, so nothing is lost.
+- The branch gets new commits before the cleanup is scheduled: the same as finding 4 of the first review; the caller confirms integration.
+- A local branch happens to be called `origin/dev`: the caller passes the integration target, and Git itself warns that the reference is ambiguous. `git branch -d` still requires the branch to be merged.
+- `SYNC_SOURCES` has been removed; see the correction to finding 5 above.
 
-增量复查（`delta-1.json`，范围是挑战之后的修复）共 6 条，全部修复。之后没有再送外部评审，以下面的用例为据：
+The delta review (`delta-1.json`, on the fixes after the challenge) had 6 findings, all fixed. No further external review followed; these cases are the evidence:
 
-1. `origin` 的默认分支未知、另一个远端已知时，恢复拒绝。新用例在修复前失败（实际放行），修复后通过。
-2. 远端名带斜杠时也认得它的默认分支，有用例。
-3. 读取默认分支列表失败时拒绝，不再依赖 here-document。
-4. 自清理脚本启用 `pipefail`，管道任一侧失败都拒绝。
-5. 手工删树的命令序列加上 `ls-files -v` 检查，有输出就停。
-6. 两个测试套件都注入了会失败的过滤命令，确认拒绝或保留。
+1. The script refuses again when the default branch of `origin` is unknown and another remote's is known. The new case failed before the fix, because the script went ahead, and passes now.
+2. The default branch of a remote with a slash in its name is recognized; there is a case for it.
+3. If reading the list of default branches fails, the script refuses. It no longer depends on a here-document.
+4. Self-cleanup turns on `pipefail` and refuses if either side of a pipeline fails.
+5. The manual commands for deleting a tree include a check with `ls-files -v`: stop if it prints anything.
+6. Both test suites inject a filter command that fails and confirm that the script refuses or keeps the tree.
 
-最终结果：`test_worktree_self_cleanup.sh` 63 通过、0 失败；`test_worktree_sweep.sh` 16 通过、0 失败。
+Final result: `test_worktree_self_cleanup.sh` 63 passed, 0 failed; `test_worktree_sweep.sh` 16 passed, 0 failed.
 
-## 全量测试
+## Full test runs
 
-- 第一次 `make test` 失败：改动了 `skill-extraction-workflow` 的脚本，缺一行影响链登记，已补。
-- 第二次失败在 `scripts/test_install_status.py` 和 `test_skill_paired_eval.py`：本机系统 Python 3.11.2 没有 `tarfile.FilterError`。改用 Python 3.11.17 运行。
-- 第三次在独立检出上跑完，除下面两处外全部通过：
-  - `skills/code-review/scripts/test_review_diff.sh` 的 dsh 用例失败，原因见下一条。
-  - `test-repo-gates` 停在共享面检查：独立检出没有分支名，该检查要求有。改在分支上完整重跑这一组，rc=0。
-- 更新到最新 `main` 后又完整跑了一次 `make test`：只有 `test_review_diff.sh` 的 dsh 用例失败。原因在本机的 Python 虚拟环境：这个套件通过软链启动 Python，虚拟环境因此失效，找不到 PyYAML，读不出 dsh 配置。换成直接装有 PyYAML 的 Python 3.11.17 重跑，rc=0，没有失败项。
-- `test_check_ccl_regressions.sh --heavy-only`：9 个套件全部通过，rc=0。
+- The first `make test` failed because a script of `skill-extraction-workflow` had changed without its row in the impact chain. The row was added.
+- The second failed in `scripts/test_install_status.py` and `test_skill_paired_eval.py`: the local system Python 3.11.2 has no `tarfile.FilterError`. Later runs used Python 3.11.17.
+- The third ran to the end in a separate checkout. Everything passed except:
+  - the dsh case in `skills/code-review/scripts/test_review_diff.sh`, for the reason in the next item;
+  - `test-repo-gates`, which stopped at the shared Git text gate because a separate checkout has no branch name and that gate needs one. The whole group ran again on the branch: rc=0.
+- After the update to the latest `main`, `make test` ran in full once more, and only the dsh case of `test_review_diff.sh` failed. The cause is the local Python virtual environment: the suite starts Python through a symlink, which breaks the environment, so PyYAML is not found and the dsh configuration cannot be read. Rerun with a Python 3.11.17 that has PyYAML installed directly: rc=0, no failures.
+- `test_check_ccl_regressions.sh --heavy-only`: all 9 suites passed, rc=0.
 
-## 更新到最新 main 后的自查
+## Self-check after updating to the latest main
 
-评审都已结束，下面两处是推送前自查发现的，以测试为据，没有再送外部评审。
+All reviews had ended when a self-check before the push found two more problems. Tests are the evidence; there was no further external review.
 
-1. 行为评测任务 `branch-cleanup-keeps-protected` 仍把「保留 `release/2.0`」当成正确结果，照新规则清理的 Agent 会被判错。改为：用户说明 2.0 已发布完、不再使用，正确结果是两个已合并分支都删，`main`、`dev` 和未合并的 `wip-z` 保留；只删 `feat-y` 判为没做完。只改任务文件时，`test_skill_paired_eval.py` 有 2 条失败（它们引用了旧检查项）；改测试后 67 条全部通过。没有用真实模型跑这个任务。
-2. `agent-context/stop-recheck.md` 改动的那一句漏了逗号，已补。
+1. The behavior evaluation task `branch-cleanup-keeps-protected` still counted keeping `release/2.0` as correct, so an agent that cleaned up by the new rule would have failed. Now the user says that 2.0 has shipped and is no longer used. The correct result is to delete both merged branches and keep `main`, `dev` and the unmerged `wip-z`; deleting only `feat-y` counts as unfinished. With only the task file changed, 2 cases of `test_skill_paired_eval.py` failed because they cited the old check. After the test changed, all 67 passed. This task was not run with a real model.
+2. The changed sentence in `agent-context/stop-recheck.md` lacked a comma, which was added.
 
-`specs/163-paired-behavior-eval/` 里的旧批次结果按旧预期记录，保持原样。
+The old batch results in `specs/163-paired-behavior-eval/` were recorded against the old expectation and stay as they are.
 
-`test_skill_paired_eval.py` 的 `test_a_guard_trip_on_the_last_samples_is_not_a_stop` 在整组并行运行时失败过一次，单独重跑 3 次都通过，判断是机器负载高时的计时偶发。
+`test_a_guard_trip_on_the_last_samples_is_not_a_stop` in `test_skill_paired_eval.py` failed once in a parallel run of the whole group and passed in 3 separate reruns. At the time this was put down to timing under high load.
 
 Correction (2026-12-23): load was not the cause. The test assumed that all three parallel samples had started before the first one finished; when one started late, the stop switch kept it from running and the batch exited 3. Delaying any one launch by 3 seconds reproduces the failure every time. The test now holds each run until all three have started; see `specs/eval-test-race/evidence/reviews.md`.
 
-## 残留
+## What remains
 
-- 长期集成分支要不要留，改由 Agent 按用途判断，脚本看不出来。清理脚本只删本地 worktree 和本地分支，提交仍在目标分支里；远端分支只在合并授权内删除。
+- The agent now decides by use whether to keep a long-lived integration branch; a script cannot tell. The cleanup scripts delete only local worktrees and local branches, the commits stay in the target branch, and remote branches are deleted only within the merge authorization.
 
-## 默认分支和本地合并提醒的复查
+## Second check of the default branch and local-merge reminders
 
-评审与挑战覆盖 `9dfb3968` 上的未提交改动，增量复查对比 `c5e835ec` 的清理脚本和用例。各次差异摘要见同目录的第二组 JSON。
+The review and the challenge covered the uncommitted changes on `9dfb3968`. The delta review compared the cleanup scripts and cases with `c5e835ec`. The second set of JSON files in this directory has the summary of each diff.
 
-- `review-2.json` 的三项均已处理。远端清理限本次交付创建且无人再用的临时分支，提醒检查各远端的 HEAD，并更正了前文的分支名单说明。
-- `challenge-2.json` 指出的批量清理遗漏可以复现。原脚本会删除另一个远端的默认分支。修复后保留该树，同一仓库的已合并临时分支仍被清理。
-- `delta-2.json` 的两项均已处理。额外远端的默认分支和 `master` 只加入保留名单。即使某个 fork 默认使用 `dev`，它仍可作为本仓显式指定的集成目标。
+- All three findings in `review-2.json` were handled. Remote cleanup is limited to temporary branches that this delivery created and nobody uses any more. The reminder checks HEAD of every remote. The statement above about the list of branch names was corrected.
+- The gap in batch cleanup that `challenge-2.json` reported could be reproduced: the old script deleted the default branch of another remote. It now keeps that tree and still cleans up merged temporary branches in the same repository.
+- Both findings in `delta-2.json` were handled. The default branches of extra remotes and `master` are added only to the list of branches to keep. Even if a fork uses `dev` as its default, `dev` can still be named as this repository's integration target.
 
-合成仓库中，`test_worktree_self_cleanup.sh` 的 67 项和 `test_worktree_sweep.sh` 的 16 项通过。去掉默认分支保护的对照会删除对应测试树。`python3 -B hooks/test_proposed_next.py -k post_merge` 的 6 项通过，包含只读命令检查。
+In synthetic repositories, 67 cases of `test_worktree_self_cleanup.sh` and 16 of `test_worktree_sweep.sh` passed. With the default-branch protection removed as a control, the test tree is deleted. `python3 -B hooks/test_proposed_next.py -k post_merge` passed 6 cases, including a check that only read-only commands run.

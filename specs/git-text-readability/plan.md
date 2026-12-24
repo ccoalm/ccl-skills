@@ -1,38 +1,38 @@
-# 共享 Git 文案的可读性：针对看不懂的具体写法
+# Readable Git text: the specific habits that make it hard to understand
 
-## 问题
+## Problem
 
-上一版规则（「共享 Git 面写给人看」）把重点放在语言上，要求 commit 和 PR 文案跟随用户的会话语言。用户的反馈是：英文没问题，问题是内容乱写、看不懂。上一版的规则对「看不懂」只写了「先白话、标识符做补充」这类笼统要求，没有说具体是哪些写法让人看不懂。
+The previous version of the rule ("Write shared Git text for people", `specs/git-surface-readability/`) concentrated on language: commits and PR text had to follow the language the user spoke. The user's feedback was that English is fine. The content is the problem: it is badly written and cannot be understood. On that, the previous rule gave only general advice, such as plain words first and identifiers as additions. It did not say which habits make a text hard to understand.
 
-## 反例里的看不懂写法
+## The habits in the bad examples
 
-读了 #332、#334 的标题和正文，以及 main 上最近 20 条提交的正文，归纳出五类：
+The titles and descriptions of #332 and #334 and the bodies of the latest 20 commits on main show five kinds:
 
-1. 拿内部名字当主语：标题或句子以模块名、字段名，或本次工作里自己起的叫法开头，读者不知道它指什么。
-2. 一个标题塞几件事：用逗号把几个各自需要上下文的短语串起来（#334 的标题）。
-3. 正文按文件罗列实现条件：逐个文件写「满足哪些条件时怎样」，没说原来哪里出问题、改完有什么不同（#332 的正文）。
-4. 记过程不记结果：正文主体是评审轮次、评审编号和测试手法，而不是改动带来的变化。
-5. 缩写和检查名不解释：lint 规则号、内部检查代号、测试手法的叫法第一次出现时没有说明。
+1. **An internal name as the subject.** A title or sentence starts with a module, a field, or a name coined during the work, and the reader does not know what it is.
+2. **Several things in one title.** Commas join phrases that each need their own context (the title of #334).
+3. **Implementation conditions listed file by file.** The description says for each file what happens under which conditions. It does not say what was wrong before or what is different now (the description of #332).
+4. **The process in place of the result.** Most of the description is review rounds, review IDs and testing techniques, not what the change does.
+5. **Unexplained abbreviations and check names.** Lint rule numbers, internal check codes and names of testing techniques appear without a word of explanation.
 
-同一批提交里也有写得好的：先讲原来的问题和后果，再讲改完后的行为，最后讲没变的部分。
+Good ones in the same commits first give the original problem and its consequence, then the behavior after the change, and last what did not change.
 
-## 改动
+## Changes
 
-| 位置 | 改什么 |
+| Place | Change |
 | --- | --- |
-| `skills/tighten-doc/SKILL.md` Git text 条 | 接管 commit 和 PR 文字的可读性：标题只写一件事；正文先写问题和改完的行为；读者不认识的词换掉或首次解释；第 12 项（会话视角泄漏）除 2、3 类外照查，第 4 类在 PR 正文末尾的评审记录以外照查；对照 `writing-judgments.md` 的读者障碍条 |
-| `agent-context/session-policy.md`「共享 Git 面写给人看」 | 删掉语言要求和五种写法，写明语言不限、要求读得懂，可读性交给 tighten-doc；只留 Git 面特有的要求：标识符和命令原样写（敏感值打码）、评审记录放正文末尾并写明覆盖的 commit、commit 不抄评审记录、固定格式、评论、仓库的其他要求（含规定的语言） |
-| `agent-context/session-start.md` 常驻句 | 「user's language, not history's (repo rule overrides)」改为「one change per title; reread via tighten-doc Git text first」 |
-| `skills/code-review/references/development-completion.md` 第 5 步 | 删掉语言要求；先说原来哪里有问题、现在有什么不同，再出现文件、函数和评审名（`fixup!`/`squash!` 这类固定格式除外）；每次 commit（含第 3 步的候选提交）和开或改 PR 前，先加载 tighten-doc 做 Git text 回读 |
-| `AGENTS.md` 共享 Git 面条目 | 删掉语言要求，改为写之前用 tighten-doc 的 Git text 条回读，Git 面特有的要求见 `session-policy.md` |
+| `skills/tighten-doc/SKILL.md`, the Git text item | Takes over the readability of commit and PR text. A title states one thing. A description starts with the problem and the behavior after the change. A word the reader does not know is replaced or explained at first use. DELETE 12 (text that only makes sense inside the session) applies except classes 2 and 3; class 4 applies everywhere except the review record at the end of a PR description. The text is also checked against the item on reader blockers in `writing-judgments.md` |
+| `agent-context/session-policy.md`, "Write shared Git text for people" | Drops the language requirement and the five habits. Any language will do if it can be understood, and tighten-doc owns readability. What stays is specific to Git: identifiers and commands exactly as they are, with sensitive values redacted; review records at the end of the description with the commit each covered; no review records in commits; fixed formats; comments; the repository's other requirements, including a required language |
+| `agent-context/session-start.md`, the always-on sentence | "user's language, not history's (repo rule overrides)" becomes "one change per title; reread via tighten-doc Git text first" |
+| `skills/code-review/references/development-completion.md`, step 5 | Drops the language requirement. The text first says what was wrong and what is different now, and names files, functions and reviews afterwards, except in fixed forms such as `fixup!`/`squash!`. Before every commit, including the candidate commit in step 3, and before opening or editing a PR, load tighten-doc and do its Git text reread |
+| The shared Git text item in `AGENTS.md` | Drops the language requirement. Reread with the Git text item of tighten-doc before writing; `session-policy.md` has what is specific to Git |
 
-## 不做
+## Not done
 
-- 不加检查脚本：可读性不是确定性规则能判的。
-- 不改路由面，不回改历史 PR。
+- No checking script: no deterministic rule can judge readability.
+- No change to routing text, and past PRs are not rewritten.
 
-## 验证
+## Verification
 
-- 行为对照：合成一份和反例同类的素材（几件改动混在一起、内部名字和评审编号多、英文提交历史），以 #336 合入后的版本（5c6db72d）为基线，和本次的版本各跑 2 次，分开放读取工具和禁止调用工具两种情况，看写出的标题和正文是否避开五类写法。可读性移到 tighten-doc 之后，另用这一轮最初的 PR 正文，比较改前改后的 tighten-doc 会不会去读检查细则、改后正文还留下多少行话。第一轮误用了 #336 之前的版本做基线，结果只作参考，见 `evidence/validation.md`。
-- 本地：`check-ccl-skills.sh`（含私有泄漏审计）、`make -k test`、heavy lane、`check-size-budget.sh`、影响链检查。
-- 评审：方案和实现一起做一次独立评审，再做对抗挑战，之后的修改做增量评审。
+- **Behavior.** Synthetic material of the same kind as the bad examples: several changes mixed together, many internal names and review IDs, an English history. The version after #336 (5c6db72d) is the baseline. It and this version ran 2 times each, both with read access and with tools forbidden, to see whether the title and the description avoid the five habits. After readability moved to tighten-doc, the first PR description of this round served as input to compare tighten-doc before and after: does the agent read the detailed checks, and how much jargon is left? The first comparison used a version from before #336 as its baseline by mistake, so it is only indicative; see `evidence/validation.md`.
+- **Local.** `check-ccl-skills.sh` with the private leak audit, `make -k test`, the heavy lane, `check-size-budget.sh`, and the impact-chain check.
+- **Review.** One independent review of plan and implementation together, then a challenge, then delta reviews of later changes.

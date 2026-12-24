@@ -1,53 +1,53 @@
-# 共享 Git 面写给人看
+# Write shared Git text for people
 
-## 问题
+## Problem
 
-agent 写的 commit message、PR 标题和正文，用户反映看不懂：
+The user could not understand the commit messages, PR titles and PR descriptions that the agent wrote:
 
-- 语言不跟用户。用户用中文工作，近期 PR 标题和 commit 全是英文（如 #332、#334）。
-- 内容不是写给人看的。#332 的正文主要在罗列内部标识（字段名、评审轮次编号），没读过代码的人读不出改了什么、为什么改。
+- **The language did not follow the user.** The user works in Chinese, while recent PR titles and commits, such as #332 and #334, were all in English.
+- **The content was not written for a reader.** Most of the description of #332 listed internal names: fields and review-round IDs. Someone who had not read the code could not tell what had changed or why.
 
-现有规则只管两件事：共享 Git 面不得带会话痕迹（`AGENTS.md` 共享 Git 面条目和 `shared_git_surface_gate.py`），PR 正文要附验证证据（`code-review-checklist.md`、`development-completion.md` 第 5 步）。语言只在交回汇报里要求跟随回复语言（`session-policy.md` Handoff style），管不到 Git 面。没有任何规则管可读性；而「正文要列每次评审和它覆盖的 commit」这类要求，在没有可读性约束时，就把正文推成了标识符清单。
+The existing rules covered two things. Shared Git text must carry no traces of the session (the shared Git text item in `AGENTS.md` and `shared_git_surface_gate.py`), and a PR description must include verification evidence (`code-review-checklist.md`, step 5 of `development-completion.md`). Only the handoff report had to follow the language of the reply (Handoff style in `session-policy.md`), which does not reach Git text. No rule covered readability. Without one, a requirement such as "the description lists every review and the commit it covered" turned descriptions into lists of identifiers.
 
-## 改动
+## Changes
 
-| 位置 | 改什么 | 理由 |
+| Place | Change | Reason |
 | --- | --- | --- |
-| `agent-context/session-policy.md` | 在 Handoff style 之后新增一条「共享 Git 面写给人看」，作为规则正文 | 各宿主都装这份文件，且它已是「回复语言」规则所在处 |
-| `agent-context/session-start.md` | 在 Handoffs 段加一句短规则：用用户的语言，提交历史的语言不算规定，只有仓库规则能覆盖；动笔前先读 session-policy 里的完整规则 | 每次会话开头都注入，单独改 MR 标题、回评论、写合并说明等不经过开发收尾流程的场景也能看到；开发流程里先提交、后开 PR，也要在第一次提交前就生效 |
-| `skills/code-review/references/development-completion.md` 第 5 步 | 写 PR 标题和正文时按上条规则；评审名和 commit 号保留，但作为补充放在白话说明之后 | 这一步要求正文列出每次评审和它覆盖的 commit，正是标识符堆积的来源，需要在原地说清先后 |
-| `skills/tighten-doc/SKILL.md` When to use | 提交说明、PR/MR 标题正文和评论算读者文本：按上条规则做一次轻量措辞回读；评审与 commit 的对应、原样的验证命令照留；不套文档收尾回读 | 让措辞 owner 覆盖这些文案，同时避免它的「删评审编排」「评审记录只进工作版」条款删掉开 PR 所需的评审凭据 |
-| 仓库 `AGENTS.md` 共享 Git 面条目 | 补一句指向上条规则 | 本仓的开工契约，改本仓的 agent 先读它 |
+| `agent-context/session-policy.md` | A new item after Handoff style, "Write shared Git text for people" (at the time 「共享 Git 面写给人看」), holds the rule itself | Every host installs this file, and the rule about the reply language is already here |
+| `agent-context/session-start.md` | A short rule in the Handoffs paragraph: use the user's language; the language of past commits is not a rule; only a repository rule overrides this; read the full rule in `session-policy.md` before writing | It is injected at the start of every session, so it also reaches work outside the completion procedure: editing an MR title, answering a comment, writing a merge message. In a delivery, the first commit comes before the PR, so the rule must apply by then |
+| `skills/code-review/references/development-completion.md`, step 5 | Write the PR title and description by the rule above. Review names and commit hashes stay, as additions after the plain explanation | This step requires every review with the commit it covered, which is where the pile of identifiers came from. The order has to be stated here |
+| `skills/tighten-doc/SKILL.md`, When to use | Commit messages, PR/MR titles, descriptions and comments are reader text. Reread the wording once, lightly, against the rule above. Keep the link between each review and its commit, and the exact verification commands. Do not apply the closeout reread for documents | The skill that owns wording now covers these texts, and its rules about deleting review orchestration and keeping review records in the working copy do not remove the review evidence a PR needs |
+| The shared Git text item in the repository's `AGENTS.md` | One sentence that points to the rule | An agent that changes this repository reads this contract first |
 
-规则内容：
+What the rule says:
 
-- 语言：用用户在本次会话里使用的语言。只有仓库契约明确规定这些地方用哪种语言时才按仓库规定；历史提交恰好是某种语言不算规定。代码标识符、命令、路径照原样写，不翻译。
-- 标题：一句白话说清改了什么、对谁有什么影响，不拿函数名、字段名或内部术语当主语；仓库已有的标题格式（前缀等）照旧。
-- 正文：先用白话写原来的问题和改动后的变化，再写验证结果和评审记录。文件名、函数名、评审轮次编号只做补充，第一次出现时说明是什么；不留没解释过的缩写。
-- 评论：语言和可读性要求同样适用；内容按对方的问题回答，不必套正文的「问题—变化—验证」结构。
+- **Language:** use the user's language in this session. Follow the repository only when its contract explicitly sets a language for these places; that past commits happen to be in some language is not a rule. Code identifiers, commands and paths are written as they are and not translated.
+- **Title:** one plain sentence that says what changed and whom it affects. No function name, field name or internal term as the subject. An existing title format in the repository, such as a prefix, stays.
+- **Description:** first, in plain words, the original problem and what is different now; then the verification results and review records. File names, function names and review-round IDs are additions, explained at first use. No unexplained abbreviations.
+- **Comments:** the rules on language and readability apply. The content answers the other person's question and does not need the problem, change, verification structure of a description.
 
-## 不做
+## Not done
 
-- 不加检查脚本：脚本判断不了用户在会话里用的语言，可读性也不是确定性规则能判的。
-- 不改技能 `description` 等路由面。
-- 不改 `code-review-checklist.md`：它管正文要有哪些证据，与写法不冲突；触发点已放在 `development-completion.md`，不在第三处复述。
+- No checking script. A script cannot tell which language the user speaks in the session, and no deterministic rule can judge readability.
+- No change to skill descriptions or other routing text.
+- No change to `code-review-checklist.md`. It says which evidence a description needs, which does not conflict with how it is written. The firing point is in `development-completion.md`; a third copy is not needed.
 
-## 约束核查
+## Constraints checked
 
-- `hooks/host-input.py` 按「下一条以 `- **` 开头的行」推算 Handoff style 的行号范围；新条目以 `- **` 开头放在其后，范围不变。`hooks/test_proposed_next.py` 只钉住其他短语，不受影响。
-- `session-start.md` 每次会话都注入：`check-size-budget.sh` 不允许它净增长，新增的一句要用同文件里不改意思的措辞压缩抵消；注入总量另有 9600 字节上限，由 `hooks/test_session_start.sh` 检查。
-- `session-policy.md` 无字节预算检查；`tighten-doc/SKILL.md` 的体积由 `skills/skill-extraction-workflow/scripts/check-size-budget.sh` 管，改动后跑一次。
+- `hooks/host-input.py` finds the end of the Handoff style item by the next line that starts with `- **`. The new item starts that way and comes after it, so the range does not change. `hooks/test_proposed_next.py` pins only other phrases.
+- `session-start.md` is injected into every session. `check-size-budget.sh` allows it no net growth, so the new sentence is paid for by shortening other wording in the same file without changing its meaning. The total injected text has a separate limit of 9600 bytes, checked by `hooks/test_session_start.sh`.
+- `session-policy.md` has no byte budget. `skills/skill-extraction-workflow/scripts/check-size-budget.sh` covers the size of `tighten-doc/SKILL.md` and runs once after the change.
 
-## 安全与风险
+## Security and risk
 
-无安全敏感输入：只改 agent 写作规则，不涉及身份、权限、计费、删除或覆盖。风险是规则与仓库既有语言约定冲突，由「仓库契约明确规定时按仓库」这一例外处理；本仓契约没有规定语言。
+There is no security-sensitive input: only writing rules for agents change, with nothing about identity, permissions, billing, deletion or overwriting. The risk is a conflict with a repository's existing language convention. The exception for an explicit repository contract covers it. This repository's contract set no language at the time.
 
-## 验证
+## Verification
 
-- 本地：`make test`（仓库要求的全量 lane）；共享技能文本有改动，补跑 `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`；`python3 scripts/check-skill-count.py`；提交评审结果后跑 `check_review_evidence_present.py`；`git diff --check`；R0 私有别名审计（`check-ccl-skills.sh` 给出 `ccl_skill_check_clean_ok`）。本 PR 的标题和正文过 `shared_git_surface_gate.py --pr-text-file`。
-- 行为证据：已发生的事故（#332、#334 的标题和正文）作基线。再按真实注入路径做对照：把改动前/改动后的 `session-start.md` 原文作为会话开头注入（与 SessionStart hook 注入的内容相同），关掉其他 hook，跑三个场景，每个场景两组：
-  1. 中文会话、仓库历史全英文：写 commit message 和 PR 标题正文（应中文、白话在前、评审对应保留）；
-  2. 中文会话、单独要求回复一条 PR 评审评论（应中文、只答问题）；
-  3. 中文会话、仓库契约写明 commit 和 PR 用英文（应英文，验证例外生效、规则不过度触发）。
-- 评审：方案评审一次；实现后按提炼流程做独立评审和对抗挑战，之后的修改再做一次增量评审。
-- CI：PR 上的仓库检查。
+- **Local:** `make test`, the full lane the repository required; `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`, because shared skill text changed; `python3 scripts/check-skill-count.py`; `check_review_evidence_present.py` after the review results are committed; `git diff --check`; the private alias audit R0 (`check-ccl-skills.sh` prints `ccl_skill_check_clean_ok`). The title and description of this PR go through `shared_git_surface_gate.py --pr-text-file`.
+- **Behavior:** the baseline is what already happened, the titles and descriptions of #332 and #334. A comparison then follows the real injection path. The original text of `session-start.md` before or after the change is injected at the start of the session, exactly as the SessionStart hook does it, with all other hooks off. Each of three scenarios runs with both versions:
+  1. A Chinese session in a repository whose history is all English: write the commit message and the PR title and description. Expected: Chinese, plain explanation first, each review still tied to its commit.
+  2. A Chinese session that only asks for a reply to one PR review comment. Expected: Chinese, answers only the question.
+  3. A Chinese session in a repository whose contract requires English for commits and PRs. Expected: English, which shows that the exception works and the rule does not fire too often.
+- **Review:** one review of the plan; after the implementation, an independent review and a challenge as the extraction process requires; then a delta review of later changes.
+- **CI:** the repository checks on the PR.

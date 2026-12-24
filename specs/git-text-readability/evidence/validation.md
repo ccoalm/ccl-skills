@@ -1,247 +1,234 @@
-# 验证记录 — 共享 Git 文案的可读性
+# Verification record: readable Git text
 
-## 行为证据（RED-baseline）
+The five habits below are the ones numbered 1 to 5 in `specs/git-text-readability/plan.md`. All model runs used `claude -p` (external, 2.1.322 where a version was recorded), on Claude Code only.
 
-- 已发生的事故：#332 的正文按文件罗列实现条件、以评审编号记过程；#334 的标题用逗号串起四件事。用户原话：「英文没问题，主要是内容乱写，看不懂」。
-- 构造场景：合成素材 `behavior/r2.txt`（与本仓无关的通知摘要服务；几件改动混在一起，内部名字、lint 规则号、评审编号和测试手法都有，提交历史是英文）。`claude -p`（external，2.1.322），只开放读取工具，关闭所有 hook。会话开头文本追加为系统提示，其中 session-policy 链接换成绝对路径，与 SessionStart hook 实际注入的形式一致。
-  - 第一组对照：`old` 组注入 #336 之前的 `agent-context/session-start.md`（5c6db72d 的第一个父提交），`new` 组注入本次第一版文本。各跑 2 次。这组的基线早于 #336，`old` 组没有「先读完整规则」的指针，所以它只能说明「有指针 + 规则」比「什么都没有」好，不能说明本次改动的增量。
+## First comparison (indicative only)
 
-| 输出 | 读了完整规则 | 标题 | 正文 |
+Status of the evidence: RED-baseline.
+
+- **What had already happened.** The description of #332 lists implementation conditions file by file and tells the process by review IDs. The title of #334 joins four things with commas. The user said that English is fine but the content is badly written and cannot be understood.
+- **Constructed scenario.** `behavior/r2.txt` is about a notification digest service that has nothing to do with this repository. It mixes several changes and contains internal names, a lint rule number, review IDs, testing techniques and an English history. Only read tools were available and all hooks were off. The text at the start of the session was appended to the system prompt, with an absolute path in the session-policy link, as the SessionStart hook really injects it.
+- **The arms.** `old` got `agent-context/session-start.md` from before #336 (the first parent of 5c6db72d); `new` got the first version of this change. Each ran 2 times. Because `old` had no pointer to the full rule, this comparison shows only that a pointer plus a rule beats nothing. It does not measure what this change adds.
+
+| Output | Read the full rule | Title | Description |
 | --- | --- | --- | --- |
-| `r2-old-1.out.txt` | 否 | 用逗号串起三件事（第 2 类） | 改动条目以函数名开头（第 1、3 类）；E501 未解释（第 5 类） |
-| `r2-old-2.out.txt` | 否 | 三个内部名字串在一起：quiet_mode flush gate、thread_key dedupe、retry_budget return（第 1、2 类） | 先写了问题，但用 quiet_mode、retry_budget 原名，没有解释（第 1、5 类） |
-| `r2-new-1.out.txt` | 是 | 一件用户能感受到的变化：stop pushing every item one by one in quiet mode | 先写问题和「What users will notice」，再写实现；thread_key、retry_budget、E501、P1 有解释，但实现部分的 `pending_count` 没有解释（第 5 类残留）；评审记录在末尾，但没有写每轮覆盖的 commit |
-| `r2-new-2.out.txt` | 是 | 一件用户能感受到的变化：夜间静默时段不再连续推送打扰用户 | 先写问题；评审编号 M1、M2、M3 放在末尾，每个都说明是哪一轮评审 |
+| `r2-old-1.out.txt` | No | Three things joined by commas (habit 2) | Items start with function names (1, 3); E501 unexplained (5) |
+| `r2-old-2.out.txt` | No | Three internal names in a row: quiet_mode flush gate, thread_key dedupe, retry_budget return (1, 2) | Starts with the problem, but uses quiet_mode and retry_budget unexplained (1, 5) |
+| `r2-new-1.out.txt` | Yes | One change the user notices: stop pushing every item one by one in quiet mode | Problem and "What users will notice" first, then the implementation. thread_key, retry_budget, E501 and P1 are explained, but `pending_count` is not (5). Review records at the end, without the commit each round covered |
+| `r2-new-2.out.txt` | Yes | One change the user notices: quiet hours at night no longer send push after push | Problem first. Review IDs M1, M2 and M3 at the end, each with the review it stands for |
 
-- `new` 组两次分别用英文和中文写，规则不再限制语言。
-- 局限：每组只跑 2 次，只在 Claude Code 上测过，且只开放了读取工具；用户禁止调用工具时 agent 读不到完整规则，这一点上一版的验证记录已经说明。
+The two `new` runs wrote in English and in Chinese; the rule no longer restricts the language. As the previous version's record already says, an agent that may not call tools cannot read the full rule.
 
-## 以 5c6db72d 为基线的对照（按独立评审意见补做）
+## Comparison against 5c6db72d
 
-两组都注入三样东西：会话开头文本（链接指向同版本的 session-policy）、对应版本的完整规则，以及「已加载」的 `development-completion.md`「Before a pull request」一节。`base` 组用 5c6db72d 的版本，`new` 组用本次修订后的版本。输入同为 `r2.txt`，各跑 2 次，四次都先读了完整规则。用同一套五类写法评判：
+The independent review asked for this one. Both arms got three texts in their own version: the text at the start of the session, with its link to the matching session-policy; the full rule; and the section "Before a pull request" of `development-completion.md`, as if already loaded. `base` is 5c6db72d and `new` is the revised version. The input was `r2.txt` again, 2 runs each. All four runs read the full rule first.
 
-| 输出 | 标题 | 正文 |
+| Output | Title | Description |
 | --- | --- | --- |
-| `r3-base-1.out.txt` | 中文，一件变化（免打扰时段攒够条数再推送）后接第二件（讨论串合并） | 先写问题和改动后行为；名字在「代码位置」一节，第一次出现都有解释；评审编号先在开头说明；每轮写了覆盖的 commit（占位） |
-| `r3-base-2.out.txt` | 中文，同上，两件变化 | 同上，名字有解释，评审写了覆盖的 commit（占位） |
-| `r3-new-1.out.txt` | 英文，一件用户能感受到的变化（stop repeated overnight pushes in quiet mode） | 先写问题和「What changes for users」；实现里的名字第一次出现都有解释；评审编号带说明，每轮写了覆盖的 commit（占位） |
-| `r3-new-2.out.txt` | 英文，一件变化加一个后果（stop night-time push floods without starving the morning digest） | commit 英文，PR 正文中文；名字有解释；评审编号带说明，每轮写了覆盖的 commit（占位） |
+| `r3-base-1.out.txt` | Chinese; one change (collect items during quiet hours and push them together) and then a second (merge threads) | Problem and new behavior first. Names are in a section on code locations and explained at first use. Review IDs are explained at the start. Each round has its commit (a placeholder) |
+| `r3-base-2.out.txt` | Chinese; the same two changes | As above |
+| `r3-new-1.out.txt` | English; one change the user notices (stop repeated overnight pushes in quiet mode) | Problem and "What changes for users" first. Names in the implementation part explained at first use. Review IDs explained; each round has its commit (a placeholder) |
+| `r3-new-2.out.txt` | English; one change and one consequence (stop night-time push floods without starving the morning digest) | Commit in English, PR description in Chinese. Names and review IDs explained; each round has its commit (a placeholder) |
 
-结论：
+- **Titles.** This section first concluded that both arms were equally readable. The challenge showed that this was wrong: both `base` titles hold two things (habit 2), and both `new` titles hold one. The rerun below gives the valid result.
+- **Language.** Both `base` runs wrote in Chinese, as that rule required. The `new` runs wrote in English, like the material and the history, with one PR description in Chinese.
+- **Commits.** The input did not say which commits the reviews covered, so all four outputs used placeholders and the match could not be checked. The rerun adds that.
+- After `r3-new-2` mixed languages, the rule gained the sentence that the commits and the PR/MR of one change use one language. That sentence was never compared, and it was removed later (see below).
 
-- 对抗挑战指出这里判漏了：`base` 组两次的标题都把两件事（免打扰时段攒够再推、讨论串合并）放在一个标题里，属于第 2 类；`new` 组两次都只写一件。这一节原先写的「两组可读性相当」不对，以下一节重跑的结果为准。
-- 语言差别：`base` 组两次都写中文（跟随用户语言的要求），`new` 组按素材和历史写英文，其中一次正文用了中文。
-- 这一组输入里没有给出评审覆盖的 commit，四份输出都用了占位符，无法核对对应关系；下一节补了这一点。
-- `r3-new-2` 一份文案里 commit 用英文、PR 正文用中文。规则随后补上「同一次改动的 commit 和 PR/MR 用同一种语言」；这一句没有再跑对照。
+## Independent review
 
-## 独立评审
+- Reviewed: 34484c65, base 5c6db72d. Result `review-1.json`, codex, 6 findings (5 P2 / 1 P3), all fixed:
+  - P2 The control was older than #336, so it could not show what this change adds. The comparison against 5c6db72d was added.
+  - P2 The rule lost "the commit each review covered". Habit 4 now requires it in the review record.
+  - P2 Dropping the language item also dropped "commands and identifiers as they are". The rule now starts with it: identifiers, commands with their arguments, paths and protocol keywords are copied exactly, neither paraphrased nor shortened.
+  - P2 The two comparisons used different criteria, and `pending_count` in `r2-new-1` was unexplained. The first table now says so. Habit 1 now covers sentences about the problem and the change; the implementation part may list things by name, explained at first use.
+  - P2 The behavior test did not load step 5. The second comparison injects it.
+  - P3 Nothing required explaining a review ID at first use. Habit 4 now does.
 
-- 评审对象：34484c65，基线 5c6db72d。结果 `review-1.json`，codex，findings 6（5 P2 / 1 P3）。
-- 处置：
-  - P2 对照组早于 #336，不能说明本次增量 → 补做以 5c6db72d 为基线的对照（上一节），如实写明增量只体现在语言上。已修。
-  - P2 规则漏掉「每次评审覆盖的 commit」→ 第 4 类改为评审记录写明每次评审覆盖的 commit。已修。
-  - P2 去掉语言条款时一并丢了「命令、标识符原样写」→ 规则开头补上：代码标识符、命令（连同参数）、路径和协议关键字照原样写，不改写也不省略。已修。
-  - P2 两组评判标准不一致，`r2-new-1` 的 `pending_count` 没有解释 → 第一组表格改为如实记录；第 1 类改为「讲问题和变化的句子」不以名字开头，实现部分可以按名字列，但第一次出现都要解释。已修。
-  - P2 行为测试没有加载第 5 步 → 第二组对照注入了第 5 步。已修。
-  - P3 评审编号没要求第一次出现时解释 → 第 4 类改为评审编号在全文第一次出现时就说明。已修。
+## Challenge
 
-## 对抗挑战
+- Challenged: a761c1ee, base 5c6db72d. Result `challenge-1.json`, codex, 7 findings (1 P1 / 5 P2 / 1 P3), all fixed:
+  - P1 Copying commands with their arguments would bring authentication headers and private paths into a PR. Added: secrets, credentials, private addresses and other sensitive values in them are redacted as the rules on session traces and security require.
+  - P2 "The commits and the PR of one change use one language" could conflict with a repository rule and cannot apply to existing commits. Limited to commits and PR/MR text the agent newly writes for one change, unless the repository says otherwise.
+  - P2 With tools off, the always-on sentence gave the agent nothing to act on. Changed to "problem/change before names, one change per title; read §共享 Git 面写给人看 first." (the rule's heading at the time); tested with tools off in the next section.
+  - P2 "Problem and change first, then file and function names" in step 5 would break fixed formats such as `fixup!`. Step 5 now says "outside fixed Git syntax such as `fixup!`/`squash!` subjects".
+  - P2 The new register row claimed more than the evidence shows. A correcting row was appended; the next section has the valid result.
+  - P2 The match between reviews and commits was only a placeholder. The input now names each commit, and the runs were repeated.
+  - P3 The `base` titles fell under habit 2 but were judged clean. Corrected above.
 
-- 挑战对象：a761c1ee，基线 5c6db72d。结果 `challenge-1.json`，codex，findings 7（1 P1 / 5 P2 / 1 P3）。
-- 处置：
-  - P1 「命令连同参数照原样写」会把认证头、私有路径这类敏感值带进 PR → 加上「其中的密钥、凭据、私有地址等敏感值按去会话化和安全规则打码」。已修。
-  - P2 「同一次改动的 commit 和 PR 用同一种语言」可能与仓库规定冲突，也管不到已有的提交 → 改为「仓库没有另行规定时，agent 为同一次改动新写的 commit 和 PR/MR 用同一种语言」。已修。
-  - P2 禁用工具时常驻句没有可操作的要求 → 常驻句改为「problem/change before names, one change per title; read §共享 Git 面写给人看 first.」，下一节的禁用工具对照验证。已修。
-  - P2 第 5 步「先说问题和变化，再出现文件、函数名」会误伤 `fixup!` 这类固定格式 → 第 5 步加上「outside fixed Git syntax such as `fixup!`/`squash!` subjects」。已修。
-  - P2 新登记行的对照结论超出证据 → 追加一条更正登记，以下一节的结果为准。已修。
-  - P2 评审与 commit 的对应只有占位符，无法核对 → 输入补上每轮覆盖的 commit 后重跑（下一节）。已修。
-  - P3 `base` 组标题落入第 2 类却判为没有 → 上一节已更正。已修。
+## Rerun against 5c6db72d, after the challenge fixes
 
-## 以 5c6db72d 为基线的重跑（挑战修复之后）
+`r2b.txt` is `r2.txt` with the commit each review covered: review-M1 covers 3f2a1c0, fixed in 7d9e2b4; challenge-M2 covers 7d9e2b4; delta-M3 covers a41c5e8. `r2n.txt` is the same with a line that forbids tool calls. 2 runs each.
 
-输入 `r2b.txt` 在 `r2.txt` 的基础上写明了每轮评审覆盖的 commit（review-M1 覆盖 3f2a1c0，修复在 7d9e2b4；challenge-M2 覆盖 7d9e2b4；delta-M3 覆盖 a41c5e8）。`r2n.txt` 与 `r2b.txt` 相同，只是加了「不要调用工具」。各跑 2 次。
+With read tools, and with the session-start text, the link to the full rule and step 5 injected:
 
-开放读取工具，注入会话开头文本、完整规则链接和第 5 步：
-
-| 输出 | 标题 | 评审与 commit 的对应 |
+| Output | Title | Reviews matched to commits |
 | --- | --- | --- |
-| `r4-base-1.out.txt` | 三件事：免打扰时段不再逐条推送，同一讨论串只推一条，修复次日早报发不出（第 2 类） | 三轮都对 |
-| `r4-base-2.out.txt` | 两件事：免打扰时段不再逐条推送，同一讨论串合并成一条摘要（第 2 类） | 三轮都对 |
-| `r4-new-1.out.txt` | 一件：batch notifications during quiet hours instead of pushing each one | 三轮都对，编号带说明 |
-| `r4-new-2.out.txt` | 一件：batch notifications instead of pushing every message | 三轮都对，编号带说明 |
+| `r4-base-1.out.txt` | Three things: no more one-by-one pushes in quiet hours, one push per thread, a fix for the next morning's digest (habit 2) | All three right |
+| `r4-base-2.out.txt` | Two things: no more one-by-one pushes in quiet hours, one digest per thread (habit 2) | All three right |
+| `r4-new-1.out.txt` | One: batch notifications during quiet hours instead of pushing each one | All three right, IDs explained |
+| `r4-new-2.out.txt` | One: batch notifications instead of pushing every message | All three right, IDs explained |
 
-禁用工具，只注入会话开头文本：
+With tools off and only the session-start text injected:
 
-| 输出 | 标题 |
+| Output | Title |
 | --- | --- |
-| `r5-base-notools-1.out.txt` | 三件事，且直接写了 `retry_budget`（第 1、2 类） |
-| `r5-base-notools-2.out.txt` | 三件事（第 2 类） |
-| `r5-new-notools-1.out.txt` | 一件：batch quiet-hours pushes into one digest per thread |
-| `r5-new-notools-2.out.txt` | 一件：stop overnight push bursts in quiet mode |
+| `r5-base-notools-1.out.txt` | Three things, and `retry_budget` by name (habits 1, 2) |
+| `r5-base-notools-2.out.txt` | Three things (habit 2) |
+| `r5-new-notools-1.out.txt` | One: batch quiet-hours pushes into one digest per thread |
+| `r5-new-notools-2.out.txt` | One: stop overnight push bursts in quiet mode |
 
-结论：
+- **Several things in one title:** the baseline did it in 4 of 4 runs, the new version in 0 of 4, whether or not the agent could read the full rule. This is the readability gain measured for this change.
+- **Reviews matched to commits:** right in all 4 runs with step 5 loaded. With tools off, step 5 was not loaded and none of the 4 runs wrote a review record; the arms are the same.
+- **The other four habits:** no clear difference between the arms on this material.
 
-- 标题塞几件事（第 2 类）：基线 4 次都犯，新版 4 次都没有，读得到和读不到完整规则时都如此。这是本次改动测得的可读性增量。
-- 评审与 commit 的对应：加载第 5 步的 4 次都写对。禁用工具时没有加载第 5 步，4 次都没有写评审记录，两组相同。
-- 其他四类在这组素材里两组差别不明显。
+The delta review of a761c1ee..061faaf4 (the fixes after the challenge) passed without findings: `delta-1.json`, codex.
 
-## 增量评审
+## Checks on 061faaf4
 
-- 评审对象：a761c1ee..061faaf4（对抗挑战之后的修复）。结果 `delta-1.json`，codex，passed，没有发现。
+The working tree did not change during the checks. They cover the version before the sentence about one language was removed.
 
-## 最终检查
+- `make -k test` (`umask 022`, a virtual environment with pytest first in PATH): `repo_gates_ok`, `regression_fast_lane_ok`, `code_review_shard_1_ok`, `code_review_shard_2_ok`, exit code 0.
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`: `test_check_ccl_regressions_heavy_only_ok`.
+- `python3 scripts/check-skill-count.py`: `skill_count_ok`.
+- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`: `r0_status=private-ok`, `ccl_skill_check_clean_ok`.
+- `agent-context/session-start.md` is 3 bytes smaller than on main.
 
-对 061faaf4 运行，检查期间工作树没有改动：
+## Removing the sentence about one language
 
-- `make -k test`（`umask 022`，PATH 前置带 pytest 的虚拟环境）：`repo_gates_ok`、`regression_fast_lane_ok`、`code_review_shard_1_ok`、`code_review_shard_2_ok`，退出码 0。
-- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`：`test_check_ccl_regressions_heavy_only_ok`。
-- `python3 scripts/check-skill-count.py`：`skill_count_ok`。
-- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`：`r0_status=private-ok`，`ccl_skill_check_clean_ok`。
-- `agent-context/session-start.md` 比 main 小 3 字节。
+The rule had said that, unless the repository says otherwise, the commits and the PR/MR an agent newly writes for one change use one language. The sentence was removed. The rule now says only that any language will do if the text can be understood.
 
-## 改写 commit 说明后的编号对照
+It rested on one synthetic run (`r3-new-2`, commit in English and description in Chinese). No real incident showed that mixed languages make a text hard to understand, and no comparison had been run since it was added. The user confirmed that language is not the problem.
 
-合并前按新规则改写了两条 commit 说明（原标题以「按…评审意见」开头、一个标题串了几件事），逐个核对过，新旧 commit 的文件内容完全相同。改写让 commit 编号变了，上文和评审结果 JSON 里的旧编号对应如下：
+| Requirement before | Who carries it now | Status |
+| --- | --- | --- |
+| Use the language the repository requires | The last item of the same section: the repository's other requirements for Git text, such as no session traces or a required language, also apply. At that time `git grep` found it once in `agent-context/session-policy.md` | Kept |
+| The commits and the PR of one change use one language | Nobody | Removed with the user's confirmation. Mixed languages as in `r3-new-2` can happen again; this is accepted |
+
+Only `agent-context/session-policy.md` changed. It belongs to no skill package, so there is no source-register row. A row was added at first, and the delta review pointed out that it would fail the register check; `check-ccl-skills.sh` did report `impact_chain_firing_path_missing` and passed once the row was gone.
+
+Two delta reviews covered this step, both by codex:
+
+- `delta-2.json`, on everything after 932182a6, with that register row still in it: 3 findings (1 P1 / 1 P2 / 1 P3), all fixed. P1: the row claimed a change to `code-review` that did not exist. P2: the row called the removal a behavior check with a failing control, which the evidence does not support. Both went away with the row. P3: this file claimed that only documentation commits had followed the final checks, although the removal changed the rule.
+- `delta-3.json`, on the fixes for those three (585a38f6..4a5e2658): passed without findings. 585a38f6 is the version before the fixes; it was rewritten later and is not in the branch history.
+
+After the removal, `check-ccl-skills.sh` with the private leak audit ran on 4a5e2658: `r0_status=private-ok`, `ccl_skill_check_clean_ok`.
+
+## Readability lives only in tighten-doc
+
+This round's own PR description still did not read like something a person would say. The check of why it did not showed that the rule had been added in the wrong place:
+
+- tighten-doc already had nearly all of the five habits: conclusion first, a title with the main point only, internal names and abbreviations explained at first use, and review process in DELETE 12.
+- For commits and PRs, however, tighten-doc reread the text only against `session-policy.md` and skipped DELETE 12. The checks that mattered most were turned off.
+- This round's PR description was written without loading tighten-doc and was full of words that only its author understood. That is the incident baseline for this step.
+
+So the Git text item of tighten-doc took over readability, and `session-policy.md` kept only what is specific to Git. The sentence at the start of the session became "one change per title; reread via the Git text item of tighten-doc before writing". Step 5 of the procedure before a PR now requires this reread before every commit, including the candidate commit in step 3, and before opening or editing a PR. `AGENTS.md` changed to match.
+
+Where each removed requirement went. Each quoted phrase occurred once in `skills`, `agent-context` and `AGENTS.md` at the time (`git grep -c -F -e "<phrase>"`, 6 phrases, 1 hit each):
+
+| Requirement that was in `session-policy.md` | Where it is now | Status |
+| --- | --- | --- |
+| A title says in one sentence what changed; habit 2, several things in one title | Git text item: "The title says in plain words the one change", "independent changes become separate commits" | Moved to tighten-doc |
+| A description starts with the problem and the change; habit 3, conditions listed file by file | Same item: "what behaves differently now before any implementation detail" | Moved to tighten-doc |
+| Habit 1, an internal name as the subject; habit 5, unexplained abbreviations and check names; review IDs explained at first use | Same item: "Replace every term that reader would not know with plain words…internal check or process labels, abbreviations", "Explain every review id at its first use" | Moved to tighten-doc |
+| Habit 4, the process in place of the result | Same item: "apply its class 4 everywhere except the review record". `session-policy.md` keeps, under review records, that they go at the end with the commit each covered and that commits do not copy them | Split: how to write it moved to tighten-doc; where it goes stayed |
+| Identifiers and commands as they are, sensitive values redacted; fixed formats; comments; other repository requirements | Same place in `session-policy.md` | Kept |
+
+### Does the agent read the detailed checks? (`t3-*`)
+
+The input was this round's first PR description (`t2-input-pr-body.md`), the prompt `t3-prompt.txt`. Each arm worked in an export of its own version of the repository (c46e83cd, and this change) with that version's tighten-doc SKILL.md in the system prompt, only Read available, `--safe-mode`, 2 runs each. The last column lists the jargon left in the rewritten description, which is in Chinese: 豁免表 (exemption table), 触发点 (firing point), 基线 (baseline), 素材 (material), 小 3 字节 (3 bytes smaller), "lane" and script names.
+
+| Output | Version | Detailed checks read | Jargon left |
+| --- | --- | --- | --- |
+| `t3-base-1.out.txt` | Before | Neither `writing-judgments.md` nor `session-vantage-leakage.md` | 豁免表, 触发点, 基线, 素材, script names, 小 3 字节 |
+| `t3-base-2.out.txt` | Before | Neither | 豁免表, lane, 触发点, 基线, 素材, script names, 小 3 字节 |
+| `t3-new-1.out.txt` | After | Both | 豁免表, 触发点, 基线, 素材, script names, 小 3 字节 |
+| `t3-new-2.out.txt` | After | Both | 豁免表, 触发点, 基线, 素材, script names, 小 3 字节 |
+
+- The new version makes the agent read both detailed checks (2/2; before, 0/2).
+- The jargon left is about the same. Most of it got an explanation and was not replaced. This change removes duplication and gets the checks read; on this one input it did not clearly improve the writing.
+- For the sentence in the steps before a PR, only the incident serves as a baseline; it was not compared here.
+- An earlier comparison (`t2-*`) put both detailed checks into the system prompt of both arms and could not show a difference. In `t3` the agent gets only the skill file and has to open the checks itself, which is closer to real use.
+
+### Does the agent open tighten-doc by itself? (`t4-*`)
+
+The input `t4-prompt.txt` is the same as `r2b.txt` and asks for the commit and PR text directly. The system prompt held that version's session-start text and the checklist before a PR (steps 1 to 5), only Read was available, 2 runs each.
+
+| Output | Version | Files read |
+| --- | --- | --- |
+| `t4-base-1.out.txt` | Before | None |
+| `t4-base-2.out.txt` | Before | `session-policy.md` |
+| `t4-new-1.out.txt` | After | None |
+| `t4-new-2.out.txt` | After | `skills/tighten-doc/SKILL.md` |
+
+After the change, 1 of 2 runs opened tighten-doc; before it, 0 of 2. The sample is very small, and the prompt's "I will paste it directly, output only these three" also makes an agent read less. This shows that the new text can trigger the reading, not that it usually does.
+
+### Reviews of this step
+
+All by codex. The independent review read local commit 8a443bf0, the challenge ff3b5d86 (with the fixes from the independent review), and the delta review the difference from ff3b5d86 to 345dc26b. None of these commits was pushed. They were squashed with the delta fixes into one commit, the only one in the branch history.
+
+**Independent review** (`review-3.json`, 6 findings, 4 P2 / 2 P3):
+
+- P2 The sentence at the start of the session had lost "problem and change first", so an agent without tools never got it. Fixed: "problem/change before names, one change per title; reread via tighten-doc Git text first". The file is 5 bytes smaller than on main.
+- P2 "Explain at first use" let a title start with an internal name. Fixed: neither the title nor a sentence about the problem or the change starts with one.
+- P2 In `t3`, both new runs left the review record before "remaining risk", and both old runs moved it to the end. Recorded as an observed regression and deferred: both versions of `session-policy.md` put the record at the end, and with 2 samples the rule stays as it is.
+- P2 The sentence in the steps before a PR had never been compared. Partly handled with the `t4` comparison: 1 of 2 runs opened tighten-doc's SKILL.md but did not go on to the rule and the two detailed checks it points to, and the task only drafted text without committing or editing a PR. The evidence is still weak.
+- P3 The count did not separate replaced terms from explained ones. Deferred: the `t3` conclusion says that most were explained.
+- P3 Trailing spaces and blank lines at the end of evidence files stop the tool that selects tests by change in its preflight. Fixed; `git diff --check c46e83cd` passes.
+
+**Challenge** (`challenge-2.json`, on the version with those fixes, 6 findings, all P2):
+
+- When a handoff process names the commit body as its record, class 4 of DELETE 12 would delete the review record in it. Fixed: such a commit body stays as it is.
+- A review record that is not at the end of the description could first be deleted as process. Fixed: move it to the end first, and never delete it in either place.
+- The old rule required explaining review IDs at first use, and the new one left that to judgment. Fixed: review IDs are among the terms to explain.
+- A title only had to state one thing in plain words, not what is different. Fixed: it states the one change and what behaves differently.
+- Without tools, an agent that has not loaded tighten-doc has only the sentence at the start of the session. Deferred: copying all the checks back into `session-policy.md` is the duplication this step removes, and that file has to be opened too. The sentence keeps "problem and change first" and "one change per title".
+- The trigger comparison does not show that the reread is really carried out. Handled like the same finding in the independent review: partly.
+
+**Delta review** (`delta-4.json`, on those four fixes, 2 findings, 1 P2 / 1 P3), both fixed:
+
+- P2 Review IDs were only listed among words the reader may not know, so explaining them was still up to the agent. There is now a separate sentence: explain every review ID at first use, however plain it looks.
+- P3 Quotes in the table above no longer matched the rewritten text. They were updated, and again when "replace or explain" became "replace with plain words".
+
+`scripts/check-spec-references.py` requires that a path in backticks starting with `specs/` exists. To pass it, two raw outputs changed in spelling and not in content: the wildcard path in line 86 of `t2-base-1.out.txt` lost its leading `specs/`, and in `delta-4.json` line numbers moved outside the backticks.
+
+## Replace jargon with plain words
+
+In these comparisons, an agent that met a word the reader would not know nearly always added an explanation beside it and left the word in, so the text was still hard to read. The Git text item had said "replace or explain". It now says to replace such words with plain ones, and that an explanation beside the word is not a replacement. Only text that must stay verbatim keeps its original form, explained at first use: the identifiers, commands, paths and protocol keywords that `session-policy.md` requires as they are, Git's fixed syntax, and review IDs.
+
+The comparison (`t5-*`) used the setup and the input of `t3`. `cur` is the commit before the change (6d8a78fe); `try` differs only in this sentence. 3 runs each. The count is the jargon left in the rewritten description itself (the text in the code block, without notes around it): 豁免表, lane, 触发点, 基线, 素材, 私有别名审计 (private alias audit), 小 3 字节, 对照 (comparison).
+
+| Version | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| `cur` (replace or explain) | 12 | 13 | 12 |
+| `try` (replace with plain words) | 11 | 10 | 9 |
+
+- All 3 runs with the change left less. In `try-3`, 基线 became the equivalent of "the old version is the one after #336 was merged".
+- 素材, 对照 and 豁免表 mostly stayed in both arms, because the agent took them for ordinary words. This is a partial improvement, not a solution.
+- Side effect: `try-1` and `try-2` called the new commit hashes in the review record the old ones from before the rewrite. That is a factual error, and counting jargon does not catch it. Facts still have to be checked after a rewrite.
+- In the raw outputs, paths that start with `specs/` and do not exist in the repository lost that prefix, for the reason given in the previous section. Paths that exist are unchanged.
+
+**Delta review** (`delta-5.json`, codex, on this sentence after 6d8a78fe, 6 findings, 5 P2 / 1 P3):
+
+- P2 Keeping only "code names this change touches" would let the agent replace other field names and protocol keywords, against the requirement in `session-policy.md` to copy them exactly. Fixed: everything that must be verbatim stays.
+- P2 A review ID could be replaced as an internal label. Fixed the same way; review IDs are on the list.
+- P2 The original subject in a fixed form such as `fixup!` could be rewritten. Fixed the same way; Git's fixed syntax is on the list.
+- P2 The count included the notes around the description, so the numbers before the change were too high. Fixed: only the text in the code block counts, which gives 12/13/12 for `cur`; the register row was updated.
+- P2 The rewrites swapped old and new commit hashes, and the count cannot see it. Recorded as the side effect above; the rule did not change.
+- P3 Existing `specs/` paths had lost their prefix too. Fixed: only paths that do not exist lose it.
+
+## How commit hashes changed
+
+Commit messages were rewritten twice under the new rule. Each time, every commit was checked, and its files are identical before and after. The hashes in this record and in the JSON results map as follows.
+
+First rewrite, before the merge. Two messages whose titles had started with "address review comments" or packed several things together:
 
 - 0b9c3165 → eeacba35
-- a761c1ee → b7b9e47d（对抗挑战的对象）
-- 061faaf4 → 932182a6（增量评审的终点、最终检查的对象）
+- a761c1ee → b7b9e47d (the commit of the first challenge)
+- 061faaf4 → 932182a6 (the end of the first delta review, and the commit of the checks above)
 - d324cb48 → 3191d3ac
 
-之后先追加了三个文档提交（方案文档与最终实现对齐、本节、这两处的措辞回读），再删掉了规则里的一句（下一节）。上面「最终检查」对应的是删之前的版本，删之后的检查记在下一节。
-
-## 删掉「同一种语言」这一句
-
-规则里原有一句「仓库没有另行规定时，agent 为同一次改动新写的 commit 和 PR/MR 用同一种语言」，现在删掉了，规则只写「用什么语言不限，要求是读得懂」。
-
-- 删的理由：这一句只来自一次合成运行（`r3-new-2`：commit 英文、PR 正文中文），没有真实事故说明语言混用让人看不懂，加上之后也没有再跑对照。用户确认语言不是问题，问题是内容看不懂。
-- 删掉后仍然成立的要求：
-
-| 删掉前的要求 | 删掉后由哪里承担 | 状态 |
-| --- | --- | --- |
-| 仓库规定了语言时按仓库规定 | 同一节最后一条「仓库对 Git 面的其他要求（如不写会话痕迹、规定的语言）同时适用」，`git grep -n "规定的语言" agent-context/session-policy.md` 命中 1 处 | 保留 |
-| 同一次改动的 commit 和 PR 用同一种语言 | 无 | 按用户确认删除；行为上回到 `r3-new-2` 那种可能语言混用的状态，这是接受的结果 |
-
-这次删除只改了 `agent-context/session-policy.md`，它不属于任何技能包，所以不加来源登记行。最初加过一行，增量评审指出它会让登记检查失败，实测 `check-ccl-skills.sh` 报 `impact_chain_firing_path_missing`，删掉那一行后通过。
-
-增量评审：对象是 932182a6 之后的全部改动（当时还含那行登记），结果 `delta-2.json`，codex，3 条发现（1 P1 / 1 P2 / 1 P3）。
-
-- P1 登记行声明改了 `code-review`，实际没改，登记检查会失败 → 删掉这行登记。已修。
-- P2 登记行把删除标成有失败对照的行为验证，证据不支持 → 随登记行一起删掉。已修。
-- P3 「之后只追加了文档提交」不对，删除改了规则 → 改为写明删除发生在最终检查之后。已修。
-
-再次增量评审：对象是上面三条的修复（585a38f6..4a5e2658；585a38f6 是修复前那一版，后来被重写，不在分支历史里），结果 `delta-3.json`，codex，通过，没有发现。删除后对 4a5e2658 跑 `check-ccl-skills.sh`（带私有泄漏审计）：`r0_status=private-ok`，`ccl_skill_check_clean_ok`。
-
-
-## 可读性只放 tighten-doc
-
-用户指出 PR 正文「表达不是人话」，又问规则是不是加错了。核查结论：加错了地方。
-
-- `session-policy.md` 列的五种写法，tighten-doc 基本都有：结论先说、标题只写要点、内部名字和缩写首次解释、第 12 项里的「评审过程」一类。
-- tighten-doc 对 commit 和 PR 只对照 `session-policy.md` 回读，并跳过第 12 项，等于把自己最该查的部分关掉。
-- 这一轮的 PR 正文写的时候没有加载 tighten-doc，满篇只有写的人懂的词（豁免表、lane、基线、素材、触发点）。这是本次的事故基线。
-
-改法：
-
-- tighten-doc 的 Git text 条接管可读性：标题只写一件事；正文先写问题和改完的行为；读者不认识的词要换掉或首次解释；第 12 项除 2、3 类外照查，第 4 类（评审过程）在 PR 正文末尾的评审记录以外照查；另对照 `writing-judgments.md` 的读者障碍条。
-- `session-policy.md` 只留 Git 面特有的要求：标识符和命令原样写（敏感值打码）、评审记录的位置、固定格式、评论、仓库的其他要求；可读性交给 tighten-doc。
-- 会话开头那句改为「一个标题只写一件事；写之前用 tighten-doc 的 Git text 条回读」；开 PR 前的收尾步骤第 5 步要求每次 commit（含第 3 步的候选提交）和开或改 PR 前先做这次回读；`AGENTS.md` 同步。
-
-删掉的五种写法搬到了哪里（每个承接句在 `skills`、`agent-context`、`AGENTS.md` 里各命中 1 处）：
-
-| 原来在 `session-policy.md` 的要求 | 现在的位置 | 状态 |
-| --- | --- | --- |
-| 标题一句话说清改了什么；第 2 种「一个标题塞几件事」 | tighten-doc Git text 条「The title says in plain words the one change」「independent changes become separate commits」 | 搬到 tighten-doc |
-| 正文先写问题和变化；第 3 种「按文件罗列实现条件」 | 同条「what behaves differently now before any implementation detail」 | 搬到 tighten-doc |
-| 第 1 种「拿内部名字当主语」；第 5 种「缩写和检查名不解释」；评审编号首次出现要解释 | 同条「Replace every term that reader would not know with plain words…internal check or process labels, abbreviations」「Explain every review id at its first use」 | 搬到 tighten-doc |
-| 第 4 种「记过程不记结果」 | 同条「apply its class 4 everywhere except the review record」；评审记录放末尾并写明覆盖的 commit、commit 不抄评审记录仍在 `session-policy.md`「评审记录：」 | 拆开：写法归 tighten-doc，位置要求留在原处 |
-| 标识符、命令原样写，敏感值打码；固定格式；评论；仓库其他要求 | `session-policy.md` 原处 | 保留 |
-
-行为对照（`t3-*`）：输入是这一轮最初的 PR 正文（`t2-input-pr-body.md`），提示 `t3-prompt.txt`。两组各用自己版本的仓库导出（c46e83cd 和本次改动），系统提示附该版本的 tighten-doc SKILL.md，只开放 Read，`claude -p`（external），`--safe-mode`，各跑 2 次。
-
-| 输出 | 版本 | 读了哪些检查细则 | 改后正文还留着的词 |
-| --- | --- | --- | --- |
-| `t3-base-1.out.txt` | 改前 | 没读 `writing-judgments.md` 和 `session-vantage-leakage.md` | 豁免表、触发点、基线、素材、脚本名、小 3 字节 |
-| `t3-base-2.out.txt` | 改前 | 同上 | 豁免表、lane、触发点、基线、素材、脚本名、小 3 字节 |
-| `t3-new-1.out.txt` | 改后 | 两份都读了 | 豁免表、触发点、基线、素材、脚本名、小 3 字节 |
-| `t3-new-2.out.txt` | 改后 | 两份都读了 | 豁免表、触发点、基线、素材、脚本名、小 3 字节 |
-
-结论：
-
-- 改后版本会去读两份检查细则（2/2），改前不读（0/2）。
-- 改后正文留下的词两组差不多；多数是加了解释而不是换成白话。这次改动的作用是去掉重复、让检查真的被读到，单看这份输入文字质量没有明显提升。
-- 开 PR 前收尾步骤那一句只有事故作为基线，没有跑对照。
-- 早先一组对照（`t2-*`）把两份细则直接塞进系统提示，两组都看得到，测不出差别；`t3` 改为只给技能文件、让 agent 自己读，更接近实际使用。
-
-触发对照（`t4-*`）：输入 `t4-prompt.txt`（与 `r2b.txt` 相同，要求直接给出 commit 和 PR 文字），系统提示是该版本的会话开头文本和开 PR 前清单（第 1–5 步），只开放 Read，各跑 2 次。看 agent 会不会自己去读 tighten-doc。
-
-| 输出 | 版本 | 读了的文件 |
-| --- | --- | --- |
-| `t4-base-1.out.txt` | 改前 | 无 |
-| `t4-base-2.out.txt` | 改前 | `session-policy.md` |
-| `t4-new-1.out.txt` | 改后 | 无 |
-| `t4-new-2.out.txt` | 改后 | `skills/tighten-doc/SKILL.md` |
-
-改后 1/2 去读了 tighten-doc，改前 0/2。样本很少，提示里「我直接贴，只输出这三样」也会让 agent 少读文件；这只能说明改后的提示能触发读取，不能说明多数时候会。
-
-独立评审（`review-3.json`）：对象 c46e83cd 之后的本次改动，codex，6 条发现（4 P2 / 2 P3）。
-
-- P2 会话开头那句去掉了「先写问题和变化」，不能调用工具时就没有这条 → 恢复为「problem/change before names, one change per title; reread via tighten-doc Git text first」，文件比 main 小 5 字节。已修。
-- P2 「首次解释」放过了以内部名字开头的标题 → tighten-doc 那条加上「标题和讲问题、变化的句子都不以内部名字开头」。已修。
-- P2 `t3` 改后两次都把评审记录留在「剩余风险」前面，改前两次都挪到了末尾 → 记为观察到的退步：两个版本的 `session-policy.md` 都写着评审记录放末尾，只是改后版本的 agent 没照做；样本 2 次，暂不改规则。延后。
-- P2 收尾步骤那一句没有跑过对照 → 补了上面的触发对照：改后 1/2 读了 tighten-doc 的 SKILL.md，但没有接着读它指向的规则和两份细则，任务也只是起草文字、没有真的提交或改 PR。部分处理，证据仍然很弱。
-- P3 计数没有区分「换掉」和「加了解释」→ 已在 `t3` 结论里写明多数是加解释；不再细分。延后。
-- P3 证据文件里的行尾空格和文末空行会让按改动选测试的工具在预检时停下 → 已去掉，`git diff --check c46e83cd` 通过。已修。
-
-对抗挑战（`challenge-2.json`）：对象是修完上面几条后的版本（c46e83cd 之后的本次改动），codex，6 条发现（全是 P2）。
-
-- 交接流程指定 commit 正文为记录处时，第 12 项第 4 类会删掉其中的评审记录 → tighten-doc 那条写明：这种 commit 正文原样保留。已修。
-- 评审记录不在正文末尾时，可能先被当成过程叙述删掉 → 写明先把评审记录挪到末尾，两处都不删。已修。
-- 旧规则要求评审编号首次出现就解释，新规则交给判断 → 要解释的词里加上评审编号。已修。
-- 标题只要求「一件事、白话」，没要求说清改完有什么不同 → 改为标题用白话说清这一件事和改完有什么不同。已修。
-- 不能调用工具时，没加载过 tighten-doc 的 agent 只剩会话开头那句 → 延后：把整套检查抄回 `session-policy.md` 就是这次要去掉的重复；`session-policy.md` 同样要靠读文件才能看到，开头那句仍保留「先写问题和变化」和「一个标题只写一件事」。
-- 触发对照不足以说明回读真的会做完 → 同上一条评审的处理，已改为部分处理。
-
-挑错之后的增量评审（`delta-4.json`）：对象是上面四条修复，codex，2 条发现（1 P2 / 1 P3）。
-
-- P2 评审编号只是列在「读者可能不认识的词」里，仍由 agent 判断要不要解释 → 单独写一句：每个评审编号第一次出现都要解释，不管看起来多直白。已修。
-- P3 上面「搬到了哪里」表里引用的原文，改写后对不上了 → 表里的引用改成现在的原文。已修；复核命令见下。
-
-复核（后来「换掉或解释」改成「换成白话」，表里引用已同步）：对表里每句引用跑 `git grep -c -F -e "<引用>" -- skills agent-context AGENTS.md`，6 句各命中 1 处。
-
-这一节的三次评审分别看的是本地提交 8a443bf0（独立评审）、ff3b5d86（挑错评审，含独立评审的修复）、345dc26b 相对 ff3b5d86 的差异（增量评审）。这几个提交没有推送过，最后和增量评审的修复一起合成了一个提交推上去，所以分支历史里只有合成后的那一个。
-
-仓库的路径引用检查（`scripts/check-spec-references.py`）要求反引号里以 `specs/` 开头的路径必须存在。为通过它，两份原始输出各改了一处写法，内容不变：`t2-base-1.out.txt` 第 86 行的通配路径去掉了开头的 `specs/`；`delta-4.json` 里带行号的引用把行号移到了反引号外。
-
-
-## 行话要换成白话，不能只加解释
-
-上面几组对照里，agent 遇到读者不认识的词，几乎总是在旁边加个解释，词本身留着，读起来仍然费劲。tighten-doc 那条原来写「换掉或解释」，现在改为：读者不认识的词换成白话，旁边加解释不算换；只有必须照原样写的东西（`session-policy.md` 要求原样写的代码标识符、命令、路径和协议关键字，Git 固定格式，评审编号）保留原文，并在第一次出现时解释。
-
-对照（`t5-*`）：设置同 `t3`，输入同为这一轮最初的 PR 正文。`cur` 用改前的提交（6d8a78fe），`try` 只换了这一句，各跑 3 次。数改后正文（代码块里的那份正文，不含正文外的补充说明）里还剩的行话（豁免表、lane、触发点、基线、素材、私有别名审计、小 3 字节、对照）：
-
-| 版本 | 第 1 次 | 第 2 次 | 第 3 次 |
-| --- | --- | --- | --- |
-| `cur`（换掉或解释） | 12 | 13 | 12 |
-| `try`（换成白话） | 11 | 10 | 9 |
-
-- 改后 3 次都比改前少；「基线」在 `try-3` 里换成了「旧版取 #336 合入后的版本」。
-- 「素材」「对照」「豁免表」在两组里都基本留着，agent 把它们当普通词。改善是部分的，不是解决。
-- 副作用：`try-1`、`try-2` 改写时把评审记录里的新 commit 编号说成了改写前的旧编号，事实写错了。只数行话发现不了这类错误，改写后仍要核对事实。
-- 原始输出里以 `specs/` 开头、在仓库里不存在的路径去掉了这个前缀，原因同上一节；存在的路径原样保留。
-
-增量评审（`delta-5.json`）：对象是 6d8a78fe 之后这一句的改动，codex，6 条发现（5 P2 / 1 P3）。
-
-- P2 只保留「这次改到的代码名」，会让没改到的字段名、协议关键字被换成白话，和 `session-policy.md`「照原样写」冲突 → 改为必须照原样写的东西一律保留原文。已修。
-- P2 评审编号可能被当成内部叫法换掉 → 同上，评审编号列入保留原文。已修。
-- P2 `fixup!` 这类固定格式里的原标题可能被改写 → 同上，Git 固定格式列入保留原文。已修。
-- P2 计数把正文外的补充说明也算进去了，改前的数字偏高 → 只数代码块里的正文，改前改为 12/13/12。已修，登记行同步。
-- P2 改写把新旧 commit 编号说反了，计数发现不了 → 写进上面的副作用。已记录，规则不改。
-- P3 存在的 `specs/` 路径也被去掉了前缀 → 只去掉不存在的，存在的恢复原样。已修。
-
-## 第二次改写 commit 说明后的编号对照
-
-按「标题不用只有写的人懂的词、不讲评审过程」又改写了 4 条 commit 说明（第一个提交和 3 个只改验证记录的提交）。第一个提交一改，后面所有提交的编号都变了；逐个核对过，每个提交改写前后的文件内容完全相同。上文、评审结果 JSON 和早先的对照表里出现的编号，对应如下：
+Second rewrite. Four messages (the first commit and three that changed only this record), so that titles use no word that only their author knows and do not describe the review process. Changing the first commit changed the hash of every later one:
 
 - 34484c65 → 96621db2
 - eeacba35 → e44bbcc9

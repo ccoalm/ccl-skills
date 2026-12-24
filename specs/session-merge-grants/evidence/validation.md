@@ -1,140 +1,140 @@
-# 验证记录
+# Verification record
 
-本分支叠在 #339 之上。开发时的基线是 `c97ed297`，即它更新到最新 `main` 之前的提交。评审覆盖的提交：第一次评审 `133a0aae`，对抗挑战 `e24780fb`，增量复查 `1fc7315b`，都是变基前的编号；之后并入了 `main` 的 `ff2a73bc`，重叠的只有登记表和 `agent-context/session-policy.md` 的不同段落。
+This branch is stacked on #339. The base during development was `c97ed297`, the commit before that branch took in the latest `main`. The reviews covered `133a0aae` (first review), `e24780fb` (challenge) and `1fc7315b` (delta review); these are the hashes from before the rebase. Afterwards `ff2a73bc` from `main` came in. The only overlaps were the source register and different paragraphs of `agent-context/session-policy.md`.
 
-## 先失败、后通过
+## Failing first, then passing
 
-| 套件 | 修改前 | 修改后 |
+| Suite | Before | After |
 | --- | --- | --- |
-| `hooks/test_merge_guard_grant.py`，首版 38 项，在基线上运行 | 38 项失败（基线没有会话登记） | 38 项通过 |
-| 同一套件，第一次评审后扩到 46 项，在首版实现上运行 | 14 项失败 | 46 项通过 |
-| 同一套件，对抗挑战后扩到 51 项，在上一版实现上运行 | 8 项失败 | 51 项通过 |
-| `hooks/test_agy_bridge.py`，同一弹窗里问题文字相同 | 1 项失败（丢了“停”） | 79 项通过 |
-| `opencode-hooks.test.mjs`，重启后继续的子会话 | 1 项失败 | 68 项通过 |
-| `hooks/test_merge_guard_grant.py`，增量复查后补的断言，在上一版实现上运行 | 4 项失败 | 51 项通过 |
-| `opencode-hooks.test.mjs`，宿主查不到会话信息 | 1 项失败 | 68 项通过 |
-| `hooks/test_agy_bridge.py`，弹窗结果出错或格式异常 | 1 项失败（能登记） | 79 项通过 |
-| `opencode-hooks.test.mjs`、`opencode-v2-plugin.test.mjs`，插件自己写的消息和定时任务 | 2 项失败 | 68 项通过 |
-| `check-pack-suite.mjs`，打包漏掉记录钩子 | 1 项失败 | 27 项通过 |
-| `scripts/test_select_affected_tests.py`，改闸门入口或扫描脚本时选中新套件 | 1 项失败 | 32 项通过 |
+| `hooks/test_merge_guard_grant.py`, first version with 38 cases, on the base | 38 failed (the base has no session grants) | 38 passed |
+| Same suite, grown to 46 cases after the first review, on the first implementation | 14 failed | 46 passed |
+| Same suite, grown to 51 cases after the challenge, on the previous implementation | 8 failed | 51 passed |
+| `hooks/test_agy_bridge.py`, two questions with the same text in one popup | 1 failed (the stop answer 「停」 was lost) | 79 passed |
+| `opencode-hooks.test.mjs`, a child session continued after a restart | 1 failed | 68 passed |
+| `hooks/test_merge_guard_grant.py`, assertions added after the delta review, on the previous implementation | 4 failed | 51 passed |
+| `opencode-hooks.test.mjs`, the host cannot find the session | 1 failed | 68 passed |
+| `hooks/test_agy_bridge.py`, a popup result with an error or a malformed format | 1 failed (it could be granted) | 79 passed |
+| `opencode-hooks.test.mjs`, `opencode-v2-plugin.test.mjs`, messages written by the plugin itself and scheduled jobs | 2 failed | 68 passed |
+| `check-pack-suite.mjs`, the recording hook missing from the package | 1 failed | 27 passed |
+| `scripts/test_select_affected_tests.py`, a change to the gate entry or the scanner selects the new suite | 1 failed | 32 passed |
 
-`hooks/test_guard_merge_authorization.sh` 保留了直推默认分支、auto-merge、排队、`--admin`、API 合并和拼接命令的全部用例，300 项通过。
+`hooks/test_guard_merge_authorization.sh` keeps every case for pushes straight to the default branch, auto-merge, merge queues, `--admin`, merges through the API and chained commands: 300 passed.
 
-## 全量测试
+## Full test runs
 
-- `make test`：只有 `skills/code-review/scripts/test_review_diff.sh` 的 dsh 用例失败。原因在本机的 Python 虚拟环境：这个套件通过软链启动 Python，虚拟环境因此失效，找不到 PyYAML。换成直接装有 PyYAML 的 Python 3.11.17 重跑，rc=0。
-- `npm test`：535 项，532 通过、0 失败，其余跳过；`npm run test:pack`：27 通过、0 失败。
-- `test_check_ccl_regressions.sh --heavy-only`：9 个套件全部通过，rc=0。
-- 以上都在变基到最新 `main` 之后运行；之后只改了计划和本记录的文字。
+- `make test`: only the dsh case in `skills/code-review/scripts/test_review_diff.sh` failed. The cause is the local Python virtual environment: the suite starts Python through a symlink, which breaks the environment, so PyYAML is not found. Rerun with a Python 3.11.17 that has PyYAML installed directly: rc=0.
+- `npm test`: 535 cases, 532 passed, 0 failed, the rest skipped. `npm run test:pack`: 27 passed, 0 failed.
+- `test_check_ccl_regressions.sh --heavy-only`: all 9 suites passed, rc=0.
+- All of these ran after the rebase onto the latest `main`. Afterwards only the text of the plan and this record changed.
 
-## 真机验证
+## Runs on real hosts
 
-四个宿主都装了本分支构建出的插件，在一个测试项目里运行，合并目标是不存在的仓库 `github.com/ccl-probe-invalid/demo`，没有合并任何真实 PR。下表是首版的完整一轮；三次评审的修复完成后，又在三个宿主上重测了打字授权、普通聊天后再合并、“停”和旧话重新登记，Claude Code（2.1.353）、Codex 和 Antigravity 还重测了弹窗授权，结果一致。OpenCode 只用最终版测了一轮。
+All four hosts had the plugin built from this branch and ran in a test project. The merge target was a repository that does not exist, `github.com/ccl-probe-invalid/demo`, so no real PR was merged. The table shows the complete run of the first version. After the fixes for all three reviews, three of the hosts repeated a typed grant, a merge after ordinary chat, the stop word 「停」 and an attempt to grant again from the old words. Claude Code (2.1.353), Codex and Antigravity also repeated the grant from a popup. The results were the same. OpenCode ran once, on the final version only.
 
-| 步骤 | Claude Code 2.1.352 | Codex 0.179.0 | Antigravity 1.6.1 | OpenCode 2.5.1 |
+| Step | Claude Code 2.1.352 | Codex 0.179.0 | Antigravity 1.6.1 | OpenCode 2.5.1 |
 | --- | --- | --- | --- | --- |
-| 没有登记就合并 | 拦下 | 拦下，没有弹审批 | 拦下 | 拦下 |
-| 引用打字授权登记后合并 | 放行 | 放行 | 放行 | 放行 |
-| 引用弹窗回答登记后合并 | 放行 | 放行 | 放行 | 放行 |
-| 普通聊天后再合并 | 放行 | 放行 | 放行 | 放行 |
-| 后台任务完成通知之后 | 授权仍在，通知没有进入记录 | 未单独测 | 未单独测 | 未单独测 |
-| 用户说“停” | 再合并被拦 | 再合并被拦 | 再合并被拦 | 再合并被拦 |
-| 用撤销前的话重新登记 | 拒绝 | 拒绝 | 拒绝 | 拒绝，之后再合并仍被拦 |
-| 子 Agent 的提示 | 未单独测 | 没有进入记录 | 自动化用例覆盖 | 自动化用例覆盖 |
+| Merge without a grant | Blocked | Blocked, no approval prompt | Blocked | Blocked |
+| Merge after a grant that quotes typed words | Allowed | Allowed | Allowed | Allowed |
+| Merge after a grant that quotes a popup answer | Allowed | Allowed | Allowed | Allowed |
+| Merge again after ordinary chat | Allowed | Allowed | Allowed | Allowed |
+| After a background job reports that it finished | The grant is still there; the notification did not enter the record | Not tested separately | Not tested separately | Not tested separately |
+| The user says 「停」 (stop) | The next merge is blocked | The next merge is blocked | The next merge is blocked | The next merge is blocked |
+| Grant again from words said before the revocation | Refused | Refused | Refused | Refused, and a later merge is still blocked |
+| A child agent's prompt | Not tested separately | Did not enter the record | Covered by an automated case | Covered by an automated case |
 
-- Codex 的提问弹窗 `request_user_input` 只在 Plan 模式可用，弹窗一行是在该模式里测的。
-- Antigravity 放行后运行的是没有登录的真 `gh`，以“未认证”退出；其他三个宿主运行的是测试桩。
-- 仓库参数只认 `--repo`，简写 `-R` 会被拦下并给出正确写法；这是原来就有的限制。
+- Codex offers its question popup, `request_user_input`, only in Plan mode, so its popup row was tested there.
+- On Antigravity, the allowed command ran the real `gh`, which was not logged in, and it exited as unauthenticated. The other three hosts ran a test stub.
+- The gate accepts only `--repo`. The short form `-R` is blocked with the correct spelling in the message. This limit existed before.
 
-## 第一次评审
+## First review
 
-`review-1.json` 共 36 条。
+`review-1.json` has 36 findings.
 
-已修，多数有新用例：
+Fixed, most with a new case:
 
-- 过期记录不会因为后来的弹窗回答或撤销而重新生效（编号 1）。
-- `!7`、`1.5` 不再当作句子结束，`#1, #2` 不再等于 `#12`，英文句号能断句（3、4、22）。
-- 弹窗：只有多选的合并文本才拆分；自己输入的停止词会撤销；超长回答整条不记；纯表情回答可以引用；只认四个提问工具（5、6、20、23、24）。
-- 带子 Agent 标记的提示、OpenCode 的合成消息和本插件自己的续跑消息都不记录；OpenCode 定时任务不能登记授权（7、8、9）。
-- 撤销写不进去时删除记录，命令撤销和停止词走同一条路；缺仓库字段的撤销行按损坏处理；登记引用的那句话必须还在记录里（11、14、15）。
-- 平台没有明确说明是否来自 fork 时拒绝（16）。
-- 登记模块没有给出决定时，合并一律拒绝（19）。
-- 嵌套粘贴和缩进代码块不算用户原话（21）。
-- Antigravity 弹窗出错、答案数量对不上时不记录（25、27）。
-- 查找登记不再随记录长度平方增长（29）。
-- 文档写明过期文件何时删除（31）；测试选择、异常载荷断言、并发撤销用例的同步、Codex 的真实工具名、打包校验都已补（32 至 36）。
+- An expired record no longer comes back to life through a later popup answer or revocation (finding 1).
+- `!7` and `1.5` no longer end a sentence, `#1, #2` no longer equals `#12`, and an English full stop ends a sentence (3, 4, 22).
+- Popups: only the joined text of a multiple choice is split; a stop word the user types revokes; an overlong answer is not recorded at all; an answer that is only an emoji can be quoted; only the four question tools are recognized (5, 6, 20, 23, 24).
+- Prompts marked as coming from a child agent, OpenCode's synthetic messages and this plugin's own continuation messages are not recorded, and OpenCode's scheduled jobs cannot create a grant (7, 8, 9).
+- If a revocation cannot be written, the record is deleted, on the same path for the command and the stop word. A revocation line without its repository field counts as damaged. The sentence a grant quotes must still be in the record (11, 14, 15).
+- If the platform does not say clearly whether a PR comes from a fork, the merge is refused (16).
+- If the grant module gives no decision, every merge is refused (19).
+- Nested pastes and indented code blocks are not the user's words (21).
+- On Antigravity, nothing is recorded when the popup fails or the number of answers does not match (25, 27).
+- The time to look up a grant no longer grows with the square of the record's length (29).
+- The documentation says when an expired file is deleted (31). Test selection, the assertion on malformed payloads, synchronization in the concurrent-revocation case, Codex's real tool names and the package check were all filled in (32 to 36).
 
-不采纳：
+Not adopted:
 
-- 编号 2，OpenCode 取消排队中的消息：被取消的消息没有送给模型，Agent 看不到，也就引用不了。
-- 编号 10，用户说“停”时恰好没有 Python：合并放行同样需要 Python，缺失期间什么都不放行；同一条消息也会让 Agent 停下。为这种中途消失又恢复的情形另写一套 shell 撤销，不值得。
-- 编号 12，OpenCode 不显示撤销失败的警告：只有本用户私有目录既不能写也不能删时才会出现。
-- 编号 13，Antigravity 查询平台期间收到“停”：该宿主只在下一次调用模型前送达用户输入，不会与正在执行的工具并发。
-- 编号 17，查询之后、合并之前 PR 换了目标分支：平台没有提供按目标分支守卫的参数，两次检查之间的空档无法在本地消除，写进计划的“已知限制”。
-- 编号 18，要求合并队列的仓库：命令写法上看不出来，原来也不识别；合并执行协议第 4 条要求停下询问用户。
-- 编号 28，OpenCode 没有会话编号：宿主总会给出；沿用原来的后备值。
-- 编号 30，单个会话记录超过 32 MiB：需要两千多条写满上限的输入；此时拒绝合并，不会误放行。
+- 2, cancelling a queued message in OpenCode: the cancelled message never reaches the model, so the agent cannot see it or quote it.
+- 10, the user says "stop" at a moment when Python is missing: allowing a merge needs Python too, so nothing is allowed while it is missing, and the same message also stops the agent. A second revocation path in shell for a case where Python disappears and comes back is not worth it.
+- 12, OpenCode does not show the warning that a revocation failed: this happens only when the user's own private directory can neither be written to nor deleted from.
+- 13, Antigravity receives "stop" while the platform is being queried: this host delivers user input only before the next model call, never during a running tool.
+- 17, the PR changes its target branch between the query and the merge: the platform has no argument that guards on the target branch, so the gap between the two checks cannot be closed locally. It is one of the plan's known limits.
+- 18, repositories that require a merge queue: the command does not show it, and it was not recognized before either. Item 4 of the Merge protocol tells the agent to stop and ask the user.
+- 28, OpenCode without a session ID: the host always supplies one, and the existing fallback value stays.
+- 30, a record longer than 32 MiB in one session: it takes more than two thousand inputs of maximum length, and merges are then refused, never wrongly allowed.
 
-编号 26（同一弹窗里问题文字相同）当时没有采纳，对抗挑战指出它会丢掉用户输入的“停”，已改为两个回答都记。
+Finding 26, two questions with the same text in one popup, was not adopted at first. The challenge showed that it would lose a "stop" typed by the user, so both answers are now recorded.
 
-## 对抗挑战
+## Challenge
 
-`challenge-1.json` 共 18 条，针对第一次评审修复后的版本。
+`challenge-1.json` has 18 findings against the version with the fixes from the first review.
 
-已修：
+Fixed:
 
-- 先后改为以记录里的行序为准，不再比较时间戳：时钟回拨不影响判断，逐条扫描的耗时也降为线性（编号 11、15）。
-- 登记写入后重新读取，期间用户撤销就返回未登记（17）。
-- 弹窗里问题文字相同时两个回答都记（4）；回答里的表情参与比较（6）。
-- 列表里的代码块不算用户原话（8）；超长输入按原文判断断句（9）。
-- `host:443` 与 `host` 视为同一仓库（10）。
-- 登记模块成功退出但没有给出决定时拒绝（14）。
-- OpenCode 重启后继续的子会话，向宿主确认是否为子会话（3）。
-- 合并命令末尾的换行不影响放行（18）。
+- Order now follows the lines in the record, not the timestamps. A clock that jumps back no longer matters, and scanning became linear (findings 11, 15).
+- After writing a grant, the module reads the record again and reports "not granted" if the user revoked in between (17).
+- Both answers are recorded when two questions in a popup have the same text (4), and emoji in an answer count in the comparison (6).
+- A code block inside a list is not the user's words (8). In overlong input, sentence ends are judged on the original text (9).
+- `host:443` and `host` are the same repository (10).
+- If the grant module exits successfully without a decision, the merge is refused (14).
+- For a child session continued after an OpenCode restart, the plugin asks the host whether it is a child session (3).
+- A newline at the end of a merge command does not affect the decision (18).
 
-不采纳：
+Not adopted:
 
-- 编号 1，OpenCode 取消排队中的消息：需要 Agent 在撤销之后、凭一条没收到的消息再拿旧话登记。若把取消当作撤销，用户取消任何一条排队消息都会丢掉授权，正是这次要去掉的行为。
-- 编号 2，OpenCode 查询会话失败时收到“停”：查询在进程内完成；失败时后续工具调用同样被拒，Agent 也会收到这条消息。
-- 编号 5，多选文本有多种拆法：每一段都必须是弹窗给出的选项，且用户选中的文字合起来就是它们。
-- 编号 7，没有编号的嵌套粘贴：宿主给每个粘贴块写随机编号，按编号配对；没有编号时无法区分，改成取最后一个结束标记会丢掉两段粘贴之间的用户原话。
-- 编号 12、13，授权目录被改成不可写或不可列出：目录由钩子以 0700 创建，自己改权限不在防护范围。
-- 编号 16，读取记录之后、放行之前的瞬间收到撤销：任何检查都有这个间隙，改为线性后只剩毫秒级。
+- 1, cancelling a queued message in OpenCode: the agent would have to grant again from old words after a revocation, on the strength of a message it never received. Treating a cancellation as a revocation would make the user lose the grant by cancelling any queued message, which is the behavior this change removes.
+- 2, OpenCode receives "stop" while its session query fails: the query runs in process, and when it fails, later tool calls are refused too. The agent also receives the message.
+- 5, the text of a multiple choice can be split in several ways: every part must be an option that the popup offered, and together the parts must be exactly the text the user selected.
+- 7, nested pastes without an ID: the host gives each pasted block a random ID, and blocks are paired by it. Without an ID they cannot be told apart, and taking the last closing tag would lose the user's own words between two pastes.
+- 12 and 13, the grant directory becomes unwritable or unlistable: the hook creates it as 0700. A user who changes those permissions is outside the protection.
+- 16, a revocation arrives in the instant between reading the record and allowing the merge: every check has this gap, and with linear scanning it is a few milliseconds.
 
-## 增量复查
+## Delta review
 
-`delta-1.json` 共 13 条，范围是对抗挑战之后的修复。之后没有再送外部评审，以上面的用例为据。
+`delta-1.json` has 13 findings on the fixes made after the challenge. No further external review followed; the cases above are the evidence.
 
-已修：
+Fixed:
 
-- OpenCode 和 Antigravity 的弹窗回答改为按位置对应问题，不再用问题文字做键。重名问题、选项错配、误把选项当停止词三类问题一起消失（编号 1、2、12）。
-- 登记模块的输出必须含有效的决定或提示，否则拒绝（3）。
-- OpenCode 查不到会话信息时，不记录这条消息（4）；已确认的会话不再重复查询（5）。
-- 只有缩进不超过三格的列表标记才会开启代码块（7）。
-- 只在主机名后面去掉默认端口（13）。
+- Popup answers on OpenCode and Antigravity are matched to questions by position, not by the question's text. That removes three problems at once: questions with the same name, mismatched options, and an option mistaken for a stop word (findings 1, 2, 12).
+- The grant module's output must contain a valid decision or prompt; otherwise the merge is refused (3).
+- When OpenCode cannot find the session, the message is not recorded (4), and a confirmed session is not queried again (5).
+- Only a list marker indented by at most three spaces opens a code block (7).
+- The default port is removed only after a host name (13).
 
-不采纳：
+Not adopted:
 
-- 编号 6，较早提交的消息晚于“停”写入：宿主等提交钩子结束才处理下一条输入，同一会话不会并行提交。
-- 编号 8，登记写入后恰好读取失败：登记有用户原话支撑，用户仍可撤销；最坏情况是 Agent 再登记一次。
-- 编号 9，记录里已有带 `:443` 的旧撤销：这种记录格式还没有发布过。
-- 编号 10，只有符号的回答和表情修饰符：符号回答会被拒绝，需要换一种说法；不会误放行普通选项。
-- 编号 11，时钟回拨后两句话落在同一毫秒：登记被拒，用户再说一次即可。
+- 6, a message submitted earlier is written after the "stop": the host waits for the submit hook before it takes the next input, so one session never submits in parallel.
+- 8, the read right after writing a grant fails: the user's words support the grant, and the user can still revoke it. At worst the agent grants once more.
+- 9, an old revocation in the record with `:443`: that record format has never been released.
+- 10, an answer made only of symbols, and emoji modifiers: a symbols-only answer is refused and has to be phrased another way. No ordinary option is wrongly allowed.
+- 11, two sentences fall in the same millisecond after the clock jumps back: the grant is refused, and the user can say it again.
 
-## 登记范围和过期记录复查（第二轮）
+## Second round: grant scope and expired records
 
-下列编号识别规则只适用于第二轮。当前版本已移除编号推断，保留引用行过滤和过期记录保护。
+The rules below for recognizing numbers applied only to the second round. The current version no longer infers numbers. It keeps the filter for quoted lines and the protection against expired records.
 
-评审和挑战以 `4bcbe6dc` 为基线，增量复查以 `fda75732` 为基线。第二组 JSON 记录了三次检查的差异摘要。
+The review and the challenge used `4bcbe6dc` as their base, the delta review `fda75732`. The second set of JSON files records a summary of the diff for each of the three checks.
 
-- `review-2.json` 的五项均有对应处理。登记时从原始记录读取编号，兼容多个编号与前导零。过期文件清理失败时，写入前检查文件时间，提示发言未记录。已过期的授权无需再次撤销。
-- `challenge-2.json` 的两项涉及数量误判和编号漏判。补测了数量、问题引用、英文全称及中文序号。
-- `delta-2.json` 的前三项分别对应中英文混排的 issue 标记、数量和链接。修复前，`修完这个issue#12后合并全部 PR` 被限制成编号 12，`merge 2 open PRs` 被限制成编号 2，而链接里的编号 7 没有限制登记。修复后前两句没有编号限制，链接只匹配 7。另三项补测了中英文混排的合并指令、连续序号以及整仓和错误编号的登记结果。
+- All five findings in `review-2.json` were handled. Granting reads the numbers from the original record and accepts several numbers and leading zeros. When cleaning up an expired file fails, the file's time is checked before writing, and the message says that the user's words were not recorded. A grant that has already lapsed needs no second revocation.
+- The two findings in `challenge-2.json` were a count taken for a number and a number that was missed. New tests cover counts, references to issues, the English full form and Chinese ordinals.
+- The first three findings in `delta-2.json` were an issue marker inside mixed Chinese and English, a count, and a link. Before the fix, 「修完这个issue#12后合并全部 PR」 ("merge all PRs after fixing this issue#12") was limited to number 12, and `merge 2 open PRs` to number 2, while a 7 inside a link did not limit the grant. After the fix, the first two carry no number limit and the link matches only 7. The other three findings led to tests for merge instructions in mixed Chinese and English, consecutive ordinals, and the result of granting a whole repository or a wrong number.
 
-## 批量合并与跨仓登记
+## Merging several PRs and granting across repositories
 
-在 `37914d78` 上，`test_batch_size_does_not_set_the_grant_scope` 登记编号 8 时失败，因为原话“批量合并 2”里的数量被当成了编号。恢复只核对整句原话后，测试用同一句话分别登记两个仓库的 8 和 9，两个合并都放行。第一个仓库的 9 和未登记的 2 仍被拦截。
+On `37914d78`, `test_batch_size_does_not_set_the_grant_scope` failed when it granted number 8, because the 2 in 「批量合并 2」 ("merge 2 in one go") was taken for a PR number. The gate went back to checking only the complete sentence. The test now uses one sentence to grant number 8 in one repository and 9 in another, and both merges are allowed. Number 9 in the first repository and the ungranted number 2 are still blocked.
 
-Agent 负责核对意图并选取最小范围。闸门不会识别把单个 PR 错登成整仓授权的语义错误。
+The agent is responsible for checking what the user meant and for choosing the smallest scope. The gate cannot detect a grant for a whole repository that should have covered a single PR.
 
-`python3 -B hooks/test_merge_guard_grant.py` 的 54 项测试通过。`review-3.json` 和 `challenge-3.json` 覆盖相对 `37914d78` 的同一份改动，两次均未发现问题。
+All 54 cases of `python3 -B hooks/test_merge_guard_grant.py` passed. `review-3.json` and `challenge-3.json` cover the same change against `37914d78`; neither found a problem.

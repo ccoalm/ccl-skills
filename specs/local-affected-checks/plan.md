@@ -1,36 +1,36 @@
-# 本地只跑相关检查，全量测试交给 CI
+# Run only the related checks locally and leave the full tests to CI
 
-## 问题
+## Problem
 
-仓库规定，改了技能就要在本地跑完整的 `make test`，不看改了哪部分。技能提炼流程也要求评审前跑一次全量。
+After any change to a skill, the repository required a full local `make test`, whatever part had changed. The skill extraction process also required a full run before review.
 
-2026-12-22 精简技能说明时，`code-review` 只改了一行说明，却要等评审脚本的全部测试。机器负载高，跑了约 50 分钟仍没结束。同样的测试在 CI 上约 5 分钟跑完（main 最近三次分别为 5.1、6.1、5.3 分钟）。
+On 2026-12-22, while skill texts were being shortened, `code-review` changed by one line and still had to wait for every test of the review scripts. The machine was busy, and after about 50 minutes the run had not finished. CI runs the same tests in about 5 minutes (5.1, 6.1 and 5.3 minutes in the last three runs on main).
 
-## 改动
+## Changes
 
-| 位置 | 之前 | 之后 |
+| Place | Before | After |
 | --- | --- | --- |
-| `AGENTS.md`、`docs/CONTRIBUTING.md`、`README.md` | 推送前跑 `make test` | 推送前跑 `make test-affected`；CI 全部通过才能合并 |
-| 技能提炼的评审流程 | 评审前跑一次全量；改了共享检查再跑一次全量 | 评审前跑相关检查；修复后只重跑受影响的检查 |
-| `make test-affected` 遇到没有对应测试的文件（包括根目录的 `AGENTS.md`） | 改为跑全部快速检查 | 只跑固定检查，并提示其余由 CI 覆盖 |
-| `make test-affected` 的提示 | 提醒推送前再跑 `make test` | 提醒全量由 CI 跑 |
+| `AGENTS.md`, `docs/CONTRIBUTING.md`, `README.md` | `make test` before a push | `make test-affected` before a push; all of CI must pass before a merge |
+| The review step of skill extraction | A full run before review, and another after changing a shared check | The related checks before review; after a fix, only the checks it affects |
+| `make test-affected` on a file without a matching test, including the root `AGENTS.md` | Ran every quick check | Runs only the fixed checks and says that CI covers the rest |
+| The message of `make test-affected` | Reminded people to run `make test` before the push | Says that CI runs the full set |
 
-其余选择逻辑、CI 和 `make test` 本身都不变。发布手册里的 `make test` 不在这次范围内。
+The rest of the selection logic, CI and `make test` itself do not change. The `make test` in the release guide is outside this change.
 
-## 风险
+## Risks
 
-- **问题更晚发现：** 没选中的套件出错，要推送后约 5 分钟才知道。CI 必须全绿才能合并，所以不会进入 `main`。例子：同一天的说明精简让一个慢套件失败，按新规则会由 CI 发现，而不是本地。
-- **CI 不跑的测试：** 核对了仓库里全部测试文件，除归档记录外只有两套。`scripts/verify-sandbox/` 需要 docker，规则写明改了要在本地跑；`multi-perspective-research` 的公开数据脚本测试原来也没被选择器选中，现在改到相关文件就会选中。
-- **选择器漏选：** 与上一条相同，由 CI 兜底。选择器指向的测试文件不存在时，说明选择器本身过时，仍会跑全部快速检查。
+- **Problems show up later.** If a suite that was not selected fails, it is known about 5 minutes after the push. CI must be all green before a merge, so the failure cannot reach `main`. On that same day, shortening a text broke a slow suite; under the new rule, CI would have found it, not the local run.
+- **Tests that CI does not run.** All test files in the repository were checked. Apart from archived records there are two such suites. `scripts/verify-sandbox/` needs docker, and the rule says to run it locally after a change there. The tests of the public-data scripts in `multi-perspective-research` were not selected before either; a change to the related files now selects them.
+- **The selector misses something.** CI covers this too. If a test file that the selector points to does not exist, the selector itself is out of date, and it still runs every quick check.
 
-## 质量检查
+## Quality checks
 
-- 领域模型、可观测性、用户体验：不适用，只改开发流程的规定和提示文字。
-- 性能：本地等待时间，见上面的数字。
-- 安全敏感输入：无。检查没有减少，只是换了运行的地方。
+- Domain model, observability, user experience: not applicable. Only rules for the development process and message text change.
+- Performance: the local waiting time, with the numbers above.
+- Security-sensitive input: none. No check goes away; some run in another place.
 
-## 验证
+## Verification
 
-- `test_select_affected_tests.py` 核对新的提示文字，以及没有对应测试的文件不再触发全跑；后一个用例在改脚本前失败。
-- 用新规则检查这次改动自己：`CCL_SKILL_BASE_REF=origin/main make test-affected`。
-- 独立评审和对抗评审，结果放在 `evidence/`。
+- `test_select_affected_tests.py` checks the new message, and that a file without a matching test no longer triggers a full run. The second case failed before the script changed.
+- This change checks itself by the new rule: `CCL_SKILL_BASE_REF=origin/main make test-affected`.
+- An independent review and a challenge; results in `evidence/`.
