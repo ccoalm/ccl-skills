@@ -90,7 +90,7 @@ Run `make help` for every install, update, and evaluation target. The unified np
 
 ## Install in Orca
 
-Versions after 0.27.0 are also published as an [Orca](https://orca.dev) plugin. In Orca, open **Settings → Plugins**, search for **CCL Skills** and check that the publisher is `ccoalm`. Or run:
+New releases are also published as an [Orca](https://orca.dev) plugin. In Orca, open **Settings → Plugins**, search for **CCL Skills** and check that the publisher is `ccoalm`. Or run:
 
 ```bash
 orca plugin install ccoalm/ccl-skills
