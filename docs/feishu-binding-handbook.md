@@ -262,7 +262,7 @@ In Feishu, child resources **do not inherit** a document app added to their pare
 | `test/.report-config.json` in the repository points to the right Base | `test-artifact-management` sets it up and checks it |
 | Report script + CI configuration in the repository | Whoever connects the repository, from the `test-artifact-management` templates and with the repository's own commands |
 
-Once all 5 are in place, results go back to Feishu automatically whenever a team member or CI runner pushes code.
+Once all 5 are in place, results go back to Feishu automatically on every MR, and every push to the default branch, that changes the unit.
 
 ---
 

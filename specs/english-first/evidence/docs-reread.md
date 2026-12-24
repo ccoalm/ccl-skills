@@ -10,7 +10,7 @@ Two readers who had not written the text compared the other 24 pages with the Ch
 
 | Page | The page said | What is true | How it was checked |
 | --- | --- | --- | --- |
-| `docs/auto-test-manual.md` | Install the npm package `@larksuiteoapi/lark-cli` | The package is `@larksuite/cli` | `npm view` answers 404 for the first and lists a `lark-cli` command for the second |
+| `docs/auto-test-manual.md` | Install the npm package `@larksuiteoapi/lark-cli` | The package is `@larksuite/cli`; the three CI templates that install it are corrected too | `npm view` answers 404 for the first and lists a `lark-cli` command for the second |
 | `docs/auto-test-manual.md` | A Go command that sets `TC_SIDECAR` in front of `mkdir` | The variable has to stand in front of `go test` | Ran the shell form: the variable is empty after `&&` |
 | `docs/auto-test-manual.md` | `make report-run` runs the suite commands of the config | It runs `make test`, then `gen_report.py` | Template in `makefile-template.md` |
 | `docs/auto-test-manual.md` | Three kinds of matrix drift | Four; a layer mismatch is the fourth | `gen_report.py` |
@@ -42,3 +42,12 @@ A rule that stood twice on a page now stands once, where the reader needs it. Th
 ## Independent review
 
 An independent model of another family reviewed commit `1638ae6d` against `b8eb6a8c`. The result is in [docs-review.json](docs-review.json): seven findings (five P2, two P3), all confirmed and fixed in the commit that follows it. Three of them were corrections above that had been carried out on one page or line but not on the others: who updates the status of automated cases, where the Go helper goes, and the Node.js owner. Two were new inaccuracies: what older OpenCode events record, and which hosts remind a worker. One was a command that works only inside this repository, and one a broken table row in this file.
+
+## Adversarial challenge
+
+The same reviewer then tried to break the guides at commit `46140ec3`. The result is in [docs-challenge.json](docs-challenge.json): eight P2 findings, all confirmed and fixed in the commit that follows it.
+
+- Four concern the worktree guide: where the installed scripts are, what to do in a submodule, and the arguments and limits of the two cleanup scripts. A worktree made from a submodule as the guide now says was created in a throwaway repository, and `worktree-status.sh` reported it as `SAFE`.
+- The bug-fixing guide let someone park a defect once a mitigation works. `defect-diagnosis` allows it only when a mitigation does not apply or would be riskier, and asks for an owner who accepts it, an alert and a deadline. The guide now says the same.
+- The three CI templates still installed the npm package that does not exist.
+- The fourth kind of matrix drift and the moment when results go back to Feishu were described wrongly.

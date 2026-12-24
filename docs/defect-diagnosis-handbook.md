@@ -85,7 +85,7 @@ The loop of hypothesis and verification cannot run forever. Three rules bound it
 |---|---|---|
 | **After three rejections, change the frame** | Evidence has rejected about 3 hypotheses in the same frame: same layer, same source of evidence, same reproduction | Stop and reassess. The same kind of hypothesis in new words, another tool that reads the same signal, or a different owner's name is not a new frame and does not reset the count. To stay in the frame, the next hypothesis needs **a different way to be proven false** and new, deeper evidence |
 | **Escalating does not close it** | You hand it over, "instrument and wait", or change the scope | The defect is **still open**. The handoff packet carries the symptom, the reproduction, the rejected hypotheses with their evidence, the current mitigation, the next owner, and the verification and regression evidence still owed |
-| **"Let's watch it" must pass a severity check** | You want to park it and watch | Allowed only when you have explicitly determined that there is no impact on users, data integrity, security, compliance or SLA, and the mitigation is working. Otherwise you cannot park it |
+| **"Let's watch it" must pass a severity check** | You want to park it and watch | Allowed only when you have explicitly determined that there is no impact on users, data integrity, security, compliance or SLA, and that a mitigation does not apply or would be riskier. Someone who owns the defect also has to accept that you only watch it, and an alert, a deadline and that owner have to be recorded. If the severity is unknown, mitigate or escalate |
 
 ## Rules to keep
 

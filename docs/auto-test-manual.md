@@ -465,7 +465,7 @@ It reports 4 kinds of drift:
 - The matrix lists a case that the Bitable does not have.
 - The Bitable has a case that the matrix does not list.
 - The matrix lists a case marked `废弃` (retired).
-- The matrix claims a layer that no suite configured for that layer covers. It checks this only when suites set `layer`.
+- The matrix puts a case in a layer, but the case did not run in a suite of that layer. This covers only layers that some suite sets as its `layer`; a layer without a suite is listed as unverified instead.
 
 **This target only prints. It exits with 0 and does not block CI or a merge** (in the template it even prints `NOT A GATE`). If you want CI to block, use the blocking variant; do not grep stdout yourself:
 

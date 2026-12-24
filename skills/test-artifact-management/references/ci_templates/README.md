@@ -36,6 +36,7 @@ and posting a PR/MR comment with the regression delta.
    - `LARK_BOT_APP_SECRET`
 4. Keep or add the stack setup that matches your unit; remove unrelated setup
 5. Adjust `path:` filters so the workflow only runs when this unit's files change
+6. Never install `@larksuiteoapi/lark-cli`. Earlier versions of these templates did, but npm has no such package, so the job fails and anyone could register the name. `lark-cli` comes from `@larksuite/cli`
 
 These are CI-provider scaffolds, not per-stack test adapters. They do not create
 the project's test command, JUnit reporter, or TC sidecar wiring. Before use,
