@@ -21,7 +21,7 @@ The two `new` runs wrote in English and in Chinese; the rule no longer restricts
 
 ## Comparison against 5c6db72d
 
-The independent review asked for this one. Both arms got three texts in their own version: the text at the start of the session, with its link to the matching session-policy; the full rule; and the section "Before a pull request" of `development-completion.md`, as if already loaded. `base` is 5c6db72d and `new` is the revised version. The input was `r2.txt` again, 2 runs each. All four runs read the full rule first.
+The independent review asked for this one. Both arms got three texts in their own version: the text at the start of the session, with its link to the matching session-policy; the full rule; and the section "Before a pull request" of `development-completion.md`, as if already loaded. `base` is 5c6db72d and `new` is the revised version. The input was `r2.txt` again, 2 runs each. All four runs read the full rule first, and all four texts were judged by the same five habits.
 
 | Output | Title | Description |
 | --- | --- | --- |
@@ -118,7 +118,7 @@ After the removal, `check-ccl-skills.sh` with the private leak audit ran on 4a5e
 
 ## Readability lives only in tighten-doc
 
-This round's own PR description still did not read like something a person would say. The check of why it did not showed that the rule had been added in the wrong place:
+The user pointed out that this round's own PR description still did not read like something a person would say, and asked whether the rule had been added in the wrong place. The check showed that it had:
 
 - tighten-doc already had rules against nearly all of the five habits: conclusion first, a title with the main point only, and internal names and abbreviations explained at first use. Its DELETE 12, the rule against text that makes sense only inside the session, has a class for accounts of how the reviews went (class 4).
 - For commits and PRs, however, tighten-doc reread the text only against `session-policy.md` and skipped DELETE 12. The checks that mattered most were turned off.
@@ -173,9 +173,9 @@ All by codex. The independent review read local commit 8a443bf0, the challenge f
 
 - P2 The sentence at the start of the session had lost "problem and change first", so an agent without tools never got it. Fixed: "problem/change before names, one change per title; reread via tighten-doc Git text first". The file is 5 bytes smaller than on main.
 - P2 "Explain at first use" let a title start with an internal name. Fixed: neither the title nor a sentence about the problem or the change starts with one.
-- P2 In `t3`, both new runs left the review record before "remaining risk", and both old runs moved it to the end. Recorded as an observed regression and deferred, with no follow-up planned here: both versions of `session-policy.md` put the record at the end, and with 2 samples the rule stays as it is.
-- P2 The sentence in the steps before a PR had never been compared. Partly handled with the `t4` comparison: 1 of 2 runs opened tighten-doc's SKILL.md but did not go on to the rule and the two detailed checks it points to, and the task only drafted text without committing or editing a PR. The evidence is still weak.
-- P3 The count did not separate replaced terms from explained ones. Deferred: the `t3` conclusion says that most were explained.
+- P2 In `t3`, both new runs left the review record before "remaining risk", and both old runs moved it to the end. Recorded as an observed regression: both versions of `session-policy.md` put the record at the end, but the agents with the new version did not follow it. With only 2 samples the rule does not change for now. Deferred.
+- P2 The sentence in the steps before a PR had never been compared. Partly handled with the `t4` comparison: 1 of 2 runs opened tighten-doc's SKILL.md but did not go on to the rule and the two detailed checks it points to, and the task only drafted text without committing or editing a PR. The evidence is still very weak.
+- P3 The count did not separate replaced terms from explained ones. The `t3` conclusion now says that most were explained, and the count is not split further. Deferred.
 - P3 Trailing spaces and blank lines at the end of evidence files make the tool that selects tests by change stop at its first check. Fixed; `git diff --check c46e83cd` passes.
 
 **Challenge** (`challenge-2.json`, on the version with those fixes, 6 findings, all P2):

@@ -13,12 +13,12 @@ The rules for cleaning up after a merge contained exceptions by name. A branch w
 | Purpose | Branches that are merged and no longer used are all cleaned up by the same rules. None piles up because its name contains `release` or is `develop`. |
 | Scope | In: the cleanup scripts and rules of `worktree-isolation`, the two hooks that remind after a merge, the cleanup steps in `product-rd-workflow`, the handbook and the matching tests. Out: the merge authorization gate; the protection against pushing straight to the default branch (the branch names in `hooks/merge-guard-scan.sh` serve another purpose and stay); authorization to delete remote branches. |
 | Depth | Scripts, hooks and rule text change together, with deterministic tests. |
-| Result classification | failure/correction: the repository owner said the existing rule was wrong and asked for it to go. |
+| Result classification | failure/correction: the repository owner explicitly asked for this rule to be removed. |
 | Matching analysis (root cause) | The rule used a name in place of the question "will this branch be used after the merge?". A name keeps what should go (a finished release branch) and misses what should stay (release branches called something else). So what decides now is whether the branch will still be used, and the scripts keep only the limits they can check for certain. |
 | Failure mode or success boundary | Too little: some script or hook still skips by name, and the rules contradict each other. Too much: the default branch, the main checkout, or a tree with unmerged or uncommitted work loses its protection, or a long-lived integration branch (such as `dev` when `dev` is merged into `main`) is deleted as if it were temporary. |
 | Lifecycle impact | Implementation (cleanup scripts, reminder hooks), launch acceptance (whether an MR sets remove-source-branch), new users (the handbook). Product intent, design and debugging: not applicable. |
 | Evidence plan | First the artifacts: the current code and tests of the two cleanup scripts and the two hooks. Then every document that states the rule, found by searching the whole repository. Outside sources: not applicable, because this is the repository's own policy. |
-| Completion standard | The new tests fail on the old code and pass on the new code. The cases that protect the default branch and the rest still pass. Nothing in the repository keeps branches by name. `make test`, the review and the challenge have each reached a conclusion. |
+| Completion standard | The new tests fail on the old code and pass on the new code. The cases that protect the default branch and the rest still pass. A search of the whole repository finds no rule that keeps branches by name. `make test`, the review and the challenge have each reached a conclusion. |
 
 ## Goal and limits
 
@@ -66,7 +66,7 @@ The rules for cleaning up after a merge contained exceptions by name. A branch w
 ## Quality checks
 
 - **Domain model:** not applicable. One condition goes away, and there is no new state.
-- **Observability:** the scripts' output and `worktree-self-cleanup.log` stay as they are, apart from the message in S7; no new signal.
+- **Observability:** the change uses the existing output of the scripts and `worktree-self-cleanup.log`, and adds no new kind of signal.
 - **User experience:** the reminder now says how to decide. No user interface is involved.
 - **Performance:** one string comparison fewer, with no noticeable effect.
 

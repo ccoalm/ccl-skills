@@ -31,7 +31,7 @@ Cases added after the first review, also run before the fix:
 
 ## Self-review
 
-- After a local merge, `hooks/host-input.py` also asks whether the branch will still be used, and the name in `git merge develop` no longer silences it. It stays silent when the user has asked to keep the branch, when the branch is the default branch of another remote, or when the tree is locked.
+- After a local merge, `hooks/host-input.py` also asks whether the branch will still be used, and the name in `git merge develop` no longer silences it. It stays silent when the user has explicitly asked to keep the branch, when the branch is the default branch of another remote, or when the tree is locked.
 - `git grep` for `release`, `永久` (permanent) and `permanent` next to words for deleting, cleaning up or keeping found only the new rule and the old baseline text that the differential test quotes.
 - The branch names in `hooks/merge-guard-scan.sh` identify pushes straight to the default branch. They have nothing to do with cleanup and did not change.
 
@@ -48,7 +48,7 @@ Fixed:
 5. The cleanup text in `agent-context/stop-recheck.md` now says not to clean up a branch that is still used after the merge (finding 7).
 6. The batch-cleanup section of `merge-and-teardown.md` now says to check the later use of each branch (finding 8).
 7. When a branch was not deleted, the output of batch cleanup says so (finding 9).
-8. For a locked tree, self-cleanup refuses and batch cleanup keeps the tree, both before any other work (finding 10).
+8. Self-cleanup now refuses a locked tree, and batch cleanup keeps it, at an early check (finding 10).
 
 Not adopted:
 

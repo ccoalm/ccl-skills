@@ -20,7 +20,7 @@ The rest of the selection logic, CI and `make test` itself do not change. The `m
 ## Risks
 
 - **Problems show up later.** If a suite that was not selected fails, you find out about 5 minutes after the push. CI must be all green before a merge, so the failure cannot reach `main`. On that same day, shortening a description broke a slow suite; under the new rule, CI would have found it, not the local run.
-- **Tests that CI does not run.** All test files in the repository were checked. Apart from archived records there are two such suites. `scripts/verify-sandbox/` needs docker, and the rule says to run it locally after a change there. The tests of the public-data recipes in `multi-perspective-research` were not selected before either; now a change to the recipes (`public-data-acquisition.md`) or to that test selects them.
+- **Tests that CI does not run.** All test files in the repository were checked. Apart from archived records there are only two such suites. `scripts/verify-sandbox/` needs docker, and the rule says to run it locally after a change there. The tests of the public-data recipes in `multi-perspective-research` were not selected before either; now a change to the recipes (`public-data-acquisition.md`) or to that test selects them.
 - **The selector misses something.** CI covers this too. If a test file that the selector points to does not exist, the selector itself is out of date, and it still runs every quick check.
 
 ## Quality checks

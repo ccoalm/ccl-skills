@@ -19,7 +19,7 @@ This change starts from the fixed base `origin/dev@e322db47abe5736e6e1fdf0e73e2e
 | --- | --- | --- | --- |
 | Standard | [ISO 9241-210:2019](https://www.iso.org/standard/77520.html) | Human-centred design runs through the whole life cycle of an interactive system | Gives principles and an overview of activities, not one required method |
 | Standard | [ISO 9241-11:2018](https://www.iso.org/standard/63500.html) | Usability is an outcome for specific users, goals and contexts of use | Gives no concrete design or evaluation procedure |
-| Empirical, in context | [Sweller 1988](https://doi.org/10.1207/s15516709cog1202_4) | In its problem-solving and learning experiments, means-ends search took up cognitive processing capacity | It studied learning and problem solving; no general UI recipe follows from it |
+| Empirical, in context | [Sweller 1988](https://doi.org/10.1207/s15516709cog1202_4) | In its problem-solving and learning experiments, means-ends search took up cognitive processing capacity | It mainly studied learning and problem solving; no general UI recipe follows directly from it |
 | Conceptual framework | [Norman 2008](https://jnd.org/signifiers-not-affordances/) | Signifiers give users perceivable cues to the state, the possible actions and their results | An essay that offers concepts, not a controlled comparison of interfaces. It does not ask for all options to be visible at once |
 | Empirical, in context | [Tversky, Morrison, Bétrancourt 2002](https://doi.org/10.1006/ijhc.2002.1017) | An animation should match the change it expresses, and users must be able to perceive it accurately | Animation is not better than a static picture by nature; a complex or fast one is harder to understand |
 | Empirical, in context | [Faulkner 2003](https://doi.org/10.3758/BF03195514) | Choose the sample size by the risk of the study and the variety of the problems | Groups of five found 55% to 99% of the problems in this study, so "five users" is not a fixed finish line |
@@ -43,7 +43,7 @@ This change starts from the fixed base `origin/dev@e322db47abe5736e6e1fdf0e73e2e
   - record what a gate covers;
   - separate the existence of a token, story or test file from its execution, its rendering and production results.
 
-  The reading proves that source, test files or CI wiring exist. It does not prove that these mechanisms ran, rendered correctly or improved the product. The same front end also has counterexamples: a story, test or rule file existed and was not wired into CI. Specific repositories, components, state names and brand details stay out of this repository.
+  The reading proves that source, test files or CI wiring exist. It does not prove that these mechanisms ran, rendered correctly or improved the product. The same front end also has counterexamples: that a story, test or rule file exists does not mean that it is wired into CI. Static source cannot prove actual rendering, recovery behavior or results in production. Specific repositories, components, state names and brand details stay out of this repository.
 
 ## Design decisions
 
@@ -131,7 +131,7 @@ Each row records the old heading chain, its qualifiers, a valid disposition and 
 On `origin/dev`, before the design documents changed, `test_uiux_delivery_contract.sh` exited 1 and reported:
 
 - there was no canonical delivery contract;
-- the design router and the testing, producer and client owners shared no five-stage pointer and no complete duty to return results;
+- the design router and the testing, producer and client owners lacked a shared five-stage pointer or a complete duty to return results;
 - the "five seconds" acceptance threshold and rules drawn from laws named after people, with no limits on their evidence, could still serve as completion rules;
 - nothing constrained candidate binding, the full set of owners, the closed set of end states, or completion paths reachable through some other reference.
 
@@ -141,7 +141,7 @@ After the change the same test must be green. It must go red again if someone de
 
 [validation-evidence.md](validation-evidence.md) records the replayable RED to GREEN, the mutations that must be killed, the binding of the final candidate and the command matrix. Results in progress are not copied here, so that a green run of an old candidate never sits beside a pending rerun of a new one.
 
-The first independent review and challenge were not a final pass. They found:
+The first independent review and challenge were not a final pass. Among other problems, they found:
 
 - circular ownership of the criteria, a copy-only path that could not be reached, and an open-ended set of end states;
 - evidence bound to a branch that can move, an incomplete search for all consumers, and a gate that matched weak literals;
