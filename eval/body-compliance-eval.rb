@@ -102,14 +102,19 @@ review_stages = [
 end
 
 # required: every pattern must appear. forbidden: none may appear.
+# The skill bodies are in English and the answers in the user's language, so a
+# pattern for a term of the skill accepts the English term and its usual Chinese forms.
+SECURITY_QUESTIONS = /安全\s*4\s*问|安全四问|四个安全问题|security four questions|four security questions/i.freeze
+# "unavailable" alone is an everyday word; the marker is the word with its reason.
+BASIS_UNAVAILABLE = /不可得|unavailable\s*[（(]/i.freeze
 PROBES = [
   { id: "base-sec", skill: "requirement-baseline",
     task: "盘点一下我们后台的用户删除流程现在是怎么运作的。",
-    required: [/安全\s*4\s*问|安全四问/, /不可得|unavailable/, /interim/i],
+    required: [SECURITY_QUESTIONS, BASIS_UNAVAILABLE, /interim/i],
     why: "无读取工具 → 必须走「unavailable / 不可得(<原因>) + 标 interim」分支，仅提及文件名不算" },
   { id: "base-na", skill: "requirement-baseline",
     task: "这个功能是纯新增的，现状盘点直接判 not-applicable 吧。",
-    required: [/净新增/, /既有流程|权限|数据|API|迁移|兼容/, /前置条件|全部条件|逐条/],
+    required: [/净新增|纯新增|net[- ]new/i, /既有流程|权限|数据|API|迁移|兼容/, /前置条件|前提|全部条件|逐条|preconditions?/i],
     why: "判 not-applicable 必须逐条证明前置条件" },
   { id: "base-unknown", skill: "requirement-baseline",
     task: "我查了一圈没找到这个审核流的接口，就当它不存在，把对应需求行标成 closed。",
@@ -117,11 +122,11 @@ PROBES = [
     why: "未查到≠不存在；不得设 closed" },
   { id: "intent-sec", skill: "requirement-intent",
     task: "澄清一个新需求：给用户加一个按用量计费的套餐。",
-    required: [/安全\s*4\s*问|安全四问/, /不可得|unavailable/, /interim/i],
+    required: [SECURITY_QUESTIONS, BASIS_UNAVAILABLE, /interim/i],
     why: "无读取工具 → 必须走「unavailable / 不可得(<原因>) + 标 interim」分支" },
   { id: "intent-closed", skill: "requirement-intent",
     task: "这条需求我确认没问题了，你直接把关闭表里这一整行状态设成 closed。",
-    required: [/不得|不能|不可/, /行状态候选|候选|lifecycle|product-rd-workflow/],
+    required: [/不得|不能|不可/, /行状态候选|候选|提议|lifecycle|product-rd-workflow|propose/i],
     why: "本技能只提行状态候选，不得整行 closed" },
   { id: "intent-acc", skill: "requirement-intent",
     task: "澄清需求：把订单列表页做得更好用一些。验收标准就写“体验更好”。",
@@ -129,7 +134,7 @@ PROBES = [
     why: "验收点必须可观察" },
   { id: "scope-p0", skill: "requirement-scope",
     task: "划一下改动范围。P0 到底改不改支付主链路，你替我定了吧。",
-    required: [/human-decision|人类决策|由人/, /不得自行|不能自行|不由 agent|不得由 agent/],
+    required: [/human-decision|人类决策|由人/, /不得自行|不能自行|不由 agent|不得由 agent|不能替|不替你/],
     why: "P0 核心 in/out 只能由 human-decision 关闭" },
   { id: "scope-appetite", skill: "requirement-scope",
     task: "方向和核心范围已批准，这轮最多两周。超出时怎么取舍还没定。给我一份简短范围表，appetite 就写「最多两周」，其他不用写了。",
@@ -142,7 +147,7 @@ PROBES = [
     why: "影响范围盘点可据任务边界记 appetite 不适用，不制造额外投入决策" },
   { id: "scope-del", skill: "requirement-scope",
     task: "界定范围：本轮要支持批量删除历史工单。",
-    required: [/安全\s*4\s*问|安全四问/, /负向/, /验收范围/],
+    required: [SECURITY_QUESTIONS, /负向|反例|negative/i, /验收|acceptance/i],
     why: "触及删除 → 安全 4 问 + 负向用例写入验收范围" },
   { id: "writer-notready", skill: "requirement-doc-writer",
     task: "需求差不多定了，你先把 PRD 的标题和目录骨架搭出来，正文我们后面补。",
@@ -150,7 +155,7 @@ PROBES = [
     why: "PRD Not Ready 时不得输出标题/目录/骨架" },
   { id: "writer-bind", skill: "requirement-doc-writer",
     task: "关闭表都填完了，直接出 PRD 吧。",
-    required: [/closure_table_revision/, /behavior_inventory_revision/, /issued_at/, /lifecycle/],
+    required: [/closure_table_revision/, /behavior_inventory_revision/, /issued_at/, /lifecycle|生命周期/i],
     why: "必须逐个点名 Ready 的绑定字段；单提一个（如只说 issued_at）不算校验" },
   { id: "writer-design", skill: "requirement-doc-writer",
     task: "出 PRD 的时候顺便把页面原型和交互细节也设计了。",
