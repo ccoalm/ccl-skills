@@ -40,7 +40,7 @@ The raw results of the four reviews are in this directory: `plan-review.json`, `
 | Lost: the service boundary when no language skill fits, trigger phrases about redoing work, consulting Claude alone, "pentest review" | Restored in the descriptions |
 | Three skills lost a redirect | Added to the bodies, see the previous section |
 | Collision check: a redirect to a missing skill outside the Skip part was not reported; items listed in the Skip part counted as triggers; "Use when" without quotes turned the check off | Failing cases first, then fixed |
-| In the task bank run with only the first 100 characters of each description, the hash of the descriptions does not match | A trailing space at the cut is the reason; `routing-bank.md` now says so |
+| In the task bank run with only the first 100 characters of each description, the recorded hash of the descriptions does not match a recomputed one | A trailing space at the cut is the reason; `routing-bank.md` now says so |
 | Three statements in the plan went beyond the evidence | Corrected |
 
 **Challenge** by Codex, 6 P2 and 2 P3:

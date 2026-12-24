@@ -92,7 +92,7 @@ Terms: A *killing-mutation walk* breaks the code on purpose in a throwaway copy 
 5. **Over-broad absolute**:
    - Negative case: Excluding `**/tests/**` or `**/test_*` across all `skills/**` subtrees would remove `skills/tighten-doc/scripts/tests/svg/figure-contract.json` (used by `figure-lint.py`), `skills/tighten-doc/scripts/tests/doc/control.md` (pinned in `contract-anchors.tsv`), and `skills/test-artifact-management/references/test_gen_report.py` (invoked by `run_pytestless.py`). The predicate scopes strictly to `hooks/test_[^/]+`, `scripts/owner-dispatch/test.sh`, and `skills/[^/]+/scripts/(?:test_[^/]+|[^/]+\.test\.sh)`.
 6. **Enumeration-completeness (set-diff)**:
-   - Set-diffed all `1,069` tracked files under `roots` in `build-assets.mjs`: exactly `107` files match the repo-test predicate (`19` under `hooks/test_*`, `1` at `scripts/owner-dispatch/test.sh`, `87` under `skills/*/scripts/{test_*,*.test.sh}`; the record first said `18` and `73`, which do not add up to `107`), and a cross-repo reference scan confirmed `0` runtime hooks, adapters, `SKILL.md` files, `references/*.md` files, or `contract-anchors.tsv` rows invoke or pin any of those `107` paths as shipped runtime assets (`validate-skill.sh` only mentions `test_generic_r0_leak_scan.sh` and `test_validate_skill_credential_cwd.sh` in `--glob '!...'` exclusions).
+   - Set-diffed all `696` tracked files under `roots` in `build-assets.mjs` at `fb7874f6`: exactly `107` files match the repo-test predicate (`19` under `hooks/test_*`, `1` at `scripts/owner-dispatch/test.sh`, `87` under `skills/*/scripts/{test_*,*.test.sh}`; this page first gave `1,069`, `18` and `73`, which a recount at that commit does not confirm), and a cross-repo reference scan confirmed `0` runtime hooks, adapters, `SKILL.md` files, `references/*.md` files, or `contract-anchors.tsv` rows invoke or pin any of those `107` paths as shipped runtime assets (`validate-skill.sh` only mentions `test_generic_r0_leak_scan.sh` and `test_validate_skill_credential_cwd.sh` in `--glob '!...'` exclusions).
 
 ### Mechanism-Operability Check
 
@@ -119,7 +119,7 @@ Terms: A *killing-mutation walk* breaks the code on purpose in a throwaway copy 
 ### Objective Closure
 
 - **Objective & member identity**: Deliver all five Batch 1 optimization and packaging points (`AC-1`..`AC-5`) defined in the accepted Batch 1 proposal at `fb7874f6b1a8353f969c10596d74178b71453822`; member unit = one Batch 1 target surface (`5` finite static members in `AC-1`..`AC-5`, `population: fires` across the `107` excluded repo-test paths and `270` policy-matrix cases, reconciled to `0` unverified members).
-- **Per-operation bounds**: None defer any member (`all 270` policy cases, `all 33` skills, `all 359` register locators, `all 13` contract anchors, and `all 1,069` tracked closure candidates are processed in full on every run).
+- **Per-operation bounds**: None defer any member (`all 270` policy cases, `all 33` skills, `all 359` register locators, `all 13` contract anchors, and `all 696` tracked closure candidates are processed in full on every run).
 
 | Outcome class | Scope | Member scope it holds over | Implementation surface | Fresh evidence | Status |
 | --- | --- | --- | --- | --- | --- |

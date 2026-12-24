@@ -67,7 +67,7 @@ Codex ran all three rounds: `s3-review.json`, `s3-challenge.json` (a second revi
 | | P3 | The stage reminder appeared on both the allow and the refuse path | Both paths share one marker, so it is shown once |
 | | P3 | An empty session id still counted as Claude Code | Neither the id nor the directory may be empty |
 | | P3 | One sentence in the reference still told every host to read in chunks | Claude Code is excluded |
-| Challenge | P1 | The apostrophe in `"Bob's"` paired with a later one and hid a real merge between them | Pair quotes by the shell's rules, and refuse as before if they do not pair |
+| Challenge | P1 | The apostrophe in `"Bob's"` paired with a later one and hid a real merge between them | Pair quotes by the shell's rules, and refuse as before when the pairing is not certain |
 | | P2 | A `package.json` that is too large or a symbolic link was treated as having no stack | If it is unreadable, accept only the TypeScript skill |
 | | P2 | OpenCode lost the stage reminder | The adapter lets this line through |
 | | P2 | In OpenCode, when a patch covers several files and a later one is refused, the risk notice for an earlier one was lost | Included in the refusal |
@@ -80,7 +80,7 @@ Codex ran all three rounds: `s3-review.json`, `s3-challenge.json` (a second revi
 
 The incremental round covered only the fixes to the challenge. The fixes that followed it are covered by cases and were not reviewed again.
 
-The stricter quote rules hardly affect real commands: of all 714 merge commands with a help argument in 21 days, 20 would still be refused because their quotes do not pair.
+The stricter quote rules hardly affect real commands: of all 714 merge commands with a help argument in 21 days, 20 would still be refused because the guard cannot be certain how their quotes pair.
 
 **After the fixes, everything passes:** `hooks/test_guard_merge_authorization.sh` 353, `hooks/test_skill_loading.py` 82, `hooks/test_task_entry.py` 9, `packages/ccl-skills-npm/test/opencode-hooks.test.mjs` 58, `npm test` 533 and `npm run test:pack` 27.
 

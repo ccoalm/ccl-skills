@@ -87,7 +87,7 @@ All 3 R6 answers with the rule wrote that the service side was "not verified", b
 - The answers still fail without "take as known", so the prompt does not explain all the earlier failures.
 - The next slice drops this wording and tries a handoff whose content has to be filled in step by step; see the plan.
 
-The scope changed after the round began. The maintainer pointed out that feature work is handed over between sessions too. After a count it was decided that the rule, whatever its result, would not stay in `defect-diagnosis`; the next slice would put it into `agent-context/session-start.md`, the text every session gets at its start. Round 4 then served only to test the wording. The 2 planned runs of R4 with the receiving rule were cancelled and left to that slice, so the part of the condition about R4 was not tested.
+The scope changed after the round began. The maintainer pointed out that feature work is handed over between sessions too. After counting how many of the sessions that write or receive a handoff load a related skill, it was decided that the rule, whatever its result, would not stay in `defect-diagnosis`; the next slice would put it into `agent-context/session-start.md`, the text every session gets at its start. Round 4 then served only to test the wording. The 2 planned runs of R4 with the receiving rule were cancelled and left to that slice, so the part of the condition about R4 was not tested.
 
 ## Where the old text went
 

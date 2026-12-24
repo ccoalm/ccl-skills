@@ -114,7 +114,7 @@ The purpose does not override the fixed duties: leaving the substance to its own
 - A revision makes a text noticeably easier to understand only when the writer has done the reader's task as a reader.
 - Filling in what readers would otherwise have to infer helps.
 - A term with an explanation next to it still reads as difficult.
-- When a model rewrites, it tends to drop qualifiers. A reminder to be accurate does not help, so the items to check have to be listed one by one.
+- When a model rewrites, it tends to drop qualifiers. A reminder to be accurate does not help on its own; the points to check one by one have to be listed.
 - Difficult text often follows the writer's own path of discovery. Clear text is organized around the reader's question, with ideas grouped in layers under one central judgment.
 - Each sentence follows from the one before, and each paragraph has a reason to be where it is.
 - With data, decide what to say before choosing a sentence, a table or a chart.
@@ -163,7 +163,7 @@ Fourteen rules are new:
 6. The items to compare one by one in question 5.
 7. A progress reply, or a request for a decision, must make sense when read alone.
 8. Keep three things apart: what is done, what is unsolved and what waits for the reader's decision.
-9. When a name or id that the reader will use or look up first appears, say what it is and what it is for.
+9. When a name or id that the reader will use or look up appears for the first time, say what it is and what it is for.
 10. Before editing an existing document, list every item in it. Afterwards look for each one, and tell the user what was deleted.
 11. Find how flat metrics or tasks relate before grouping them.
 12. Walk through instructions from the start as a newcomer would.
