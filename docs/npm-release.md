@@ -1,143 +1,211 @@
-# Publish ccl-skills across channels
+# Publish a release
 
-`@ccoalm/ccl-skills` is the only npm package for this repository. Push one protected `ccl-skills-vX.Y.Z` tag for an authorized release. The workflow verifies the tagged source, publishes one npm tarball, creates the GitHub Release with two plugin archives, an Antigravity catalogue and a digest manifest, then advances `stable` once activated. Each service commits independently. A successful npm upload alone leaves the release incomplete.
+One tag publishes a release. When you push `ccl-skills-vX.Y.Z`, the [publish workflow](../.github/workflows/npm-publish.yml) does three things:
 
-| Entry point | What follows the latest stable version |
+1. It tests and builds the tagged commit, and publishes our only npm package, `@ccoalm/ccl-skills`.
+2. It creates the page of the release on GitHub, with your release notes and four files: `antigravity.zip`, `opencode.zip`, the Antigravity catalogue `marketplace.json`, and `distribution.json` with the checksums.
+3. It moves the branch `stable` to the tagged commit.
+
+Nothing undoes a step that is done. If the workflow stops after the first one, the package is out, but the release is not complete: see [Recover partial releases](#recover-partial-releases).
+
+This is how a new version reaches the users:
+
+| Installed with | Gets the version from |
 | --- | --- |
-| npm | `@ccoalm/ccl-skills@latest` for the CLI, local marketplaces, OpenCode, Antigravity and opt-in dsh Skills |
-| [GitHub Latest](https://github.com/ccoalm/ccl-skills/releases/latest) | Release notes and, from the first release using this workflow, `antigravity.zip`, `opencode.zip`, `marketplace.json` and `distribution.json` under `releases/latest/download/` |
-| Claude Code and Codex Git marketplaces | After activation both plugin sources use `stable`. Pinned installs keep their chosen ref. |
-| OpenCode native Git package | The same `stable` commit as the Git marketplaces. The private root manifest exports the TypeScript entry and carries no release version. |
-| Antigravity Marketplace | Each tag publishes a [CCL catalogue](#antigravity-marketplace) and an archive. Google reviews and hosts partner listings separately. |
-| dsh Discover | The [custom index](../packages/ccl-skills-npm/README.md#dsh-plugin-index) ships in the npm package. It lists one exact version with the release commit timestamp. |
+| npm | `@ccoalm/ccl-skills@latest` |
+| A Git checkout, or the command of OpenCode or Antigravity | The branch `stable` |
+| dsh, under Plugins | The [index in the npm package](../packages/ccl-skills-npm/README.md#dsh-plugin-index), which lists exactly one version |
+| Antigravity's marketplace | Not possible yet. Google checks and hosts such plugins itself, see [Antigravity's marketplace](#antigravitys-marketplace) |
 
-For a repeatable installation select an exact npm version or the release tag. Never move a published tag. No moving Git tag named `latest` is required.
+A user who has pinned a version keeps it. To install the same version again later, use the exact npm version or the release tag. So never move a tag after it is published.
 
-## One-time setup
+## Publish a version
 
-Before the first release, complete these external controls:
+### 1. Know what you may do
 
-1. Confirm that the repository and packed artifact both carry the Apache License 2.0 and that `package.json` declares the SPDX identifier `Apache-2.0`. Review third-party attribution before every release and add a `NOTICE` file when attribution material requires it.
-2. Ensure the `ccoalm` npm account or organization owns `@ccoalm/ccl-skills`, requires two-factor authentication for maintainers, and has at least two maintainers for recovery.
-3. Configure the package's npm Trusted Publisher with these exact values:
-   - provider: GitHub Actions
-   - organization or user: `ccoalm`
-   - repository: `ccl-skills`
-   - workflow filename: `npm-publish.yml`
-   - environment: `npm`
-   - allowed action: `npm publish`
-4. Protect the GitHub `npm` environment with required reviewers, and restrict creation, update and deletion of `ccl-skills-v*` tags to release maintainers. A GitHub Release follows its tag by name, so a moved tag changes the source a release points at.
+If someone who decides about releases asks you to publish a version, this covers every step that the release needs: commits, pushes, the pull request, the merge on GitHub, the tag, and the approval of the workflow, if you are allowed to give it. Do not ask again for each prerequisite. Before each step, check the scope, the branches, CI, the reviews and the package. If you repair something that belongs to the release, check again, but do not ask again.
 
-Trusted Publisher settings live on the npm package settings page. If npm does not expose that page before the package exists, the initial namespace bootstrap is a separate, explicitly authorized release operation: publish once with a human-controlled, two-factor-authenticated or short-lived granular credential, configure Trusted Publishing immediately, then revoke the bootstrap credential. Never add that credential to the workflow.
+If the request is only to prepare a release, or to stop, keep to that. Some actions always need a permission of their own:
 
-## Release contract
+- changing permissions on npm, the Trusted Publisher, or the protection of a branch or an environment
+- publishing changes that do not belong to the release
+- removing or changing something on npm that is already published
 
-- The version in `packages/ccl-skills-npm/package.json` and `package-lock.json` is the source of truth. Releases currently accept only stable `MAJOR.MINOR.PATCH` versions; prerelease identifiers fail before build and publish.
-- Once the user or a user-approved release plan establishes npm release intent, preparing the patch version and synchronizing both files are part of implementation and need no separate confirmation. Before editing versions, check any explicit version or freeze, declared and published versions, and existing release tags. Honor the explicit constraint; otherwise reuse an already-prepared, untagged and unpublished version for the same release batch, or choose the next available patch version. A change that alters a shared gate's verdict for every host — when the Stop or continuation hooks let a turn end, or the always-on `agent-context/session-start.md` contract — takes the next minor version instead; patch stays the default for everything else. Changed source bytes require fresh candidate review and a rebuilt, verified tarball; reusing a version never reuses stale evidence.
-- The release tag is exactly `ccl-skills-v<version>` and points to the reviewed commit on the protected default branch.
-- The tagged commit carries the release notes as exactly one `<round>/release-notes-<version>.md` under `specs/`: a committed regular file, non-empty, UTF-8, at most 125,000 characters. The release body is the committed file, not the working copy. `bash scripts/create-github-release.sh notes ccl-skills-v<version>` checks HEAD locally.
-- Keep all three source plugin manifests versionless. The builder writes the version to the packaged Antigravity manifest and its release catalogue. Both archives come from the verified npm snapshot and tagged packaging inputs.
-- The [publish workflow](../.github/workflows/npm-publish.yml) serializes both jobs across tags. The protected `npm` environment grants the publish job OIDC access. Only `github-release` can write repository contents. It checks the manifest hash from the first job, remote tag, npm integrity, page and every attachment before advancing `stable`.
-- No release job uses a long-lived npm token or dependency cache.
-- An explicit request to publish this release covers its necessary commits, pushes, PR creation/update, platform merges, tag creation, and the established npm publication workflow, including its expected environment approval when the caller has that authority. Do not ask again for each prerequisite. Verify current scope, refs, CI, reviews and artifact identity before each action; a new in-scope repair refreshes verification, not permission. A preparation-only request or explicit stop remains binding. Changing npm permissions, Trusted Publisher settings or branch/environment protection, publishing unrelated changes, and destructive registry operations need their own authority.
+### 2. Set the version
 
-## Before tagging
+The version is in `packages/ccl-skills-npm/package.json`, and twice in the `package-lock.json` next to it. It has the form `MAJOR.MINOR.PATCH`, without an ending such as `-beta`. Once the user wants a release, or has approved a plan with one, setting the version is part of the work and needs no question.
 
-When `stable` exists, fetch its current tip and run `git diff --name-only origin/stable HEAD -- .github/workflows/` from the repository root. If any files changed, verify the release writer can advance that range under the repository rules before tagging. Before publishing to npm, the workflow checks that the tagged workflow files match the default branch tip. A match alone cannot prove write access. Once npm confirms the identical package, retries can finish the release page despite later workflow edits on the default branch. Promotion still requires a verified tag on the default branch and a fast-forward from `stable`. Each workflow file that promotion changes must still match the default branch.
+First look at the version in the files, the versions on npm and the tags. Then take
 
-Use a clean, reviewed default-branch commit with passing CI. Confirm that the intended version and remote tag are unused. A failed query leaves availability unknown. Include upgrade steps, compatibility, configuration changes and recovery in the release notes. Run these checks in order from the repository root. Stop on any failure.
+1. the version that the user has named, if there is one. If the user has frozen the version, leave it as it is
+2. the version in the files, if it is not on npm and has no tag
+3. the next patch version, or the next minor version if the release changes what a shared check decides in every tool: when the hooks let the agent end its turn, or what `agent-context/session-start.md` tells it
+
+If the content changes after the review, it needs a new review, a new package and new checks, even if the version stays the same.
+
+Do not write a version into the three `plugin.json` files of the plugins. The build adds it to the packaged Antigravity plugin and its catalogue.
+
+### 3. Write the release notes
+
+Write them to `specs/<round>/release-notes-<version>.md`: how to update, what works together with what, which settings have changed, and what to do if something goes wrong.
+
+The release page gets its text from this file in the tagged commit, not from your working copy. The workflow stops if there is no such file or more than one, or if it is empty, not UTF-8, not a regular file, or longer than 125,000 characters.
+
+### 4. Check the commit
+
+Take a commit on `main` that is reviewed and that has passed CI. CI has then run all tests and built the npm package and both plugin archives, so do not repeat `make test` and `make npm-publish-dry` on your machine. Run them only if CI is not available.
+
+If the release has code or texts by others, check what their license asks for, and add a file `NOTICE` if it needs one.
+
+Run these commands in the root of the repository, and stop if one of them fails:
 
 ```bash
 version=$(node -p "require('./packages/ccl-skills-npm/package.json').version")
 tag="ccl-skills-v$version"
-git rev-parse HEAD
-git status --short
-git ls-remote origin "refs/tags/$tag"
-npm view @ccoalm/ccl-skills versions --json
+git status --short                                # prints nothing
+git rev-parse HEAD                                # the commit that you want to publish
+gh run list --commit "$(git rev-parse HEAD)"      # CI has passed
+git ls-remote origin "refs/tags/$tag"             # prints nothing
+npm view @ccoalm/ccl-skills versions --json       # does not list the version
 CCL_SKILL_BASE_REF=origin/main python3 scripts/check-release-version.py .
-bash scripts/create-github-release.sh notes "$tag"
-make test
-make npm-publish-dry
+bash scripts/create-github-release.sh notes "$tag"  # prints the path of the release notes
 ```
 
-The dry run builds the tarball, both ZIPs and the Antigravity catalogue without publishing. Check the [contribution guide](CONTRIBUTING.md) for affected tests. Verify the candidate SHA again before tagging. Follow both workflow jobs after pushing the tag.
+If a query fails, you do not know whether the version is free. Then find out first.
 
-## Activate Git channels once
-
-1. For a new channel, first publish and verify a release containing the distribution workflows and the root OpenCode entry. Leave the catalogues unchanged during this release. The initial workflow reports activation pending. With separate administration approval, initialize `stable` at that verified tag matching npm and GitHub Latest. Compare its tip to the peeled tag SHA. Protect it against deletion, force pushes and other writers. Allow the release job to fast-forward it.
-2. In a clean feature checkout run `make prepare-stable-marketplaces`. Review the two local catalogue changes and submit them together. Both nested plugin URLs need `ref: stable` because a host fetches the plugin separately. Publish that commit through the normal tag flow. Verify both catalogues on the resulting stable tip before subscribing new marketplace registrations to it. Future releases need no catalogue edits.
-3. Refresh existing Git installations with `make update` from an updated checkout. Check the actual installed commit, including registrations still reading the main catalogue. Leave explicit pins alone. Back up conflicting files and verify ownership before migrating. Re-register previously copied launchd runners with the updated CLI. Inspect old cron entries before enabling the new checkout-based job. Keep its checkout path available and enable only one scheduler per profile.
-4. Verify the shared commit contains the private root `package.json` and its `packages/opencode-plugin/git.ts` entry. On a clean OpenCode 2.5 profile run `opencode plugin add 'git+https://github.com/ccoalm/ccl-skills.git#stable'`. Restart and check the revision in `opencode plugin list` against the release SHA. Check skills, commands and hook execution. Use the same URL with `opencode plugin update`. Keep the repository root as the package directory so the host can also access `skills/` and `hooks/`. The published npm CLI still lives in `packages/ccl-skills-npm`.
-
-## dsh Discover
-
-After npm publication compare the versioned and `@latest` copies of
-`dist/dsh-index.json` on jsDelivr against the verified npm tarball.
-Only check `@latest` for the current dist-tag. Allow for CDN caching. In a
-disposable profile refresh Discover, confirm the proposed version, install
-and load a skill, then remove the bundle. Keep filesystem installs separate.
-
-## Antigravity Marketplace
-
-The release job publishes `marketplace.json` alongside `antigravity.zip`. The catalogue identifies the exact tag URL and SHA-256 of the ZIP. GitHub Latest supplies a moving link to the catalogue. The CLI can validate this file. To install directly from a trusted Git branch before Google lists the plugin, use `agy plugin install https://github.com/ccoalm/ccl-skills/tree/main` in a separate profile and restart agy. After activation use `/tree/stable` for a released commit. Reinstalling replaces the directory.
-
-1. Before tagging, run the plugin smoke check below. It exercises a local HTTPS redirect and confirms the agy loader rejects an incorrect digest. Inspect every warning. Long skills ship in full but agy can truncate the active body at 24,000 bytes.
-2. After publication, read the release job summary. Check the version, archive digest and catalogue. In a disposable directory with the release tag variable set, run
-
-   ```bash
-   curl --fail --location --output marketplace.json "https://github.com/ccoalm/ccl-skills/releases/download/$tag/marketplace.json"
-   agy plugin validate --json marketplace.json
-   ```
-
-   Check the same file via `releases/latest/download/marketplace.json` only for the latest release. Confirm the plugin name, version, skill count and hooks. A missing or conflicting asset follows the recovery procedure below.
-3. For [Google partner intake](https://antigravity.google/docs/build-plugins/), resolve all errors and outstanding warnings before submitting. Use the tagged source, versioned archive, catalogue, release notes and digest. Check the update process with Google for each version. The workflow sends no form and never assumes approval.
-4. The release summary and daily audit read the [Google partner catalogue](https://www.gstatic.com/antigravity/plugins-partners/marketplace.json). A missing entry may still be awaiting review. For an older version, follow up on ingestion. If the lookup fails or the publisher cannot be verified, inspect the official listing. Google can repackage the ZIP, so a matching version alone does not verify the installed bytes. Once the listing is confirmed, test `agy plugin install ccl-skills@antigravity-plugins-partners` in a fresh signed-in profile and verify `agy plugin list --json` after restart. Record that result separately.
-
-## Test a branch before release
-
-Use `make update BRANCH=main` from a checkout to test a trusted official branch in the normal Git installation. Compare the printed SHA with the candidate and restart the host. For a single host, use `make update-opencode-no-agent BRANCH=main` or `make update-antigravity BRANCH=main`. Claude Code and Codex use the existing marketplace registration and install the selected snapshot through their native plugin commands. The temporary selection does not move the remote branches. Explicit `BRANCH=stable` still requires a matching release tag.
-
-Test branches can execute unpublished installer and hook code. Check each host result, including any ownership conflict. Run `make update` without an override to restore the default source and restart the host. Scheduled updates can do the same. Keep npm and standalone OpenCode installs on their own update paths.
-
-## Post-release verification
-
-Run these read-only checks from the tagged checkout with the same version and tag variables.
+Also look at whether a workflow file has changed since the last release:
 
 ```bash
-git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" refs/heads/stable
-gh release view "$tag" --json name,tagName,isDraft,url,body,assets
-gh api repos/ccoalm/ccl-skills/releases/latest --jq .tag_name
-npm view "@ccoalm/ccl-skills@$version" version dist.integrity repository --json
-npm view @ccoalm/ccl-skills dist-tags.latest
+git fetch origin stable
+git diff --name-only origin/stable HEAD -- .github/workflows/
 ```
 
-Compare the page title, committed notes, source SHA and asset SHA-256 digests to the workflow. Inspect npm provenance for this repository, workflow and commit. Retrieve the registry tarball in a disposable directory and compare its integrity to `distribution.json`. Pass the verified absolute tarball path as `TGZ_PATH` to `npm --prefix packages/ccl-skills-npm run smoke:host`. It checks clean Codex and Antigravity status against that tarball. The four-host install, upgrade and removal exercises use synthetic versions.
+If this prints a file, make sure that the rules of the repository allow the workflow to push this change to `stable`. The workflow cannot check this itself. It only compares the workflow files of the tagged commit with those on `main`, and stops before it publishes if they differ.
 
-After the dry run, exercise both archives in a disposable environment with `bash packages/ccl-skills-npm/scripts/smoke-plugin-assets.sh` (OpenCode 2.5, agy, Git, jq, OpenSSL, zip and unzip). This uses local Git fixtures. Test real installations separately in disposable profiles. Check native hook approval and execution after restart. Validate the extracted Antigravity directory with `agy plugin validate .` and review warnings before any separate store submission. For dsh verify skill discovery in the chosen profile and removal. No dsh hook support is implied.
+### 5. Push the tag
 
-Record one row per channel. Distinguish verified, failed, inactive, awaiting store review and untested.
+Check once more that `HEAD` is the commit that you want to publish. Then run
 
-| Version and source SHA | Workflow URL | Channel and installed SHA or digest | Live verification | Synthetic checks | Status and recovery |
-| --- | --- | --- | --- | --- | --- |
-| | | | | | |
+```bash
+git tag "$tag"
+git push origin "$tag"
+```
+
+A reviewer now has to approve the environment `npm` on the page of the run. After that, follow both jobs, `publish` and `github-release`, until they end. A new version can take 5 to 10 minutes until npm shows it. The job looks every 30 seconds, for up to 25 minutes.
+
+### 6. Check the result
+
+The workflow has already compared the package on npm, the title, the text and the files of the release page with what it built. It moves `stable` only if everything is right. So three commands are enough:
+
+```bash
+gh release view "$tag" --json name,isDraft,url,assets  # not a draft, with four files
+npm view @ccoalm/ccl-skills dist-tags.latest            # the new version
+git ls-remote origin "refs/tags/$tag" refs/heads/stable  # the same commit twice
+```
+
+Do more if the release changes how something is built, published or installed: see [Test the published files](#test-the-published-files).
+
+## Test a branch before the release
+
+`make update BRANCH=main` installs a branch in your normal Git installation: see [Update from a Git checkout](installation.md#update-from-a-git-checkout). Compare the commit that it prints with the one that you want to publish.
+
+For a single tool, use `make update-opencode-no-agent BRANCH=main` or `make update-antigravity BRANCH=main`. The branches on GitHub stay where they are. `BRANCH=stable` works only if the branch belongs to a release tag.
+
+## Test the published files
+
+These tests need the tools themselves, so CI does not run them. Use throwaway profiles and folders.
+
+**Before the tag.** Build the archives with `make npm-publish-dry`, and then run
+
+```bash
+bash packages/ccl-skills-npm/scripts/smoke-plugin-assets.sh
+```
+
+This needs OpenCode 2.5, `agy`, Git, `jq`, OpenSSL, `zip` and `unzip`. It installs both archives from local copies, and checks that `agy` refuses an archive with a wrong checksum. Read every warning.
+
+**npm.** Look at the version, the checksum and the repository of the package, and at its provenance: it names this repository, the workflow and the commit.
+
+```bash
+npm view "@ccoalm/ccl-skills@$version" version dist.integrity repository --json
+```
+
+Download the package, compare its checksum with the one in `distribution.json`, and pass its full path to the test for Codex and Antigravity:
+
+```bash
+TGZ_PATH=/full/path/to/package.tgz npm --prefix packages/ccl-skills-npm run smoke:host
+```
+
+This also installs, updates and removes the skills in four tools, but with made-up versions. So test a real installation too, with the approval of the hooks and a hook that runs after a restart.
+
+**OpenCode.** Install the plugin from `stable`, restart OpenCode, and compare the version in `opencode plugin list` with the commit of the release. Check that skills, commands and hooks work.
+
+**dsh.** Compare `dist/dsh-index.json` on jsDelivr with the file in the npm package, for the exact version and for `@latest`. The second one can be old for a while, because jsDelivr caches it. Refresh the index in dsh, check the version that it offers, install it, load a skill, and remove it again. dsh gets no hooks.
+
+**Antigravity.** Check the catalogue of this release:
+
+```bash
+curl --fail --location --output marketplace.json "https://github.com/ccoalm/ccl-skills/releases/download/$tag/marketplace.json"
+agy plugin validate --json marketplace.json
+```
+
+Check the name, the version, the number of skills, and the hooks. If this is the latest release, `releases/latest/download/marketplace.json` has the same file. `agy` warns about skills longer than 24,000 bytes: they are complete in the archive, but it loads only this much by itself.
+
+Write down one line for each way to install: the version and commit, the workflow run, the installed commit or checksum, what you tested for real, what you tested with made-up versions, and the result. The result is verified, failed, not active, waiting for a store, or not tested.
+
+## Antigravity's marketplace
+
+`marketplace.json` names the address of `antigravity.zip` for this tag, and its SHA-256. Users can check it, but they can install the plugin by its name only when Google lists it.
+
+1. Remove all errors and the remaining warnings before you [submit the plugin to Google](https://antigravity.google/docs/build-plugins/). Submit the tagged source, the archive of this version, the catalogue, the release notes and the checksum. The workflow sends nothing to Google.
+2. Ask Google for each version how it gets updated.
+3. The summary of the release run and the daily check say what [Google's catalogue](https://www.gstatic.com/antigravity/plugins-partners/marketplace.json) has. If the plugin is missing, the review may still be open. If it has an older version, ask Google. If the catalogue cannot be read or does not show who published the plugin, look at the official listing.
+4. When the plugin is listed, run `agy plugin install ccl-skills@antigravity-plugins-partners` in a new profile that is signed in, restart, and check `agy plugin list --json`. Google can pack the archive again, so the same version does not prove that the files are the same.
 
 ## Recover partial releases
 
-- After `npm publish` succeeds, the publish job polls the registry every 30 seconds for up to 25 minutes, because a new version has taken 5–10 minutes to show up. It waits until the exact version has the verified integrity and `latest` points to it. It retries only network failures, rate limits and registry server errors. It stops at once on a differing integrity, any other HTTP error or an invalid response. It never continues to the Release page or `stable` without confirmation.
-- If npm times out or the job reports `npm publication not confirmed`, read the exact version first with `npm view "@ccoalm/ccl-skills@$version" version dist.integrity` and check `npm view @ccoalm/ccl-skills dist-tags.latest`. Once the version shows the expected integrity and `latest` points to it, rerun the failed job and approve the `npm` environment again. A rerun before `latest` moves stops at `Published version does not match npm latest`. A full rerun verifies the rebuilt tarball against registry integrity. Only a missing new version is published. A differing digest, conflicting draft or moved tag requires investigation.
-- An interrupted asset upload can leave a draft. Automation stops to preserve any edits. Check the tag, title, notes and all three expected assets against the verified run. A release owner must resolve conflicts, complete missing uploads and publish the verified draft with the right Latest setting before retrying. Do not delete or publish an unknown draft.
-- If the page is complete but the promotion check reports differing workflows, compare the tagged workflow changes with the default branch. Keep `stable` unchanged if any of those files have since changed. Publish a newer reviewed version containing the corrections. Unrelated workflow edits do not block a retry.
-- If GitHub rejects the workflow file changes in a `stable` push, preserve the published tag and artifacts. An authorized maintainer must verify npm and GitHub Latest, asset digests, tag SHA, branch ancestry and absence of a newer release, then fast-forward only `stable` to that tag under normal protections. Confirm the remote SHA and rerun the failed job. Do not grant broader token permissions or force push.
-- If only the page or a branch failed, rerun the failed job while its artifact is available. Otherwise rerun the workflow. Existing pages must match the title and notes. Only missing files can be uploaded. Never overwrite a conflicting asset. Check protection and the recorded remote SHA before retrying a failed branch update.
-- A lower version cannot take npm latest, GitHub Latest or a release branch. An unpublished older version is superseded. A matching published older version can recover its page with `--latest=false`.
-- The [read-only audit](../.github/workflows/distribution-audit.yml) runs daily and on manual dispatch. It checks tags carrying the new workflow for missed uploads or pages, reports superseded versions and compares current pointers. Inspect cancelled or missing runs as well as failures. The shared queue is bounded. Restore missing releases from their original verified tags.
+After the upload, the job reads npm again and again until it shows the version with the right checksum, and `latest` points to it. It goes on after network errors, rate limits and errors of the npm server. It stops at once if the checksum is different, or if npm gives another error or an invalid answer. Without this confirmation, it touches neither the release page nor `stable`.
 
-## Bad release
+First read the failed job, and then what npm has:
 
-Published npm versions are immutable and cannot be reused. Prefer a fixed patch release and deprecate the bad version with a message that names the replacement:
+```bash
+npm view "@ccoalm/ccl-skills@$version" version dist.integrity
+npm view @ccoalm/ccl-skills dist-tags.latest
+```
+
+The log of the job has the right checksum in the line `publishing-verified-artifact`, under `integrity`.
+
+| What happened | What to do |
+| --- | --- |
+| npm timed out, or the job says `npm publication not confirmed` | Wait until npm shows the version with the right checksum and `latest` points to it. Then run the failed job again and approve `npm` again. The job builds the package again, compares it with npm, and publishes only what is missing. If you do this too early, it stops with `Published version does not match npm latest` |
+| Only the release page or `stable` is missing | Run the failed job again. If its files have expired, run the whole workflow again. It adds only what is missing, and stops if the title, the text or a file is different. Never overwrite such a file. If the push to `stable` has failed, check the protection of the branch and its current commit first |
+| There is a draft of the release page | An upload was interrupted. The workflow stops, so that nobody's changes get lost. A person who is responsible for releases compares the tag, the title, the text and the four files with the run, adds what is missing, and publishes the draft with the right setting for "Latest". Then run the job again. Do not publish or delete a draft that you cannot explain |
+| The job says `Default branch workflow files differ from the release` | Compare the workflow files of the tag with those on `main`. If one that this release would bring to `stable` has changed on `main` since, leave `stable` where it is and publish a new version. Other changes do not stop a second run |
+| GitHub refuses the push to `stable`, because workflow files have changed | Keep the tag and everything that is published. A maintainer who may do this checks npm, the latest release on GitHub, the checksums of the files and the commit of the tag, that `stable` is an ancestor of it, and that there is no newer release. Then the maintainer moves only `stable` forward to the tag, under the normal protection, checks the commit on GitHub, and runs the failed job again. Do not give the workflow more permissions, and never force the push |
+| The checksum on npm is different, or the tag has moved | Do not run anything again. Find out why first |
+| You repeat the workflow for an older version | It never takes `latest`, the latest release on GitHub or `stable` from a newer one. If the older version was never published, the workflow leaves it out. If it was, the workflow can still complete its page |
+
+Every day, [another workflow](../.github/workflows/distribution-audit.yml) checks all releases, without changing anything. You can also start it yourself. It finds versions that are missing on npm, incomplete pages, and pointers that do not agree. Look also for runs that were cancelled or never started, because only a limited number can wait. Repair a missing release from its original tag.
+
+## Replace a bad release
+
+A version on npm cannot be changed, and its number cannot be used again. So publish a new patch version, and mark the bad one:
 
 ```bash
 npm deprecate @ccoalm/ccl-skills@<bad-version> "Use <fixed-version>: <reason>"
 ```
 
-Unpublish only when the current npm unpublish policy allows it and a release owner explicitly approves it. Moving a dist-tag, deprecating, or unpublishing is an external registry mutation and is never implied by a code change.
+Remove a version from npm only if npm's rules still allow it and a person who is responsible for releases has agreed. Deprecating or removing a version, or moving `latest`, is a change on npm. A change to the code never includes the permission for it.
+
+## The settings behind this
+
+Look here if a release fails without a clear reason, or before you change one of these settings.
+
+- **npm:** the account `ccoalm` owns the package. A second maintainer should be able to manage it too, in case the first one loses access. Both need two-factor authentication.
+- **Trusted Publisher:** this setting lets our workflow publish the package without a password or token. On npm, the settings of the package name: GitHub Actions, organization `ccoalm`, repository `ccl-skills`, workflow `npm-publish.yml`, environment `npm`, and the action `npm publish`.
+- **GitHub environment `npm`:** a reviewer has to approve each run, and only the tags `ccl-skills-v*` can use it.
+- **Tags `ccl-skills-v*`:** only the maintainers of releases can create, change or delete them. A release page belongs to the name of its tag, so a tag that moves changes what the page points to.
+- **Branch `stable`:** nobody can delete it or force a push. GitHub does not stop a normal push by someone who can write to the repository, so leave this branch to the workflow.
+- **Workflow:** releases run one after the other. The job `publish` may ask npm for access, and only the job `github-release` may write to the repository. No job uses a stored npm token or a cache of dependencies.
+- **Catalogues for Claude Code and Codex:** both name the branch `stable` as the source of the plugin, because a tool downloads the plugin separately from the catalogue. A release does not change them.
+- **OpenCode:** the `package.json` in the root of the repository points to `packages/opencode-plugin/git.ts`, and has no version. The plugin has to be the whole repository, because it also needs `skills/` and `hooks/`.
+- **License:** the repository and the package have the Apache License 2.0, and `package.json` says `Apache-2.0`.
