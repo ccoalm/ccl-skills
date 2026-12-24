@@ -137,7 +137,8 @@ references and searched non-Markdown files for the path, as its recipe asked.
 On the merged tree that search returns registries and suites only, nothing
 under `docs/`. Searching Markdown outside `specs/` for each moved section's
 name returns the three handbook lines that named the entrypoint for
-「合并回目标分支前」, 「"已集成"判据」 and the merge protocol (a fourth pointer,
+「合并回目标分支前」 (before merging back into the target branch),
+「"已集成"判据」 (how to tell that work is integrated) and the merge protocol (a fourth pointer,
 in the further-reading list, described the entrypoint as holding the full
 pre-merge command sequence). The other hits name the protocol by skill and
 section without a file, which the entrypoint's pinned forwarding sentence

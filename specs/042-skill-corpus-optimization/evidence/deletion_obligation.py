@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""按**义务**判分的删除探针（取代 deletion_arms.rb 的正则版）。
+"""Deletion probe that grades by *obligation* and replaces the keyword version, deletion_arms.rb.
 
-deletion_arms.rb 的缺陷已实证：它的 marker 必须「组内唯一承载」，这等于逼着
-选同义反复的词——删掉唯一提到某词的行，模型自然不再说那个词，测的是删词
-不是变差。本版改为：把三臂的原始回答交独立判分方，只问**义务是否仍被要求**，
-不看用词；候选 marker 不再要求唯一承载（别处也承载正是冗余的证据）。
+The defect of deletion_arms.rb was measured: its marker had to occur in one line only, which forces a
+circular choice. Delete the only line that uses a word and the model stops using that word. That
+measures the missing word and not a worse result. Here an independent grader reads the raw answers of
+all three arms and decides only *whether the obligation is still required*, whatever the wording. A
+candidate's marker no longer has to be unique, because another line that carries it is the evidence
+of redundancy.
 
-三臂：full / minus_candidate / minus_control。
-对照臂必须掉——它证明本探针测得出删除；否则候选的零结果无意义。
+Arms: full / minus_candidate / minus_control.
+The control arm must drop, which proves that the probe can detect a deletion. Otherwise a missing
+difference for the candidate means nothing.
 """
 import json, re, subprocess, sys, tempfile
 

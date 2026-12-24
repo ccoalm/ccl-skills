@@ -1,155 +1,126 @@
-# 评审处置记录
+# Review findings of step 2 and what was done about them
 
-## 评审通道
+Step 2 of `specs/architecture-skill-consolidation/plan.md` merged two architecture skills into one. In this file, the challenge is a second review that tries to break the candidate once the first review's findings are fixed. `(absent)` marks a file that is not in the repository.
 
-| 轮次 | 客户端 | 结果 | 说明 |
+## Who reviewed what
+
+| Round | Reviewer | Result | Notes |
 | --- | --- | --- | --- |
-| OpenCode 首轮（6 个分区） | OpenCode，deepseek-flash | 多数分区无效 | 该客户端单次只读约 50 KB，超过的分区只读了前一部分，自己也报告了读取截断。按"读取覆盖不足不算评审证据"处理，结果不入证据；其中有效的实质发现照常处置，见下表"OpenCode"行 |
-| Codex 评审（R1–R6） | Codex，OpenAI | 6 个分区全部给出结论 | 结果文件 `review-R1.json` 至 `review-R6.json`。新技能尚未安装到本机 Codex，评审用一个临时 `CODEX_HOME`：凭证仍链接回用户原文件，技能目录放候选提交的 `skills/`，未改动用户的全局 Codex 配置 |
+| First pass, 6 partitions | OpenCode, deepseek-flash | Most partitions invalid | This client reads only about 50 KB at a time. It read just the first part of any larger partition and reported the truncation itself. A review that did not read its package is not evidence, so these results are not in the directory. Their valid findings were handled like any other; see the "OpenCode" rows below |
+| Review, R1–R6 | Codex, OpenAI | Conclusions for all 6 partitions | `review-R1.json` to `review-R6.json`. The new skill was not yet installed in the local Codex, so the review used a temporary `CODEX_HOME` with the candidate's `skills/`. Its credentials were a link to the user's own file, and the user's global Codex configuration was not changed |
 
-分区按文件组切分，每个不超过 200 KB，合起来覆盖候选的全部改动文件。两类内容不在任何评审包里，改由脚本证明：被删除的 6 份镜像旧资料（合并文件由 `migrate_refs.py` 从它们逐字节重建），以及 30 份原样改名的资料（R6 用改名检测后的差异送审，只含 13 份有改动的文件）。
+The partitions follow file groups of at most 200 KB each and together cover every file the candidate changed. Two kinds of change are in no review package and were verified by script instead: the 6 deleted mirrored references (`migrate_refs.py` rebuilds the merged files from them byte for byte) and the 30 references that were only renamed. R6 was sent as a rename-aware diff with only the 13 changed files.
 
-## 实质发现
+## Findings of the first review
 
-| 来源 | 级别 | 发现 | 处置 |
+| Source | Severity | Finding | What was done |
 | --- | --- | --- | --- |
-| Codex R2 | P1 | `retires:` 的内容核验把继任包原本就有的、与被删包相同的样板文件算作"带过来的内容" | 已修：只计本轮新出现在继任包里的 blob。先加反例（先在一轮里复制样板文件，下一轮再删除并声明），在未改的闸上变红，修后变绿 |
-| Codex R2 | P1 | "同一 owner 连续提及折叠"同时作用于 HEAD，可把 `a/a` 这类重复路径或值折叠成合法改指 | 已修：折叠只作用于改写后的基线，HEAD 不做任何规范化；裸斜杠不再算列表分隔符。加了"第三方 owner 写出重复路径"的反例；用只把这两处改回旧写法的变异闸复现，同一用例变异闸放行（rc=0）、新闸拒绝（rc=1） |
-| Codex R2 | P2 | md 引用豁免只按"文件 + 被引用路径"匹配，新行复用同一失效路径也会被放行 | 已修：豁免键加上引用行的 SHA-256；测试加了"新行复用同一失效路径仍被拦、历史行仍豁免"的用例 |
-| Codex R2 | P2 | 安装脚本在整个 `SKILL.md` 里 grep 名字，正文里的示例行也会被当成 frontmatter | 已修：只读 frontmatter 里的 `name:`。先加"frontmatter 名不同、正文写了同名、带同名标记文件"的个人目录用例，在旧脚本上失败，修后通过 |
-| Codex R1 | P2 | Node.js 的数据建模被导向 Go/Python 资料；共同方法里的 RPC 默认值对 Node 也生效 | 已修：数据建模资料按栈指向，Node 交给 `nodejs-service-dev`；RPC/gRPC 默认值限定在 Go 和 Python，Node 用平台契约指定的传输 |
-| Codex R1 | P2 | Go 旧入口的"外部依赖引导契约"在新入口里没有触发点 | 已修：第 4 步加一条，全文仍在规则文件"Architecture defaults" |
-| Codex R1 | P2 | 来源表把 outbox 页面写成支持"所有持久副作用都要 outbox" | 已修：限定为"状态变更同时发消息"的情形，并注明审计/修复替代路径是本地规则 |
-| Codex R3 | P2 | `python-service-dev` 的台账行声明 RED-baseline 却没有 firing-path | 已修：把该技能（以及对称的 `go-microservice-dev`）的指针句改成带规范动词的写法，台账行锚定到这一句 |
-| Codex R3 | P2 | 迁移脚本没比对 Python 一侧的 grep 闸 | 已修：脚本断言两侧闸在去掉本栈名和 sibling 句后逐行一致 |
-| Codex R3 | P2 | 入口规则脚本的覆盖不是穷举的 | 已修：脚本断言旧入口每个二级标题要么迁移、要么列入带理由的排除表，核心流程正好 5 步，首个标题前只有标题和一段引言 |
-| Codex R3 | P2 | 验证记录里路由逐例结果、仓库通道结果待补 | 逐例结果已补；最终提交上的复测和仓库通道结果见 `validation.md` 最后两节 |
-| Codex R5 | P2 | 多租户文件的 grep 正则漏了列表里的 `golang\.org/x/time/rate` | 已修（基线遗留）：通过迁移脚本补进正则，并把列表里的 `pika` 对齐为正则里的 `\bpika\b` |
-| Codex R5 | P2 | 三份 grep 闸都从文件开头扫描，文件头的说明会被误报 | 已修：扫描从 `## When this applies / does not apply` 开始，到第一个栈小节止；三份当前均零命中 |
-| OpenCode | P2 | 第 1 步只给了 Go/Python 的 playbook，Node 没有去处 | 已修：按栈指向，Node 直接用本步骤的分层与依赖规则 |
-| OpenCode | P2 | `data-platform-architecture.md` 共享区域里的 `data-modeling-and-migrations.md` 在合并后有歧义 | 已修：通过迁移脚本改为两栈并列写法 |
-| OpenCode | P2 | 三个 `platform-*` 技能正文仍写"去找按语言分的 service-architecture 技能" | 已修：三处都改为指向 `software-architecture`，并补台账行 |
-| OpenCode | P2 | `docs/SKILLS.md` 合并后丢了"平台选型"和"跨仓" | 已修 |
-| OpenCode | P2 | 题库一题的 `why_expected` 仍写旧技能名 | 已修（非判定字段） |
-| OpenCode | P2 | 来源表把 Monolith First 写成"多数" | 已修：改为作者所知案例中的"几乎所有"，并注明是个人观察 |
-| OpenCode | P2 | `data-platform-architecture.md` 的厂商名单不完整 | 延后：基线原文，与本轮迁移无关；记入后续 |
+| Codex R2 | P1 | The content check behind `retires:` counted boilerplate files that the successor package already had, identical to those of the deleted package, as "content brought over" | Fixed: only blobs that are new in the successor in this round count. The counterexample (copy a boilerplate file in one round, delete and declare in the next) went red on the unchanged gate first and green after the fix |
+| Codex R2 | P1 | Folding consecutive mentions of one owner also applied to HEAD, so a duplicated path or value such as `a/a` could fold into a legal rename | Fixed: folding applies only to the rewritten baseline, HEAD is not normalized at all, and a bare slash no longer separates list items. In a counterexample where a skill that is not part of the merge writes a duplicated path, the gate without these two fixes lets it through (rc=0) and the fixed gate refuses it (rc=1) |
+| Codex R2 | P2 | The Markdown citation exemption matched only file and cited path, so a new line reusing the same dead path would pass | Fixed: the key now includes the SHA-256 of the citing line. Test added: a new line with the same dead path is blocked, the historical line stays exempt |
+| Codex R2 | P2 | The installer grepped for the name anywhere in `SKILL.md`, so an example line in the body counted as frontmatter | Fixed: it reads only `name:` in the frontmatter. The test, a personal directory with another name in the frontmatter, the same name in the body and a marker file with that name, failed on the old script first |
+| Codex R1 | P2 | Node.js data modelling was sent to Go and Python references, and the RPC defaults of the shared method applied to Node.js too | Fixed: the data-modelling references are chosen by stack, and Node.js goes to `nodejs-service-dev`. The RPC/gRPC defaults are limited to Go and Python; Node.js uses the transport its platform contract names |
+| Codex R1 | P2 | The old Go entry's "external dependency bootstrap contract" had no trigger in the new entry | Fixed: one line in step 4. The full text is still in the rules file under "Architecture defaults" |
+| Codex R1 | P2 | The source table said that the outbox page supports "every durable side effect needs an outbox" | Fixed: limited to a state change that also sends a message, with a note that the audit and repair alternatives are a local rule |
+| Codex R3 | P2 | The row of `python-service-dev` in the source register, the log of skill changes and their evidence, declared RED-baseline (a check that failed before the change) without a firing-path (the text or script that puts the rule into effect) | Fixed: the pointer sentences of that skill and of its counterpart `go-microservice-dev` now have a normative verb, and the row quotes that sentence |
+| Codex R3 | P2 | The migration script did not compare the grep gate on the Python side | Fixed: it asserts that both gates are identical line by line once the stack names and sibling sentences are removed |
+| Codex R3 | P2 | The coverage of the entry-rules script was not exhaustive | Fixed: it asserts that every second-level heading of the old entries is either migrated or in an exclusion table with a reason, that the core workflow has exactly 5 steps, and that only the title and one introduction precede the first heading |
+| Codex R3 | P2 | The validation record still lacked per-case routing results and lane results | Added; the retest and the lane results on the final commit are in the last two sections of `validation.md` |
+| Codex R5 | P2 | The grep pattern of the multi-tenant file missed `golang\.org/x/time/rate`, which its list names | Fixed: the migration script adds it to the pattern, which already lacked it on the baseline. `pika` in the list now matches the pattern's `\bpika\b` |
+| Codex R5 | P2 | All three grep gates scanned from the top of the file, so the header text would be reported | Fixed: the scan runs from `## When this applies / does not apply` to the first stack part. No hits in any of the three |
+| OpenCode | P2 | Step 1 named playbooks for Go and Python only | Fixed: chosen by stack; Node.js uses the layering and dependency rules of the step itself |
+| OpenCode | P2 | In the shared region of `data-platform-architecture.md`, the name `data-modeling-and-migrations.md` became ambiguous after the merge | Fixed through the migration script: both stack files are named |
+| OpenCode | P2 | The bodies of the three `platform-*` skills still said to look for a service-architecture skill per language | Fixed: all three point to `software-architecture`; register rows added |
+| OpenCode | P2 | `docs/SKILLS.md` lost "platform selection" and "cross-repository" in the merge | Fixed |
+| OpenCode | P2 | The `why_expected` of one bank case still used an old skill name | Fixed; the field is not used for judging |
+| OpenCode | P2 | The source table (`method-grounding.md`) said that Fowler's article "Monolith First" reports "most" cases | Fixed: "almost all" of the cases Fowler had heard of, marked as a personal observation |
+| OpenCode | P2 | The vendor list in `data-platform-architecture.md` is incomplete | Deferred: the text is from the baseline and has nothing to do with the move. Recorded as follow-up |
 
-## 对抗挑战（Codex，6 个分区，评审修正之后的提交 da1d184）
+## Findings of the challenge
 
-结果文件 `challenge-R1.json`、`challenge-R2.json`、`challenge-R4.json` 至 `challenge-R6.json`。R3 首次因包超过 200 KB 被拒（评审回执 JSON 放进了同一目录），排除回执后在提交 3d4ddb3 上重跑，见 `challenge-R3.json`。
+Codex challenged commit da1d184, after the review fixes, in 6 partitions: `challenge-R1.json`, `challenge-R2.json` and `challenge-R4.json` to `challenge-R6.json`. R3 was refused at first because the review receipts in the same directory pushed it over 200 KB. It ran without them on commit 3d4ddb3: `challenge-R3.json`.
 
-| 来源 | 级别 | 发现 | 处置 |
+| Source | Severity | Finding | What was done |
 | --- | --- | --- | --- |
-| R2 | P1 | 退役改指类只看改动路径，"改指 + 删一个资料"能蒙混 | 以实验驳回：同一用例在挑战前的闸上已被拒（被删文件也在改动路径里，基线与 HEAD 的条目对不上）。仍加了"包内文件与模式两侧一致"的显式检查和该反例作回归钉 |
-| R2 | P2 | 折叠没有标识符边界，`x and x-extra` 可被折成 `x-extra` | 已修：只认完整标识符；折叠只作用于基线里含有退役名的列表。两轮反例（先写入 `退役名 and 继任名-extra`，再改成 `继任名-extra`）在挑战前的闸上放行（rc=0）、新闸拒绝（rc=1）；有效改指的对照两边都放行 |
-| R2 | P2 | 同名、带同名标记文件的个人技能仍会被安装脚本迁出 | 已修：两个架构目录还要求 `SKILL.md` 与本仓历史上某个版本逐字节相同；没有 git 历史可比时保留并提示。同一用例在挑战前的安装脚本上被迁出，新脚本保留 |
-| R1 | P2 | 规则文件的"共享"栏写成对所有栈生效，RPC 默认值会带给 Node | 已修：说明共享栏是 Go 与 Python 两份旧入口共有的规则，Node.js/TypeScript 不从中继承，尤其不继承 RPC/gRPC 默认值 |
-| R5 | P2 | 闸命令在起始标题被改名时扫空并报零命中 | 已修：命令先检查起止标题各恰好一次，否则报"扫描未运行"。验证：三份文件各自零命中；共享区域里埋入禁用词能被扫出；同一词放在栈小节里不报；起始标题改名时报错 |
-| R3 | P2 | 闸命令只检查起止标题各出现一次，没检查顺序；标题颠倒时扫空 | 已修：改为单个 awk，起止标题缺失、重复或颠倒都报"扫描未运行"并以非零退出。三份文件分别验证：干净零命中、共享区埋词被抓、标题颠倒报错、起始标题改名报错 |
-| R3 | P2 | 迁移校验遇到悬空的 `.md` 符号链接会跳过内容比对而报通过 | 已修：每个预期文件必须是普通文件再比对内容。把一个迁移文件换成悬空链接后校验报 `NOT_A_REGULAR_FILE` 并失败，恢复后通过 |
-| R3 | P2 | 验证记录承诺的最终提交路由复测和仓库通道结果还没写 | 已补，见 `validation.md` 最后两节 |
-| R1、R2、R3、R4、R5、R6 | P2 | 证据缺口（分区看不到其它分区的内容） | 同下节 |
+| R2 | P1 | The retirement-rename class looks only at changed paths, so "rename plus delete one reference" could slip through | Rejected by experiment: the gate before the challenge already refuses that case, because the deleted file is among the changed paths and the entries of baseline and HEAD do not match. An explicit check that both sides of the package have the same files and modes was added anyway, with the case as a regression test |
+| R2 | P2 | Folding had no identifier boundary, so `x and x-extra` could fold into `x-extra` | Fixed: only whole identifiers count, and only lists that contain a retired name in the baseline are folded. The two-round counterexample (first write the retired name and "successor-extra", then change it to "successor-extra") passes the old gate (rc=0) and is refused by the new one (rc=1). A valid rename passes both |
+| R2 | P2 | The installer could still move a personal skill with the same name and a marker file to the backup directory | Fixed: for the two architecture directories, `SKILL.md` must also be byte-identical to a version in this repository's history. Without Git history to compare, the directory stays and the user is told. The old installer moves the test directory; the new one leaves it in place |
+| R1 | P2 | The "shared" column of the rules file read as if it applied to every stack, so Node.js would inherit the RPC defaults | Fixed: it says the column holds rules common to the old Go and Python entries, and that Node.js/TypeScript inherits none of them, the RPC/gRPC defaults in particular |
+| R5 | P2 | If the start heading was renamed, the gate command scanned nothing and reported no hits | Fixed: it first checks that each boundary heading occurs exactly once and otherwise reports that the scan did not run. Checked: no hits in the three files, a forbidden word in the shared region is found, the same word in a stack part is not reported, a renamed heading is an error |
+| R3 | P2 | The gate command checked that each heading occurs once but not their order; with the headings swapped it scanned nothing | Fixed with a single awk script: missing, repeated or swapped headings report that the scan did not run and exit non-zero. Checked on each of the three files: a clean file has no hits, a forbidden word in the shared region is found, swapped headings are an error, and so is a renamed start heading |
+| R3 | P2 | The migration check skipped the content comparison for a dangling `.md` symlink and passed | Fixed: every expected file must be a regular file. With a migrated file replaced by a dangling link, the check reports `NOT_A_REGULAR_FILE` and fails; restored, it passes |
+| R3 | P2 | The routing retest and lane results promised for the final commit were not there | Added in the last two sections of `validation.md` |
+| R1 to R6 | P2 | Evidence gaps: a partition cannot see the others | See "Findings about missing evidence" |
 
-## 增量复查（Codex，挑战之后的全部修正，基线为挑战所评的提交）
+## Incremental reviews
 
-第一次运行时 Codex 调用了包外的工具参数，结果按"工具越界"作废（`delta-toolviolation.json` 未入证据，只记于此）；重跑得到 `delta.json`。
+Codex reviewed the fixes in rounds. The first round covered every fix after the challenge, against the commit that the challenge had reviewed. Its first attempt called a tool with arguments outside the package and was void for that reason (`delta-toolviolation.json` (absent), recorded only here).
 
-| 级别 | 发现 | 处置 |
+| File | Scope | Findings and fixes |
 | --- | --- | --- |
-| P2 | 闸命令里扫描未运行时 grep 也返回 1，与"干净"无法区分 | 已修：先提取共享区域再扫描，退出码 1 干净、0 命中、2 扫描未运行。三份文件各测五种情况（干净、共享区埋词、标题颠倒、起始标题改名、只在栈小节出现）全部符合 |
-| P2 | 改指类要求整个包都是普通文件，包里有个不变的可执行脚本也会让纯改指失效 | 已修：两侧文件与模式一致即可，只要求有改动的文件是普通文本。新增正向用例：先给第三方 owner 加一个可执行脚本，下一轮纯改指；改前的闸拒绝（rc=1），改后放行（rc=0） |
-| P2 | 证据缺口 | 同下节 |
+| `delta.json` | All fixes after the challenge | Two P2, both fixed. When the scan did not run, grep also returned 1, the same as "clean": the command now extracts the shared region first and exits 1 for clean, 0 for a hit and 2 for not run, checked with five cases on each of the three files. The rename class did not allow any executable file in the package, so an unchanged script disqualified a pure rename: now the files and modes on both sides must match, and only changed files must be plain, non-executable text. The new positive case is refused by the old gate (rc=1) and passes the new one (rc=0) |
+| `delta2.json` | Those two fixes | Only a note about missing evidence |
+| `delta3.json` | The installer rewritten in pure bash (see "The installer's commands" below) | Two P2, both fixed. An empty first `name:` field was skipped in favor of a later one: the first one now decides, even if empty, and a test covers this that fails on the earlier code. `grep -q` exiting early could send SIGPIPE to `git`: the stream is now read to the end. This one is a precaution, because the installer does not set pipefail |
+| `delta4.json` | The installer after that | Only a note about missing evidence. The SIGPIPE case cannot be reached there, so it has no regression test |
+| `delta5.json` to `delta8.json` | `delta5`: the first version of two test fixes, `test_eval_runtime` and the OpenCode retry suite. `delta6` to `delta8`: later versions of the `test_eval_runtime` fix | `delta5`: keeping the parent alive lost the original boundary, and a zombie counted as alive. `delta6`: nothing confirmed that the group leader had exited. `delta7`: the time the leader reports is not the time it exits. All fixed; `delta8` has only a note about missing evidence |
+| `delta9.json` | The `test_skill_paired_eval` fix | Only a note about missing evidence |
+| `delta10.json` to `delta12.json` | The Kimi timing fix | See the last section |
 
-## 第二次增量复查
+After `delta2.json` the record calls the review converged: no P0 or P1 was open, and every P2 was fixed or marked as deferred. The later reviews cover fixes made after that point.
 
-对第一次增量复查之后的修正（闸命令退出码、改指类的模式检查）再审一次，结果 `delta2.json`：只有一条证据缺口类说明，两个待复查项都没有被重新提出。评审到此收敛：没有未处置的 P0/P1，P2 都已修复或注明延后。
+**The installer's commands.** On the final commit, `make test-repo-gates` failed in `scripts/test_install_status.py`. That test lets the installer use only a fixed set of external commands, and `awk` is not one of them. `frontmatter_name` and the lookup of historical fingerprints used `awk`, so an old `claude-code-review` directory was not recognized. The installer now reads frontmatter in pure bash and searches history with `grep`, and both installer tests pass.
 
-## 安装脚本的命令依赖与第三次增量复查
+## Findings about missing evidence
 
-在最终提交上跑 `make test-repo-gates` 时，`scripts/test_install_status.py` 失败：该测试只给安装脚本放行一组固定的外部命令，其中没有 `awk`，而 `frontmatter_name` 和历史指纹查找用了它，旧 `claude-code-review` 目录因此认不出来。改为纯 bash 读 frontmatter、用 `grep` 查历史后两个安装测试都通过。这个改动只涉及安装脚本，抽取通道按规则拒绝，增量复查改用通用控制器（`delta3.json`）。
+Every partition reported that it could not see the others: the gate implementation, the migration script or the full text of other skills. That comes with reviewing in partitions and is not a defect of the candidate. The partition that held each property reviewed it directly: gates and installer in R2, migration script and records in R3, pointers in R4, merged references in R5, renamed references in R6. Scripts prove zero loss and byte equality, and the per-case measurement proves routing.
 
-| 级别 | 发现 | 处置 |
-| --- | --- | --- |
-| P2 | 第一个 `name:` 为空时新写法会跳过它、去认后面的名字 | 已修：第一个 `name:` 字段决定，即使为空。加用例（空的第一个名字后跟 `name: claude-code-review`，带标记文件）：改动前的写法会迁走，现在保留 |
-| P2 | `grep -q` 提前退出可能让上游 `git` 收到 SIGPIPE | 已修：改为读完整个流再判断（安装脚本未开 pipefail，属预防） |
-| P2 | 证据缺口 | 同下节 |
+R6 noted that byte-identical text does not prove that links still work after a move. The Markdown citation check resolves every `references/` link, and all pass.
 
-## 证据缺口类发现
+Of the skills selected to guide the reviewer, only `software-architecture` had its text in the packages. The script that runs Codex calls the others by name, as installed on the machine. `native_skill_binding=established` in the results records that call; it does not prove that the model read each skill.
 
-R1–R6 每个分区都报了一条"本分区看不到其它分区的内容"的发现（如看不到闸实现、迁移脚本、其它技能全文）。这是分区评审的固有形态，不是候选缺陷。处置：每项性质由持有它的分区直接评审——闸与安装脚本在 R2，迁移脚本与记录在 R3，指针在 R4，合并资料在 R5，改名资料在 R6——零丢失和逐字节相等由脚本证明，路由由逐例实测证明。R6 指出"逐字节相同不证明搬家后的链接有效"：md 引用检查对全部 `references/` 链接逐条解析，当前全部通过；除 `software-architecture` 外，其它选定技能的正文没有进包：Codex 包装器只按名调用已安装的技能，结果里的 `native_skill_binding=established` 记录了这次调用，但不证明模型读了每个技能的正文。
+## Baseline test failures found in the local lanes
 
-## 本地通道暴露的基线测试失败
+Three tests failed in the local lanes on the final commit. Two of them, `test_eval_runtime` and the OpenCode retry suite, were confirmed to fail on the baseline tree `origin/main` 2126c9d as well. `test_skill_paired_eval` has the same kind of cause but was not rerun on the baseline. The repository's rules require baseline failures to be diagnosed and fixed too; they cannot be waived.
 
-最终提交上的本地通道里有三处测试失败。`test_eval_runtime` 与 OpenCode 重试套件已确认在基线树 `origin/main` 2126c9d 上同样失败，与本轮改动无关（`test_skill_paired_eval` 属同一类，未单独在基线上复测）；按仓库规则，基线失败也要诊断并修复，不能豁免。
+All three gave a real process start-up too little time on a loaded machine. The budget belonged to the test fixture and not to the contract under test.
 
-| 测试 | 失败证据 | 诊断 | 修复与验证 |
+| Test | Failure | Diagnosis | Fix and proof |
 | --- | --- | --- | --- |
-| `skills/skill-extraction-workflow/scripts/test_eval_runtime.py` 中的 `test_timeout_stops_descendant_with_inherited_stdout` | 断言 `fixture never reached the descendant path`；候选 3/3 失败，基线 3 次失败 2 次 | 用例给超时 0.5 秒，要在这段时间里启动两层 Python 进程。负载约 30 时实测这条启动链要 0.59–1.07 秒，进程组在孙进程起来之前就被杀掉。这个 0.5 秒是夹具的时间预算，不是被测契约 | 超时改为 6 秒；父进程等孙进程报到后退出，保留"组长已退出、孙进程仍占着继承的 stdout"这一原始边界；由孙进程独立观察组长真正结束（僵尸也算结束），并按系统单调时钟记下时刻，用例断言该时刻早于超时；存活检查把僵尸当作已终止；在 `finally` 里回收孙进程。验证：负载约 45、6 份并行副本全部通过；把"杀整个进程组"改成"只杀组长"的变异版变红（清理未确认）；让组长一直不退出的变异版变红（`group leader never exited`）；两种变异都不留下孙进程。同一文件里的 `test_cli_signals_stop_detached_child` 在负载尖峰时也会因等待前提超时（3 秒）而失败，这个期限只是"等子进程报到"，改为 15 秒，报到即退出，平时不增加耗时 |
-| `skills/skill-extraction-workflow/scripts/test_skill_paired_eval.py` 中的 `test_timeout_kills_the_whole_process_group` | 在最终提交的通道里报 `FileNotFoundError: child.pid` | 同一类：超时 1 秒，组长要在这段时间里启动并写出子进程 PID。负载约 55 时实测要 0.47–0.89 秒，尖峰时超出 | 预算改为 6 秒，加一条前提断言说明失败原因，失败时回收子进程。验证：4 份并行副本全部通过；把"给进程组发信号"改成"只给组长发信号"的变异版变红且不留下子进程 |
-| `skills/code-review/scripts/test_opencode_review_retry.sh` 的 9 个超时类用例 | 候选与基线各失败 9 个，集合几乎相同；失败时输出里 `events_bytes=0`、`session_id_observed=false` | 这些用例给包装器 5 秒总预算，桩在输出事件后 sleep 8 秒。高负载下包装器自己的准备阶段就用掉大部分预算，桩还没输出就被杀。CI 上（低负载）`main` 最近 5 次全绿。对照：同一负载下只把时间尺度整体放大（预算 15 秒、桩 sleep 24 秒），负载 28–57 时失败数从 9 降到 0 | 按对照的数值落到测试里，并在桩的说明里写明原因。这条通道在 CI 上约多跑两分钟 |
+| `test_timeout_stops_descendant_with_inherited_stdout` in `skills/skill-extraction-workflow/scripts/test_eval_runtime.py` | "fixture never reached the descendant path": 3/3 on the candidate, 2 of 3 on the baseline | A 0.5 s timeout has to cover starting two levels of Python processes, which took 0.59–1.07 s at a load of about 30. The group was killed before the grandchild started | Timeout raised to 6 s. The parent exits once the grandchild has reported, which keeps the original boundary: the leader is gone and the grandchild still holds the inherited stdout. The grandchild itself observes the leader's real end (a zombie counts as ended) and records it on the monotonic clock; the test asserts that this was before the timeout. The grandchild is reaped in `finally`. At a load of about 45, 6 parallel copies passed. Killing only the leader instead of the group turns the test red, and so does a leader that never exits; neither leaves a grandchild behind. `test_cli_signals_stop_detached_child` in the same file could fail at load peaks while waiting 3 s for the child to report; it now waits up to 15 s and stops as soon as the child reports |
+| `test_timeout_kills_the_whole_process_group` in `skills/skill-extraction-workflow/scripts/test_skill_paired_eval.py` | `FileNotFoundError: child.pid` | In a 1 s timeout the leader has to start and write the child's PID. That took 0.47–0.89 s at a load of about 55, and longer at peaks | Budget raised to 6 s, an assertion that names the failed precondition, and the child reaped on failure. 4 parallel copies passed. Signalling only the leader turns the test red and leaves no child behind |
+| 9 timeout cases in `skills/code-review/scripts/test_opencode_review_retry.sh` (absent) | 9 failures each on candidate and baseline, almost the same set, with `events_bytes=0` and `session_id_observed=false` | The wrapper has a 5 s total budget and the stub sleeps 8 s after its events. Under load the wrapper's own preparation used most of the budget, and the stub was killed before it printed. The last 5 CI runs of `main`, at low load, were green | Time scale enlarged to a 15 s budget and a 24 s sleep, with the reason in the stub's comments. At a load of 28–57 that alone took the failures from 9 to 0. The lane takes about two minutes longer in CI |
 
-test_eval_runtime 的修复之后又跑了五次增量复查（`delta4.json` 至 `delta8.json`）。每次指出的都是测试自身的精度问题——组长是否真的已退出、僵尸进程算不算存活、断言提前失败时孙进程会不会泄漏——逐条修复，并用变异验证确认用例仍能抓住被保护的行为。第八次只剩证据缺口类说明，待复查项没有被重新提出。
+## A fourth timing failure, found on 9cc1a4a
 
-## 后续增量复查
+`make test-code-review` on 9cc1a4a failed 3 Kimi cases in `test_cli_review_wrappers.sh` (absent). The script under test, `kimi_review.sh` (absent), and the test file were both identical to `origin/main` 2126c9d, so the failure came from the baseline; the last 3 CI runs of `main` were green.
 
-| 文件 | 范围 | 结果 |
+**Goal and limits, written before the edit.** Timing tests must not fail because of the wrapper's own start-up time on a loaded machine, and must still catch a probe without a time limit and a budget from which the probe's time is not deducted. Only the 3 failing Kimi cases in that file were in scope. `kimi_review.sh` was not changed, and the `probe_elapsed` cases of other clients did not fail and were left alone. Simply raising the fixed threshold could hide a broken limit, so the bounds subtract the start-up time measured in the same run and keep the original 2 s of slack. If the probe had still exceeded its limit without the start-up time, the limit itself would have been broken and not the fixture. The budget case had already been changed once before this was written down; the other two were edited only afterwards. The fix was complete only when the unchanged version passes under high load, each mutated version goes red because of its matching assertion, Codex has done an incremental review, and the local lanes have run again on the new commit.
+
+| Test | Failure and diagnosis | Fix |
 | --- | --- | --- |
-| `delta4.json` | 安装脚本改为纯 bash 之后 | 只有证据缺口类说明；SIGPIPE 那处在未开 pipefail 的安装脚本里到不了，属于预防，未补回归用例 |
-| `delta5.json` | 两处测试修复的第一版 | 两条有效：保持父进程存活丢掉了原边界；僵尸进程被当作存活。已修 |
-| `delta6.json` | 第二版 | 一条有效：没有确证组长已退出。已修 |
-| `delta7.json` | 第三版 | 一条有效：组长自报时间不等于真正退出。改为由孙进程独立观察 |
-| `delta8.json` | 第四版 | 只有证据缺口类说明 |
-| `delta9.json` | `test_skill_paired_eval` 的修复 | 只有证据缺口类说明（看不到辅助函数全文、看不到整轮验收材料）；变异对照见上表 |
+| `Kimi bounds a capability probe that ignores its timeout signal`, `Kimi reports a capability probe that exits on its timeout signal` | rc, reason and exit codes (137, 124) were right; only the elapsed-time assertions (≤8 s, ≤7 s) failed, and an instrumented rerun at a load of about 18 took 9 s in both. At a load of about 27, even a probe that fails at once (`capability_emfile`) took 6–7 s, one that ignores TERM 11–13 s and one that times out normally 10 s, 3 runs each. That is the baseline plus about 5 s and 3–4 s, which fits the 5 s limit and the 1 s kill-after | Measure the start-up baseline with `capability_emfile`, then assert at most baseline + 8 s and baseline + 7 s. The baseline is the faster of two samples |
+| `Kimi charges the capability probe against the MCP lane timeout` | `kimi_timeout`, rc=2. The lane budget runs from the start of the script (line 74 of `kimi_review.sh`), and under load the start-up plus the stub's 2 s probe delay used up all 10 s | Budget 30 s, probe delay 8 s. The `timeout` stub also logs the time of each call in `timeout_times`; `timeout_args` is unchanged. The test asserts that the formal timeout is at most 22, and at most 30 minus the time used before the formal call plus 6. A wrapper that deducts everything is off only by the few seconds outside its own timing. One that forgets the probe is off by 8 s, which the 6 s of slack cannot absorb at any load |
 
-## 9cc1a4a 本地通道暴露的第四处计时失败
+Three incremental reviews shaped this fix:
 
-在 9cc1a4a 上跑 `make test-code-review` 时，`test_cli_review_wrappers.sh` 有 3 个 Kimi 用例失败。被测的 `kimi_review.sh` 和这个测试文件都与 `origin/main` 2126c9d 完全相同，所以这是基线带来的失败；`main` 最近 3 次 CI 全绿。
+- `delta10.json`, first version. A single slow baseline sample loosened both bounds, hence the faster of two. The remaining risk: if both samples are slow, a regression smaller than that error can go unnoticed. Every timing test that tolerates load pays this price; the old fixed limit failed the other way, with false alarms under load. The assertion `formal < 30` did not prove that the probe's time was the part deducted, hence the bounds in the table.
+- `delta11.json`, second version. With 8 s or more of start-up, a wrapper that deducts only the start-up also satisfies "at most 22", hence the second bound, tied to the measured time.
+- `delta12.json`, third version. Only a note that the package did not show the last line of `timeout_times` to be the formal call. In `kimi_review.sh`, `timeout` is called at line 867 (doctor), line 906 (probe) and lines 1020 and 1027 (formal review), so the formal call is always last, and both logs are cleared before each case.
 
-章程（编辑前登记。顺序说明：修 `charges the capability probe` 那处的改动，比本章程早落地一次；另外两处的修改被钩子拦下，补上本章程之后才改）：
+Mutation check of the third version, which breaks the wrapper on purpose to see which case fails: the test file cut after the third case, 7 copies of `skills/code-review` in parallel at a load of about 24–27. G is the number of seconds by which the formal timeout exceeds "30 minus the time used".
 
-| 字段 | 内容 |
+| Variant | Result |
 | --- | --- |
-| Purpose | 计时类回归测试在高负载主机上会因为包装器自身的启动开销误报失败；修复要消除这种误报，同时保留它们抓"探针没被限时"和"预算没扣掉探针耗时"的能力 |
-| Scope | `skills/code-review/scripts/test_cli_review_wrappers.sh` 里失败的 3 个 Kimi 用例。不改 `kimi_review.sh`。同文件里其他客户端的 `probe_elapsed` 用例这次没有失败，不在范围内 |
-| Depth | targeted check：只看一个测试文件的计时夹具 |
-| Result classification | failure/correction：本地必跑通道失败。否证观察：如果去掉启动开销以后探针耗时仍然超出限时，就说明是限时本身坏了，不是夹具问题 |
-| Matching analysis | 见下表的诊断和变异对照 |
-| Failure mode | 如果只是把固定阈值整体调大，限时失效时测试也可能抓不到；所以界限要扣除同一次运行里实测的启动基线，松紧余量保持原来的 2 秒 |
-| Lifecycle impact | 只涉及测试；其余阶段不适用 |
-| Evidence plan | 失败通道的日志；插桩重跑；时间对照（立即失败的探针 vs 两个限时用例，各 3 次）；`main` 的 CI；实际施加的变异 |
-| Completion standard | 未变异版本在高负载下通过；变异版本因为对应断言变红；Codex 增量复查；之后在新提交上重跑本地通道 |
+| Unchanged | 0 failures, G=0 |
+| `ctlslow`: correct wrapper with 9 s more start-up | 0 failures, G=0, so slow start-up causes no false alarm |
+| M1: probe kill-after 10 s instead of 1 s | Only the "ignores its timeout signal" case red |
+| M2: probe limit 5 s longer | The probe timeout case red. In the check of the previous version, the "ignores" case went red too; the reason for the difference was not recorded |
+| M3: formal timeout does not deduct the time used | Only the budget case red, G=16 |
+| M4: deducts the start-up and adds the probe's time back | Only the budget case red, G=8 |
+| `m4slow`: M4 with 9 s more start-up | Only the budget case red, G=9. Its formal timeout is 16, so the assertion "at most 22" alone would have passed it |
 
-| 测试 | 失败证据 | 诊断 | 修复 |
-| --- | --- | --- | --- |
-| `Kimi bounds a capability probe that ignores its timeout signal`、`Kimi reports a capability probe that exits on its timeout signal` | rc、reason 和退出码（137、124）都符合预期，只有耗时断言（≤8 秒、≤7 秒）不成立；插桩重跑在负载约 18 时两者都是 9 秒 | 负载约 27 时，一个立即失败的探针（`capability_emfile`）从开始到结束也要 6–7 秒，忽略 TERM 的探针要 11–13 秒，正常超时的探针 10 秒（各 3 次），即基线再加 5 秒和 3–4 秒左右，与 5 秒限时、1 秒 kill-after 吻合。固定的墙钟上限把随负载变化的启动开销也算进去了 | 先用 `capability_emfile` 实测启动基线，再断言耗时 ≤ 基线+8 秒和 ≤ 基线+7 秒（原来的 2 秒余量不变） |
-| `Kimi charges the capability probe against the MCP lane timeout` | `kimi_timeout`，rc=2 | 通道预算从脚本启动就开始计时（`kimi_review.sh` 第 74 行）。10 秒预算在高负载下光是启动开销加上桩的 2 秒探针延时就用完了 | 预算改为 30 秒，桩的探针延时改为 8 秒。`timeout` 桩另把每次调用的时刻记进 `timeout_times`；`timeout_args` 不变。用例断言正式超时 ≤ 22，且 ≤ 30 − 正式调用前已用时间 + 6。把全部耗时都扣掉的包装器，偏差只有包装器自己计时范围外的几秒；漏扣探针的包装器会多出 8 秒，这 6 秒的余量在任何负载下都吸收不了 |
+Each mutation made only its matching assertion fail; the others were not affected.
 
-Codex 增量复查（`delta10.json`，评审对象是第一版修复）：
+That the full file passes under load is shown by the complete local lanes on the fixed commit, in `validation.md` under "Repository lanes".
 
-| 级别 | 发现 | 处置 |
-| --- | --- | --- |
-| P2 | 基线单次采样偏慢时，会把后面两个界限一起放宽 | 已修：基线取两次采样里较快的一次，单次偏慢的采样不再单独放宽界限。剩余风险：两次采样都偏慢时，比这个偏差更小的退化可能漏检。任何能容忍负载的计时测试都有这个代价，原来的固定上限则是反过来在负载下误报 |
-| P2 | 断言 `formal < 30` 证明不了扣掉的是探针耗时：如果只扣启动开销、不扣探针，也能通过 | 已修，见上表第二行。新增变异 M4（只扣启动、不扣探针）后变红 |
-| P2 | 证据缺口：评审包里没有辅助函数全文和运行产物；对照组跑的是截断后的测试，不能证明完整测试在负载下通过 | 由修复后提交上的完整本地通道补上，结果记在 `validation.md` 的"仓库通道"一节 |
-
-Codex 第二次增量复查（`delta11.json`，评审对象是第二版：基线取两次采样里较快的一次，断言改为正式超时 ≤ 22）：
-
-| 级别 | 发现 | 处置 |
-| --- | --- | --- |
-| P2 | 启动开销达到 8 秒以上时，只扣启动、不扣探针的包装器也能满足"≤ 22" | 已修：加上和实测已用时间挂钩的那条断言（见上表第二行）。新增 `m4slow` 对照：在 M4 上再给启动加 9 秒，正式超时是 16，旧断言会放过，新断言变红 |
-| P2 | 证据缺口：评审包里看不到 `validation.md`，变异结果只有文字概述 | 同上一轮第三条，由完整本地通道补上 |
-
-Codex 最后一次增量复查（`delta12.json`，评审对象是第三版）只报了一条证据缺口类 P2：评审包里看不到辅助函数，无法确认 `timeout_times` 的最后一行就是正式调用。源码证据：`kimi_review.sh` 里调用 `timeout` 的地方依次是第 867 行（doctor）、第 906 行（探针）、第 1020/1027 行（正式评审），正式调用总是最后一次；而且用例运行前会同时清空 `timeout_args` 和 `timeout_times`。完整测试在负载下是否通过，由完整本地通道证明。
-
-变异对照（第三版）：把测试截到第三个用例为止，作为测试夹具；`skills/code-review` 复制 7 份，在负载约 24–27 下并行运行。`G` 指正式超时比"30 − 已用时间"多出的秒数。结果：
-- 未变异的对照版：0 失败，G=0。
-- `ctlslow`（正确的包装器，启动多加 9 秒）：0 失败，G=0。说明启动慢不会误报。
-- M1（探针 kill-after 从 1 秒改成 10 秒）：只有"忽略 TERM"那个用例变红。
-- M2（探针限时加 5 秒）：探针超时那个用例变红（上一版的对照里，"忽略 TERM"那个用例也一起红了）。
-- M3（正式超时不扣已用时间）：只有"预算扣除"那个用例变红，G=16。
-- M4（扣启动开销、把探针耗时加回预算）：只有"预算扣除"那个用例变红，G=8。
-- `m4slow`（M4 再加 9 秒启动）：只有"预算扣除"那个用例变红，G=9。
-
-每个变异都只让对应的断言失败，其他断言不受影响。
-
-可复用的经验（计时测试要扣除同一次运行里实测的启动基线，而不是写死墙钟上限）这一轮已经是同类第四次出现，owner 是 `testing-strategy`。本次交付只授权修这条通道，所以这条经验记为 `pending`，留待单独一轮处理。
+**Open.** This was the fourth time in one round that the same lesson came up: a timing test should subtract a start-up baseline measured in the same run instead of using a fixed wall-clock limit. The lesson belongs in `testing-strategy`. This delivery covered only the repair of the failing test lane, so the lesson is recorded here as `pending`, for a separate change.

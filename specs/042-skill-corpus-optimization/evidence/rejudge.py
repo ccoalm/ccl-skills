@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""按**义务**重判已存的双臂原始输出，替代正则 marker。
+"""Grade the stored raw answers of both arms again by *obligation*, in place of the keyword markers.
 
-为什么必须重判：原 marker 全部是在看过新文本之后写的，因而继承了新文本的
-词汇；旧臂用别的词说对同一件事时一律被判 miss（实证：「剥离」vs 正则里的
-「剥掉」，差一个字）。这使得测得的臂间差异与词汇启动混淆，不能归因于行为。
+Why this was necessary: every marker had been written after reading the new text and so inherited its
+vocabulary. When the old arm said the same thing in other words it was always counted as a miss (one
+measured case differs by a single character: 剥离 in the answer, 剥掉 in the pattern, both "strip off").
+The measured difference between the arms was therefore mixed up with vocabulary and could not be
+attributed to behavior.
 
-判分交给独立模型，只问「这次处置对不对」，不问用了什么词。
+An independent model does the grading. It is asked only whether the disposition is right, not which words it used.
 """
 import json, subprocess, sys, tempfile, os, re
 
@@ -43,7 +45,7 @@ def main(path, out_path):
             for j, c in enumerate(chunk):
                 if (k+j) in res:
                     verdicts[(probe, c["arm"], c["replicate"], c["run"])] = res[k+j]
-        # 汇总
+        # Summary
         for arm in ("old","new"):
             reps = sorted({r["replicate"] for r in sub})
             line = []
