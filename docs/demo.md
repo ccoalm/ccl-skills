@@ -36,7 +36,7 @@ Of the 46 fixed before the merge, 29 were in running code, 14 in plans or docume
 - **"Serious" is the reviewer's own rating**, P0 or P1 on a scale from P0 to P3.
 - **You can't check these numbers.** The repositories are private, so only totals are published.
 - **The skills are not the only reason for the reviews.** The maintainer's own rules for the agent, loaded in nearly every session that week, ask for a review of each change too. Without such rules, the agent doesn't always get one.
-- **There is nothing to compare with.** Nobody built the same changes without the skills. The numbers show what the reviews caught, not how many defects were avoided in all.
+- **There is nothing to compare with.** Nobody built the same changes without the skills. The numbers show what the reviews caught, not whether fewer defects were left in the end.
 - **The outcome comes from the agent's own records.** We did not test each fix again.
 - **The 60 come from 451 findings** whose text was still in the sessions. Many sessions kept only the number of findings.
 
@@ -114,7 +114,7 @@ This repository's own records are public. By the same method, 37 of 60 random se
 
 On 2026-12-24 we gave Claude Code four tasks, each with and without the skills. One of them showed a clear difference, and we ran that one again to confirm it. The other three showed none. Below are the counts for all four, and [every answer](#every-answer-of-the-confirmed-task) of the confirmed one.
 
-**We don't compare time and cost.** In the confirmed task, the runs didn't deliver the same thing: without skills, the agent gave an untested answer; with them, it left a tested fix, and with the full install a second model often reviewed it too. Without the skills, the other three tasks took about half a minute to two minutes. On work that short, the steps that every change needs once, such as making a branch and asking for a review, weigh far more than they do in real work. The figures are in [an earlier version of this page](https://github.com/ccoalm/ccl-skills/blob/eee92f059961cfe4bf6283adc10a4db441ccc06f/docs/demo.md).
+**We don't compare time and cost.** In the confirmed task, the runs didn't deliver the same thing: without skills, the agent suggested a fix that it hadn't tested; with them, it left a tested one, and with the full install a second model often reviewed it too. Without the skills, the other three tasks took about half a minute to two minutes. On work that short, the fixed steps, such as loading the instructions, making a branch or asking for a review, weigh far more than they do in real work. The figures are in [an earlier version of this page](https://github.com/ccoalm/ccl-skills/blob/eee92f059961cfe4bf6283adc10a4db441ccc06f/docs/demo.md).
 
 ### The task that showed a difference
 
