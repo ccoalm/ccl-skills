@@ -401,9 +401,10 @@ runs the suites without `make test` and would not find the links.
 Search for tests linked to a TC ID:
 
 ```bash
-grep -rn '"TC-SY-001"' test/results/tc-map.jsonl    # exact, sidecar-based
-grep -rn 'tc.*TC-SY-001\|Mark.*TC-SY-001' .          # source-based (any stack)
+grep -rn '"TC-SY-001"' test/results/tc-map.jsonl    # the links of the last run
+grep -rnw 'TC-SY-001' --exclude-dir=node_modules --exclude-dir=results --exclude='*.md' .    # the code
 ```
 
-The sidecar grep is authoritative for "which tests currently link to this TC";
-the source grep finds the registration site for editing.
+Use both. A test that computes its ID shows only in the sidecar. A Playwright test shows only in the
+code, because its case is in an annotation. Search the code for the ID alone: a formatter can spread
+a call over several lines.

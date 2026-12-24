@@ -390,8 +390,9 @@ make report-diff-md MD=test/cases/all.md
 
 ```
 1. Set the Bitable status to `废弃` (retired) and leave the reason in the activity log
-2. grep the tests linked to the case:
-   grep -rn 'tc(.*"TC-XX-001"\|tc\.Mark.*"TC-XX-001"\|tcTest.*"TC-XX-001"' .
+2. Search for the tests linked to the case, in the links of the last run and in the code:
+   grep -rn '"TC-XX-001"' test/results/tc-map.jsonl
+   grep -rnw 'TC-XX-001' --exclude-dir=node_modules --exclude-dir=results --exclude='*.md' .
 3. Use each stack's import graph command to see whether business code still uses it:
    - Python: grep "from <pkg>" to find callers
    - Go:     go list -f '{{.Imports}}' ./...  to find importers

@@ -58,6 +58,8 @@ test('login', { annotation: { type: 'tc', description: 'TC-SY-001' } }, async ({
 
 This works since Playwright 1.42, also for skipped tests, for groups, with several browsers and with retries. Every other tool that can write a property `tc` for a test into its JUnit file can use it as well.
 
+**Finding the tests of a case.** Someone who retires a case has to find its tests. The pages called the links file the authority for that, but it has no Playwright tests. Their search in the code also missed calls with single quotes and calls that are spread over several lines: with the command in the manual, 2 of 5 kinds of tests are found. Now the pages search both places, and the code for the ID alone.
+
 **A link without a test is reported:**
 
 - in the report, in a section of its own: the test, its case IDs, and whether no test or several have the name. The section names the usual causes
