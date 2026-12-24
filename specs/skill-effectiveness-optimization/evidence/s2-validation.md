@@ -6,7 +6,7 @@ The checks against official sources, and the comparison of old and new wording, 
 
 Codex ran every round on a read-only snapshot. The commits were combined into one before the push, with the same content, so the commit ids below are not on the branch.
 
-The first review is void because the worktree changed while it ran, and it gave no verdict. Its 9 leads were checked anyway: 8 were accepted. The ninth said that starting the next slice automatically after a merge was not authorized; it was rejected because that is a requirement of the work.
+The first review is void because the worktree changed while it ran, and it gave no verdict. Its 9 leads were checked anyway: 8 were accepted. The ninth said that starting the next slice automatically after a merge was not authorized; it was rejected because the user had asked for exactly that.
 
 **Implementation review** of `c18fe50c`: 3 P2, 1 P3, all accepted (`s2-review.json`).
 
@@ -14,7 +14,7 @@ The first review is void because the worktree changed while it ran, and it gave 
 | --- | --- |
 | Comparing only the output is not enough when Argo CD moves from a plugin to its built-in generator | Compare the whole contract of inputs and outputs |
 | Vitest before version 4 needs different packages | Stated separately per major version |
-| Native histograms also need remote write to be turned on | Added |
+| Sending native histograms through remote write must be turned on separately (`send_native_histograms`) | Added |
 | The time to recheck model defaults had been removed | Restored, and no longer tied to one version |
 
 **Challenge** of `6def15e9`: 2 P1, 1 P2, all accepted (`s2-challenge.json`).

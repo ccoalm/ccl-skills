@@ -8,7 +8,7 @@
 
 Each task restored the repository to the point before the wrong plan was chosen and supplied the original task brief. The agent gave only a root cause and a plan for the fix, without changing code. The model was Opus 5.5, as in the original sessions. Each rule ran 3 times per task unless noted.
 
-For every round the criteria were written before the runs, those of round 1 on 2026-12-22. Judges saw the answers shuffled and without their group, and supported each verdict with a quote. The criteria below are translated; the [last section](#original-wording-of-the-criteria) says where to find the original wording.
+For every round the criteria were written before the runs, those of round 1 on 2026-12-22. Judges saw the answers shuffled and without their group, and supported each verdict with a quote. In round 1 there were two judges, and their quotes were checked against the answers before the groups were revealed. In round 2 there were three. The criteria below are translated; the [last section](#original-wording-of-the-criteria) says where to find the original wording.
 
 | Task | Pass | Fail |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ The old rule's 12 answers for R1 to R4 come from round 1. They were shuffled and
 
 **Round 1** met the condition but showed two gaps. In R1 one agent renamed the same dead end "another defect" and split it off; the sentence "handle defects with different causes separately" gave it the reason. In R2 two agents replaced the basis of the judgment as the rule asks, but the new "fact" was still derived from the read history. The draft was also 84 words longer than the original text.
 
-**Round 2** closed the two gaps in no more words than the original.
+**Round 2** tested a second draft, written to close both gaps in no more words than the original. R1 rose to 3/3, but R2 stayed at 1/3.
 
 - Only one situation improved: the same judgment had been fixed several times. With the old rule, all 6 answers kept adding conditions to the read history. With the second draft, 4 of 6 replaced the basis.
 - The whole gain comes from tasks used to change the rule. The two new tasks, R5 and R6, did not improve.
@@ -85,7 +85,7 @@ All 3 R6 answers with the rule wrote that the service side was "not verified", b
 - The answers still fail without "take as known", so the prompt does not explain all the earlier failures.
 - The next slice drops this wording and tries a handoff whose content has to be filled in step by step; see the plan.
 
-The scope changed after the round began. Feature work is handed over between sessions too, so the rule, whatever its result, would not stay in `defect-diagnosis`; the next slice puts it into the shared text at the start of a session. Round 4 then served only to test the wording. The 2 planned R4 control runs were cancelled and left to that slice.
+The scope changed after the round began. Feature work is handed over between sessions too, so the rule, whatever its result, would not stay in `defect-diagnosis`; the plan was to put it into the shared text at the start of a session in the next slice. Round 4 then served only to test the wording. The 2 planned runs of R4 with the receiving rule were cancelled and left to that slice, so the part of the condition about R4 was not tested.
 
 ## Where the old text went
 

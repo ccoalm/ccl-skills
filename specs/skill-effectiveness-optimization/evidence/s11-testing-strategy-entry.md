@@ -109,7 +109,7 @@ All rounds were run by Codex. "Fixed" means that every finding was valid and was
 | Incremental 2 | 1 P2, 1 P3 | Fixed: read the configuration file whenever it is in the working directory, without waiting for the user to supply it; add the archive files |
 | Incremental 3 | No findings | Afterwards only a repeated "then review" was removed from the default steps and a length in the plan was corrected, followed by one more round |
 | Incremental 4 | No findings | None |
-| Incremental 5 | No other missing rule; 1 P3 | Before the merge, a last comparison of all test methods with the old entry found that "Load When" no longer said when to read about property-based tests. That was restored, and this round compared the whole table. The P3 noted that this page cited the result file of the round before the file had been added; it is there now |
+| Incremental 5 | No other missing rule; 1 P3 | Before the merge, a last comparison of all test methods with the old entry found that "Load When" no longer said when to read about property-based tests. That was restored, and this round compared the whole table. The P3 noted that this page already cited `s11-delta-5.json` although the file had not been added; it is there now |
 
 Receipts: `s11-review.json`, `s11-challenge.json`, `s11-delta.json`, `s11-delta-2.json`, `s11-delta-3.json`, `s11-delta-4.json`, `s11-delta-5.json`.
 

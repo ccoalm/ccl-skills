@@ -63,7 +63,7 @@ The old body was split into 225 sentences. Each was searched for in the new entr
 | Apply the data rules before sending anything out; remove sensitive values or keep them inside the boundary | "Diff Confidentiality And Data Egress"; the full old paragraph is in the new reference | Merged, with the added note that the everyday review does not scan for secrets |
 | Split a change of more than about 2,000 lines or 50 files | Same section | Merged |
 | A report names the reviewer, mode, scope, result, what was covered, what was done about findings, and the handle | "Reporting Back" | Merged. "Any change invalidates the verdict" now points to `development-completion.md` for the exception, which was always there |
-| Always read `diff-first-runner.md` before an everyday review | The entry gives the commands and exit codes; read the file for cases it does not cover | Deliberately relaxed: fewer than a fifth of the sessions read it, and what they need is now in the entry |
+| Always read `diff-first-runner.md` before an everyday review | The entry gives the commands and exit codes; read the file for cases it does not cover | Deliberately relaxed: fewer than a fifth of the Claude Code sessions and about a third of the Codex sessions read it, and what they need is now in the entry |
 
 The plan fields, owner skills, contents of a review packet, limits on external tools, client routing, authentication recovery, output format and consultation rules moved to the new reference. Their text is unchanged except for the wording of two lists of clients and a few renamed pointers.
 

@@ -2,7 +2,7 @@
 
 `product-rd-workflow` is the entry skill for product development: it classifies a request and leads it through planning, implementation, verification and closeout. This slice shortened its entry so that the closeout gate, the rules for when work may stop, survives when a host cuts the text off.
 
-**Result.** The body went from 26,545 bytes to 19,424, about 6,300 tokens. That misses the 5,000-token goal: a first version of 16,138 bytes weakened the testing requirements in plans, and restoring them made it longer. Replay scores are the same for the old and new entry, 90/96 each. **Whether agents work better with it is unproven.** The baseline is `skills/product-rd-workflow/SKILL.md` on `origin/main` at ad07cb47. The `description` did not change.
+**Result.** The body went from 26,545 bytes to 19,424, about 6,300 tokens. That misses the 5,000-token goal: a first version of 16,138 bytes weakened the testing requirements in plans, and restoring them made it longer. In replays the old and the new entry scored the same, 90/96 each; that was before the review restored several conditions, and the final text was not scored again. **Whether agents work better with it is unproven.** The baseline is `skills/product-rd-workflow/SKILL.md` on `origin/main` at ad07cb47. The `description` did not change.
 
 ## Why change it
 

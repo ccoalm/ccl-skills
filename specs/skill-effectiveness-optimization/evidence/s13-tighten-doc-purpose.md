@@ -7,6 +7,8 @@
 - The skill is chosen more often when someone asks to update or tidy a wiki (see [Routing](#routing)).
 - On held-out tasks, drafts contain fewer internal names that were never put into plain words: 3.55 per draft, down from 5.05. This matches the most common real complaint, "what is X?".
 
+Correct answers by readers and statements without a source showed no difference.
+
 The baseline is `skills/tighten-doc/SKILL.md` on `origin/main` at 92cfa8ed. The `description` gained two trigger phrases, "更新 wiki" (update the wiki) and "整理 wiki" (tidy the wiki). Nothing in it was removed or reworded.
 
 ## Why change it
@@ -201,7 +203,7 @@ Three development tasks imitate the real complaints: after a long piece of work,
 
 All differences between old and new are within the margin of error. Codex also wrote 6 drafts for each version, enough only for a direction: correct answers rose from 87% to 97% and unsupported statements fell from 0.17 per draft to 0. The two readers disagreed on the direction for places they could not follow.
 
-The final version was then run on two held-out tasks. Kimi and DeepSeek wrote 4 drafts per task and version. Codex wrote 2, each read by two readers.
+The final version was then run on two held-out tasks. Kimi and DeepSeek each wrote 4 drafts per task and version. Codex wrote 2, each read by two readers.
 
 | Measure | Old | New |
 | --- | ---: | ---: |
@@ -230,7 +232,7 @@ The final version was then run on two held-out tasks. Kimi and DeepSeek wrote 4 
 - Internal names moved in the same direction as on the other models, without significance (p=0.22). Claude used few of them with the old version, so there was little to gain.
 - New drafts were about 18% longer and had slightly more places that readers could not follow.
 
-The five original held-out tasks were run once as well. Kimi and DeepSeek wrote 2 drafts per task and version, 20 per version, and all were scored twice:
+The five original held-out tasks were run once as well. Kimi and DeepSeek each wrote 2 drafts per task and version, 20 per version in all, and all were scored twice:
 
 | Measure | Old, pass 1 | New, pass 1 | Old, pass 2 | New, pass 2 |
 | --- | ---: | ---: | ---: | ---: |
@@ -289,7 +291,7 @@ The fourteenth request, "the fields in the API document do not match the code", 
 
 ## Reviews
 
-All reviews were run by Codex. Every finding was valid and was fixed. The commit ids in the first three receipts are from before the local commits were combined into one, and those in the second group are the local commits before the fixes.
+All reviews were run by Codex. Every finding was valid. All were fixed except those on the last rule in the table, which was withdrawn. The commit ids in the first three receipts are from before the local commits were combined into one, and those in the second group are the local commits before the fixes.
 
 | What was reviewed | Review | Challenge | Incremental review of the fixes | Receipts |
 | --- | --- | --- | --- | --- |
@@ -300,7 +302,7 @@ All reviews were run by Codex. Every finding was valid and was fixed. The commit
 | The revised update rule | 1 P1, 4 P2 | 1 P1, 2 P2, the same as the first three from the review | 4 P2 | `s13-review-5.json`, `s13-challenge-5.json`, `s13-delta-5.json` |
 | The "check both ways" rule, later withdrawn | none | none | 2 P2, 1 P3 | `s13-delta-6.json` |
 
-In each of the first five groups, the author checked the fixes to the last incremental findings against the sources; they were not reviewed again.
+In each of the first five groups, the fixes to the last incremental findings were checked by the author and not reviewed again. The record names what they were checked against for the first three: the source material, the handbook and register, and the old text.
 
 What the findings changed:
 
