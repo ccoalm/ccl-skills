@@ -58,6 +58,9 @@ Gemini reviewed the change, then tried to break it, then checked each round of c
 | [Second check](native-english-samples-delta-2.json) | `2358981d` | 5 (5 P2) | All corrected in the commit after it |
 | [Third check](native-english-samples-delta-3.json) | `b1a3b228`, a draft of the commit after `2358981d` | 1 (1 P1) | Corrected in that commit |
 | [Fourth check](native-english-samples-delta-4.json) | `ee37514c`, only the correction of the third check | 0 | Nothing to correct |
+| [Fifth check](native-english-samples-delta-5.json) | `dee6a280`, the merge of main | 0 | Nothing to correct |
+
+Main had meanwhile rewritten the explanation (`why`) of every question in `eval/body-compliance-eval.rb` in English, and this change had rewritten the patterns of three of them. The merge keeps the explanations from main and the question text and patterns from this change. The fifth check covers that combination. All 336 cases passed again, and all 29 removals were caught again.
 
 The four P1 findings:
 
