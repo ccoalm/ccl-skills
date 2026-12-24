@@ -108,12 +108,11 @@ fail there. Set it for the test command and for `gen_report.py`.
 ### Python (pytest)
 
 1. Copy `tc.py` from `tc_helpers/` into the project (e.g. `<project>/test/tc.py`).
-2. Make it importable AND load it as a pytest plugin. In `pyproject.toml`:
+2. Make it importable and load it as a pytest plugin. In `pyproject.toml`:
 
    ```toml
    [tool.pytest.ini_options]
    pythonpath = ["test"]
-   addopts = ["-p", "tc"]
    ```
 
    or in `pytest.ini`:
@@ -121,11 +120,20 @@ fail there. Set it for the test command and for `gen_report.py`.
    ```ini
    [pytest]
    pythonpath = test
-   addopts = -p tc
    ```
 
-   (The `-p tc` makes pytest load the plugin so the `@pytest.mark.tc` marker
-   and collection-time sidecar write work.)
+   and next to it, in `conftest.py`:
+
+   ```python
+   pytest_plugins = ["tc"]
+   ```
+
+   If `conftest.py` already sets `pytest_plugins`, add `"tc"` to its list. Do not use `-p tc` in
+   `addopts` instead: before version 8.4, pytest loads such a plugin before it reads `pythonpath`,
+   and stops with `Error importing plugin "tc"`.
+
+   Start pytest in this folder or below it, or name the folder (`pytest api`). Plain `pytest` in a
+   folder above stops with an error, because only the top `conftest.py` may set `pytest_plugins`.
 
 3. Use the `@pytest.mark.tc(...)` marker:
 

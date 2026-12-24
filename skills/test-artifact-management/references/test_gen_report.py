@@ -2654,6 +2654,7 @@ import re  # noqa: E402
 import shutil  # noqa: E402
 import string  # noqa: E402
 import subprocess  # noqa: E402
+import textwrap  # noqa: E402
 import time  # noqa: E402
 from collections import Counter, defaultdict  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
@@ -3562,19 +3563,23 @@ class _GoProject(_Project):
 
 
 class _PythonProject(_Project):
-    """A project with a real Python test in a subfolder, the real helper and pytest itself."""
+    """A project with a real Python test in a subfolder, pytest itself, and the helper set up as
+    the conventions page says."""
 
-    def __init__(self, root):
+    def __init__(self, root, config="pyproject.toml"):
         _skip_without("pytest", subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True).returncode == 0)
         super().__init__(root)
         self.configure(["python"])
         (self.unit / "api").mkdir()
         (self.unit / "api/test_login.py").write_text(_PYTHON_TEST, encoding="utf-8")
         shutil.copy(_REFERENCES / "tc_helpers/tc.py", self.unit / "test")
+        set_up = _from_the_conventions_page(r"(?s)### Python \(pytest\)\n(.*?)\n3\. ")
+        for file, text in re.findall(r"(?s)`([\w.]+)`[^`\n]*:\n\n   ```\w+\n(.*?)   ```", set_up):
+            if file in (config, "conftest.py"):  # the page shows the config in two forms
+                (self.unit / file).write_text(textwrap.dedent(text), encoding="utf-8")
         (self.unit / "run_tests.sh").write_text(
-            "mkdir -p test/results && cd api && python -m pytest -p tc --junit-xml=../test/results/python.xml\n")
-        self.env.update(PYTHONPATH=str(self.unit / "test"), TC_SIDECAR_STRICT="1",
-                        PYTEST_CURRENT_TEST="")  # pytest sets it for the test that runs this one
+            "mkdir -p test/results && cd api && python -m pytest --junit-xml=../test/results/python.xml\n")
+        self.env.update(TC_SIDECAR_STRICT="1", PYTEST_CURRENT_TEST="")  # pytest sets it for the test that runs this one
 
 
 @pytest.mark.parametrize("layout", _GO_LAYOUTS)
@@ -3705,6 +3710,15 @@ def test_go_test_says_that_it_is_not_linked_if_its_package_is_not_known(tmp_path
     assert project.links() == {}
 
 
+@pytest.mark.parametrize("config", ["pyproject.toml", "pytest.ini"])
+def test_python_project_set_up_as_on_the_page_links_its_test(config, tmp_path):
+    project = _PythonProject(tmp_path, config)
+    assert (project.unit / config).exists()
+    done = project.sh("make report-run")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert project.links() == {_LINKS: [A]}
+
+
 @pytest.mark.parametrize("workers, worker, links", [
     ([], "gw0", [A, B]), ([], "gw1", [B]),
     (["popen//id=linux", "popen"], "linux", [A, B]), (["popen//id=linux", "popen"], "gw0", [B]),
@@ -3725,7 +3739,7 @@ def test_only_the_first_worker_of_pytest_xdist_links_the_markers(workers, worker
 
 def test_python_test_that_one_program_runs_twice_has_a_link_for_each_run(tmp_path):
     project = _PythonProject(tmp_path)
-    run = "assert main(['-p', 'tc', 'api']) == 0"
+    run = "assert main(['api']) == 0"
     done = project.sh(f'python -c "from pytest import main; {run}; {run}"')
     assert done.returncode == 0, done.stdout + done.stderr
     assert project.links() == {_LINKS: [A, A]}
@@ -3735,7 +3749,7 @@ def test_python_run_that_only_lists_the_tests_writes_no_links(tmp_path):
     project = _PythonProject(tmp_path)
     (project.unit / "api/test_login.py").write_text(
         f"import pytest\n@pytest.mark.tc('{A}')\ndef test_login(): pass\n")
-    done = project.sh("python -m pytest -p tc --collect-only api")
+    done = project.sh("python -m pytest --collect-only api")
     assert done.returncode == 0 and "test_login" in done.stdout, done.stdout + done.stderr
     assert project.links() == {}
 
@@ -3755,7 +3769,7 @@ def test_pytest_outside_of_a_unit_writes_the_links_where_it_starts(tmp_path):
     (project.unit / "test/.report-config.json").unlink()
     private = tmp_path / "test"  # like the home folder of a user named "test"
     private.mkdir(mode=0)
-    done = project.sh("python -m pytest -p tc api")
+    done = project.sh("python -m pytest api")
     private.chmod(0o700)
     assert done.returncode == 0, done.stdout
     assert project.links() == {_LINKS: [A]}
@@ -3904,7 +3918,7 @@ def test_runner_without_pytest_knows_everything_used_here():
     code = Path(__file__).read_text(encoding="utf-8")
     for name, stand_in in {"capsys": run_pytestless.CaptureFixture, "monkeypatch": run_pytestless.MonkeyPatch,
                            "pytest": run_pytestless.pytest_stub()}.items():
-        used = set(re.findall(rf"\b{name}\.(\w+)", code))
+        used = set(re.findall(rf"\b{name}\.(\w+)", code)) - {"ini"}  # pytest.ini is a file
         assert used, name
         assert used <= set(dir(stand_in)), name
 
