@@ -17,7 +17,7 @@ Batches 1 and 2 were one pull request each. Batches 3 and 4 are split, one pull 
 | 1 | README, 33 skill descriptions, 4 plugin manifest descriptions, npm page opening, the language rule | Done |
 | 2 | Text users see directly: hook messages, installer and `make` output, `opencode.json` commands, `docs/` | Done |
 | 3 | `AGENTS.md` at the root, `agent-context/`, `docs/defect-diagnosis-handbook.md`, skill instructions and references, in the slices below | Done |
-| 4 | `specs/`, `eval/` and two closed records in `docs/`: remove what nothing uses, rewrite what people read, leave raw evidence as it is. [Which files, and how](../repository-cleanup/rewritten-records.md) | In review |
+| 4 | `specs/`, `eval/` and two closed records in `docs/`: remove what nothing uses, rewrite what people read, leave raw evidence as it is. [Which files, and how](../repository-cleanup/rewritten-records.md) | Done, except for one plan that waits for another pull request |
 
 After batch 4, scan the packed npm package and the marketplace copies for Chinese as well as the source tree.
 

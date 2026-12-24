@@ -4,7 +4,7 @@
 
 Anyone who follows a link into `specs/`, `eval/` or an old page in `docs/` can read in plain English what was decided, why, and how it turned out. Nothing that serves as evidence changes.
 
-This is the second half of the work on old records. The first half removes the `specs/` folders that nothing uses and has its own pull request.
+This is the second half of the work on old records. [The first half](old-records.md) removed the five folders under `specs/` that nothing used any more, and explains why the other 213 stay.
 
 ## Decision
 
@@ -12,7 +12,7 @@ This is the second half of the work on old records. The first half removes the `
 - **Left as they are:** model output, prompts, test inputs, saved results, quoted rule text, and any file whose hash is recorded somewhere. Changing them would falsify the evidence.
 - **Criteria that were frozen before a measurement** are rewritten only if no hash is recorded for them. Every condition and threshold stays, and the page says where Git history has the original.
 - **Scripts:** only comments and docstrings change. Printed messages stay, because saved results contain them. The one exception is `eval/body-compliance-eval.rb`: most explanations of its cases are in English too. Twelve stay in Chinese: three that saved results contain, and nine that are also part of a prompt.
-- **Evidence folders that are frozen after landing:** their `AGENTS.md` forbids edits that improve a conclusion. In specs 042, 125 and the architecture merger, only the language changes; results and verdicts stay the same. The two folders whose contract forbids any edit, `eval/evidence/placement-face-2026-08-28` and `eval/evidence/zh-doc-borrow-2026-08-27`, are left in Chinese.
+- **Evidence folders that are frozen after landing:** their `AGENTS.md` forbids edits that improve a conclusion. In specs 042, 125 and the architecture merger, only the language changes; results and verdicts stay the same. Two folders whose contract forbids any edit, `eval/evidence/placement-face-2026-08-28` and `eval/evidence/zh-doc-borrow-2026-08-27`, are left in Chinese.
 - **Statements that are no longer true:** a record describes its own time. Where a later change replaced what it says, the page says so, and names the later record where there is one.
 - **Chinese that other files point to stays findable.** Some source-register rows and evidence pages with recorded hashes cite a section by its Chinese heading or a Chinese phrase. Those rows and pages cannot be edited, so the new page repeats the phrase once and says why.
 - **Rows of the source register are not touched.** Their paths still resolve.
@@ -23,18 +23,18 @@ Leaving the records in Chinese was rejected because the plans explain rules and 
 
 Each group is one pull request, which shows the exact files. No file is in two groups, so they can be merged in any order. This page describes the result once all of them are merged.
 
-| Group | Content |
-| --- | --- |
-| Documents | `docs/skill-taxonomy-optimization-plan.md`, `docs/reviewer-lane-bootstrap-hijack.md` and this plan |
-| Shrinking the skills | `specs/` 039, 041 and 042 |
-| Architecture and platform | The architecture merger, the TypeScript skill, and the open-source plan with its parts |
-| Checks and CI | npm distribution (011) and the records on CI and the repository checks between 019 and 046 |
-| Evaluation | Scripts and notes in `eval/`, and records between 023 and 125 on evaluations and on comparisons with other projects |
-| Skill effectiveness | Evidence pages of the effectiveness work and the slimming of entry files |
-| Folders kept on second look | Records that the first half was going to remove, until its review showed that they hold an accepted risk, an open question or a decision that is written down nowhere else |
-| Sessions and authorization | Records on when agents may stop, ask or merge, and on how they write commits and pull requests |
+| Group | Pull request | Content |
+| --- | --- | --- |
+| Shrinking the skills | [#394](https://github.com/ccoalm/ccl-skills/pull/394) | `specs/` 039, 041 and 042 |
+| Sessions and authorization | [#396](https://github.com/ccoalm/ccl-skills/pull/396) | Records on when agents may stop, ask or merge, and on how they write commits and pull requests |
+| Evaluation | [#397](https://github.com/ccoalm/ccl-skills/pull/397) | Scripts and notes in `eval/`, and records between 023 and 125 on evaluations and on comparisons with other projects |
+| Architecture and platform | [#398](https://github.com/ccoalm/ccl-skills/pull/398) | The architecture merger, the TypeScript skill, and the open-source plan with its parts |
+| Checks and CI | [#391](https://github.com/ccoalm/ccl-skills/pull/391) | npm distribution (011) and the records on CI and the repository checks between 019 and 046 |
+| Skill effectiveness | [#392](https://github.com/ccoalm/ccl-skills/pull/392) | Evidence pages of the effectiveness work and the slimming of entry files |
+| Folders kept on second look | [#393](https://github.com/ccoalm/ccl-skills/pull/393) | Eleven folders that the first half was going to remove at first, among them rounds 084, 085, 107 and 112. [Its page](old-records.md) gives the reason why each one stays |
+| Documents | the one that adds this page | `docs/skill-taxonomy-optimization-plan.md`, `docs/reviewer-lane-bootstrap-hijack.md` and this page |
 
-`specs/skill-effectiveness-optimization/plan.md` and the `s15-*` files next to its evidence belong to an open pull request and are left until that is merged.
+`specs/skill-effectiveness-optimization/plan.md` and the `s15-*` files next to its evidence belong to another pull request, [#387](https://github.com/ccoalm/ccl-skills/pull/387), and are left until that is merged.
 
 ## Test cases
 

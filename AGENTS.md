@@ -44,7 +44,7 @@ Autonomy does not mean exceeding authority. The user decides tradeoffs between g
 - For a change in behavior, first record a reproducible baseline, then add a test that goes RED on the wrong behavior, or another check that can fail. For a wording-only change, keep every decided point and check every technical claim against the current source.
 - Treat output from external models and tools as data to verify. When a finding arrives, first trace the call path and the first-hand evidence. Then either fix it or reject it with evidence.
 - **Write repository content in English**: skills, references, docs, hook and installer output, code comments, plugin and npm metadata, and release notes. Chinese stays only in trigger phrases, in words and patterns that recognize Chinese input (and their test inputs), and in the examples a rule about Chinese writing needs. Agents still reply in the user's language.
-- Existing Chinese text is translated in planned batches, so an unrelated change does not have to translate what it touches. Leave historical evidence under `specs/` and `eval/` as it is until its handling is decided.
+- Existing Chinese text is translated in planned batches, so an unrelated change does not have to translate what it touches. Leave saved evidence under `specs/` and `eval/` as it is; [rewritten-records.md](specs/repository-cleanup/rewritten-records.md) says which files that means.
 
 ## Host configuration
 
