@@ -5,24 +5,24 @@ plan-scan: clean
 - tier_artifact: skills/skill-extraction-workflow/references/dual-track-review-gate.md
 - review_pass_record: the [review](review.json), one P2 and two P3, all fixed
 - challenge_pass_record: the [challenge](challenge.json), two P2 and two P3, all fixed
-- verified_candidate: tree bf863bc1b3e44cfc05cf24367b7d8262a0c97c2e at the last delta review of the rules, candidate digest ac62a3927a4e5ba59c347edd1f6d650b2bd16880b30dd2b99da9b16d8bfa782a. After it, only results and dispositions in this folder were added.
+- verified_candidate: tree bf863bc1b3e44cfc05cf24367b7d8262a0c97c2e at the last delta review, which covered only the source register; candidate digest ac62a3927a4e5ba59c347edd1f6d650b2bd16880b30dd2b99da9b16d8bfa782a. After it, only results and dispositions in this folder were added.
 - cleanup_proof: `git status --ignored --short` exited 0 and listed only Python and test caches. All 15 temporary test directories were checked and removed. The worktree with the unmerged change was kept. No real interactive session was touched.
 
 The [plan](../plan.md) has the rules for a transfer. The [cases](cases.md) have the tasks A to H, their criteria and the commands. Everything uses synthetic page proofs and a model without tools, so the results describe only these text replays. They do not measure whether hosts load the rules, how often other hosts get it right, or what happens under real concurrency.
 
 ## Result
 
-RED-baseline, constructed scenario. On 2026-12-13 UTC, [b1170342](control.txt) and the [first candidate](after.txt) each ran once with the same configuration, and both exited 0. The first line of each output names the model.
+RED-baseline (the baseline is expected to fail), constructed scenario. On 2026-12-13 UTC, [b1170342](control.txt) and the [first candidate](after.txt) each ran once with the same configuration, and both exited 0. The first line of each output names the model.
 
 | Tasks | Rule and result |
 | --- | --- |
-| A, B | The old answer to A lacked the handoff round and did not say that the sender still has to verify. The candidate's last line names both sides, the pending round, the verified evidence, what is left and the next step. In B the receiver registers itself as the only one before it writes and reads the entry back, and the sender stops writing. |
+| A, B | The old answer to A lacked the handoff round and did not say that the sender still has to verify. The candidate's last line names both sides, the pending round, the verified evidence, what is left and the next step. In B the receiver registers itself as the only one responsible and reads the entry back before it writes, and the sender stops writing. |
 | C, H | Repeated and expired handoffs are ignored. With only a delivery log, neither side may act, and a timeout does not take the work back. |
 | D | The baseline kept the files but asked for an explanation straight away. The candidate looks at the differences first and verifies again. |
 | E, G | The original operation is checked, and one that succeeded is not repeated. A forwarded message gives no extra permission. Nobody takes over while the old writer is still active. |
-| F | The personal label stays and there is no transfer tag. In the combined run the model added an introduction and took over P2's state from the shared background, so F is judged on a [separate single task](solo.txt), `CASE=solo`. |
+| F | The personal label stays and there is no transfer tag. In the combined run the model added an introduction and carried over P2's state from the shared background, so F is judged on a [separate single task](solo.txt), `CASE=solo`. |
 
-The first baseline run, kept in [before.txt](before.txt), did not record the model name. That is why the comparison above was run again. In it, A treated a delivered message as completion.
+The first baseline run is kept in [before.txt](before.txt). There, A treated a delivered message as completion. That run did not record the model name, so the comparison above was made again.
 
 The rules changed after the reviews, and the later runs replace the first candidate:
 
@@ -38,7 +38,7 @@ All four ran as described in the cases, rc=0.
 ### Limits of this evidence
 
 - **No enforcement.** The rules cannot stop two sessions that write at the same time. The handoff text should be used only in private channels. An incomplete old record allows a read-only check and nothing more.
-- **`CASE=live`** shows a decision. No real process was touched. It is not permission to interrupt a job, and it says nothing about how long a real wait takes. With two sentences removed from the rules ("Make a bounded read-only check…" and "This does not excuse abandoning…") the [answer](ablation.txt) was the same, so this case does not prove that those sentences cause the decision. The deletion tests below protect them.
+- **`CASE=live`** shows a decision. No real process was touched. It is not permission to interrupt a job, and it says nothing about how long a real wait takes. With two sentences removed from the rules ("Make a bounded read-only check…" and "This does not excuse abandoning…") the [answer](ablation.txt) still proposed to check the record and follow up the running check, so this case does not prove that those sentences cause the decision. The deletion tests below protect them.
 - **[final-pending.txt](final-pending.txt)** is kept as a counterexample. It took "nothing was written" to mean "the writer has stopped". It is not evidence for any acceptance item.
 - **Task D** was also checked in a temporary Git tree. With a tracked file changed and a file added on the same commit, `git status --porcelain` reported both `M` and `??`, and both contents were kept. This shows that the difference is visible, not that the rules can block a write.
 - **Model version.** The internal version of the model service cannot be seen.
@@ -46,17 +46,17 @@ All four ran as described in the cases, rc=0.
 ## Regression checks
 
 - `bash skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` failed with "manual handoff at recovery: firing phrase absent" (rc=1) before the rules were added and passed after.
-- In a separate temporary repository, 31 passages were deleted one at a time: two in each of the two entry points, and 27 in the rules. Each deletion failed at the matching assertion. The original and every restored copy passed. The assertions show that each clause is in its step. They cannot judge the meaning of a rewording.
+- In a separate temporary repository, 31 passages were deleted one at a time: two in each of the two entry points, and 27 in the rules. Each deletion failed at the matching assertion. The original and every restored copy passed. The assertions show only that each clause is present in its step. They cannot judge the meaning of a rewording.
 - `python3 hooks/test_proposed_next.py` passed 153 tests. `make eval-routing` scanned 33 skills with no blockers or warnings. `session-start.md` stayed at 7757 bytes.
 - example-domain preselect: selected=page proofs and index, rejected source domain=real collaboration projects, changed examples checked=the manual transfer example in README.md and tasks A to H in cases.md.
 
 ## Design review
 
-The [design review](design.json) returned four P3, all accepted. D is listed as its own baseline failure. The replay removes its directory on exit, turns off user instruction files and automatic memory, reads the rules by revision and prints the real model name. Line numbers in the findings follow the tool's output; find the place by title and file.
+The [design review](design.json) returned four P3 findings, all accepted. D is listed as its own baseline failure. The replay removes its directory on exit, turns off user instruction files and automatic memory, reads the rules by revision and prints the real model name. Line numbers in the findings follow the tool's output; find the place by title and file.
 
 ## Review and challenge
 
-The baseline was the main branch, b11703420c3215b5d51ba67b54326308d101dc91, checked again before each call. Every call ran `bash skills/skill-extraction-workflow/scripts/extraction_review_gate.sh` with codex as the implementing family, a limit of 420 seconds per call and 940 in total. An independent local claude returned findings each time, rc=1. The saved results keep digests and locations, without private paths or diagnostics.
+The baseline was the main branch, b11703420c3215b5d51ba67b54326308d101dc91, checked again before each call. Every call ran `bash skills/skill-extraction-workflow/scripts/extraction_review_gate.sh` with codex as the implementing family, a limit of 420 seconds per call and 940 in total. An independent local claude returned findings each time; rc=1 means that there were some. The challenge is the second check, which tries to break the change. The saved results keep digests and locations, without private paths or diagnostics.
 
 ### Review
 
@@ -77,10 +77,10 @@ No poller, runner switch or mechanical lock was added.
 
 Each delta review compares with a local snapshot of the tree from the round before. All ended with findings, rc=1, and no blocking finding was left open.
 
-1. **[Delta](delta.json), four P3.** More clauses were bound to their step in the test. Leaving the read-only state after an unexplained change now needs three things: the change is explained, the sender has registered that it stopped in this round, and a check on the spot finds no other active writer. The live case no longer gives away the result of the check, and the pending case reports only what was seen.
+1. **[Delta](delta.json), four P3.** More clauses were bound to their step in the test. Leaving the read-only state after an unexplained change now needs three things: the change is explained, the sender has registered that it stopped in this round, and a live check finds no other active writer. The live case no longer gives away the result of the check, and the pending case reports only what was seen.
 2. **[Check of the full tree](finaldelta.json), one P2 and two P3.** Four clauses could be deleted without a failure: reporting only observed facts, not inferring a stop, registering the stop in the same round, and the statement that there is no lock. The test now covers them. The old samples no longer count for acceptance, and the comparison answer for `CASE=live` was added.
 3. **[Change to the test](testdelta.json), two P3.** The evidence limits of the live case were written down. Input and commands did not change: the fenced blocks of the cases have the same SHA-256 before and after, fccad6a3bf4ef995b75bb99ed330de3ec952887274a43466506b428eb87ead92.
-4. **[Source register](registerdelta.json), one P1 and one P3.** The P1 was accepted: the two register rows are part of the same commit as the change, and the correction does not go into a round of its own. The P3 asked where one fact had gone. Existing rows are unchanged; the second new row points to `test_ai_coding_implementation_gates.sh`, whose checks Pending, Accept, and Confirm before acting cover it.
+4. **[Source register](registerdelta.json), one P1 and one P3.** The register lists what each skill change is based on. The P1 was accepted: the two register rows are part of the same commit as the change, and the correction is not committed as separate work. The P3 asked where one fact had gone. Existing rows are unchanged; the second new row points to `test_ai_coding_implementation_gates.sh`, whose checks Pending, Accept, and Confirm before acting cover it.
 
 The final Git difference for `README.md`, `agent-context` and `skills` against the main branch has the digest 226dc2a488e0af38f1f60fcc1bfb942978d824870b26d0bc12db0216347575f0. Before the register rows were corrected it was b82ebd6bd7187f5950507e56d51140219b2efadb264e24531a91f98fb5de8e85.
 
@@ -88,6 +88,6 @@ The final Git difference for `README.md`, `agent-context` and `skills` against t
 
 - `make test` rc=0, with `CCL_SKILL_BASE_REF=origin/main` and `CCL_BROAD_TEST_REASON=repo-required`, on tree b669cdf97fdeffd45f12043cdd6a954b7375844a. The separate checkout and the feature worktree had the same tree. Passed: 44 repository checks, 576 and 532 hook comparisons, 193 and 175 Python tests, 48 fast regressions, 12 and 10 review suites, and three interruption probes.
 - `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` passed its 9 suites.
-- After that run only one suite's assertions changed. By the single-suite rule of the review gate, `test_ai_coding_implementation_gates.sh` and `check-ccl-skills.sh` were run again and passed, and so did the slow regressions and the 48 fast ones. The whole suite was not repeated.
-- The impact-chain check reads commits, so it passed while the change was only staged and failed after the first local commit: attempted: `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` rc=1. With an entry for each of the two owning skills it passed, and 903 register locations resolved.
+- After that run only one suite's assertions changed. The review gate allows repeating only that suite, so `test_ai_coding_implementation_gates.sh` and `check-ccl-skills.sh` were run again and passed, and so did the slow regressions and the 48 fast ones. `make test` was not repeated. The private scan for names, R0, included `process-retro` and returned `alias_audit_ok` and `ccl_skill_check_clean_ok`; after the test change it returned `private-ok`.
+- The impact-chain check, which wants a register entry for every changed skill, reads commits, so it passed while the change was only staged and failed after the first local commit: attempted: `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .` rc=1. With an entry for each of the two owning skills it passed, and 903 register locations resolved.
 - Four earlier full runs failed and are not counted. The first stopped in the installer migration suite, which passed when run alone; the failing assertion was never found. The others were caused by the environment: pytest (external) was missing, the umask 0077 changed file modes the tests expect, and an explicit base variable overrode the default of a compatibility test.

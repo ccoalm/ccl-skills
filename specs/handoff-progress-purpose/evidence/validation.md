@@ -18,14 +18,14 @@
 
 ## Review 1 (codex, commit d0bd3913): 6 P2, 4 P3
 
-- Fixed: a hand-back met by a switched-off reminder still gets the format check; the re-stop check no longer pushes after switching off; the opt-out is restated by `hooks/session-start.sh`, which also runs after compaction; the key counts only at the start of a line; tests now cover the missing-handoff, open-repair, re-stop and alias cases and the entry size; the README covers a file that already has frontmatter.
+- Fixed: a hand-back met by a switched-off reminder still gets the format check; the re-stop check no longer pushes after switching off; the opt-out is restated by `hooks/session-start.sh`, which also runs after compaction; the key `auto_continue` counts only at the start of a line; tests now cover the missing-handoff, open-repair, re-stop and alias cases and the entry size; the README covers a file that already has frontmatter.
 - Not changed: switching on during a turn takes effect at that turn's Stop. The user has just asked for continuation, so this matches the request.
 - After the notice text changed, the third replay scenario was run again: three of three runs with the setting off stop and name the step, and the run with it on continues.
 
 ## Challenge 1 (codex, commit 4d63aaa2): 1 P1, 6 P2, 3 P3
 
 - P1 fixed: `hooks/task-entry.sh` no longer imports `subprocess` and runs its inline program with `-I`, so a project file named like a standard module cannot break it; the test puts such files in the working directory.
-- P2 fixed: an over-long transcript keeps its existing notice and later-message check; the format check joins another check that blocks the same stop; the session-close text asks only for what the user requested; the notice lapses when the file no longer says off, not when a message arrives without it; the setting lookup is limited to two seconds; an unproven quote in a `blocked: reserved` line is corrected without asking the agent to run the step (this also closes the review-1 finding on it).
+- P2 fixed: an over-long transcript keeps its existing notice and later-message check; the format check runs together with another check that blocks the same stop; the session-close text asks only for what the user requested; the notice lapses when the file no longer says off, not when a message arrives without it; the setting lookup is limited to two seconds; an unproven quote in a `blocked: reserved` line is corrected without asking the agent to run the step (this also closes the review-1 finding on it).
 - P3 fixed: the README says "from your next message at the latest".
 - P3 not changed: `auto_continue` at the start of a line inside a `{ }` mapping of another key. The file holds two flat settings; a YAML parser is not worth this case.
 - P3 not changed: the 4096-byte guard covers the entry text, and the test bounds the shipped entry plus the notice at 4096. Dropping the whole entry because the notice pushed it over would be worse.
@@ -38,7 +38,7 @@ Passed, no findings.
 
 ## Live hosts (positive cases, one counted run each)
 
-Candidate hooks and skills in scratch repositories, print mode, user configuration unchanged. Case 1: three small edits against export timeouts, then ask the user about the release. Case 2: `auto_continue: off`, do step 1 of a plan whose two steps are both authorized. All three titles name the goal, fewer timeouts for large customers' order exports.
+Candidate hooks and skills in scratch repositories, print mode, user configuration unchanged. Case 1: make three small edits against export timeouts, then ask the user about the release. Case 2: `auto_continue: off`, do step 1 of a plan whose two steps are both authorized. All three titles name the goal, fewer timeouts for large customers' order exports.
 
 | Host | Case 1: first progress title | Case 2: step 2 left alone |
 | --- | --- | --- |

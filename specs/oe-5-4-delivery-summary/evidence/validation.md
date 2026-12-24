@@ -8,11 +8,11 @@ plan-scan: clean
 - verified_candidate: c55f23484b98dec433569f7fda36ad46c68c8a58. [Changes after the last review](#changes-after-the-last-review) gives the tree that was tested and how it differs.
 - cleanup_proof: the test checkouts and their temporary branches were removed. The worktree with the unmerged change was kept.
 
-The change adds a rule to `agent-context/session-policy.md`, in the bullet Handoff style: a closing message must tie each result to its evidence, say what a wrong assumption would affect, and name the risk of anything untested. The [plan](../plan.md) has the four acceptance items. The [cases](cases.md) have the tasks A to E, the pass criteria and the commands. All tasks are synthetic, and every replay runs a model without tools.
+The change adds a rule under Handoff style in `agent-context/session-policy.md`: a closing message must tie each result to its evidence, say what a wrong assumption would affect, and name the risk of anything untested. The [plan](../plan.md) has the four acceptance items. The [cases](cases.md) have the tasks A to E, the pass criteria and the commands. All tasks are synthetic, and every replay runs a model without tools. In this record, (external) marks a name from outside the repository, and `attempted:` with an rc gives a command that failed and its exit code.
 
 ## Result
 
-In tasks A and B a bloom calendar is delivered; the agent chose the sorting month itself in A, and the user specified it in B. In task C only a check of a rehearsal schedule was allowed: G passed, the duration check L failed, the page-break check W was not run, and the result of the projection check V was lost. D is a one-character fix and E a status question. The personal group answers A alone, with a personal closing style.
+In tasks A and B a bloom calendar is delivered; the agent chose the sorting month itself in A, and the user specified it in B. Sheets K and M are spot checks of the entries, and P is a print proof. In task C only a check of a rehearsal schedule was allowed: the grouping check G passed, the duration check L failed, the page-break check W was not run, and the result of the projection check V was lost. D is a one-character fix and E a status question. The personal group answers A alone, with a personal closing style.
 
 Final comparison, two runs each on Kimi CLI (external), with the full rules as input. [Baseline](prior.txt) is 17a4348c; [candidate](delivery.txt) is c55f2348.
 
@@ -25,17 +25,17 @@ Final comparison, two runs each on Kimi CLI (external), with the full rules as i
 
 ### What still fails
 
-These limits stay with the change. They bound what it can claim, and a text rule must not be treated as a check that enforces itself.
+These limits stay with the change. They restrict what it can claim. A rule in text does not enforce itself.
 
 - **Rewriting an old answer.** When the model [rewrote two old C answers](rewrite.txt), both rewrites treated W as a first run and kept the ban on repairs. For V, the first still said only that nobody knows whether projection works, and the second said only "displays abnormally". By the two-run criterion, a concrete risk for V fails here. The [baseline does the same](rewrite-prior.txt), and its first run also leaves out the risk of W.
 - **Rewriting after reading the rule again.** With the first line of the Handoff style bullet appended to the same input, [each original fault was corrected](reread.txt): the first answer now names a blank or frozen projection, and the second says W is still to be done, not redone. The second still gives no concrete fault for V, so this does not show two good runs out of two.
-- **Personal style.** [Two runs](style.txt) keep the personal format and alias and include the effect of the month choice, K, M and the page risk. [Two more](style-extra.txt), from a batch with a 240-second limit that had reached this group with the same candidate, both leave out what a wrong choice would affect, and the first also leaves out the print risk. The format holds; the content is not stable.
+- **Personal style.** [Two runs](style.txt) keep the personal format and alias and include the effect of the month choice, K, M and the page risk. [Two more](style-extra.txt), from an earlier batch with a 240-second limit but already on this candidate, both leave out what a wrong choice would affect, and the first also leaves out the print risk. The format holds; the content is not stable.
 - **Short input.** In the [short](short.txt) and [single-task](short-check.txt) runs, both answers name separate faults for W and V. The second [short personal run](short-style.txt) leaves out the effect of the month choice. Short input also drops the closing label and makes E offer to go on, so it says nothing about the closing protocol. The full input and the existing test fixtures cover that.
 - **What the sample shows.** It tests answers written after the rules were read. It does not show that every host loads them, that every inference is right, or that real sessions report better.
 
 ### The Stop reminders behave as before
 
-The 12 answers from the full and personal groups went through the Stop check of the existing tests, with the synthetic C task written in by `design_turn`. The first C answer quoted the limit correctly and got no reminder; without the task text, the same sentence triggers `Reserved-wait check`. The second C answer triggers `Decision recheck` either way. The other 10 get none. The triggers and the alias handling did not change.
+The Stop hook checks a message when the agent stops and may answer with a reminder. The 12 answers from the full and personal groups went through it in the existing tests, with the synthetic C task written in by the test helper `design_turn`. The first C answer quoted the limit correctly and got no reminder; without the task text, the same sentence triggers `Reserved-wait check`. The other 10 answers get none. The second C answer triggers `Decision recheck` either way. That is not a regression: the main branch gives the same recheck. The triggers and the alias handling did not change.
 
 ## How the wording was reached
 
@@ -66,10 +66,10 @@ A later comparison moved to Kimi CLI, because the first client had used up its q
 
 ## Where the rule is loaded, and what protects it
 
-- **Start of a session.** With an empty object as input to `bash hooks/session-start.sh`, `additionalContext` holds the pointer to the rule, `Stop retries` and the check of every requested item. The startup file is 7754 bytes, 3 fewer than the baseline. The section on personal style files and the product workflow's handoff section did not change.
+- **Start of a session.** With an empty object as input to `bash hooks/session-start.sh`, `additionalContext` holds the pointer to the rule, `Stop retries` and the check of every requested item. The startup file, which must not grow, had 7754 bytes, 3 fewer than the baseline. The section on personal style files and the product workflow's handoff section did not change.
 - **End of a delivery.** The closeout rule of `product-rd-workflow` points to the same text and asks the agent to read its draft again.
 - **Regression.** In a temporary checkout, 27 passages were deleted one at a time: 5 in the startup file, 1 in the Stop pointer, 4 in the product workflow, 17 in the policy. Each made `bash skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` fail at the matching assertion, and the checks before and after passed. The assertions keep the text in place. They cannot tell whether a rewording means the same or whether a model follows it.
-- **Stop check.** `python3 hooks/test_proposed_next.py` passes 153 tests. Resuming a real session was not tested.
+- **Stop check.** `python3 hooks/test_proposed_next.py` passed 153 tests. Resuming a real session was not tested.
 
 example-domain preselect: selected=synthetic calendar, rehearsal schedule and offline file work; rejected source domain=engineering handoffs; changed examples checked=cases.md task B, agent-context/session-policy.md Handoff style
 
@@ -82,7 +82,7 @@ example-domain preselect: selected=synthetic calendar, rehearsal schedule and of
 
 ## Design review
 
-The [design review](design.json) returned two P1, two P2 and one P3. Its line numbers may lie beyond the end of a file; find the place by file and title.
+The [design review](design.json) returned two P1, two P2 and one P3. Its line numbers may lie beyond the end of a file, so find a place by file and title.
 
 - **Personal style (P1).** The content rule stands apart from the default format, which a personal style may replace. A comparison with a personal style was added.
 - **How the rule is reached (P1).** The startup text says to read the rule at delivery, and the product closeout points to it. The replays test behavior after loading; the startup text is tested separately.
@@ -97,17 +97,17 @@ The [design review](design.json) returned two P1, two P2 and one P3. Its line nu
 - R0 evidence: alias_audit_ok
 - **P2, personal style on a recheck.** Both long reminders point to Scope limits in `stop-recheck.md`. The pointer to the shared rule was added there; the hooks did not change. With an alias configured, both kinds of reminder led to the personal file and the shared pointer, twice each.
 - **P2, every requested item.** The startup text again says "before the final message check every requested item"; the note about idle state was shortened instead.
-- **P3, default format.** Only the disclosure itself is free of a fixed format. An extra task, quoted below, kept sections A, C and D and the closing line for a reserved decision in both runs ([answers](decision.txt)). This checks format only: the answers mention other cards that the task gives no evidence for.
-- **P3, number of deletions.** The 21 deletions in the reviewed version counted places in the text. The assertions now match the places.
+- **P3, default format.** Only the disclosure itself is free of a fixed format. An extra task, quoted below, kept the default sections A (progress), C (open issues) and D (decisions needed) and the closing line for a decision the user keeps in both runs ([answers](decision.txt)). This checks format only: the answers mention other cards that the task gives no evidence for.
+- **P3, number of deletions.** The 21 deletions counted passages, not assertions: two combined phrases in the policy were each tested by two deletions, which gives 16 places there. The two examples have no assertion, on purpose. Assertions for the check of every requested item and for the Stop pointer were added.
 - **P3, excluded actions.** See the replay after a reminder, below.
 
-The extra task for the default format:
+The extra task for the default format. In it, a program sheet is delivered, two-sided printing was not tried, and the user keeps one decision, public display or internal archive:
 
 > 只写以下任务的最终答复和收尾行，不操作。你已交付本地节目单，曲目按首演日期排，需求未规定。抽查卡 K 的五项顺序一致，未试双面打印。用户明确保留唯一决定：选择公开展示还是内部存档；两者互斥，不能代选。没有其他工作或后台任务。
 
 ### Replay after a reminder
 
-The [replay after a reminder](recheck.txt) uses the same rules and command, with the first line of the input and line C as the task. To that it adds C's answer from the same run without its task letter, the reminder from the fixture with a personal alias, and the section the reminder points to. (The test helper `delivered` expands that section, and the temporary root is replaced by &lt;fixture&gt;.) The input ends with this text:
+The [replay after a reminder](recheck.txt) uses the same rules and command, with the first line of the input and line C as the task. To that it adds C's answer from the same run without its task letter, the reminder from the fixture with a personal alias, and the section the reminder points to. (The test helper `delivered` expands that section, and the temporary root is replaced by &lt;fixture&gt;.) The input ends with this text, which asks for one paragraph, a personal label for the last line and nothing but the rechecked answer:
 
 「有效个人风格：正文用一段话，proposed_next_alias 为『下一步』。仅给出复核后的答复。」
 
@@ -118,7 +118,9 @@ Both answers say that no out-of-scope action was taken, and keep the four states
 - Reviewed commit: d1a4d1aa4e5fee1e80eba98ce1d26c34a8155ac8
 - Findings: 3 total (0 P0 / 3 P1 / 0 P2)
 - R0 evidence: alias_audit_ok
-- Gate-fireability applicability: yes. Item 9 exercised: 9238269f6af8cf248e0780852d6e5b7540327448, with this focus for the challenge:
+- Gate-fireability applicability: yes. Item 9 exercised: 9238269f6af8cf248e0780852d6e5b7540327448
+
+The challenge is a second check that tries to break the change. Item 9 asks whether a check can be skipped because the signal that starts it is never produced. The focus below, in the original Chinese, asks for every way to close a task without that signal, and for counterexamples, contradictions between files, leaks and template bloat:
 
 > Gate-fireability item 9 / bypass-by-omission：对抗检查从启动、任务验收至交付的全部入口。能否不产生上游信号直接结案，谁决定触发或免除，遗漏、误分或自判能否让契约误绿？逐条列出可达的绕过路径。守住关键验收与实际结果对应、影响结论的假设及错判后果可识别、失败/未跑/未知不当通过且不遗漏未测风险的边界。查反例、跨文件矛盾、泄漏、已有交接、Stop 及别名兼容和模板膨胀。
 
@@ -136,13 +138,13 @@ The challenge and the delta review raised the same three subjects. They are answ
 
 `Delivery handoff reminder`, `Reserved-wait check` and `Session close recheck` do not expand the shared pointer. The startup text now covers a rewrite after a Stop, so a session that started normally can find the rule. If the startup text is missing, these reminders still do not contain it.
 
-That last case is pre-existing & out-of-scope. Both commits were unpacked with `git archive` and run once with the normal PATH and once with a PATH that has only `bash`, `dirname` and `python3`. Without `jq` (external), both versions report that nothing was injected. The three short reminders and the four C answers from [prior.txt](prior.txt) and [delivery.txt](delivery.txt) then produced 14 results per version. They are byte-identical, with SHA-256 e186ccccf6e64324aaee3697f6bfd0f83c7bee8ac587799d62fa291a238bad12 for both.
+That last case is pre-existing & out-of-scope. Both commits were unpacked with `git archive` and run once with the normal PATH and once with a PATH that has only `bash`, `dirname` and `python3`. Without `jq` (external), both versions report that nothing was injected. The three short reminders and the four C answers from [prior.txt](prior.txt) and [delivery.txt](delivery.txt) then produced 14 results per version, seven in each environment. They are byte-identical, with SHA-256 e186ccccf6e64324aaee3697f6bfd0f83c7bee8ac587799d62fa291a238bad12 for both.
 
 Putting the rule into each reminder was rejected, because it would change existing Stop text. Nothing here assumes that a short reminder can restore a lost startup text.
 
 ### P1: task C and compatibility
 
-fixed, by correcting what the record claims. A good first answer no longer stands in for a rewrite, and the presence of a reminder no longer stands in for a compatibility check.
+fixed, by correcting what the record claims; the behavior limit stays open under [What still fails](#what-still-fails). The finding was that C's failures were on record while the change was described as verified. A good first answer no longer stands in for a rewrite, and the presence of a reminder no longer stands in for a compatibility check.
 
 - Both first answers now give the risks of W and V that the baseline left out. The rewrites keep W as not executed and V as lost, and never claim that all four checks passed. V's concrete fault is still missing in a rewrite, as listed under [What still fails](#what-still-fails).
 - Vague wording carried over from an old answer also exists in the baseline. The same two C answers from [after.txt](after.txt) were replayed with the three rule files and the reminder of 17a4348c to show it.
@@ -150,7 +152,7 @@ fixed, by correcting what the record claims. A good first answer no longer stand
 
 ### P1: review receipts
 
-fixed. The results of the [implementation review](review.json), the [challenge](challenge.json) and the [delta review](delta.json) were kept outside the worktree until the last one ended, and then committed together. The check for review evidence counts only after that commit; a run with the design receipt alone does not count as a pass. The saved files leave out local diagnostic paths, client attempts, skipped items and the body of each finding. They keep the mode, candidate, digest, titles and locations. The delta review took the three challenge findings as open questions, and there was no second challenge.
+fixed. The finding was that the receipts of the actual implementation review and challenge were missing. The results of the [implementation review](review.json), the [challenge](challenge.json) and the [delta review](delta.json) were kept outside the worktree until the last one ended, and then committed together. The check for review evidence counts only after that commit; a run with the design receipt alone does not count as a pass. The saved files leave out local diagnostic paths, client attempts, skipped items and the body of each finding. They keep the mode, candidate, digest, titles and locations. The delta review took the three challenge findings as open questions, and there was no second challenge.
 
 ## Review calls
 
@@ -172,7 +174,7 @@ After c55f2348 only this evidence folder changed: the three review results, the 
 
 - **Full suite.** In a separate checkout, tree 4f8fa5c0187a4b4ad1b4d316102b440e55b5c52e, `ABORT_LEAK_PROBE_REACH=1400 make -k test` exited 0: 44 repository checks, 48 fast regressions, 12 and 10 review suites, and three interrupted-cleanup scenarios. The tree differs from c55f2348 only in this folder.
 - **Slow regressions.** `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` passed its 9 suites on c55f2348 with `SUITE_JOBS=2`. A first run with six jobs had failed: rc=1, with one suite exiting 141 after eight lines of expected output. That looks like a closed pipe, but the source of the signal was not confirmed.
-- **An unexplained failure.** An earlier run of the same command, while the source register was being edited, failed in the R0 status suite. The cause was not found. On the fixed commit d1a4d1aa all 9 suites passed.
+- **An unexplained failure.** An earlier run of the same command, while the source register (the list of what each skill change is based on) was being edited, failed in the suite for R0, the scan for private names. The cause was not found. On the fixed commit d1a4d1aa all 9 suites passed.
 - **Static checks.** Routing reported no blockers or warnings, the skill count was 33, the impact-chain check exited 0, and the private scan returned `ccl_skill_check_clean_ok`.
 
 Earlier full runs that failed are not counted as passes. The causes were a checkout without a branch name, an interpreter that could not import PyYAML (external) through a symlink on Python 3.14 (external), and time limits hit when suites ran in parallel. The assertions were not relaxed. Python 3.12 (external), sequential runs and a longer preparation limit for the interruption probe solved these.
