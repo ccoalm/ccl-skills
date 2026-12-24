@@ -14,21 +14,21 @@
 
 ## Why
 
-The main checkout (the working tree on main) is **a clean baseline and integration point, not a place to develop**. Do each iteration in its own worktree; for two iterations in parallel, use two worktrees. Neither touches the main checkout, so they cannot overwrite (clobber) each other. Worktrees are cheap, so a one-line change or working alone is no exception. The same goes for parallel work across several projects.
+The main checkout (the working tree on main) is **a clean baseline and integration point, not a place to develop**. Do each iteration in its own worktree; for two iterations in parallel, use two worktrees. Neither touches the main checkout, so they cannot overwrite (clobber) each other. Worktrees are cheap, so there is no exception for a one-line change or for working alone. The same holds when you work on several projects in parallel.
 
-The edit guard refuses such edits in every repository, with or without a `.worktree-only` marker, on hosts where a hook's refusal stops the edit. What it lets through, and why, is in the skill's section on refusals.
+The edit guard refuses edits in a main checkout in every repository, with or without a `.worktree-only` marker, on hosts where a hook's refusal stops the edit. What it lets through, and why, is in the skill's section on refusals.
 
-`git checkout` to another branch **moves the one shared working tree**. So if you check out a branch in the main checkout and carry on there, you are not isolated: when others work in parallel, you take their changes along with you. For real isolation, use a separate worktree.
+`git checkout` to another branch **moves the one shared working tree**. So checking out a branch in the main checkout does not isolate you: if others work there at the same time, their changes end up in your branch and yours in theirs. For real isolation, use a separate worktree.
 
-**Do not rely on "where I last ran cd".** With several worktrees, the shell's current directory can be silently reset to the main checkout **between two commands**, and the path of a removed worktree stops working. So:
+**Do not count on the directory you last changed to.** With several worktrees, the shell's current directory can be silently reset to the main checkout **between two commands**, and the path of a removed worktree stops working. So:
 
-- **For every git change, use `git -C "<absolute worktree path>" …`** (`add` / `commit` / `merge` / `branch` alike); do not rely on the current directory.
-- **Write files by absolute path**.
+- **Use `git -C "<absolute worktree path>" …` for every git command that changes something** (`add`, `commit`, `merge`, `branch` and so on).
+- **Use absolute paths when you write files.**
 - If a command really needs a working directory (running tests in the worktree, a build, a dev server), use **one** `cd <absolute path> && <command>`, so that the directory is set in the same call. Do not assume that it survives to the next command.
 
-If you run a bare `git commit` in the wrong place, this is what usually happens: the commit silently lands in the main checkout, on the **wrong branch**, and nobody notices until the merge.
+A bare `git commit` in the wrong place usually lands in the main checkout, on the **wrong branch**, without any message. Nobody notices until the merge.
 
-**The same path in two checkouts is two different files**: in a new worktree, even if you "remember" what a file looks like, read the actual file in this worktree before you change it. If you edit from your memory of another checkout, you work from old content and get the change wrong.
+**The same path in two checkouts is two different files.** In a new worktree, read the file there before you change it, even if you remember it from another checkout. What you remember may be out of date, and your edit would then be wrong.
 
 ## Across projects: which directory to work in
 
@@ -81,7 +81,7 @@ BRANCH=$(git symbolic-ref --quiet --short HEAD)
 | Integrate | Go through an MR | Changes reach `main` or the default branch only when the platform merges an MR/PR, whether or not the branch is protected |
 | Clean up | Remove the worktree, the local branch and the remote branch at once | Delete only after you confirm the integration and that nobody still uses the tree |
 
-The table lists the stages. The chart below shows the **three decisions** you must make on the way (isolated / updated before the merge / integrated before cleanup):
+The chart shows the **three decisions** along the way: are you isolated, are you up to date before the merge, and is the work integrated before you clean up?
 
 ```mermaid
 flowchart TD
@@ -104,9 +104,9 @@ After you branch off, the target branch usually moves on, and a long-lived branc
 
 Merging directly is risky for this reason: when a branch has **rewritten, regenerated or reformatted whole files** from an old snapshot (a formatter, regenerated code, a changed lockfile, a broad find/replace), the merge uses the branch's old content and **silently overwrites the part the target has just fixed**. **A squash is the most dangerous**: everything becomes one commit, and you cannot see the revert in the history afterwards.
 
-> Be exact about when this happens. Being behind does not always cause a revert, and neither do changes on both sides. It happens **only when the branch puts an old version back over the same part that the target has already fixed**. Do not overstate the risk or play it down.
+> Being behind does not always cause a revert, and neither do changes on both sides. It happens **only when the branch puts an old version back over a part that the target has already fixed**. Do not overstate this risk, and do not play it down.
 
-Do this before the merge, in order: `git fetch` → pin the target SHA → check whether you are behind → update: you can rebase a private branch; for a pushed branch with an MR, use merge or the platform's "update branch" (do not rebase and force-push by reflex) → after the merge, **read the full diff of the colliding files** (`--stat` does not show a revert inside a file). The complete commands are in the section on updating before merging into the target branch, in worktree-isolation's [landing checks before a push, an MR or a merge](../skills/worktree-isolation/references/pre-merge-landing-checks.md).
+Do this before the merge, in order: `git fetch` → pin the target SHA → check whether you are behind → update: you can rebase a private branch; for a pushed branch with an MR, use merge or the platform's "update branch" (do not rebase and force-push out of habit) → after the merge, **read the full diff of the colliding files** (`--stat` does not show a revert inside a file). The complete commands are in the section on updating before merging into the target branch, in worktree-isolation's [landing checks before a push, an MR or a merge](../skills/worktree-isolation/references/pre-merge-landing-checks.md).
 
 ## Cleanup: as soon as it is integrated (local + remote)
 
@@ -142,7 +142,7 @@ git worktree list && git branch # check that both are gone
 - If a branch stays in use, keep it, and do not set remove-source-branch for it when you create the MR: for example `dev` when you merge `dev` into `main`, or a release branch that still needs a tag or a patch.
 - If you are not sure, keep it and say why.
 
-How you delete the remote branch depends on the path. On the MR path, wait until **the user has explicitly ordered the merge** (under the merge protocol in [merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md)); the platform's remove-source-branch then deletes the branch along with the merge. Item 3 of that protocol has the recommended guarded command, and you add `--remove-source-branch` to it; this page gives no bare merge command to copy. Wanting to clean up is not an authorization to merge. On the local merge path, if you pushed the branch, use `git push origin --delete <branch>`.
+How you delete the remote branch depends on the path. On the MR path, wait until **the user has explicitly ordered the merge** (under the merge protocol in [merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md)); the platform's remove-source-branch then deletes the branch along with the merge. Item 3 of that protocol has the recommended guarded command, and you add `--remove-source-branch` to it; this page gives no bare merge command to copy. Wanting to clean up does not authorize you to merge. On the local merge path, if you pushed the branch, use `git push origin --delete <branch>`.
 
 **Safety limits**: delete only after you confirm the integration. Use `remove` (without `--force`) and `branch -d` (not `-D`). If git refuses, that is what protects undelivered work. Never delete the main checkout or the default branch blindly. To clear a backlog in bulk, use `<skills root>/worktree-isolation/scripts/worktree-sweep.sh <integration-ref>` (a dry run by default; it acts only with `--apply`). `<integration-ref>` is a development branch; the script refuses the default branch, which needs the platform's record of the merge. The script does not check whether a tree is in use. Check every tree in the dry-run list first; if one is in use or you cannot tell, do not run `--apply` on that batch.
 
