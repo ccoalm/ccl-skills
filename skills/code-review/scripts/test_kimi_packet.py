@@ -1349,7 +1349,7 @@ class ControllerAttempt(KimiCase):
                          ("quota", False, True), payload)
 
     def test_a14_a_read_only_session_directory_is_still_removed(self):
-        payload = self.assert_passes("readonly_session_dir")
+        self.assert_passes("readonly_session_dir")
         self.assertEqual(self.homes(), [])
 
     def test_a10_a_failed_closed_step_without_a_snapshot_is_never_a_typed_fallback(self):

@@ -1081,7 +1081,6 @@ def _matrix_has_canonical_header(path: str) -> bool:
         if not (line.startswith("|") and line.endswith("|")):
             continue
         cells = _split_md_row(line)
-        lower = [c.strip().lower() for c in cells]
         if _is_matrix_header(cells):
             return True
     return False
@@ -1115,21 +1114,6 @@ def _matrix_row_shape_error(path: str) -> str:
     return ""
 
 
-def parse_matrix_declared_layers(path: str) -> set[str]:
-    p = Path(path)
-    if not p.exists():
-        return set()
-    declared: set[str] = set()
-    for raw in p.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not (line.startswith("|") and line.endswith("|")):
-            continue
-        cells = _split_md_row(line)
-        if _is_matrix_header(cells):
-            declared.update(c.strip().lower() for c in cells if c.strip().lower() in _ALL_MATRIX_LAYERS)
-    return declared
-
-
 def validate_matrix(matrix_path: str, records: list[dict],
                     actual_layers: dict[str, list[str]] | None = None,
                     configured_layers: list[str] | None = None,
@@ -1148,7 +1132,6 @@ def validate_matrix(matrix_path: str, records: list[dict],
       }
     """
     matrix = parse_matrix_tcs(matrix_path)
-    declared_layers = parse_matrix_declared_layers(matrix_path)
     parse_error = ""
     if not Path(matrix_path).exists():
         parse_error = "matrix file not found"
@@ -2038,14 +2021,10 @@ def _residual_risk_section(agg: dict, untracked: list[dict] | None,
                           f"{c.get('失败', 0)} | {c.get('阻塞', 0)} | {c.get('未测试', 0)} |")
         risks.append("")
 
-    # 2. Untested P0s
-    p0_untested = agg.get("p0_total", 0) - agg.get("p0_pass", 0) - \
-                   sum(1 for r in (agg.get("p0_blocking") or []) if r.get("priority") == "P0")
-    # simpler: count P0s whose status is neither 通过 nor 阻塞/失败 (already in p0_blocking)
-    bs = agg.get("by_status", {})
+    # 2. P0s that have not passed
     if agg.get("p0_total", 0) and (agg.get("p0_pass", 0) < agg["p0_total"]):
         not_passing_p0 = agg["p0_total"] - agg.get("p0_pass", 0)
-        risks.append(f"### P0 未通过 / 未测试")
+        risks.append("### P0 未通过 / 未测试")
         risks.append("")
         risks.append(f"P0 共 {agg['p0_total']} 条，已通过 {agg.get('p0_pass', 0)} 条，"
                       f"**剩余 {not_passing_p0} 条未达通过状态**。详见上方 P0 明细。")

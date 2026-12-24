@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+# The parts listed in CONTROLLER_PARTS run in this module's globals and use these imports,
+# so a linter reports some of them as unused when they are not.
 import argparse
 import errno
 import hashlib

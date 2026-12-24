@@ -201,7 +201,7 @@ def lint(path):
 
         # [外] WCAG 1.3.1: the header must be a real header
         if all((not h) or h in PLACEHOLDER for h in header):
-            add('ERROR', 'WCAG-131-TABLE', f'the table header is empty: a header must be programmatically determinable, not hinted at visually', ln)
+            add('ERROR', 'WCAG-131-TABLE', 'the table header is empty: a header must be programmatically determinable, not hinted at visually', ln)
 
         # [工] too many columns
         if ncol > 8:

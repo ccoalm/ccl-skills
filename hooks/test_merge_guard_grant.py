@@ -407,10 +407,10 @@ class Commands(Session):
                 'gh pr merge --squash', 'gh pr merge 7 --squash', f'gh pr merge 7 --repo {REPO}',
                 'gh pr merge 7 --repo acme/app --squash', MERGE + ' --body x', MERGE + ' --squash',
                 f'cd /x && {MERGE}', MERGE + ' 2>&1 | tail', f'GH_HOST=evil.dev {MERGE}', f'GH_TOKEN=x {MERGE}',
-                f'gh pr merge feat/x --repo {REPO} --squash', f'gh pr merge 7 --repo "$R" --squash',
+                f'gh pr merge feat/x --repo {REPO} --squash', 'gh pr merge 7 --repo "$R" --squash',
                 'glab mr merge 7 --auto-merge=false --yes', GLAB.replace('https://', ''),
                 GLAB.replace(' --yes', ''), GLAB.replace(' --auto-merge=false', ''),
-                f'gh api -X PUT repos/acme/app/pulls/7/merge', MERGE + ' --match-head-commit abc'):
+                'gh api -X PUT repos/acme/app/pulls/7/merge', MERGE + ' --match-head-commit abc'):
             with self.subTest(command=command):
                 decision, text = self.run_command(command)
                 self.assertEqual(decision, 'deny', text)
@@ -438,7 +438,7 @@ class Commands(Session):
         for command in (
                 'ccl-merge-grant', 'ccl-merge-grant grant', 'ccl-merge-grant add',
                 f"ccl-merge-grant add --project {REPO} --mr 7",
-                f"ccl-merge-grant add --project acme/app --mr 7 --quote 合并",
+                "ccl-merge-grant add --project acme/app --mr 7 --quote 合并",
                 f"ccl-merge-grant add --project {REPO} --mr 7,8 --quote 合并",
                 f"ccl-merge-grant add --project {REPO} --mr 7 --all --quote 合并",
                 f"ccl-merge-grant add --project {REPO} --target-branch 'release/*' --quote 合并",
@@ -446,7 +446,7 @@ class Commands(Session):
                 f"ccl-merge-grant add --project {REPO} --mr 7 --quote '合并",
                 f"ccl-merge-grant add --project {REPO} --mr 7 --quote 合并 && {MERGE}",
                 f"ccl-merge-grant add --project {REPO} --mr 7 --quote 合并; rm -rf x",
-                f"ccl-merge-grant list\nls"):
+                "ccl-merge-grant list\nls"):
             with self.subTest(command=command):
                 decision, text = self.run_command(command)
                 self.assertEqual((decision, text.split(':')[0]), ('deny', 'Not registered'))

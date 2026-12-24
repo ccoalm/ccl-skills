@@ -649,7 +649,6 @@ def lint(path, contract_hint=None):
     rects = rects_of(root, css)
     # When the figure has paint that cannot be resolved, such as a transform, no criterion that depends on geometry can be trusted,
     # so this must be computed before the first geometric criterion.
-    stats_tokens_for_cvd = sorted(all_paint_colors(root, css) | referenced_defs_colors(root, css))
     paint_gaps = unresolvable_paint(root, css)
     # Any unresolvable paint makes the geometry and background criteria untrustworthy, not only transform:
     # gradients, circle/polygon backgrounds and rgb()/CSS variables also turn "assume white" into a false failure or a false pass.
