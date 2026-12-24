@@ -128,13 +128,13 @@ fail there. Set it for the test command and for `gen_report.py`.
    pytest_plugins = ["tc"]
    ```
 
-   If `conftest.py` already sets `pytest_plugins`, add `"tc"` to its list. Do not use `-p tc` in
-   `addopts` instead: before version 8.4, pytest loads such a plugin before it reads `pythonpath`,
-   and stops with `Error importing plugin "tc"`.
-
-   Start pytest in this folder or below it, for example with `cd api && pytest`. In a folder above,
-   plain `pytest` stops with an error, because only the top `conftest.py` may set `pytest_plugins`,
-   and `pytest api` writes the links into that folder, where the report of the unit does not look.
+   - If `conftest.py` already sets `pytest_plugins`, add `"tc"` to its list.
+   - Do not use `-p tc` in `addopts` instead. Before version 8.4, pytest loads such a plugin before
+     it reads `pythonpath`, and stops with `Error importing plugin "tc"`.
+   - Start pytest in this folder or below it, for example with `cd api && pytest`. In a folder above,
+     plain `pytest` stops with an error, because only the top `conftest.py` may set
+     `pytest_plugins`. `pytest api` runs there, but writes the links into the folder above, where the
+     report of the unit does not look.
 
 3. Use the `@pytest.mark.tc(...)` marker:
 
