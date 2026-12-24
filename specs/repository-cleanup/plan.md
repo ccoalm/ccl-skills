@@ -8,8 +8,8 @@ Someone who opens a file in this repository finds code that is all in use, comme
 
 | Pull request | Content | Status |
 | --- | --- | --- |
-| 1. Code | Unused code, a test that never ran, Chinese comments | In review |
-| 2. Documents, records and evaluation data | Remove what nothing uses, rewrite in plain English what people still read | Not started |
+| 1. Code | Unused code, a test that never ran, Chinese comments | Merged as [#390](https://github.com/ccoalm/ccl-skills/pull/390) |
+| 2. Documents, records and evaluation data | Remove what nothing uses, rewrite in plain English what people still read | Done in several pull requests, except for one plan that waits for [#387](https://github.com/ccoalm/ccl-skills/pull/387): [what was removed](old-records.md), [what was rewritten](rewritten-records.md) |
 
 ## Rules
 
