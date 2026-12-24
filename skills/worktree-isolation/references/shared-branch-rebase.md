@@ -1,25 +1,21 @@
-# 已共享分支的安全 rebase
+# Rebasing a shared branch safely
 
-动作、停止条件和推送命令以 `worktree-isolation/SKILL.md`「把落后分支更新到最新目标」的共享分支条目为准；默认 merge / 平台 update 及方向报告以 `merge-and-teardown.md`「收尾」节的「合并方向必须可读」为准。本页只解释这些硬规则为何不可放松。
+The actions, stop conditions and push command are in `worktree-isolation/SKILL.md`, in the shared-branch item under "To bring a branch up to the latest target". Merging or the platform's update stays the default, and to report the direction, follow "The merge direction must be readable" in the cleanup section of `merge-and-teardown.md`. This page explains why those hard rules cannot be relaxed.
 
-## 为什么只信本分支的这次 fetch
+## Why you rely on this single fetch of the branch
 
-目标必须先按入口上文刷新。随后只 fetch 本分支一次并立即保存 `FETCH_HEAD`；单分支 fetch 在 refspec 不匹配时可能不更新 remote-tracking ref，因此它不能替代入口保存的字面 OID。之后可 fetch 其它 ref，但必须继续使用已保存的 `remote_oid`；再次 fetch 本分支并换钉值，会把观察后的并发推进错当成新基线。
+Refresh the target first, as the entry page says. Then fetch this branch once and save `FETCH_HEAD` immediately. A single-branch fetch may leave the remote-tracking ref unchanged when the refspec does not match, so that ref cannot stand in for the literal OID you saved. You may fetch other refs afterwards, but keep using the saved `remote_oid`: fetching this branch again and replacing the value would turn a concurrent push made after you looked into your new baseline.
 
-## 为什么 lease 必须显式绑定
+## Why the lease must name the OID
 
-远端在观察后发生变化时，显式 OID lease 会拒绝推送。裸 `--force-with-lease` 使用本地 tracking ref；后台 fetch、IDE 自动 fetch 或同仓其它命令都可能推进它，使租约从“与我审阅的 OID 比较”退化为“与远端现状比较”，从而覆盖别人刚推的提交。
+If the remote changes after you looked, a lease with an explicit OID refuses the push. A bare `--force-with-lease` uses the local tracking ref, which a background fetch, an IDE's auto-fetch or any other command in the repository can move. The lease then compares the remote with its current state instead of with the OID you reviewed, and overwrites a commit someone has just pushed.
 
-## 为什么重写后证据全部失效
+## Why a rewrite invalidates all the evidence
 
-重写会改变 commit hash 和行内评论锚点；旧评审线程、approval、mergeable 与 CI 状态不再证明当前提交。工具若把重写和发布合成一步，无法在两者之间验证，只能在返回后逐层重验，并在全部通过前保持 PR 不合并。
+A rewrite changes commit hashes and the anchors of inline comments. The old review threads, approvals, mergeable state and CI results no longer say anything about the current commits. When a tool rewrites and publishes in one step, you cannot verify anything in between. Check every layer after it returns, and keep the PR unmerged until all of them pass.
 
-## 为什么入口只留判据、理由放这里
+## Why the entry page has the test and this page has the reasons
 
-私有 / 未推送分支允许 rebase 的理由是历史更干净：没有别人基于它工作，重写不会让谁的本地副本对不上。
-这是理由不是判据——判据只有「分支是否已共享」一条，入口留判据即可。
+Rebasing a private or unpushed branch is allowed because it keeps the history clean: nobody has built on it, so a rewrite leaves nobody's local copy out of step. That is the reason, not the test. The only test is whether the branch is shared, so the entry page needs nothing more.
 
-入口里 `git rev-list --left-right --count <branch>...$remote_oid` 的 `右侧（远端独有）` 这个限定词不能省。
-左右两列谁是本地独有、谁是远端独有，命令本身不自证；读者一旦猜反，停止条件整个倒过来——
-本该「远端有而本地没有 → 并入、禁 rebase」，会被读成「本地有而远端没有 → 可以 rebase」，
-正好在存在远端独有提交时执行重写，把别人的提交盖掉，而这正是这条规则要防的事。
+The words "commits only the remote has" for the right-hand count of `git rev-list --left-right --count <branch>...$remote_oid` must stay on the entry page. The command does not say which column is which side. A reader who guesses wrong reverses the stop condition: "the remote has commits we lack, so merge and do not rebase" becomes "we have commits the remote lacks, so a rebase is fine". The rewrite then runs exactly when the remote has commits of its own and overwrites someone else's work, which is what the rule exists to prevent.

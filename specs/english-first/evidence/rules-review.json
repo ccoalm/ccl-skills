@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Restore prohibition on relaxing controller-specified required_skills",
+      "file": "agent-context/subagent-start.md",
+      "line": 7,
+      "body": "The base Chinese rule stated that this fallback prompt neither overrides nor relaxes (`不覆盖、不放宽`) the controller's `required_skills` owner set, whereas the English rewrite changes `不放宽` to `nor widens` (which forbids adding skills—already forbidden at line 10's \"do not extend the list yourself\"—instead of forbidding dropping them). When a subagent is dispatched with `required_skills: [go-microservice-dev, testing-strategy]` on a review or retrieval-adjacent subtask, it can now cite the fallback's \"smallest set\" or exemption wording to drop one of the controller's required skills without contradicting line 7."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore deliverable-routing order and plan scope in always-on security four questions",
+      "file": "agent-context/session-start.md",
+      "line": 23,
+      "body": "The base Chinese always-on rule applied to a design or plan (`设计/方案`), required answering each question after deliverable routing and before producing design output (`交付路由后、设计产出前自行逐条作答，不停下提问`), and required writing the negative case into the plan (`进方案`). The rewrite narrows the trigger to `a design`, drops \"after deliverable routing\", drops \"each one\", and omits putting the negative case into the plan (`Add a negative case`); because `session-start.md` is the only always-on file loaded at startup while `security-four-questions.md` is read on demand, an agent in a fresh session can answer the questions before routing to the deliverable owner or treat a non-design plan touching billing or deletion (such as a scope or rollout plan) as outside the rule and omit the negative case from the plan."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid splitting canonical trigger tokens on internal \"or\" in bootstrap sync check",
+      "file": "skills/skill-extraction-workflow/scripts/check-sync-pointers.sh",
+      "line": 326,
+      "body": "The canonical trigger list in `skills/requirement-doc-writer/references/security-four-questions.md` registers `tenant or user isolation`, and line 305 parses the canonical side by splitting only on `,` so that token stays intact, whereas line 326 parses `agent-context/session-start.md` with `/,? or |, /`. If the always-on line uses the canonical token `tenant or user isolation` directly and removes the `alias: tenant/user isolation=tenant or user isolation` entry, the check splits `\"tenant or user isolation\"` into `[\"tenant\", \"user isolation\"]` and rejects the exact canonical token as both escaping and missing; for the same reason, the sole-attestation check at line 347 (`tokens.include?(right)`) can never match `right = \"tenant or user isolation\"`, and `test_check_sync_pointers.sh` does not test a canonical trigger token containing ` or ` without an alias."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "b8eb6a8c5e34d042631b4e85f615da12eff05a0e",
+  "head": "b9e27d2a6f389201be3e7b79b57c0d21035579eb",
+  "candidate_digest": "fdf2d714abe07288b7256214f499c18182f2118360edd63bbeaa7f4324dce844",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "420a0eeb780b3a0ae90cca37d43081beb958793ff7cf2de502b3f6c932436db9",
+  "elapsed_seconds": 677.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 677.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T02:27:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T022727Z-review-3929259.txt"
+}

@@ -1,75 +1,77 @@
-# 推送 / 建 MR / 合并前的落地检查
+# Checks before a push, an MR/PR or a merge
 
-worktree-isolation 的按触发点拆分页：push、建或更新 MR、合并**之前**读本页。入口 `SKILL.md`「推送、合并与收尾」节保留本页两节的承重义务清单；文中「下面/下文的收尾」「收尾节」指同目录 `merge-and-teardown.md` 的「收尾」节。
+Read this page **before** you push, create or update an MR/PR, or merge. The entry page (`SKILL.md`, "Push, merge and cleanup") lists the obligations of both sections. "The cleanup section" here means the one in `merge-and-teardown.md` in this directory.
 
-## 合并/落地前：确认"要落地的对象"已含全部预期改动（别落下 worktree 未提交 / tip 未推送的改动）
+## Before landing: make sure it contains every intended change
 
-**要落地的对象**（push 的 remote 分支 / MR 的 remote head / 被合并的 tip）必须已含**所有本次要落地的改动**。两个常见静默漏项，尤其分支 checkout 在**独立 worktree**、不在当前检出里时：
+**What you land** (the remote branch of a push, the remote head of an MR/PR, the tip being merged) must contain **every change meant for this delivery**. Two things get left out without any warning, especially when the branch is checked out in **a separate worktree** and not in the current checkout:
 
-- **worktree 里未提交的改动**：push/合并落地的是 commit 过的 tip，不含那个 worktree 工作区/暂存区里未提交的改动。
-- **本地 tip 未推送**：本地 HEAD 领先 `origin/<branch>`，remote/MR head 还是旧的——合并那个 MR 会漏掉已 commit 但没 push 的改动。
+- **Uncommitted changes in the worktree.** A push or merge lands the committed tip. It does not include anything uncommitted in that worktree's working tree or index.
+- **An unpushed local tip.** When the local HEAD is ahead of `origin/<branch>`, the remote or MR/PR head is still the old one, and merging it leaves out changes that are committed but not pushed.
 
-漏了本该进的改动 = 落成**残缺版本**（本会话踩过：MR 已落地，worktree 里未提交的改动没进那次 MR，事后清理才发现）。这跟下面"落后"是**两条独立轴**（那条是分支落后于**目标**、旧快照盖回目标修复），也不同于"收尾清理前验干净"（那是集成**之后**，太晚，漏的已落地）。
+Leaving out an intended change lands an **incomplete version**. It has happened: an MR landed without the uncommitted changes in its worktree, and only the later cleanup revealed it. This is **a separate axis** from the branch being behind, covered below, where the branch is behind its **target** and an old snapshot overwrites the target's fixes. It also differs from "check that the tree is clean before cleanup", which comes **after** the integration, too late to help.
 
-push / 建 MR / 合并**之前**自证落地对象完整。下面是**给 agent 读输出用的诊断命令、不是自动闸**——真正要保证的是"**这次实际要合的 ref（MR head SHA / 你 push 的目标）= 你预期的 tip**"，别只信 `@{u}`（它只是本地配置的上游代理，可能不是这次的落地对象）：
+Prove completeness **before** you push, create the MR/PR or merge. The commands below are **diagnostics whose output you read, not an automatic gate**. What you have to establish is that **the ref that will really be merged (the MR/PR head SHA, or the target of your push) is the tip you expect**. Do not trust `@{u}` alone: it is only the locally configured upstream and may not be what lands this time.
 
 ```bash
-git worktree list                                                    # 分支 checkout 在哪个 worktree？
-# A) 分支在某 worktree 里（wt=该路径）：查未提交 + 未推送两轴
-git -C "$wt" status --porcelain=v1 -b                                # 非空=有未提交改动；-b 行给 ahead/behind
-git -C "$wt" rev-parse --verify @{u} >/dev/null 2>&1 || echo "无上游 → 先 push/set-upstream 再谈落地"  # 无上游时下一条会静默空跑，先兜底
-git -C "$wt" rev-list --left-right --count @{u}...HEAD 2>/dev/null    # 右侧>0 = 本地领先上游、tip 没全推
-# B) 分支没挂在任何 worktree：没有工作区=无"未提交"轴，但仍要查未推送；上游缺失要 fail-closed
-git rev-parse --verify <branch>@{u} >/dev/null 2>&1 || echo "无上游 → 先 push/set-upstream 再谈落地"
-git rev-list --left-right --count <branch>@{u}...<branch> 2>/dev/null # 右侧>0 = 本地领先、没全推
-# 权威判据（比 @{u} 更硬）：取"这次实际要合的 ref"（MR head / 你 push 的 remote 分支）的 head，跟你的预期 tip 比 SHA
-git fetch -q origin <landing-ref> && [ "$(git rev-parse FETCH_HEAD)" = "<你的预期 tip 的 SHA>" ] || echo "落地对象 ≠ 预期 tip：先补齐再合"
+git worktree list                                                    # which worktree has the branch checked out?
+# A) the branch is in a worktree (wt=its path): check both uncommitted and unpushed
+git -C "$wt" status --porcelain=v1 -b                                # not empty = uncommitted changes; the -b line shows ahead/behind
+git -C "$wt" rev-parse --verify @{u} >/dev/null 2>&1 || echo "no upstream: push or set-upstream before landing"  # without one the next command prints nothing
+git -C "$wt" rev-list --left-right --count @{u}...HEAD 2>/dev/null    # right > 0 = local is ahead, tip not fully pushed
+# B) the branch is in no worktree: nothing can be uncommitted, but still check for unpushed commits; a missing upstream fails closed
+git rev-parse --verify <branch>@{u} >/dev/null 2>&1 || echo "no upstream: push or set-upstream before landing"
+git rev-list --left-right --count <branch>@{u}...<branch> 2>/dev/null # right > 0 = local is ahead, not fully pushed
+# The authoritative test (stronger than @{u}): compare the head of the ref that will really be merged (MR/PR head, or the remote branch you push) with your expected tip
+git fetch -q origin <landing-ref> && [ "$(git rev-parse FETCH_HEAD)" = "<SHA of your expected tip>" ] || echo "the ref to be merged is not at the expected tip: push the missing commits before merging"
 ```
 
-（`status` 只是脏树闸：子模块 WIP、被 ignore 的生成物它不显示；落地对象里若含生成物，另按预期产物清单 / 重跑生成校验确认。）
+(`status` only catches a dirty tree. It shows neither work in progress in submodules nor ignored generated files. If generated files are part of what lands, check them against the expected list or rerun the generation check.)
 
-处置：
+What to do:
 
-- **未提交、且属于这次落地** → 先 commit 再 push/合并；但只 `git add` **明确属于本次落地的路径**（先看 status/diff 名单），别 `-A` 一把梭把别人的 WIP / secret 顺带 commit。
-- **本地领先上游** → **必须先 push** 到这次实际落地的 ref，让 MR head 等于你的预期 tip（平台 update-branch 只把目标并进分支、**不会**带上你未推送的本地 commit，别拿它替代 push）。
-- **无关的独立 WIP** → 留着不动，这次落地对**它自己的目标范围**仍完整（无关 WIP 不算残缺）。
-- **归属不清** → 按 product-rd 并发隔离规则留 pending，别替它 commit，也别默认算进这次落地。
+- **Uncommitted and part of this delivery** → commit, then push or merge. `git add` only **the paths that clearly belong to it**, after looking at the status and diff; never sweep up someone else's work in progress or a secret with `-A`.
+- **Local ahead of the upstream** → **push first**, to the ref that will really land, so that the MR/PR head equals your expected tip. The platform's update-branch only merges the target into the branch. It does **not** include your unpushed local commits and does not replace a push.
+- **Unrelated work in progress** → leave it alone. This delivery is still complete for **its own scope**.
+- **Unclear whose it is** → keep it pending under product-rd's concurrent-session isolation rule. Do not commit it for its owner, and do not assume that it belongs to this delivery.
 
-## 合并回目标分支前：落后就先更新到目标分支（防 stale 分支静默回退目标已修复的内容）
+## Before merging back: update a branch that is behind, so that it cannot undo fixes on the target
 
-并行/长活的 worktree 分支从某个旧基线分出去后，目标分支（main 等）往往又前进了（别的迭代合进来了）。这时直接合并这个**落后**的分支有个静默 data-loss 坑。注意 git 的实际行为：3-way 合并（含 `git merge --squash`）以 merge-base/目标/分支三方内容做合并——分支没碰过的文件保留目标版本；两侧改了**不同区域**的同一文件能各自合上；只有当分支的 diff **覆盖/改回了目标分支刚修复的那一块内容**（典型是分支**整文件重写/重新生成/格式化**了一个旧快照版本：跑了 formatter、重生成 codegen、改了 lockfile、一次大范围 find/replace），合并才会用分支的旧内容**把目标那次修复悄悄盖掉**。**squash 最危险**不是因为它机制不同，而是它把整个分支压成一个 commit、ancestry 与可审性最弱——这种回退不以独立 commit 出现，事后翻历史几乎看不出来。（别误判成两个极端：既不是"分支没碰过的文件也会被回退"，也不是"两侧都改过就一定回退"；坑只在**同一块内容被分支的旧版本覆盖**时。）
+While a parallel or long-lived worktree branch works from an old baseline, the target (main, for example) usually moves on as other iterations land. Merging the **outdated** branch directly can lose data silently. Know what git actually does: a three-way merge, `git merge --squash` included, works from the content of the merge base, the target and the branch. Files the branch never touched keep the target's version, and changes to **different regions** of the same file merge cleanly. The merge **silently overwrites the target's fix** with old content only when the branch's diff **overwrites or reverts the very block the target just fixed**. Typically the branch **rewrote, regenerated or reformatted a whole file** from an old snapshot: it ran a formatter, regenerated code, changed a lockfile or did a large find and replace.
 
-合并前（尤其 squash 前）按这个序走：
+**Squash is the most dangerous**, not because it works differently, but because it compresses the whole branch into one commit which loses the ancestry and is the hardest to audit. The regression has no commit of its own and is almost invisible in the history later. (Avoid both extremes: files the branch never touched are not reverted, and a file both sides changed is not necessarily reverted either. The risk exists only when **the branch's old version overwrites that same block**.)
+
+Before a merge, and above all before a squash, run:
 
 ```bash
 git fetch origin
-TARGET=$(git rev-parse origin/<target>)            # 钉住这次要合的目标 SHA（origin 可能再动，后面都对着它验）
-BRANCH_OLD=$(git rev-parse <branch>)               # 钉住"更新前"的分支 tip
-OLD_BASE=$(git merge-base "$TARGET" "$BRANCH_OLD")  # 旧分叉点——必须现在算：更新分支后 merge-base 会变成 TARGET，碰撞集就空了
-if git merge-base --is-ancestor "$TARGET" "$BRANCH_OLD"; then echo "分支已含该目标，无需更新"
-elif [ $? -eq 1 ]; then echo "分支落后，需先更新到 $TARGET"
-else echo "merge-base 出错（非 0/1），先排查别当落后处理"; fi
+TARGET=$(git rev-parse origin/<target>)            # pin the target SHA for this merge (origin may move; check everything against this)
+BRANCH_OLD=$(git rev-parse <branch>)               # pin the branch tip before the update
+OLD_BASE=$(git merge-base "$TARGET" "$BRANCH_OLD")  # the old fork point; compute it now, because after the update the merge base becomes TARGET and the collision set is empty
+if git merge-base --is-ancestor "$TARGET" "$BRANCH_OLD"; then echo "the branch already contains this target; no update needed"
+elif [ $? -eq 1 ]; then echo "the branch is behind; update it to $TARGET first"
+else echo "merge-base failed (neither 0 nor 1); find out why before treating the branch as behind"; fi
 ```
 
-把落后分支更新到最新目标：先按入口 `SKILL.md`「推送、合并与收尾」节里的「已共享分支」分流硬规则执行（私有分支可 rebase，已推送/挂 MR 的分支默认并入目标或平台 update；台账 firing-path 锚点钉在入口），再回到下面的冲突解析与合并后验证。
+To bring the branch up to the latest target, first follow the hard rule for shared branches in the entry page's "Push, merge and cleanup" section: a private branch may be rebased, while a branch that is pushed or has an MR/PR takes the target in by merge or by the platform's update by default. Then come back here to resolve conflicts and verify the merge.
 
-**冲突解析就是回退的高发点**（rebase/merge 只是把碰撞提前暴露，不是修复本身）：冲突里**别直接取分支那侧的旧快照**。对生成物 / lockfile / 格式化产物，**从更新后的目标重新生成**，不要照搬分支版本，也不要 `-X ours/theirs` 一把带过——那等于亲手把目标的修复盖掉，而且事后 `--stat` 看不出来。
+**Conflict resolution is where these regressions often happen.** Rebasing or merging only brings the collision to light; it does not fix it. In a conflict, **do not simply take the branch's old snapshot**. For generated files, lockfiles and formatted output, **regenerate from the updated target**. Do not copy the branch's version, and do not settle everything with `-X ours/theirs`: that way you overwrite the target's fix yourself, and `--stat` will not show it afterwards.
 
-合并后**必须验证**，别假设干净——分两层，`--stat` 不够：
+After the merge you **must verify** the result; do not assume that it is clean. `--stat` is not enough, so check at two levels:
 
 ```bash
-# 碰撞集：分支碰过、且目标自旧分叉点 OLD_BASE 后也改过的文件（最危险的那批）。用上面"更新前"钉住的 OLD_BASE/BRANCH_OLD，别用更新后的 merge-base
+# Collision set: files the branch touched that the target has also changed since the old fork point OLD_BASE (the most dangerous ones). Use the OLD_BASE/BRANCH_OLD pinned before the update, not the merge base after it
 comm -12 <(git diff --name-only "$OLD_BASE" "$BRANCH_OLD" | sort) <(git diff --name-only "$OLD_BASE" "$TARGET" | sort)
-# 设 AFTER = 合并后的目标 tip（集成完的 main）
-# 1) 文件层：相对目标只新增了本分支预期改的文件，无意外删除/新增
-git diff "$TARGET" <AFTER> --stat                  # squash 后亦可 git diff HEAD~1..HEAD
-# 2) 内容层（关键，--stat 看不出文件内回退）：看"集成相对目标"改了啥，确认没把目标修复的行改回 OLD_BASE 旧值
-git diff "$TARGET" <AFTER> -- <碰撞集文件>           # 出现目标已修复内容被改回旧值 = stale 回退红旗
-git diff "$OLD_BASE" "$TARGET" -- <碰撞集文件>       # 对照：目标侧本应保留的修复（确认这些 hunk 仍体现在 AFTER 里）
+# AFTER = the target's tip after the merge (main once integrated)
+# 1) Files: relative to the target, only the files this branch meant to change; nothing deleted or added by accident
+git diff "$TARGET" <AFTER> --stat                  # after a squash, git diff HEAD~1..HEAD also works
+# 2) Content (the key check; --stat cannot show a regression inside a file): what the integration changed relative to the target, and that no line the target fixed went back to its OLD_BASE value
+git diff "$TARGET" <AFTER> -- <collision files>     # a fixed line back at its old value = a regression caused by the stale branch
+git diff "$OLD_BASE" "$TARGET" -- <collision files> # for comparison: the fixes the target should keep (confirm these hunks are still in AFTER)
 ```
 
-**更新后跑哪些测试也由碰撞集决定**：只跑碰撞集文件、解过的冲突、本分支调用而目标改过的接口对应的检查；目标改了依赖、lockfile、工具链或构建配置时，再加构建和本分支自己的测试；目标只带来文档时只跑静态检查，加上契约要求每次改动都跑的 lane。契约要求每次改动或 push 前本地跑的 lane，在更新后的候选上跑一次，不在更新前后各跑一遍（[testing-strategy Local Evidence Selection](../../testing-strategy/references/ci-fixtures-and-flake-control.md#local-evidence-selection)）。
+**The collision set also decides which tests to run after the update.** Run only the checks for the files in the collision set, the conflicts you resolved, and interfaces that this branch calls and the target changed. If the target changed dependencies, a lockfile, the toolchain or the build configuration, add the build and this branch's own tests. If the target brought in only documents, the static checks are enough. Whatever the target changed, also run the lanes the contract requires for every change. A lane that the contract requires locally for every change or before every push runs once, on the updated candidate, not once before and once after the update ([testing-strategy Local Evidence Selection](../../testing-strategy/references/ci-fixtures-and-flake-control.md#local-evidence-selection)).
 
-`--stat` 只答“哪些文件、改了多少”，答不了“目标的新 hunk 是否幸存”——**文件内的回退** stat 看不出来，必须看碰撞集的全内容 diff。出现意外删除 / 目标修复被改回旧样 = stale 回退红旗，停下排查别推。本会话即按此做：每次 ff-merge 前先 `git diff <base>..origin/main -- <我改的文件>` 确认无碰撞、再 rebase、落后零碰撞才 ff。
+`--stat` answers only which files changed and by how much, not whether the target's new hunks survived. A **regression inside a file** is invisible there, so read the full diff of the collision set. An unexpected deletion, or a line the target had fixed that is back in its old form, is a regression caused by the stale branch: stop and investigate before you push. On a private branch, for example: before every fast-forward merge, run `git diff <base>..origin/main -- <files I changed>` to confirm that nothing collides, rebase, and fast-forward only when the branch is no longer behind and nothing collides. A shared branch follows the entry page's rule instead.
 
-（边界：这条管“合并前把分支更新到最新 + 合并后验证内容”；下面“收尾”管“已集成就清理”，两者是**独立的闸**——本节验证通过 ≠ 收尾的“已集成”判据成立，清理仍要单独按 ancestor/MR-merged 证明，squash 仍测不到祖先、仍保守保留。）
+(This section covers updating the branch before the merge and verifying the content afterwards; the cleanup section covers cleaning up once integrated. They are **separate gates**. Passing this one does not prove that the branch is integrated in the sense of the cleanup section: that still needs ancestry or a merged MR/PR, and a squash merge still leaves no ancestry, so the branch is kept.)

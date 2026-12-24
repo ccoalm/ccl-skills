@@ -18,7 +18,7 @@ Record the first-pass findings, residual risk and gate status. A triage stop rea
 - Use the applicable skills to run local checks and obtain independent reviews yourself. Once they pass on the current candidate, continue authorized feature-branch pushes, PR creation and CI follow-up without waiting for a signature. A general local review condition does not require specialist approval. Continue unrelated work even when one step is held.
 - Keep merge, release and exposure decisions separate. If a push itself deploys or exposes data, apply those gates before pushing. Stop Rules still apply. Shipping with a pending gate requires a separate recorded risk-owner decision where an exception is allowed. It leaves the status **pending-dedicated-review**. Neither triage nor a recipe can grant that exception or waive required approvals.
 
-When the requester is the only accountable person (`agent-context/session-policy.md`「请求者即唯一负责人」), the requester owns the launch risk decision. Do not invent a security owner or team. Name the held action and finish all other authorized work, including local reversible steps.
+- When the requester is the only accountable person (`agent-context/session-policy.md` "The requester is the only accountable person"), the requester owns the launch risk decision. Do not invent a security owner or team. Name the held action and finish all other authorized work, including local reversible steps.
 
 ## Method ownership
 

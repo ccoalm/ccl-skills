@@ -3,81 +3,108 @@ name: worktree-isolation
 description: "Give every change its own git worktree, never edit main. Triggers: git worktree, 改代码前先建 worktree, 并行做两个版本, 改共享仓库, 被隔离闸拒绝, 合并后清理 worktree 和分支."
 ---
 
-# Worktree Isolation（编辑隔离）
+# Worktree Isolation
 
-A request to start over (推倒重来, redo from scratch) goes to `product-rd-workflow` first; it comes back here for the worktree.
+A request to start over (redo from scratch, 推倒重来) goes to `product-rd-workflow` first; it comes back here for the worktree.
 
-## 核心心法
+## The idea
 
-主检出（main 那个工作树）是**干净的基线/集成点，不是开发现场**。每个迭代/任务在**自己的 worktree** 里做。并行的两个迭代 = 两个 worktree，互不碰主检出 → 天生不会 clobber。
+The main checkout is a **clean baseline and integration point. Nobody develops there.** Each iteration or task gets **its own worktree**, so two parallel iterations never touch the main checkout or overwrite each other.
 
-**「天生不会 clobber」只覆盖 git 工作树 / 索引 / 分支——不覆盖仓外的共享运行时状态。** 独立 worktree 让并行 lane 互不碰彼此的 tracked 文件和 index，但不隔离仓外共享面,大致三类:①**共享服务/端口**——同一本机的测试库 / 消息队列 / 缓存服务、监听端口（如 `:3000`）、docker compose 工程名与卷；②**共享文件状态**——共享的 `.env`、跨 worktree 共享的可变 `node_modules` / `.venv` / build 输出 / 生成物目录、固定 `/tmp` 路径；③**主机全局配置与凭据**——`$HOME` 下的工具配置与 auth profile、`KUBECONFIG` / gcloud·kubectl 当前 context / cloud·registry 凭据、`~/.npmrc`、浏览器/设备 profile（切错 context 会让另一条 lane 的 migration/deploy/install 打到错误目标——是**权限/目标**级 clobber，不止数据）。两个 worktree 同时跑 `pytest` / migration / dev server / deploy 会在这些面互踩——一方的 migration 或 fixture 清库毁掉另一方、端口占用失败、缓存串写、或打到错误集群。所以并行前先隔离:每条 lane 独立的 DB/schema/namespace、不同端口、独立 compose project 与卷、每 worktree 自己的**可变**依赖安装/构建/输出目录、独立的 `KUBECONFIG`/配置 profile 并显式传 context 而非依赖全局当前值（并发安全的内容寻址/只读缓存可共享,不必强拆——如 pnpm store、Go module cache;cargo 仅指依赖下载缓存,**不含** `$CARGO_HOME` 的 config/凭据/`bin`/registry index/`target`;只拆会被并发写坏的可变面）;**隔离不了的共享面就把那部分工作串行**（呼应 `multi-agent-delegation` 的「共享 state / migration / 生成物就串行或留本地」）。单人单线顺序跑通常不触发,但共享库残留脏数据或残留的全局 context 仍可能跨 lane 串——按需重置。
+**Never develop on main.** Create a branch and a worktree before you change anything, even one line. This holds for one person working alone, for concurrent work, and for skill repositories. Worktrees are cheap, so there are no exceptions; concurrent work only makes breaking the rule costlier.
 
-**绝不在 main 上开发**：main（主检出 / main 分支）永远是干净基线/集成点，**不是开发现场**——任何迭代/功能、哪怕一行修改，都先建分支 + worktree 再改，**不论单人单线还是并发、不论是不是技能仓库**（worktree 很便宜，没有例外）。并发只是让这条更刚性，不是它的前提。
+**A worktree isolates git state, not what lives outside the repository.** Parallel lanes cannot clobber each other's tracked files, index or branches. They still share everything else:
 
-**绝不依赖 ambient cwd**（机械纪律，与上条并列）：多 worktree 下 shell 的 cwd 可能在**两次工具调用之间**被 harness 静默重置（常见回显 `Shell cwd was reset to <某路径>`；被重置的是 `cd` 出来的 shell cwd——宿主原生 `EnterWorktree`/`--worktree` 设的持久工作上下文不受此影响，对它 `git -C` 是双保险）。所以凡**必须落到某个特定检出**的操作都不靠"当前恰好 cd 在哪"：**git 变更**（`add`/`commit`/`merge`/`branch` 等）一律显式 `git -C "<abs-worktree-path>" …`（`-C` 等价于在该目录里起 git，pathspec 也按 `-C` 目录解析，故配绝对文件路径）；**文件写入**用绝对路径（宿主原生 Write/Edit 本就要求绝对路径，自动满足）；**确实需要工作目录的命令**（在 worktree 内跑 `pytest`/build/dev server，或本技能自己的 cwd 相关操作——Step 0 的 `worktree-status.sh`、收尾「在主检出里跑」的 `git worktree remove/prune`、`worktree-sweep.sh`）用单条 `cd <abs> && <cmd>` 在**调用当刻**设好工作目录，绝不假设它存活到下一次工具调用。为什么"cd 前先确认 cwd"不够：确认之后、下次调用之前 cwd 仍可能被重置，裸 `git commit`/相对路径就落到 cwd 当时指向的检出——多 worktree 下常是主检出，把提交落到**错的分支**，到 `ff-only` 合并才暴露（即收尾节「合并方向」条的"站错分支就会合进 B、信息却写着 C"）。命令若落到非 git 目录或空索引会**显式报错**，真正危险的是 add+commit 都静默落进主检出那种。诱因不止重置——删除已用 worktree 后路径复用同样让 cwd 失效（见收尾节「已删 worktree 的路径从此作废」），两者都是本条实例。
+- **Services and ports**: test databases, message queues and caches on the same machine, listening ports such as `:3000`, docker compose project names and volumes.
+- **Files**: a shared `.env`; a mutable `node_modules`, `.venv`, build output or generated directory used by several worktrees; fixed `/tmp` paths.
+- **Machine-wide configuration and credentials**: tool configuration and auth profiles under `$HOME`, `KUBECONFIG`, the current gcloud or kubectl context, cloud and registry credentials, `~/.npmrc`, browser and device profiles. A switched context can send another lane's migration, deployment or install to the wrong target, so here the damage goes beyond data to **permissions and targets**.
 
-## Step 0：开工先自检（每次实现任务的第一步，agent 自己做，不等人安排）
+When two worktrees run `pytest`, a migration, a dev server or a deployment at the same time, one lane's migration or fixture reset can wipe the other's data, a port can already be taken, caches can mix, or a command can reach the wrong cluster. So before working in parallel, give each lane its own:
 
-先跑只读自检：
+- database, schema or namespace; ports; compose project and volumes;
+- **mutable** dependency install, build and output directories;
+- `KUBECONFIG` or configuration profile, passing the context explicitly instead of relying on the global current one.
+
+Caches that are safe to share (content-addressed or read-only, such as the pnpm store or the Go module cache) can stay shared. For cargo, only the dependency download cache is safe to share, **not** the config, credentials, `bin`, registry index or `target` under `$CARGO_HOME`. Separate only what concurrent writes can corrupt. **When a shared surface cannot be isolated, run that part of the work one lane at a time**, as `multi-agent-delegation` says for shared state, migrations and generated files. One person working on one lane at a time rarely hits this, but dirty data in a shared database or a leftover global context can still leak from one lane into the next; reset them when needed.
+
+**Never rely on the current directory.** With several worktrees, the harness can silently reset the shell's cwd **between two tool calls**, often with an echo like `Shell cwd was reset to <path>`. What gets reset is the directory you reached with `cd`. A working context set by the host's own `EnterWorktree` or `--worktree` is not affected, and `git -C` is still a useful second safeguard there. So whenever an operation **has to land in one particular checkout**, name the checkout:
+
+- **Git changes** (`add`, `commit`, `merge`, `branch` and so on): always `git -C "<abs-worktree-path>" …`. `-C` runs git as if started in that directory and resolves pathspecs from it, so pair it with absolute file paths.
+- **File writes**: absolute paths. The host's own Write and Edit already require them.
+- **Commands that need a working directory**: one single `cd <abs> && <cmd>`, which sets the directory **at the moment of the call**; never assume it survives until the next call. This covers `pytest`, builds and dev servers inside a worktree, and this skill's own commands that depend on cwd: `worktree-status.sh` in Step 0, and `git worktree remove/prune` and `worktree-sweep.sh`, which cleanup runs from the main checkout.
+
+Checking the cwd first is not enough, because it can be reset after the check. A bare `git commit` or a relative path then lands wherever the cwd points, usually the main checkout, and puts the commit on **the wrong branch**. That surfaces only at the `ff-only` merge; it is the wrong-branch merge described under "The merge direction must be readable" in the cleanup section. A command that lands in a non-git directory or an empty index fails loudly. The dangerous case is an `add` and `commit` that both succeed silently in the main checkout. A path that is reused after its worktree was deleted breaks the cwd in the same way (cleanup section, "The path of a deleted worktree is dead").
+
+## Step 0: check yourself first (the first step of every implementation task; the agent does it unprompted)
+
+Run the read-only check:
 
 ```bash
 bash skills/worktree-isolation/scripts/worktree-status.sh --slug <task-slug>
 ```
 
-- 结果 `SAFE` 且默认/基线分支已确证时才能编辑；`UNSAFE` 时不要编辑，先按脚本打印的 `git worktree add -b ...` 建功能 worktree，再进入新路径。若脚本提示 `default/base branch not confirmed`，先显式传 `--base <ref>` 或按下面的手工检查复核默认分支。
-- 需要机器可读 gate 时加 `--json`；需要固定基线时加 `--base <ref>`；脚本只读，不会创建、删除、checkout 或改 git 状态。
-- 这个工具借鉴 OMO worktrees 的 preflight、lane inventory 和 cleanup safety；本仓侧只采用这些能力。`.work/worktrees/<slug>` 是**新 lane 的默认/推荐路径**（每条 lane 的本地 metadata 约定放在 `.work/lanes/<slug>.json`），不是硬性安全条件：已存在的、不在 `.work/worktrees` 下的独立 worktree 只要满足硬安全条件（独立 worktree、命名功能分支、非 submodule、非 detached、干净树、基线已确证）仍算 `SAFE`，status 脚本只会对它打一条非阻断 warning 提示新 lane 用 `.work/worktrees`。不引入 `.slim/worktrees/` 目录约定，也不强制 `.slim/worktrees.json`。
-- `.work/` 是本地工作目录和本地忽略目录（应被 `.gitignore` 忽略）。 If the repository does not ignore it, put the worktree beside the repository (`../<repo>-<slug>`), or leave `.work/` untracked when the host allows writes only inside the repository. Do not write `.git/info/exclude`: hosts that protect `.git` refuse it together with the rest of the command. 当前 status 脚本只读：只打印/JSON 暴露建议路径、metadata 路径和 metadata snippet，不写入 metadata；真正建 worktree 仍由你复制脚本打印的 `git worktree add -b ...` 命令完成。
+- Edit only when the result is `SAFE` and the default or base branch has been confirmed. On `UNSAFE`, do not edit: create a feature worktree with the `git worktree add -b ...` command the script prints, then move into it. If the script says `default/base branch not confirmed`, pass `--base <ref>` explicitly, or confirm the default branch with the manual check below.
+- Add `--json` for a machine-readable gate and `--base <ref>` for a fixed baseline. The script only reads: it never creates, deletes or checks out anything, or changes git state.
+- `.work/worktrees/<slug>` is the **default and recommended path for a new lane**, with the lane's local metadata in `.work/lanes/<slug>.json`. It is not a safety condition. An existing worktree elsewhere is still `SAFE` when it meets the hard conditions: an independent worktree, a named feature branch, not a submodule, not detached, a clean tree, a confirmed baseline. The script then only prints a non-blocking warning that suggests `.work/worktrees` for new lanes. This skill does not use a `.slim/worktrees/` directory and does not require `.slim/worktrees.json`.
+- `.work/` is a local working directory that `.gitignore` should ignore. If the repository does not ignore it, put the worktree beside the repository (`../<repo>-<slug>`), or leave `.work/` untracked when the host allows writes only inside the repository. Do not write `.git/info/exclude`: hosts that protect `.git` refuse it together with the rest of the command. The script only prints the suggested path, the metadata path and a metadata snippet (or exposes them as JSON). It writes no metadata; you create the worktree by copying the `git worktree add -b ...` command it prints.
 
-脚本不可用时，按下面的手工检查兜底：
+When the script is not available, check by hand:
 
 ```bash
 GIT_DIR=$(cd "$(git rev-parse --git-dir)" 2>/dev/null && pwd -P)
 GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)
-# 防 submodule 误判：
+# Rule out a submodule:
 SUPER=$(git rev-parse --show-superproject-working-tree 2>/dev/null)
-BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null)   # 当前分支
+BRANCH=$(git symbolic-ref --quiet --short HEAD 2>/dev/null)   # current branch
 ```
 
-- `GIT_DIR != GIT_COMMON` 且非 submodule **且 `BRANCH` 非空、是个命名功能分支（不是 main/默认分支、也不是 detached）** → 已在独立 worktree 的功能分支上，直接干。
-- 否则（在主检出，**或虽在某 worktree 但还停在 main/默认分支上、或 detached**）→ 先给本任务建**功能分支 + worktree** 再进去干（光在 worktree 里但分支是 main 仍是"在 main 上开发"，detached 也不行）：
+- `GIT_DIR != GIT_COMMON`, not a submodule, **and `BRANCH` is a named feature branch (not empty, not main or the default branch, not detached)** → you are on a feature branch in an independent worktree. Go ahead.
+- Otherwise (you are in the main checkout, **or in a worktree that is still on main or the default branch, or detached**) → create a **feature branch and a worktree** for this task before you start. Being in a worktree is not enough: with main checked out you are still developing on main, and detached does not qualify either.
   ```bash
   PRIMARY_ROOT=$(cd "$(dirname "$(git rev-parse --git-common-dir)")" 2>/dev/null && pwd -P)
   git worktree add -b <iter-or-feature-name> "$PRIMARY_ROOT/.work/worktrees/<iter>" <base>
   cd "$PRIMARY_ROOT/.work/worktrees/<iter>"
   ```
-  分支名/路径从任务本身推（迭代号/功能名）。Claude Code 也可用原生 `--worktree` / `EnterWorktree`。这里的 `cd` 只是给**首个动作**落位——**别依赖它存活到下一次工具调用**，后续每条 git 变更仍按核心心法「绝不依赖 ambient cwd」显式 `git -C "<abs-worktree-path>"`。
-- **跨检出的同路径文件是不同文件**：刚进的 worktree 里，除非本会话已读过**这个 worktree 里的实际路径**，否则一律视为未读——不能凭另一份检出/上个会话的记忆直接编辑，先读本 worktree 的该文件再改。带 Read-before-Edit 闸的宿主会直接报错拒绝（反复重试白烧轮次）；没这道闸的宿主风险更高——可能按旧内容误改。编辑锚点（old_string 等）必须取自**刚读过的目标区域原文**：读过文件别处 ≠ 目标区域字节可信，grep/摘要片段的排版推断不算数（档案级 Read 闸拦不住这种区域级失配）；读取后该文件又被改写过（rebase/formatter/codegen/并发进程），或会话中断/休眠后恢复、期间该路径可能已被删除重建（见下文收尾节：路径复用不保身份），目标区域一律重新读取——worktree 身份本身存疑时（路径可能重建）先重验身份再谈读（可执行判据：`git branch --show-current` 必须等于本任务的功能分支名，不符即身份已换，停手重走 Step 0）；旧锚点仍能匹配时更危险，会把基于旧版本的改动写进新内容，甚至写进别的任务重建的同路径 worktree。
+  Derive the branch name and path from the task itself (iteration number, feature name). In Claude Code the native `--worktree` or `EnterWorktree` works too. This `cd` only places your **first action**. **Do not count on it surviving until the next tool call**; later git changes still name the checkout with `git -C "<abs-worktree-path>"`.
+- **The same path in two checkouts is two different files.** In a worktree you have just entered, treat every file as unread until this session has read it **at its path in this worktree**. Never edit from memory of another checkout or an earlier session; read this worktree's copy first.
+  - A host with a read-before-edit gate refuses the edit, and retrying only burns turns. A host without one is riskier, because the edit may be based on old content.
+  - Take edit anchors such as `old_string` from **the target region as you have just read it**. Having read another part of the file does not vouch for the bytes of this region, and layout guessed from a grep or a summary does not count; a file-level read gate cannot catch that mismatch.
+  - Read the target region again when the file was rewritten after you read it (rebase, formatter, codegen, a concurrent process), or when the session resumes after an interruption or sleep, during which the path may have been deleted and recreated (cleanup section: reusing a path does not preserve its identity).
+  - When the identity of the worktree itself is in doubt, verify that before reading: `git branch --show-current` must equal this task's feature branch. If it does not, the worktree is a different one; stop and start again from Step 0.
+  - An old anchor that still matches is the most dangerous case. It writes a change based on the old version into new content, or even into a worktree another task has recreated at the same path.
 
-## 并行两个迭代（agent 驱动，人不参与）
+## Two iterations in parallel (driven by agents, no human involved)
 
 ```
-主检出   = 干净基线（没人在里面开发）
-迭代 A → 会话A：Step 0 → worktree-A(branch iterA) → 在里面干
-迭代 B → 会话B/后台：Step 0 或 bgIsolation → worktree-B(branch iterB) → 在里面干
+Main checkout = clean baseline (nobody develops in it)
+Iteration A → session A: Step 0 → worktree-A (branch iterA) → work there
+Iteration B → session B or background: Step 0 or bgIsolation → worktree-B (branch iterB) → work there
 ```
-后台/二级会话由 harness `worktree.bgIsolation` 默认隔离（自动逼进 worktree）。
+The harness isolates background and secondary sessions by default through `worktree.bgIsolation`, which forces them into a worktree.
 
-## 被隔离闸 deny 时
+## When the isolation guard refuses an edit
 
 A PreToolUse guard refuses the edit and names the command to go on: create a worktree, or switch the worktree you are in to a feature branch. **Run it and make the change there**; nobody has to be asked.
 
 The guard refuses edits in every main checkout, whatever its branch, and in a worktree that has the default branch checked out. It lets through only what a worktree cannot serve: a repository without a first commit, a file git ignores, a file with an unresolved merge conflict in that checkout, and personal configuration kept in git (the home directory itself, one of its dot-directories, or a repository directly under `~/.config`); in a main checkout with a `.worktree-only` marker or another live worktree, not even those; in a worktree on the default branch, only the ignored and the conflicted file. Create a worktree in a command of its own before writing to it. It also refuses a shell command when it can read from it which source file is written; other shell writes pass unseen and break the same rule. Do not reword a command to get past a refusal.
 
-## 推送、合并与收尾：到那一步再读对应 reference
+## Push, merge and cleanup: read the reference when you get there
 
-下面这些只在开工之后的时点用到，按触发点拆到同目录 reference，开工（Step 0）时不必加载。本技能其它段落、always-on 层和合并相关 hook 所说的「收尾节」「合并执行协议（canonical）」都在 `references/merge-and-teardown.md`。
+These steps come after the work has started, so each has its own reference in the same directory; Step 0 does not need them. When another part of this skill, the always-on layer or a merge hook mentions the "cleanup section" or the canonical "Merge protocol", they are both in `references/merge-and-teardown.md`.
 
-| 触发点 | 先读 | 承重义务（配方、命令与判据细节只在 reference） |
+| When | Read first | What you must do (recipes, commands and exact criteria are only in the reference) |
 | --- | --- | --- |
-| push / 建或更新 MR / 合并之前 | `references/pre-merge-landing-checks.md`；设 remove-source-branch 前读 `references/merge-and-teardown.md`「远端分支」 | 落地对象必须已含全部预期改动：worktree 里未提交、本地 tip 未推送都算漏，以这次实际要合的 ref 的 head SHA 对预期 tip，不只信 `@{u}`；分支落后目标先更新再合，已推送/挂 MR 的分支默认并入目标或平台 update，不无脑 rebase；合并后看碰撞集的全内容 diff，`--stat` 不够；建 MR 时按用途决定 remove-source-branch：只给本次交付创建、合并后无人再用的临时源分支设，还要继续使用的（如 dev→main 时的 `dev`）绝不设，不看分支名 |
-| 执行或报告任何合并、平台合并前 | `references/merge-and-teardown.md`「合并执行协议」 | 按用户目标判断授权，MR 本身不是授权；不开 auto-merge / 排队 / `--admin`，不直推默认分支；方向「源→目标」必须可读；一次性立即合并、显式点名 MR/PR、建议带 head SHA 守卫、flag 以本机 `--help` 为准等执行建议见协议第 3 条 |
-| 已集成后清理 worktree / 分支 | `references/merge-and-teardown.md`「收尾」节 | 只在确认已集成后删（默认分支看平台 MR 在当前 head SHA 上的合并证据，squash 测不到祖先就保守保留）；删任何 worktree 目录前先跑 `git -C <path> status --ignored -s`，必须 exit 0，重算代价高的产物先救回；`git worktree remove` 不加 `--force`、`git branch -d` 不用 `-D`；默认分支和合并后还要继续使用的分支不删，按用途判断，不看分支名；别的会话或进程仍在用该树、或外部副作用未完成时保留本地树和分支；本会话所在的树（含已交接剩余工作之后）由本会话运行 `scripts/worktree-self-cleanup.sh`：Orca 下合并后立刻运行，会话全部完成 3 分钟后关闭本窗格并清理工作区，用户发消息即可打断；其他宿主作本轮最后一个命令 |
+| Before a push, before creating or updating an MR/PR, before a merge | `references/pre-merge-landing-checks.md`; before setting remove-source-branch, "Remote branches" in `references/merge-and-teardown.md` | Make sure that what you land contains every intended change. Uncommitted work in the worktree and an unpushed local tip are both omissions; compare the head SHA of the ref that will really be merged with the tip you expect, and do not trust `@{u}` alone. Update a branch that is behind its target before merging. A branch that is pushed or has an MR/PR takes the target in by merge or by the platform's update; do not rebase it without thinking. After the merge, read the full diff of the collision set; `--stat` is not enough. When creating the MR/PR, set remove-source-branch by purpose: only for a temporary source branch created for this delivery that nobody uses after the merge. Never set it for a branch that stays in use, such as `dev` in dev→main, and never judge by the name |
+| Before performing or reporting any merge, platform merges included | "Merge protocol" in `references/merge-and-teardown.md` | Judge authorization by the user's goal; an MR/PR is not authorization. No auto-merge, merge queue or `--admin`, and no direct push to the default branch. The direction, source → target, must be readable. Item 3 of the protocol covers how to run the command: merge immediately, as a one-off command, name the MR/PR explicitly, preferably pass the head SHA as a guard, and take flags from the local `--help` |
+| Cleaning up a worktree or branch after integration | The cleanup section of `references/merge-and-teardown.md` | Delete only after confirming the integration: for the default branch, look for the platform's record that the MR/PR was merged at the current head SHA, and keep the branch when a squash merge leaves no ancestry to test. Before deleting any worktree directory, run `git -C <path> status --ignored -s`; it must exit 0, and outputs that are costly to recreate are rescued first. No `--force` on `git worktree remove`, and `git branch -d`, not `-D`. Keep the default branch and any branch still used after the merge, judged by use and not by name. Keep the local tree and branch while another session or process uses the tree or an external effect is unfinished. This session cleans up its own tree, also after it has handed over the remaining work: this session runs `scripts/worktree-self-cleanup.sh`. Under Orca, run it right after the merge; three minutes after everything in the session is done it closes this pane and removes the workspace, and a message from the user interrupts it. On other hosts, make it the last command of the turn |
 
-落后分支的分流规则管破坏性改写（rebase 已共享分支），且台账 firing-path 锚点钉在这里，所以留在入口；`$TARGET` 的钉住步骤、冲突解析与合并后内容验证在 `references/pre-merge-landing-checks.md`。
+How to update a branch that is behind stays on this page, because it governs a destructive rewrite (rebasing a shared branch) and the source register links to this exact text. Pinning `$TARGET`, resolving conflicts and verifying the content after the merge are in `references/pre-merge-landing-checks.md`.
 
-把落后分支更新到最新目标——**先分清分支是否已共享**：
+To bring a branch up to the latest target, **first establish whether the branch is shared**:
 
-- **私有 / 未推送分支**：可 `git rebase "$TARGET"`。
-- **已推送 / 挂着 MR / 别人可能在上面工作的分支**：默认并入目标/平台 “update branch”，**别无脑 rebase**；方向/报告见「收尾·合并方向必须可读」`-F`。rebase 前**必须读** `references/shared-branch-rebase.md`：`git fetch origin` 刷新目标；再 fetch 本分支一次（`git fetch origin <branch>` / `git fetch origin <branch>:refs/remotes/origin/<branch>`，择一），`remote_oid=$(git rev-parse FETCH_HEAD)`（禁读 `origin/<branch>`），推前勿再 fetch 本分支；必须原样 `git rev-list --left-right --count <branch>...$remote_oid`，右侧（远端独有）非 `0` 即并入、禁 rebase，`git diff` 不证拓扑；`0` 才 rebase；`--force-with-lease=<branch>:$remote_oid`，禁 `--force` / 裸 lease；post-push fetch，重审六项 thread / approval / mergeable / CI / commit / 行锚；工具合并重写/发布后逐层重验，绿前禁合并。
+- **Private or unpushed branch**: `git rebase "$TARGET"` is fine.
+- **Pushed, has an MR/PR, or others may be working on it**: merge the target in, or use the platform's "update branch", by default. **Do not rebase it without thinking.** "The merge direction must be readable" in the cleanup section covers the direction, the report, and why the message is passed with `-F`. Before a rebase you **must read** `references/shared-branch-rebase.md`, then:
+  1. Refresh the target with `git fetch origin`. Then fetch this branch once, with either `git fetch origin <branch>` or `git fetch origin <branch>:refs/remotes/origin/<branch>`, and save `remote_oid=$(git rev-parse FETCH_HEAD)`. Never read `origin/<branch>` instead, and do not fetch this branch again before the push.
+  2. Run exactly `git rev-list --left-right --count <branch>...$remote_oid`. If the right-hand count (commits only the remote has) is not `0`, merge and do not rebase. `git diff` does not prove topology. Rebase only on `0`.
+  3. Push with `--force-with-lease=<branch>:$remote_oid`. Never use `--force` or a bare lease.
+  4. After the push, fetch and check all six again: threads, approvals, mergeable state, CI, commits and line anchors. When a tool rewrites and publishes in one step, verify every layer again after it returns. Do not merge until everything is green.

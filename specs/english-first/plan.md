@@ -10,13 +10,13 @@ Repository content is in English. The exceptions are trigger phrases, words and 
 
 ## Batches
 
-Each batch is one pull request.
+Batches 1 and 2 were one pull request each. Batch 3 is split into slices, one pull request per slice.
 
 | Batch | Content | Status |
 | --- | --- | --- |
 | 1 | README, 33 skill descriptions, 4 plugin manifest descriptions, npm page opening, the language rule | Done |
-| 2 | Text users see directly: hook messages, installer and `make` output, `opencode.json` commands, `docs/` | This change |
-| 3 | `AGENTS.md` at the root, `agent-context/`, `docs/defect-diagnosis-handbook.md`, skill instructions and references, one slice per group of skills | Not started |
+| 2 | Text users see directly: hook messages, installer and `make` output, `opencode.json` commands, `docs/` | Done |
+| 3 | `AGENTS.md` at the root, `agent-context/`, `docs/defect-diagnosis-handbook.md`, skill instructions and references, in the slices below | In progress |
 | 4 | `specs/`, `eval/` and two closed records in `docs/`: translate what is still in use. Historical evidence stays until the maintainer picks an option | Not started |
 
 After batch 4, scan the packed npm package and the marketplace copies for Chinese as well as the source tree.
@@ -39,6 +39,26 @@ Batch 3 must keep every rule's meaning, testing requirements above all. Text tha
 - **OpenCode commands.** Each command prompt ends with "Reply in the user's language", because an English prompt could otherwise pull the answer into English.
 - **Exceptions in `docs/`.** Chinese stays where a script writes or matches it: field names and status values of the test-case table, the `[回归]` mark, the source grades of figure rules, trigger phrases, and links to headings that batch 3 translates.
 - **Left for later.** `docs/defect-diagnosis-handbook.md` waits for the open rewrite of that skill and goes with batch 3. `docs/skill-taxonomy-optimization-plan.md` and `docs/reviewer-lane-bootstrap-hijack.md` are closed records and go with batch 4.
+
+## Batch 3 design
+
+About 145,000 Chinese characters of instructions are left to rewrite, too much for one reviewable change. Each slice holds the files that quote each other, so no slice leaves a broken pointer behind.
+
+| Slice | Content |
+| --- | --- |
+| Rules | Root `AGENTS.md`, `agent-context/`, `worktree-isolation`, the security four questions, and the checks that quote them |
+| Docs | `docs/defect-diagnosis-handbook.md`, and a reread of the pages from batch 2 for sentences that still sound translated |
+| Delivery | `product-rd-workflow`, `testing-strategy`, the `requirement-*` skills, and the few Chinese lines left in stack and platform skills |
+| Writing | `tighten-doc` |
+| Research | `multi-perspective-research` |
+| Test documents and extraction | `test-artifact-management`, `skill-extraction-workflow` |
+
+- **Written in English, not translated.** [writing-standard.md](writing-standard.md) says how to rewrite a page, gives the source of each writing rule and fixes one English term for each recurring Chinese one.
+- **No rule is lost.** After the rewrite, someone who did not write it compares each page with the Chinese one, rule by rule: every obligation, condition, exception, number and command. Testing requirements come first. A rule that moved or merged must name the line that now holds it.
+- **Rules keep their meaning.** Rewriting makes no rule stricter or looser. Tests that look for a sentence look for the same obligation in English.
+- **Errors and repeats in the original are corrected.** A correction needs proof: the code, a command or the page that owns the rule. A repeat goes only when the remaining copy says as much. Testing rules may be corrected, never softened or shortened. Each evidence file lists what changed.
+- **The text loaded in every session does not grow.** `agent-context/session-start.md` stays at or below its size on `main`.
+- **Left for batch 4.** The rows of `skills/skill-extraction-workflow/references/source-register.md` written before this work are a record of past changes, like `specs/`. New rows are in English.
 
 ## Acceptance
 
@@ -65,6 +85,15 @@ Batch 2:
 | Headings, links, tables, code blocks and inline code of each translated page | Comparison | Same as the Chinese page, apart from corrected links between pages |
 | An edit in the main checkout of a protected repository | Real Claude Code session | The refusal appears in English and says what to do |
 | Install, status, update and `make help` | Real commands in a temporary home folder | Output in English, same exit codes |
+
+Batch 3, for each slice:
+
+| Case | Level | Expected result |
+| --- | --- | --- |
+| Chinese left in the files of the slice | Scan | Only the exceptions in the rule above |
+| Each page against its Chinese version | Independent comparison, rule by rule | No obligation, condition, exception, number or command is lost, added or changed |
+| Checks and tests that quote the text | Existing tests | Pass with the English text, and still fail when the obligation is removed |
+| A session that starts with the English rules (first slice) | Real Claude Code session | It creates a worktree before an edit, refuses to skip a required check, and answers a Chinese request in Chinese |
 
 ## Quality checks
 

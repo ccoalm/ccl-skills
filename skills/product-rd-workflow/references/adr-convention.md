@@ -68,7 +68,7 @@
 |---|---|---|
 | **Number** | 顺序编号 `0001`、`0002`...（Nygard 操作约定，技术上非 template 字段）| ✅ |
 | **Date** | YYYY-MM-DD 决定生效日期 | 推荐 |
-| **Author / Decider** | 谁拍板（多人 sign-off 列全；只有请求者一人负责时写「请求者」或省略本栏，不新造 Decider，见 `agent-context/session-policy.md`「请求者即唯一负责人」）| 推荐 |
+| **Author / Decider** | 谁拍板（多人 sign-off 列全；只有请求者一人负责时写「请求者」或省略本栏，不新造 Decider，见 `agent-context/session-policy.md` "The requester is the only accountable person"）| 推荐 |
 | **Related ADRs** | 引用 / 取代 / 被取代的 NNNN | 推荐 |
 
 **反模式**：写 "5 个备选方案 + 全 trade-off matrix" — 那属 spike / RFC 阶段产物。若 analysis 体量大，**分离 spike doc + ADR**（spike 记 evaluation，ADR 记最终决定 + 选择理由摘要 + consequences）。

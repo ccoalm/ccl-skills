@@ -328,7 +328,7 @@ assert_contains "$PRE_FINAL_REF" 'inspect and perform a safe structural cleanup 
 # These pins prove the repair rule and its route survive; they do not prove
 # an agent executed repair. F35-F38 are the separate advisory task scenarios.
 REPAIR_REF="$REPO_ROOT/skills/product-rd-workflow/references/refactoring-discipline.md"
-assert_same_line "$REPO_ROOT/agent-context/session-start.md" '阻塞交付的检查失败含基线问题' 'defect-diagnosis' "quality gate (baseline failure firing route)"
+assert_same_line "$REPO_ROOT/agent-context/session-start.md" 'If a failed check blocks delivery, even a baseline one' 'defect-diagnosis' "quality gate (baseline failure firing route)"
 assert_same_line "$REPO_ROOT/skills/defect-diagnosis/SKILL.md" 'Required failures, including inherited debt' 'rerun that check before handoff' "quality gate (entry reruns failed check)"
 assert_same_line "$REPO_ROOT/skills/defect-diagnosis/SKILL.md" 'Required failures, including inherited debt' 'Read [repair-before-handoff]' "quality gate (entry loads handoff boundary)"
 assert_in_section "$REPAIR_REF" '## Responding to quality gates' 'A baseline comparison establishes attribution; it does not by itself make a delivery blocker unrelated.' "quality gate (attribution is not exclusion)"
@@ -336,10 +336,10 @@ assert_in_section "$REPAIR_REF" '## Responding to quality gates' 'extra files or
 assert_in_section "$PRE_FINAL_REF" '## Gate triggers and outcome contract' 'cite the failure output, repair attempts (or evidence that repair is unsafe or outside authority), and residual blocker' "quality gate (blocked requires evidence)"
 # Goal-authority retention is static evidence; F39-F40 exercise the separate
 # advisory decisions. Host permission mechanisms are not changed by these pins.
-assert_same_line "$REPO_ROOT/AGENTS.md" '授权按用户已明确的交付目标判断' '只授权单项、只问状态、明确停止或限制范围时遵守该边界' "goal authority (root scope and stop)"
+assert_same_line "$REPO_ROOT/AGENTS.md" 'Judge authorization by the delivery goal the user has stated' 'When the user authorizes only one step, asks only for status, says to stop or limits the scope, stay within that limit' "goal authority (root scope and stop)"
 assert_contains "$REPO_ROOT/docs/npm-release.md" 'Do not ask again for each prerequisite' "goal authority (release follows through)"
 assert_contains "$REPO_ROOT/skills/release-coordination/SKILL.md" 'Existing host permission checks and resource-owner requirements still apply' "goal authority (host and resource boundary)"
-assert_contains "$REPO_ROOT/skills/worktree-isolation/references/merge-and-teardown.md" '目标/批量授权内由 agent 完成的修复、新提交或新建 MR，先刷新检查、评审与状态，不重复请求权限' "goal authority (repair refreshes evidence)"
+assert_contains "$REPO_ROOT/skills/worktree-isolation/references/merge-and-teardown.md" 'For fixes, new commits or new MRs/PRs that the agent completes within the authorized goal or batch, refresh the checks, reviews and status first, and do not ask for permission again' "goal authority (repair refreshes evidence)"
 assert_contains "$REPO_ROOT/skills/product-rd-workflow/references/refactoring-discipline.md" 'do not ask again merely because it involves refactoring' "quality gate (authorized cleanup)"
 assert_contains "$REPO_ROOT/skills/product-rd-workflow/references/refactoring-discipline.md" 'Do not abbreviate meaningful names, remove necessary explanations, pack statements, fragment responsibilities arbitrarily, or change the threshold/history just to satisfy a counter.' "quality gate (readability and metric integrity)"
 assert_contains "$REPO_ROOT/skills/product-rd-workflow/references/refactoring-discipline.md" 'Broader redesign and breaking changes retain their scope and approval checks.' "quality gate (scope and compatibility boundary)"
@@ -920,7 +920,7 @@ assert_in_section "$WALK_REF" "$WALK_PROBE_SECTION" 'every obligation sentence o
 # Completion routing pins prove text reachability, not actual model execution.
 # Tool-enabled completion replays are separate behavioral evidence.
 COMPLETION_REF="$REPO_ROOT/skills/code-review/references/development-completion.md"
-assert_contains "$REPO_ROOT/agent-context/session-start.md" '开发完成自动评审' "cross-host completion trigger"
+assert_contains "$REPO_ROOT/agent-context/session-start.md" 'After development, review automatically' "cross-host completion trigger"
 assert_same_line "$REPO_ROOT/skills/code-review/SKILL.md" 'invoke this skill automatically before completion' 'references/development-completion.md' "review completion route"
 assert_contains "$COMPLETION_REF" 'Do not wait for the user to request review.' "automatic invocation"
 assert_same_line "$COMPLETION_REF" 'A failed quality check calls for available in-scope diagnosis and cleanup' \
@@ -992,10 +992,10 @@ POLICY_DOC="$REPO_ROOT/agent-context/session-policy.md"
 BOOTSTRAP_DOC="$REPO_ROOT/agent-context/session-start.md"
 DIAGNOSIS_SKILL="$REPO_ROOT/skills/defect-diagnosis/SKILL.md"
 COMPLETION_REF="$REPO_ROOT/skills/code-review/references/development-completion.md"
-assert_contains "$POLICY_DOC" '推送的唯一前置是本地验证通过' "push precondition is local verification"
-assert_contains "$POLICY_DOC" '本地验证通过（必需的评审已有结论性结果、' "local verification includes conclusive required reviews"
-assert_contains "$POLICY_DOC" '单说「先别推」指等本地验证通过（用户说了具体条件' "bare don't-push-yet waits for local checks; a named condition binds"
-assert_contains "$POLICY_DOC" '「保留本地结果」「留给我看」指不清理 worktree，都不算推送限制' "keep-local wording keeps the worktree"
+assert_contains "$POLICY_DOC" 'The only precondition for a push is that local verification has passed' "push precondition is local verification"
+assert_contains "$POLICY_DOC" 'local verification has passed (required reviews have a conclusive result, known defects and review findings are handled, ' "local verification includes conclusive required reviews"
+assert_contains "$POLICY_DOC" 'A bare "don'\''t push yet" means wait until local verification passes; when the user names a condition' "bare don't-push-yet waits for local checks; a named condition binds"
+assert_contains "$POLICY_DOC" '"Keep the local result" and "leave it for me to look at" mean do not clean up the worktree; neither is a push limit' "keep-local wording keeps the worktree"
 assert_contains "$BOOTSTRAP_DOC" 'Preparation-only, explicit limits, stops' "bootstrap binds explicit limits only"
 assert_contains "$DIAGNOSIS_SKILL" 'must still stop the step it covers (per session-policy)' "diagnosis limit points to session-policy"
 assert_contains "$PRE_FINAL_REF" '"no push" means none at all for this task' "continuation gate reads no push as the whole task"
@@ -1015,17 +1015,17 @@ assert_same_paragraph "$PRE_FINAL_REF" 'For substantive deliveries, read' \
 assert_same_paragraph "$PRE_FINAL_REF" 'For substantive deliveries, read' \
   'what each missing result could hide' 'delivery readback'
 for obligation in \
-  '每项关键验收结论' '实际测试或其他可复核证据及结果' \
-  '正文和尾行都要核对原始记录' '未跑的不能说成重跑' '逐项举出一种用户可能看到的具体故障' \
-  '未确认假设或自行决定' '判断错了会影响什么' \
-  '未实测的范围和剩余风险' \
-  '未跑、失败、结果未知都不能写成通过' '别把推测写成事实' '包括只交付检查结论' \
-  '沿用个人风格和别名' '简单任务和纯状态答复保持简短' '这些说明不设固定模板'; do
-  assert_same_bullet "$POLICY_DOC" '**Handoff style（交回决定与收尾汇报）**：有实质交付时' "$obligation" 'delivery summary'
+  'each key acceptance conclusion in the body' 'the actual test or other checkable evidence, and its result' \
+  'Check both the body and the final line against the original records' 'a follow-up check that never ran, do not call it a rerun' 'give one concrete failure the user might see' \
+  'the unconfirmed assumptions and your own decisions' 'what is affected if one is wrong' \
+  'what was not tested and what risk remains' \
+  'Never write a check that did not run, failed or has an unknown result as passed' 'never present a guess as fact' 'including one that delivers only check conclusions' \
+  "Keep the user's personal style and alias" 'Keep simple tasks and pure status answers short' 'These statements have no fixed template'; do
+  assert_same_bullet "$POLICY_DOC" '**Handoff style (handing back a decision, and closing reports)**: when there is a substantive delivery' "$obligation" 'delivery summary'
 done
 
 # Manual transfer is a precondition on resuming the same item, even on an idle branch.
-assert_same_bullet "$POLICY_DOC" '**跨会话交接**' 'skills/product-rd-workflow/references/pre-final-continuation-gate.md' 'manual handoff at recovery'
+assert_same_bullet "$POLICY_DOC" '**Handing work to another session' 'skills/product-rd-workflow/references/pre-final-continuation-gate.md' 'manual handoff at recovery'
 assert_same_bullet "$PRE_FINAL_REF" 'A next step planned for its own session' 'explicit transfer between independent sessions' 'scope before dispatch'
 assert_same_bullet "$PRE_FINAL_REF" 'A next step planned for its own session' 'Manual transfer' 'check ownership before dispatch'
 assert_transfer_step() {
@@ -1074,7 +1074,7 @@ assert_order_in_section() {
 }
 
 TEARDOWN_PINS="$(cat <<'PINS'
-section|skills/product-rd-workflow/references/worktree-mechanics.md|## Closeout Cleanup|the closeout section (`## 收尾`) of `worktree-isolation/references/merge-and-teardown.md`|product-rd cleanup names the canonical teardown
+section|skills/product-rd-workflow/references/worktree-mechanics.md|## Closeout Cleanup|the closeout section (`## Cleanup`) of `worktree-isolation/references/merge-and-teardown.md`|product-rd cleanup names the canonical teardown
 section|skills/product-rd-workflow/references/worktree-mechanics.md|## Closeout Cleanup|you must run `git -C <path> status --ignored -s` from the primary checkout|product-rd cleanup scans gitignored outputs first
 section|skills/product-rd-workflow/references/worktree-mechanics.md|## Closeout Cleanup|It must exit 0; a failed scan counts as no scan|product-rd cleanup treats a failed scan as no scan
 section|skills/product-rd-workflow/references/worktree-mechanics.md|## Closeout Cleanup|copy costly ones (long-running results, collected data, trained artifacts) back to the primary checkout before removal|product-rd cleanup rescues costly outputs
@@ -1091,13 +1091,13 @@ order|skills/multi-agent-delegation/references/multi-agent-delegation-playbook.m
 line|skills/skill-extraction-workflow/references/extraction-lifecycle-handoff.md|**Isolate each change with a worktree, not a clone.**|`worktree-isolation/references/merge-and-teardown.md`|extraction worktree names the canonical teardown
 line|skills/skill-extraction-workflow/references/extraction-lifecycle-handoff.md|**Isolate each change with a worktree, not a clone.**|you must scan its gitignored outputs before removal (`git -C <worktree> status --ignored -s`, which must exit 0)|extraction worktree scans before removal
 line|skills/skill-extraction-workflow/references/extraction-lifecycle-handoff.md|**Isolate each change with a worktree, not a clone.**|copy any output that is costly to recreate back to the standing checkout|extraction worktree rescues costly outputs
-line|skills/worktree-isolation/references/merge-and-teardown.md|**任何方式删除单个 worktree 目录之前**|都必须先 `git -C <worktree路径> status --ignored -s` 扫 gitignored 产物|canonical scan precedes any removal
-line|skills/worktree-isolation/references/merge-and-teardown.md|**任何方式删除单个 worktree 目录之前**|① 该命令**必须 exit 0**|canonical scan must succeed
-line|skills/worktree-isolation/references/merge-and-teardown.md|**任何方式删除单个 worktree 目录之前**|② 输出非空即逐条判定保留/丢弃并向用户列出结论|canonical lists each kept or dropped entry
-line|skills/worktree-isolation/references/merge-and-teardown.md|**任何方式删除单个 worktree 目录之前**|③ 判据看**重算代价**|canonical judges by recompute cost
-line|skills/worktree-isolation/references/merge-and-teardown.md|**任何方式删除单个 worktree 目录之前**|宿主原生移除如 Claude Code `ExitWorktree` 的 remove|canonical scan covers host-native removal
-line|skills/worktree-isolation/references/merge-and-teardown.md|**交互式 merge 选项菜单**|删前照样先按上文扫 gitignored 产物|canonical handoff keeps the scan for external finishing skills
-order|skills/worktree-isolation/references/merge-and-teardown.md|## 收尾：worktree 一集成就清理（本地 + 远端，不留垃圾）|git -C <path> status --ignored -s  # sweep 之外 ⟶ git worktree remove <path>      # 删本地|canonical recipe scans before it removes
+line|skills/worktree-isolation/references/merge-and-teardown.md|**Before you delete any individual worktree directory, by any means**|first run `git -C <worktree path> status --ignored -s` to scan gitignored outputs|canonical scan precedes any removal
+line|skills/worktree-isolation/references/merge-and-teardown.md|**Before you delete any individual worktree directory, by any means**|(1) the command **must exit 0**|canonical scan must succeed
+line|skills/worktree-isolation/references/merge-and-teardown.md|**Before you delete any individual worktree directory, by any means**|(2) when the output is not empty, decide for each entry whether to keep or drop it, and list the conclusions for the user|canonical lists each kept or dropped entry
+line|skills/worktree-isolation/references/merge-and-teardown.md|**Before you delete any individual worktree directory, by any means**|(3) judge by **what it would cost to recreate**|canonical judges by recompute cost
+line|skills/worktree-isolation/references/merge-and-teardown.md|**Before you delete any individual worktree directory, by any means**|host-native removal such as `remove` in Claude Code's `ExitWorktree`|canonical scan covers host-native removal
+line|skills/worktree-isolation/references/merge-and-teardown.md|**Interactive merge menu**|still scan gitignored outputs as described above before the deletion|canonical handoff keeps the scan for external finishing skills
+order|skills/worktree-isolation/references/merge-and-teardown.md|## Cleanup: remove the worktree as soon as it is integrated|git -C <path> status --ignored -s  # required before any deletion outside the sweep ⟶ git worktree remove <path>      # delete the local worktree directory|canonical recipe scans before it removes
 PINS
 )"
 teardown_rows=0
