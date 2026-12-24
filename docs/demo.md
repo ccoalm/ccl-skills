@@ -194,7 +194,7 @@ An [earlier test of `defect-diagnosis`](../specs/skill-effectiveness-optimizatio
 
 The skill's text was revised after seeing results on these tasks, so the table doesn't show that the gain carries over to others. A similar [test of the writing skill](../specs/skill-effectiveness-optimization/evidence/s13-tighten-doc-purpose.md) showed no clear gain.
 
-## The sample repository
+### The sample repository
 
 These are the files that matter for the question in [the confirmed task](#the-task-that-showed-a-difference).
 
@@ -411,11 +411,11 @@ FAILED (failures=1)
 ```
 
 
-## Every answer of the confirmed task
+### Every answer of the confirmed task
 
 Copied as they are. The prompt of the last group starts with "Use the defect-diagnosis skill."
 
-### No skills
+#### No skills
 
 <details>
 <summary>Run 1</summary>
@@ -589,7 +589,7 @@ Copied as they are. The prompt of the last group starts with "Use the defect-dia
 
 </details>
 
-### Full install
+#### Full install
 
 <details>
 <summary>Run 1</summary>
@@ -758,7 +758,7 @@ Copied as they are. The prompt of the last group starts with "Use the defect-dia
 
 </details>
 
-### Only `defect-diagnosis`, named in the prompt
+#### Only `defect-diagnosis`, named in the prompt
 
 <details>
 <summary>Run 1</summary>
