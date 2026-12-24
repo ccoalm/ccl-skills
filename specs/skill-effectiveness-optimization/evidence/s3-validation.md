@@ -80,7 +80,7 @@ Codex ran all three rounds: `s3-review.json`, `s3-challenge.json` (a second revi
 
 The incremental round covered only the fixes to the challenge. The fixes that followed it are covered by cases and were not reviewed again.
 
-The stricter quote rules hardly affect real commands: of all 714 merge commands with a help argument in 21 days, refused at the time or not, 20 would still be refused because their quotes do not pair.
+The stricter quote rules hardly affect real commands: of all 714 merge commands with a help argument in 21 days, 20 would still be refused because their quotes do not pair.
 
 **After the fixes, everything passes:** `hooks/test_guard_merge_authorization.sh` 353, `hooks/test_skill_loading.py` 82, `hooks/test_task_entry.py` 9, `packages/ccl-skills-npm/test/opencode-hooks.test.mjs` 58, `npm test` 533 and `npm run test:pack` 27.
 

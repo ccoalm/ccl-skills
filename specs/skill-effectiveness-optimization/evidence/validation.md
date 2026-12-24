@@ -40,7 +40,7 @@ The raw results of the four reviews are in this directory: `plan-review.json`, `
 | Lost: the service boundary when no language skill fits, trigger phrases about redoing work, consulting Claude alone, "pentest review" | Restored in the descriptions |
 | Three skills lost a redirect | Added to the bodies, see the previous section |
 | Collision check: a redirect to a missing skill outside the Skip part was not reported; items listed in the Skip part counted as triggers; "Use when" without quotes turned the check off | Failing cases first, then fixed |
-| In the task bank run with only the first 100 characters of each description, the hash of the descriptions cannot be reproduced | Not changed: a trailing space at the cut is the reason, and `routing-bank.md` now says so |
+| In the task bank run with only the first 100 characters of each description, the hash of the descriptions does not match | A trailing space at the cut is the reason; `routing-bank.md` now says so |
 | Three statements in the plan went beyond the evidence | Corrected |
 
 **Challenge** by Codex, 6 P2 and 2 P3:
@@ -83,6 +83,6 @@ The automatic review on #358 raised a P1: when a description redirects to a skil
 - **Reviewed again.** Codex reviewed this change six times and found 3 (`delta-2.json`), 3 (`delta-3.json`), 5 (`delta-4.json`), 7 (`delta-5.json`), 5 (`delta-6.json`) and 4 (`delta-7.json`) problems; the last five rounds each included a P1. Every form that would miss a renamed skill is fixed. The findings about refusing file names no longer apply, because refusing them is now the rule.
 - **Why it took so many rounds.** The first versions tried to let file names and paths through, and every exemption opened another gap. In the descriptions of all 33 skills, no arrow is followed by a file name or path, so the exemptions were useless and were all removed. The last change also removed a leftover character filter.
 - **One finding rejected.** The second in `delta-7.json` notes that `C:\gone-skill` and `src[1]/gone-skill` are not refused. They are file paths and do not refer to a skill, so they cannot send a request to a missing one.
-- **Not reviewed externally again.** Three things changed after the last review: the check now also finds a name that follows the arrow after a full-width or non-breaking space; it also finds one in angle brackets or Chinese title marks (《》); the assertion of the file-name case is stricter. The cases for the first two failed before the change and pass now.
+- **Not reviewed externally again.** Only three things changed after the last review: the check now also finds a name that follows the arrow after a full-width or non-breaking space; it also finds one in angle brackets or Chinese title marks (《》); the assertion of the file-name case is stricter. The cases for the first two failed before the change and pass now.
 - **Known limit.** Only the first word after an arrow is checked. In "→ A, B", B is not, as before.
 - **Verified.** The old and new parsers agree on all 26 redirects in the real descriptions. `test_eval_routing_prose_target.sh` lists 28 forms that must be refused and 5 that must pass, and all behave as expected. It also fails for each of 10 ways of breaking the check, including turning the refusal back into a warning.

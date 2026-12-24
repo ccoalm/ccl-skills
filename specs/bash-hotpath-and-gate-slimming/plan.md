@@ -2,7 +2,7 @@
 
 ## Binding Proposal & Scope
 
-An audit of the whole repository at `827f7f684b41842452ca6af3421a45f3e4d364ef` proposed four directions. The first, making the `Bash` hot path of a session and the inner-loop gates faster, was the default and was approved; this plan covers that direction only. The timings below are the ones measured in the audit.
+An audit of the whole repository at `827f7f684b41842452ca6af3421a45f3e4d364ef` proposed four directions. The first, making the `Bash` hot path of a session and the inner-loop gates faster, was recommended as the default. The user approved it as proposed, and this plan covers that direction only. The timings below are the ones measured in the audit.
 
 Terms: A *killing-mutation walk* breaks the code on purpose in a throwaway copy and checks that a test fails each time. The *private R0 audit* searches for private information with a list kept outside the repository; `ccl_skill_check_clean_ok` means that it and the repository check passed. *Dual-track* means an independent review plus a challenge that tries to break the change; a *delta pass* reviews only the changes made after them.
 
@@ -23,7 +23,7 @@ Terms: A *killing-mutation walk* breaks the code on purpose in a throwaway copy 
 - check-ccl-skills.sh takes `7.26s`. The three changes below should bring it under about `3s`.
   - check-size-budget.sh accounts for `2.03s`. Replacing its loop of 33 `git show` calls with one `git cat-file --batch` measured `308.8 ms → 30.0 ms`, and another 20 or more `git diff/ls-files` processes can be merged.
   - validate-skill.sh runs `rg` once per directory, 33 times; one call saves `0.40s`.
-  - The main script runs `grep` file by file for Anti-patterns 27 and 28, and calls generic-r0-leak-scan.sh with `--self-test` without a SHA-256 cache stamp, unlike the call next to it, check-evidence-card-leak.sh with `--self-test-cached`.
+  - In the main script, merge the loops that run `grep` file by file for Anti-patterns 27 and 28, and cache the `--self-test` of generic-r0-leak-scan.sh with a SHA-256 stamp, as the call next to it, check-evidence-card-leak.sh with `--self-test-cached`, already does.
 
 Non-goals and preserved rejection boundaries:
 - Do not revive any approach rejected in `specs/pretool-dispatch/plan.md`: no user-writable `.pyc` cache, no concurrent `PreToolUse` hook execution, and no unified `PreToolUse` dispatcher.

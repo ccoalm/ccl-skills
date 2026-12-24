@@ -4,7 +4,7 @@ Agents solved eight small coding tasks under three conditions: no plugin, only t
 
 ## Conclusion
 
-- The comparison was ended early, because solving small tasks is not the same as production work and going on was not worth it. Codex, Kimi and DeepSeek finished all 240 runs. The four Claude Code models have only 38 valid runs and are left out of the comparison.
+- The comparison was ended early, because the maintainer pointed out that solving small tasks is not the same as production work and that there was no need to go on. Codex, Kimi and DeepSeek finished all 240 runs. The four Claude Code models have only 38 valid runs and are left out of the comparison.
 - The results lean toward having the skills, but no difference is proven: 54/80 with the full plugin, 47/80 without, p = 0.166.
 - The full plugin solved only 1 run more than the language skills alone and took about 1.7 to 2.5 times as long as no plugin.
 - These are small tasks with clear requirements and very little context. They do not show whether the skills help in production work. S5 therefore starts from rework found in real commits; see the section on what real rework shows ("真实返工说明了什么") in the plan.
@@ -67,7 +67,7 @@ The 38 valid runs cover only four of the eight tasks, with different numbers per
 2 more runs are void: the agent went up to the parent directory on its own and read a file of notes that had been put there on purpose. The 40 runs cost about 12 US dollars at API prices.
 
 - **Did Opus 5.5 repeat its real mistake on the video-frame task? Unknown.** In a real project it had once loaded every frame into memory and frozen the machine. It had not reached that task when the comparison stopped.
-- **Opus 5.6 solved all 9 of its valid runs, yet it made mistakes of the same kinds in a real project on the same day.** Test sessions showed almost no use of four features, so it planned to build only one of them; the low usage turned out to come mostly from code defects. Twice it overwrote local files with truncated content because it had not checked that the content was complete. A perfect score on small tasks does not show that it avoids such mistakes in real work.
+- **Opus 5.6 solved all 9 of its valid runs, yet it made mistakes of the same kinds in a real project on the same day.** Test sessions showed almost no use of three of four features, so it planned to build only one of the four; the low usage turned out to come mostly from code defects. Twice it overwrote local files with truncated content because it had not checked that the content was complete. A perfect score on small tasks does not show that it avoids such mistakes in real work.
 
 ## Two tasks rejected reasonable solutions
 

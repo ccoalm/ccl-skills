@@ -2,9 +2,9 @@
 
 ## Binding Proposal & Multi-Batch Roadmap
 
-An audit of the whole repository at `fb7874f6b1a8353f969c10596d74178b71453822` measured where time is lost and found four independent batches of optimization. This page keeps the roadmap for all four and the execution plan for the first, **Batch 1**. The approved scope of Batch 1, which has since landed, is:
+An audit of the whole repository at `fb7874f6b1a8353f969c10596d74178b71453822` found four independent batches of optimization and proposed to start with **Batch 1**. The user confirmed this and asked to keep the roadmap for all four and the execution plan for the first in the repository; both are on this page. The approved scope of Batch 1, which has since landed, is:
 
-> In a separate feature worktree, speed up init_policy_matrix.py (in-process), check-evidence-card-leak.sh, register-firing-path-resolution.rb, validate-skill.sh and check-ccl-skills.sh, and remove tests from the asset closure of ccl-skills-npm. Then pass all local gates and both independent reviews, and open a PR.
+> In a separate feature worktree, speed up init_policy_matrix.py (in-process), check-evidence-card-leak.sh, register-firing-path-resolution.rb, validate-skill.sh and check-ccl-skills.sh, and remove tests from the asset closure of ccl-skills-npm. Open a PR only after all local gates, the independent review and the challenge have passed.
 
 The rest of the page after the roadmap is the plan as written before Batch 1 landed.
 
@@ -92,7 +92,7 @@ Terms: A *killing-mutation walk* breaks the code on purpose in a throwaway copy 
 5. **Over-broad absolute**:
    - Negative case: Excluding `**/tests/**` or `**/test_*` across all `skills/**` subtrees would remove `skills/tighten-doc/scripts/tests/svg/figure-contract.json` (used by `figure-lint.py`), `skills/tighten-doc/scripts/tests/doc/control.md` (pinned in `contract-anchors.tsv`), and `skills/test-artifact-management/references/test_gen_report.py` (invoked by `run_pytestless.py`). The predicate scopes strictly to `hooks/test_[^/]+`, `scripts/owner-dispatch/test.sh`, and `skills/[^/]+/scripts/(?:test_[^/]+|[^/]+\.test\.sh)`.
 6. **Enumeration-completeness (set-diff)**:
-   - Set-diffed all `1,069` tracked files under `roots` in `build-assets.mjs`: exactly `107` files match the repo-test predicate (`19` under `hooks/test_*`, `1` at `scripts/owner-dispatch/test.sh`, `87` under `skills/*/scripts/{test_*,*.test.sh}`), and a cross-repo reference scan confirmed `0` runtime hooks, adapters, `SKILL.md` files, `references/*.md` files, or `contract-anchors.tsv` rows invoke or pin any of those `107` paths as shipped runtime assets (`validate-skill.sh` only mentions `test_generic_r0_leak_scan.sh` and `test_validate_skill_credential_cwd.sh` in `--glob '!...'` exclusions).
+   - Set-diffed all `1,069` tracked files under `roots` in `build-assets.mjs`: exactly `107` files match the repo-test predicate (`19` under `hooks/test_*`, `1` at `scripts/owner-dispatch/test.sh`, `87` under `skills/*/scripts/{test_*,*.test.sh}`; the record first said `18` and `73`, which do not add up to `107`), and a cross-repo reference scan confirmed `0` runtime hooks, adapters, `SKILL.md` files, `references/*.md` files, or `contract-anchors.tsv` rows invoke or pin any of those `107` paths as shipped runtime assets (`validate-skill.sh` only mentions `test_generic_r0_leak_scan.sh` and `test_validate_skill_credential_cwd.sh` in `--glob '!...'` exclusions).
 
 ### Mechanism-Operability Check
 

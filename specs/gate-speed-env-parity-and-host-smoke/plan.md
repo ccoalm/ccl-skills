@@ -2,7 +2,7 @@
 
 Deliver Batch A (`A1`–`A5`) from the repository optimization roadmap against `origin/main` (measured at `e8ad14af56c8c8fdaaaed330838a4ad75d30f0aa`, later rebased onto `9b4eedbe49e55684d3791f5481293ccbcb59f7c7`):
 
-**Approved scope of Batch A** (quick wins: faster gates, one source for security constants, a repaired smoke test, documents in sync):
+**Approved scope of Batch A**, which the requester accepted exactly as proposed (quick wins: faster gates, the same security constants in all three scripts, a repaired smoke test, documents in sync):
 - Speed up `md_reference_check` in check-ccl-skills.sh (saves ~4.3s) and check-public-sanitization.py (saves ~4.4s).
 - Unify the 3 copies of `GIT_REPOSITORY_ROUTING_ENV` and the 3 copies of `display()`; add a guard that every test file in the repository is registered, and a check with `python3 -W error`.
 - Fix the `XDG_*` isolation in host-smoke.sh and make it cover `--host antigravity`; bring ARCHITECTURE.md, README.md and the Makefile back in line with the code.
@@ -74,7 +74,7 @@ Terms: A *killing-mutation walk* breaks the code on purpose in a throwaway copy 
 
 ## Objective Closure, Functional Completeness, and Structural Minimality
 
-- **Objective & member identity**: Deliver all 5 Batch A items (`A1`–`A5`) from the approved `Batch A` scope, verified locally and in PR CI targeting `main`, stopping before merge (member unit = each independently-failable requirement `AC-1`..`AC-6`; `population: fires`, reconciled 6/6 below; zero members deferred across any scanner).
+- **Objective & member identity**: Deliver all 5 Batch A items (`A1`–`A5`) exactly as the accepted `Batch A` proposal words them, verified locally and in PR CI targeting `main`, stopping before merge (member unit = each independently-failable requirement `AC-1`..`AC-6`; `population: fires`, reconciled 6/6 below; zero members deferred across any scanner).
 
 | Outcome class | Scope | Member scope | Implementation surface | Fresh evidence | Status |
 | --- | --- | --- | --- | --- | --- |
