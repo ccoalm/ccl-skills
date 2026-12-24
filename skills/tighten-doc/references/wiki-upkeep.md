@@ -14,7 +14,7 @@ The common mistake is to add the new content in one place while the conclusion a
 6. **For something that takes effect later, write both the old and the new, and state the date of the change.**
 7. **Check the conclusion again; do not just swap the numbers.** Once the main cause is solved, which remaining problem comes first? Do the old risks still exist? Change these only when the new information gives a basis. Otherwise say which point is not known yet, or ask the content owner; do not rank or judge on your own.
 
-**Do not say for the material what it does not say.** Write a date, a cause, an owner, whether something was tested or what is being waited for only when the material has it. If the reader needs it and the material does not have it, write "not known" or ask the content owner.
+**Do not fill in what the material leaves out.** Write a date, a cause, an owner, whether something was tested or what is being waited for only when the material has it. If the reader needs it and the material does not have it, write "not known" or ask the content owner.
 
 Afterwards, check against two lists: every item of the old page, and the new information, with a sentence that holds several facts split into several items. You must find every KEEP item and every fact of the new information. Only what was overturned, and what readers no longer need, may be left out; tell the user about it. If you then delete sentences to remove repetition, check once more.
 

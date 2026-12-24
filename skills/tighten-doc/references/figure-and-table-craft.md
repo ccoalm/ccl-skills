@@ -91,7 +91,7 @@ By type of figure:
 - **Sequence diagram**: a lifeline is a participant, not a function. Synchronous / asynchronous calls use different arrows that are in the legend. **Either draw the error branches, or state in the caption
   that the figure shows only the happy path.** Not stating it hides them
 - **State diagram**: the states are exhaustive (including initial, final and error states). **Illegal transitions are explicit** (draw the forbidden edge, or list in the caption the transitions that do not exist).
-  Every edge shows **trigger event + guard condition**; without either one it cannot be verified
+  Every edge shows **trigger event + guard condition**; if either is missing, the edge cannot be verified
 - **Flowchart**: the outgoing edges of every decision box **cover all its values**; do not use it for static containment
 
 **The caption states a claim, not the content** `[工]`: "Figure 1: system architecture" says nothing. "Figure 1: the entry layer is separate from the API path,
@@ -122,7 +122,7 @@ conservative lower bounds that the checker set for itself, with no external basi
 Two more standards of the same family bear directly on this. **Standard 2** requires that uncertainty is expressed in a fixed vocabulary of seven steps
 (`almost no chance / very unlikely / unlikely / roughly even chance / likely / very likely /
 almost certain`) and that you state which indicators would change its level. **Standard 7** requires an explanation of how the judgment in this version has
-changed from the last one, or stayed consistent. **It turns a revision round from "polishing that wears people down" into content that must be there: leaving it out is a gap, not diligence**.
+changed from the last one, or stayed consistent. **So a revision round owes the reader this explanation: if it is missing, the report is incomplete**.
 
 The visual notation of charts and tables in reports has an international standard of its own, **ISO 24896:2026 "Notation for business reporting"**
 (published 2026-06-11; IBCS 2.0 is aligned with it). This page does not copy its clauses and only registers it as the authority for that family.
@@ -132,10 +132,10 @@ The visual notation of charts and tables in reports has an international standar
 §1 is right that specific numbers such as "chart density" and "N Chinese characters per line" have no reliable source (WCAG 1.4.8 itself is a source, but it asks for an adjustable mechanism, not a fixed width). **Properties of layout, however, have a literature that really ran experiments**. Layout is one of the few properties that both have experimental support and can be calculated exactly in SVG.
 
 **Purchase, "Which aesthetic has the greatest effect on human understanding?" (Graph Drawing 1997)**
-measured five aesthetics by time to understand and number of errors. Its conclusions:
+measured five aesthetics by time to understand and number of errors. In summary, the paper found:
 
-> Reducing edge crossings is **by far the most important** aesthetic, while minimizing the number of bends and maximizing symmetry have a lesser effect.
-> **Maximizing the minimum angle between edges leaving a node, and fixing edges and nodes to an orthogonal grid, had no statistically significant effect.**
+- Reducing edge crossings is **by far the most important** aesthetic, while minimizing the number of bends and maximizing symmetry have a lesser effect.
+- **Maximizing the minimum angle between edges leaving a node, and fixing edges and nodes to an orthogonal grid, had no statistically significant effect.**
 
 **Huang, Eades, Hong, "Larger crossing angles make graphs easier to read" (JVLC 25(4), 2014)**:
 larger crossing angles make a graph easier to read, and **they need not be right angles**.
@@ -172,7 +172,7 @@ The standard simulation projects colors onto an invariant plane in LMS space (Br
   fit none of the preset patterns and are just as hard to tell apart.
 - **Reference points come from measurement**: the smallest pairwise dichromat distance is **38** for the eight Okabe-Ito colors and **10** for eight random colors.
   This repository's original token set had **14**, close to random.
-- **Color is not the only encoding**: meaning also needs a shape, an icon or a text as redundancy.
+- **Color is not the only encoding**: meaning also needs to be backed up with a shape, an icon or text.
 - **Measure only the colors the contract explicitly declares as semantic, and report the number without a verdict** (`CVD-DISTANCE`):
   ① Comparing **all colors rendered** in the figure (decoration, borders and backgrounds included) would assume that any two colors encode different meanings.
   A decorative color on a confusion line is no defect, so semantic colors must be **declared** in `semantic_colors` of `figure-contract.json`.
@@ -194,7 +194,7 @@ so rising luminance is what the correct algorithm does. "Red looks dark" is abou
 `[外]` Source of the palette: Okabe & Ito, *Color Universal Design (CUD)*, J\*Fly (<https://jfly.uni-koeln.de/color/>).
 Bang Wong made it widely known in *Nature Methods* in 2011, so it is often called the "Wong palette", but Okabe and Ito created it.
 
-## §4d Is the figure worth drawing, and what does it degenerate into? `[工]`
+## §4d Is the figure worth drawing, and how do figures go wrong? `[工]`
 
 - **If one sentence says it faster, write that sentence.** A figure is worth it when it shows a cold reader **a mechanism they would otherwise have to piece together from prose**.
 - **Draw the mechanism, not the name.** A box that says "cache" tells less than prose does. The path a request takes through it, the two stores it sits between,
