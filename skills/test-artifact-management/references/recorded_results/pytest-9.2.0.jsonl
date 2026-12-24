@@ -1,0 +1,13 @@
+{"test": "tests/v1.2/test_names.py::test_login", "root": "/mnt/shop", "tc_ids": ["TC-PASS-01"]}
+{"test": "tests/v1.2/test_names.py::TestLogin::test_login", "root": "/mnt/shop", "tc_ids": ["TC-FAIL-02"]}
+{"test": "tests/v1.2/test_names.py::TestLogin::TestAdmin::test_login", "root": "/mnt/shop", "tc_ids": ["TC-PASS-03"]}
+{"test": "tests/v1.2/test_names.py::test_skipped", "root": "/mnt/shop", "tc_ids": ["TC-SKIP-05"]}
+{"test": "tests/v1.2/test_names.py::TestSetUpFails::test_login", "root": "/mnt/shop", "tc_ids": ["TC-FAIL-06"]}
+{"test": "tests/v1.2/test_names.py::TestBodyAndCleanUpFail::test_login", "root": "/mnt/shop", "tc_ids": ["TC-FAIL-07"]}
+{"test": "tests/v1.2/test_names.py::test_that_names_its_case_again", "root": "/mnt/shop", "tc_ids": ["TC-PASS-09"]}
+{"test": "tests/v1.2/test_names.py::TestLogin::test_in_the_body[a b]", "root": "/mnt/shop", "tc_ids": ["TC-PASS-04"]}
+{"test": "tests/v1.2/test_names.py::TestLogin::test_in_the_body[c::d (e)]", "root": "/mnt/shop", "tc_ids": ["TC-PASS-04"]}
+{"test": "tests/v1.2/test_names.py::TestLogin::test_in_the_body[f/g.py]", "root": "/mnt/shop", "tc_ids": ["TC-PASS-04"]}
+{"test": "tests/v1.2/test_names.py::TestLogin::test_in_the_body[h[i]]", "root": "/mnt/shop", "tc_ids": ["TC-PASS-04"]}
+{"test": "tests/v1.2/test_names.py::test_blanks[a b]", "root": "/mnt/shop", "tc_ids": ["TC-PASS-10"]}
+{"test": "tests/v1.2/test_names.py::test_blanks[a  b]", "root": "/mnt/shop", "tc_ids": ["TC-FAIL-11"]}

@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Prevent duplicate links from one test from masking an unlinked test with the same name in `_is_clear`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 251,
+      "body": "If a single test writes the same TC ID twice (for example, `@pytest.mark.tc(\"TC-1\")` plus an in-body `tc(\"TC-1\")`, `tcTest(\"TC-1\", \"login\", () => { tc(\"TC-1\") })`, or `tc.Mark` in both a test and a helper) while a second unlinked test with the same file and name fails in the same file (Vitest/Jest/Dart) or in another folder's `tests/test_a.py` (pytest), `results` has 2 entries (`tests == 2`) and `written[\"TC-1\"]` is 2 even though all links came from one test and one `root`. Because `_is_clear` only checks `min(written.values()) >= tests` and equal case sets across present roots without verifying that each distinct test or result file produced its own link, it returns `True` and assigns the unlinked failing test to `TC-1`."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore `groups` in a `try`/`finally` block inside `tcDescribe`",
+      "file": "skills/test-artifact-management/references/tc_helpers/tc.ts",
+      "line": 172,
+      "body": "The change removed `try ... finally` when adding the `Promise` branch in `tcDescribe`. If a `tcDescribe('Broken', () => { throw new Error('setup failed') })` callback throws synchronously during collection and Vitest or Jest catches the suite error and continues collecting sibling `tcDescribe` or top-level `tcTest` blocks in the same file, `groups = before` never runs; `groups` remains `['Broken']`, so every subsequent test in the file is recorded under `Broken > ...` (Vitest) or `Broken ...` (Jest) and loses its TC link."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not collapse distinct pytest tests in one XML file when their mangled classnames collide",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 241,
+      "body": "`_is_clear` sets `tests = len({result[\"file\"] for result in results})` whenever `\".py::\" in links[0][\"test\"]`, assuming pytest can never produce two distinct tests with the same `(classname, name)` in one JUnit file. If one pytest run executes both `tests/a/b/test_x.py::test_login` (linked to `TC-1`, passing) and `tests/a.b/test_x.py::test_login` (unlinked, failing) — or `tests/test_a.py::TestX::test_login` and `tests/test_a/TestX.py::test_login` — into the same XML file, both entries mangle to the same `classname` and `name` in that single file, so `tests` becomes `1`, `_is_clear` returns `True`, and the unlinked failing test marks `TC-1` as failed instead of reporting an ambiguous link."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate `root` type in `load_sidecar` so malformed JSONL cannot crash `_is_clear`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 170,
+      "body": "`load_sidecar` accepts `entry.get(\"root\", \"\")` without verifying that it is a string. If a corrupted or hand-edited sidecar line contains valid JSON with an unhashable `root` such as `{\"test\": \"a.test.ts::login\", \"root\": [], \"tc_ids\": [\"TC-1\"]}` and `a.test.ts::login` appears in the JUnit XML, `load_sidecar` keeps the line and `_is_clear` crashes with an unhandled `TypeError: unhashable type: 'list'` at `cases[link[\"root\"]]` instead of reporting the line as unreadable."
+    },
+    {
+      "severity": "P2",
+      "title": "Decode sidecar lines strictly as UTF-8 instead of masking invalid bytes with `errors=\"replace\"`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 158,
+      "body": "Reading the sidecar with `read_text(encoding=\"utf-8\", errors=\"replace\")` turns invalid UTF-8 bytes into U+FFFD before `json.loads`. If a corrupted byte lands inside a JSON string (for example `b'{\"test\": \"a.test.ts::login\", \"root\": \"/work/\\xff\", \"tc_ids\": [\"TC-1\"]}\\n'` or inside a TC ID), `json.loads` succeeds and the line is either silently used with a corrupted `root` or misreported as a missing test instead of `无法读取`; `test_line_that_cannot_be_read_is_a_lost_link` does not catch this because its `\"\\udcff\"` case is outside a JSON string."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep strict mode failing on unreadable sidecars and ambiguous links even when a `matrix_gate: false` suite has no XML",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 2712,
+      "body": "`_compute_exit_code` suppresses the `TC_SIDECAR_STRICT=1` failure whenever `results.get(\"excluded_missing_files\")` is non-empty. In any project that configures an optional `matrix_gate: false` suite (such as a device/live suite skipped in regular CI), `excluded_missing_files` is always non-empty during CI runs, so a corrupt or unreadable `tc-map.jsonl` (`tc_ids == []`) or an ambiguous link against results that did run (`found > 0`) exits `0` even under `TC_SIDECAR_STRICT=1` despite having no relation to the unrun optional suite."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve Vitest test context and Jest `done` callbacks with default or rest parameters in `tcTest.each`",
+      "file": "skills/test-artifact-management/references/tc_helpers/tc.ts",
+      "line": 248,
+      "body": "Rewriting `tcTest.each` to call `wrap` with `() => arg(...values)` drops the trailing `TestContext` argument that Vitest passes to `test.each` callbacks (such as `(n, ctx) => { ctx.expect(n)... }` or `(n, { expect }) => ...` and `test.extend` fixtures), causing `ctx` to be `undefined` at runtime where the previous `testFn.each` delegation passed it through. Under Jest, checking `arg.length > values.length` also breaks callbacks whose parameter list uses a default or rest parameter before `done` (e.g. `(n = 1, done) => ...`, where `arg.length` is `0`), leaving `done` undefined."
+    },
+    {
+      "severity": "P2",
+      "title": "Fix `$0`/`$1` row expansion in `fillIn` for `null`, nested array, and multi-column object rows",
+      "file": "skills/test-artifact-management/references/tc_helpers/tc.ts",
+      "line": 148,
+      "body": "`const named = typeof values[0] === 'object' ? values[0] : { ...values }` treats `null`, arrays, and objects in multi-column rows as the lookup object because `typeof null === 'object'` and `typeof [] === 'object'`. For `tcTest.each([[null, 'empty'], ['a', 'ok']])('TC-1', 'input $0 is $1', fn)`, row 0 leaves `\"input $0 is $1\"` unexpanded; for `tcTest.each([[[1, 2], 'pair']])('TC-1', 'list $0 is $1', fn)`, `$0` and `$1` expand to `1` and `2` from inside the nested array instead of `[ 1, 2 ]` and `'pair'`; and for `[[{ a: 1 }, 'extra']]`, `$1` stays unexpanded."
+    },
+    {
+      "severity": "P2",
+      "title": "Parse factored, commented, and backtick-quoted `go.mod` `module` directives accurately in `tc.go`",
+      "file": "skills/test-artifact-management/references/tc_helpers/tc.go",
+      "line": 96,
+      "body": "`moduleLine` (`(?m)^\\s*module[\\s(\"]+([^\\s\"]+)`) fails on valid Go `go.mod` forms allowed by Go's module file grammar: `module (example.com/shop)` captures `\"example.com/shop)\"` including the closing parenthesis, `module example.com/shop//comment` captures the comment text, ``module `example.com/shop` `` keeps the backticks, and `module (\\n\\t// comment\\n\\texample.com/shop\\n)` captures `\"//\"`. In any such module, `packagePath()` writes a wrong package prefix into every link so none match `go-junit-report`'s `classname` and strict runs fail."
+    },
+    {
+      "severity": "P3",
+      "title": "Forward `timeout`, `tags`, `onPlatform`, and `testOn` parameters on `tcGroup`",
+      "file": "skills/test-artifact-management/references/tc_helpers/tc.dart",
+      "line": 103,
+      "body": "The documentation and helper require replacing plain `group(...)` with `tcGroup(...)` around `tcTest` calls so full test names are captured, but `tcGroup` only accepts `skip` and `retry` and omits `timeout`, `tags`, `onPlatform`, and `testOn` (which Dart's `group()` and `tcTest` support). Any Dart or Flutter test file with `group('Auth', () { ... }, tags: 'smoke')` or group-level `timeout`/`onPlatform`/`testOn` fails to compile when migrated to `tcGroup`, forcing callers either to drop group options or stay on plain `group` and lose all TC links inside it."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "eee92f059961cfe4bf6283adc10a4db441ccc06f",
+  "head": "2efdffeaaa73da95005893f65d5e2f74dac3c747",
+  "candidate_digest": "4eeb720a6b27cc30e47ede7f934271f53da410316c355d4e98cf24a0aea22eaa",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "72e0e1b63a5a7a5dae0abb6418d3d82842f0a5f27ca25569cc769c1a7db329de",
+  "elapsed_seconds": 622.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 622.3,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T18:13:08+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T181308Z-review-1732682.txt"
+}

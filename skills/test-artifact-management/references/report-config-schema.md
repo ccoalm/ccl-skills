@@ -203,9 +203,10 @@ crashes is then reported without results, never with those of the last run. If s
 wrote these files, such as an earlier CI stage, leave `--run-tests` out. The matrix gate
 moves the files away instead, as described above.
 
-`--run-tests` does not delete the sidecar. The matrix gate leaves out suites with
-`matrix_gate: false`, and the links of their tests must stay. A TC ID that you removed from
-a test therefore stays linked until the next `make test`.
+`--run-tests` deletes the sidecar too, because all tests write their links again. The matrix gate
+keeps it: it leaves out suites with `matrix_gate: false`, and the links of their tests must stay.
+After the gate, a TC ID that you removed from a test is therefore still linked, until the next
+`make test` or `--run-tests`.
 
 ### CI (GitHub Actions example)
 
@@ -261,4 +262,4 @@ The report is written in Chinese, so its section titles appear here as the scrip
 7. **失败 / 阻塞明细（P1/P2）** (failed or blocked) — non-P0 failures
 8. **发布建议** (release advice) — ❌ / ⚠️ / ✅ based on P0 pass status
 
-This is the core ordered set emitted by `gen_report.py`. `gen_report.py` also emits **mode-/condition-specific** sections when applicable — e.g. `手动测试说明` (notes on manual tests), `未链接 TC 的测试` (tests not linked to a TC), `孤儿 TC ID` (orphaned TC IDs), `📋 覆盖与残余风险` (coverage and residual risk), `vs 上次跑` (vs last run), and (minimal mode) `按套件统计` (by suite) — see `gen_report.py` for the full conditional set.
+This is the core ordered set emitted by `gen_report.py`. `gen_report.py` also emits **mode-/condition-specific** sections when applicable — e.g. `手动测试说明` (notes on manual tests), `未链接 TC 的测试` (tests not linked to a TC), `未生效的 TC 关联` (TC links without a test), `孤儿 TC ID` (orphaned TC IDs), `📋 覆盖与残余风险` (coverage and residual risk), `vs 上次跑` (vs last run), and (minimal mode) `按套件统计` (by suite) — see `gen_report.py` for the full conditional set.

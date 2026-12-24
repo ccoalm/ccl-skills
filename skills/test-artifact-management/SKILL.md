@@ -223,8 +223,9 @@ When creating records, initialize 信息流转 with: `[creator date] case create
 ## TC ID Linking (test code ↔ Bitable)
 
 Tests link to Bitable records via a tiny per-stack helper. Each registration
-appends one JSONL line to `test/results/tc-map.jsonl`; `gen_report.py` joins
-JUnit XML against that sidecar by test name. **Function names stay clean** —
+appends one JSONL line to `test/results/tc-map.jsonl`; `gen_report.py` finds the
+test of each link in the JUnit XML by its file and name. It lists links without
+a test in the report, and with `TC_SIDECAR_STRICT=1` they fail the run. **Function names stay clean** —
 TC linking is metadata, not coupling.
 
 **Recording happens at REGISTRATION time** (not runtime) so skipped tests,
@@ -235,7 +236,8 @@ mistake in Go: `tc.Mark` must be the first line of the test function, before any
 Helper files for the four stacks live in `references/tc_helpers/`; copy the
 relevant one into the project. See `references/tc-marker-conventions.md` for
 install, marker and wrapper usage, multi-TC tests, CI integration, and
-overriding `TC_SIDECAR`.
+overriding `TC_SIDECAR`. It also covers tools without a helper: a Playwright test
+must name its case in an annotation, not with `tc.ts`.
 
 For TC IDs computed at runtime (rare — property-based tests, ID derived from
 input), an in-body `tc(...)` form exists. It records only when the body runs,
@@ -256,6 +258,8 @@ corresponding TC entry. The report surfaces their count under "未链接 TC 的�
 - `--fail-on=tc-failures`: non-zero only on failed or blocked tests, linked or not
 - `--fail-on=suite-only`: non-zero only on suite command failure, or missing or damaged XML
 - `--fail-on=never`: always exit 0 (use only for testing the report itself)
+- With `TC_SIDECAR_STRICT=1`, every policy except `never` also exits non-zero if a TC link finds no
+  test. If a suite with `matrix_gate: false` has no results, links whose test has no result do not count
 
 Without this, a red `make test` plus a successful Feishu publish would exit 0
 and CI would go green. Every Makefile / CI template in `references/ci_templates/`
