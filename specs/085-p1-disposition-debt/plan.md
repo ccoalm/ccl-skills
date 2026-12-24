@@ -4,13 +4,13 @@
 
 **Classification:** implementation of shared deterministic gates. Two of the three changes alter what a rule means, so the rules required a plan that is kept in the repository. `review_ledger_binding.py` changed in which paths need review evidence and in what it refuses (a dirty tree). `review_gate.py` gained one refusal.
 
-[Round 084](../084-review-budget-third-round/plan.md) explains the terms, such as *chain*, *challenge* and *succession*. In short: the check at merge, `review_ledger_binding.py`, computed a hash of the diff that was about to land, the **candidate**. It required a committed **ledger** of external reviews that was bound to the same hash. A **receipt** is the saved result of one review. A **validator** checks that a ledger is consistent. As there, a *round* is either a whole piece of work, such as this one, or a single step of a review, such as "the succession round".
+[Round 084](../084-review-budget-third-round/plan.md) explains the terms, such as *chain*, *challenge* and *succession*. In short: the check at merge, `review_ledger_binding.py`, computed a hash of the diff that was about to land, the **candidate**. It required a committed **ledger** of external reviews that was bound to the same hash. A **receipt** is the saved result of one review. A **validator** checks that a ledger is consistent. As in round 084, a *round* is either a whole piece of work, such as this one, or a single step of a review, such as "the succession round".
 
 ## What was left open
 
 Round 084 ended as `continuation_authorization_required`. Its ledger handed six open findings, five of them P1, to a person. They raise five points. Two of these are limits that no check inside the repository can remove. Both were already written down, and this round left them alone:
 
-- `enforcement-step-is-inside-the-candidate`: the CI step that runs the check is part of the change, so a pull request can edit it. The plan points to a comment in `.github/workflows/ci.yml` for it. That comment mentions only direct pushes; the docstring of `review_ledger_binding.py` states the limit itself.
+- `enforcement-step-is-inside-the-candidate`: the CI step that runs the check is part of the change, so a pull request can edit it. The original version of this page pointed to a comment in `.github/workflows/ci.yml` for it, but that comment names other gaps: merge queues and direct pushes. The docstring of `review_ledger_binding.py` states this limit.
 - `evidence-is-caller-controlled`: the check reads evidence that the pull request itself supplies, and it runs the pull request's own copy of the validator. This one is in the same docstring.
 
 The other three had been left for the next round that would touch these files, which was this one:
@@ -57,7 +57,7 @@ One gap remains: new files in the evidence folder of an **earlier** round are ex
 
 ### R3: The exception depends on content, not on the path (P1 from the succession round)
 
-The plan counts this as the third finding of its kind; on this page only R2 comes before it. Any new file in an evidence folder was excluded, even if it was not a receipt: `payload.py`, a binary fixture, or JSON that is bound to no candidate. It could land without evidence. The earlier fixes had only narrowed the path. This finding showed that the path itself was a stand-in: "it is in the evidence folder" had been taken for "it is a receipt".
+This was the third finding of its kind, after the short list of covered paths (D1) and the excluded `specs/` folder (R2). Any new file in an evidence folder was excluded, even if it was not a receipt: `payload.py`, a binary fixture, or JSON that is bound to no candidate. It could land without evidence. The earlier fixes had only narrowed the path. This finding showed that the path itself was a stand-in: "it is in the evidence folder" had been taken for "it is a receipt".
 
 The repository's rule for a kind of finding that keeps coming back is to stop narrowing, and to test a property that the checking side controls. So a file is excluded only if it is in a round's evidence folder **and** its committed content is a JSON object with a `candidate_sha256` of 64 hexadecimal digits. Scripts, fixtures and all other JSON files are covered.
 
@@ -67,7 +67,7 @@ To prove that the tests depend on this condition, it was made always true for on
 
 A new chain on the final candidate found the same kind of hole: a JSON file with any 64 hexadecimal digits in a `candidate_sha256` field is taken for a receipt and excluded, whatever else it contains.
 
-**This was not fixed. The rule demands that; the end of the review budget was not the reason.** By the round's own count, the exception had now been broken four times in four rounds. The plan names three versions of it: a whole folder (R2), a path (R3) and a field in the content. The ledger adds a file name read as a pattern, although that claim could not be reproduced (R5). Each version only stood in for "this is a real receipt that the controller produced". The candidate supplies the file, so **no condition inside the repository can prove that it is real**. That is the limit `evidence-is-caller-controlled`, which was already recorded and accepted: the check runs the candidate's own validator, and nothing that it reads has been confirmed by anyone else. When the same kind of finding keeps coming back, the rule is to ask whether the ability should exist at all, and to settle the matter with an exact property or by deletion, **not to narrow it a fourth time**.
+**This was not fixed. The rule demands that; the end of the review budget was not the reason.** By the round's own count, the exception had now been broken four times in four rounds. Three versions of it are described on this page: a whole folder (R2), a path (R3) and a field in the content. The ledger adds a file name read as a pattern, although that claim could not be reproduced (R5). Each version only stood in for "this is a real receipt that the controller produced". The candidate supplies the file, so **no condition inside the repository can prove that it is real**. That is the limit `evidence-is-caller-controlled`, which was already recorded and accepted: the check runs the candidate's own validator, and nothing that it reads has been confirmed by anyone else. When the same kind of finding keeps coming back, the rule is to ask whether the ability should exist at all, and to settle the matter with an exact property or by deletion, **not to narrow it a fourth time**.
 
 What had been gained was real. An earlier round's history could no longer be rewritten, and scripts or binaries could no longer be smuggled in. What could still get through is a JSON data file with a false hash, and it has to appear as a new file in the diff, where people see it.
 
@@ -75,7 +75,7 @@ The choice was left to a person: accept this gap and record it as it is, or repl
 
 ### R5: An exaggerated finding, cut down to what holds (two P1 from the closing chain)
 
-The results of this chain are not in the repository, and neither is the first report of R4. The last chain, whose results are there, read a diff in which the plan already described both.
+This chain was meant to close the round, but one more followed. The results of this chain are not in the repository, and neither is the first report of R4. The results of the last chain are, and the diff that it read already contained R4 and R5 as this page describes them.
 
 - **File names read as patterns.** The exceptions are built from the candidate's own file names and handed back to Git. The review claimed that a receipt named `*` would exclude everything, leave an empty candidate and let the check pass silently. **This could not be reproduced.** Each exception carries its full path, so the pattern expands only inside that evidence folder, whose files, the round argued, are receipts anyway. The claim was therefore narrowed to what the evidence shows. The test written for it was **deleted**, because it did not fail on the unfixed code either, and the repository forbids an assertion that can never fail. The fix stayed: every exception is now passed to Git as a literal path (`:(exclude,literal)`). That removes an ability that nobody needs, at no cost.
 - **Shell commands in file names.** Refuted. Every subprocess call in `review_ledger_binding.py` passes a list of arguments, without `shell=True`, so no shell ever reads these file names.
@@ -103,7 +103,7 @@ At the start, the round rated this too high. It did **not** close an open hole. 
 
 ### The check at merge
 
-The possible verdicts did not change. The scope did, and a dirty tree is now refused (R1). Except in the row on uncommitted changes, `refuse` in a new row assumes that no ledger is bound to the hash of that change.
+The possible verdicts did not change. The scope did, and a dirty tree is now refused (R1). For uncommitted changes the script prints `review_ledger_binding_error`, which stops a merge just as a refusal does. In the other new rows, `refuse` assumes that no ledger is bound to the hash of that change.
 
 | Input | Verdict |
 | --- | --- |
@@ -134,7 +134,7 @@ The possible verdicts did not change. The scope did, and a dirty tree is now ref
 | Layer | Plan | Command | Why |
 | --- | --- | --- | --- |
 | Script suites | add and run, failing first | `bash skills/skill-extraction-workflow/scripts/test_review_ledger_binding.sh` (since removed), `bash skills/code-review/scripts/test_review_gate.sh` | Each of the two changes in meaning needs a case that is red without it and green with it |
-| Integration | run | `make test` (`test-repo-gates`, `test-regressions-fast`, `test-code-review`) | The check's own suite, which `make test` includes, runs it in small throwaway repositories; the wider scope affects those too |
+| Integration | run | `make test` (`test-repo-gates`, `test-regressions-fast`, `test-code-review`) | The wider scope also affects the small throwaway repositories in which the tests run this check |
 | Heavy suites, which only CI runs | run | `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | `make test` does not include them, so a local pass is not a CI pass |
 | Privacy and structure | run | `python3 scripts/check-public-sanitization.py .`, `python3 scripts/check-spec-references.py` | Shared skill text changes, and a folder is added to `specs/` |
 | End to end, rendering, manual | not applicable | none | Nothing is rendered, and there is nothing to test by hand |
@@ -143,8 +143,8 @@ Two rows were added to the source register, `skills/skill-extraction-workflow/re
 
 ## Reviews and landing
 
-The plan gave the change the risk tags `shared-gate`, `release-ops` and `security-review`, the last one because item 2 closes a way around a check and item 3 hardens one. That calls for an independent adversarial review bound to the final diff. There was no dedicated security owner, so the security check counts only as a first pass (`security-first-pass-only`) and must not be recorded as a passed audit. The merge was the user's decision.
+The change carried the risk tags `shared-gate`, `release-ops` and `security-review`, the last one because item 2 closes a way around a check and item 3 hardens one. That calls for an independent adversarial review bound to the final diff. There was no dedicated security owner, so the security check counts only as a first pass (`security-first-pass-only`) and must not be recorded as a passed audit. The merge was the user's decision.
 
-The first chain returned one P1 in each of its two rounds, the [review](evidence/round1-review.json) (R1) and the [challenge](evidence/round2-challenge.json) (R2). The [succession](evidence/round3-succession.json), a second chain, returned one more (R3). In the last chain, the [review](evidence/ledger-round1-review.json) reported R4 again, and the [challenge](evidence/ledger-round2-challenge.json) returned one more P1: the exception also hid receipts from the check for a dirty tree, so that check did not notice a receipt that had been changed after it was committed. The ledger says that such a change was measured to leave the verdict as it was. In the version that landed, that is so only for the verdict `no-change`. In every other case the script stops with an error, because it reads no ledger while the evidence folder has uncommitted changes. The finding went to a person under `residual-stated-in-the-candidate`.
+The first chain returned one P1 in each of its two rounds, the [review](evidence/round1-review.json) (R1) and the [challenge](evidence/round2-challenge.json) (R2). The [succession](evidence/round3-succession.json), a second chain, returned one more (R3). In the last chain, the [review](evidence/ledger-round1-review.json) reported R4 again, and the [challenge](evidence/ledger-round2-challenge.json) returned one more P1: the exception also hid receipts from the check for a dirty tree, so that check did not notice a receipt that had been changed after it was committed. The ledger says that such a change was measured to leave the verdict as it was. In the version that landed, that does not hold for a `pass`: it turns into an error, because the script reads no ledger while the evidence folder has uncommitted changes. A change that was refused before is still refused, and `no-change` stays as it is. The finding went to a person under `residual-stated-in-the-candidate`.
 
 The [ledger](evidence/closeout.json) of this round and the two for the later acceptance ([first](evidence/accepted-tradeoff-landing-closeout.json), [second](evidence/accepted-tradeoff-exact-landing-closeout.json)) ended as `continuation_authorization_required`: the budget was spent, the last review had still returned findings, and a person had to decide whether to go on. When the round landed, its ledger left two findings to a person: the one from R4 and the one under `residual-stated-in-the-candidate`. PR #107 entered the owner's decision on the first (R6), so only the second is still open there. The two later ledgers belong to two versions of PR #107, and in them every finding was settled.
