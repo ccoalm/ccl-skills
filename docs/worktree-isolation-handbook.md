@@ -16,7 +16,7 @@
 
 The main checkout (the working tree on main) is **a clean baseline and integration point, not a place to develop**. Do each iteration in its own worktree; for two iterations in parallel, use two worktrees. Neither touches the main checkout, so they cannot overwrite (clobber) each other. Worktrees are cheap, so there is no exception for a one-line change or for working alone. The same holds when you work on several projects in parallel.
 
-The edit guard refuses edits in a main checkout in every repository, with or without a `.worktree-only` marker, on hosts where a hook's refusal stops the edit. What it lets through, and why, is in the skill's section on refusals.
+The edit guard refuses edits in a main checkout, and in a worktree that is still on the default branch. It does so in every repository, with or without a `.worktree-only` marker, on hosts where a hook's refusal stops the edit. What it lets through, and why, is in the skill's section on refusals.
 
 `git checkout` to another branch **moves the one shared working tree**. So checking out a branch in the main checkout does not isolate you: if others work there at the same time, their changes end up in your branch and yours in theirs. For real isolation, use a separate worktree.
 
@@ -26,7 +26,7 @@ The edit guard refuses edits in a main checkout in every repository, with or wit
 - **Use absolute paths when you write files.**
 - If a command really needs a working directory (running tests in the worktree, a build, a dev server), use **one** `cd <absolute path> && <command>`, so that the directory is set in the same call. Do not assume that it survives to the next command.
 
-A bare `git commit` in the wrong place usually lands in the main checkout, on the **wrong branch**, without any message. Nobody notices until the merge.
+A bare `git commit` in the wrong place usually lands in the main checkout, on the **wrong branch**, without any warning. Nobody notices until the merge.
 
 **The same path in two checkouts is two different files.** In a new worktree, read the file there before you change it, even if you remember it from another checkout. What you remember may be out of date, and your edit would then be wrong.
 

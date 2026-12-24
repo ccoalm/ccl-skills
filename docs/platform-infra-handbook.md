@@ -17,7 +17,7 @@ Before any release, [`feature-risk-router`](../skills/feature-risk-router/SKILL.
 **Designing how releases work is a different job from shipping one:**
 
 - How to roll out gradually, how to roll back, how to design promotion gates → `platform-release-engineering`
-- Shipping this version: the release scope, the merge to main, the tag, the production build, the evidence from the pipeline, the handoff to the person who watches the release, and the reset of the dev and test branches afterwards → [`release-coordination`](../skills/release-coordination/SKILL.md)
+- Shipping this version: the release scope, the merge to main, the tag, the production build, the evidence from the pipeline, the handoff of long waits to a watcher (a read-only check with a time limit that follows a build or rollout), and the reset of dev, test and similar branches afterwards → [`release-coordination`](../skills/release-coordination/SKILL.md)
 - Writing the launch document or release notes → [`release-doc-writer`](../skills/release-doc-writer/SKILL.md)
 
 ## Inside a service or between services
@@ -45,7 +45,7 @@ For a contract between services in different languages, use `software-architectu
 | Observability | Before launch, confirm that logs, metrics and traces are complete, key fields are propagated, and alerts and SLOs are in place | observability |
 | Rollout | Decide on the environment or lane, the share of traffic, the promotion gates, the rollback plan and how config is distributed | release-engineering |
 | Rollback | Pause or roll back as soon as a threshold is crossed, following the playbook | release-engineering |
-| Shipping | Confirm the release scope, merge to main, tag, build for production, collect the evidence from the pipeline, reset the dev and test branches afterwards | release-coordination |
+| Shipping | Confirm the release scope, merge to main, tag, build for production, collect the evidence from the pipeline, reset dev, test and similar branches afterwards | release-coordination |
 | Launch document | Write down the release scope, the list of changes and the verification evidence | release-doc-writer |
 
 The chart shows the same path with the two gates that **stop the release**:
@@ -81,7 +81,7 @@ People go wrong here in two ways. Some build into a service what the platform al
 | Rollback | Through **the same control plane** as a release: one command, back to a steady state within minutes | Go back to the last known good version (image digest + config snapshot). If you need a separate tool to roll back, something is wrong with how you release |
 | High-impact changes | Approval is **part of the release path**, not a step before it. The deployment API does not run a production deployment, a schema migration, or a change to mesh policy or IAM without an approval record | Create the approval record first. It names the reviewers, the risk level, the rollback plan and the observability evidence they looked at |
 
-> **What a lane is.** A lane is a labeled group of running instances that gets its own share of the traffic. It is more than another name for an environment: traffic is routed across environments **by lane**, and **releases go out by lane**. A real platform has far more lanes than prod, staging and dev. Each developer's own lane, the lane for each test run, canary slices and shadow traffic are all lanes, and each has an owner and an expiry time.
+> **What a lane is.** A lane is a labeled set of running instances that you can deploy to and route to separately. A request that carries a lane's label goes to that lane's instances; where a service has none in that lane, the request falls back to the parent lane. Canary and shadow lanes get their traffic another way: a canary lane takes a share of the parent's traffic, and a shadow lane gets copies of it. So a lane is more than another name for an environment: traffic is routed across environments **by lane**, and **releases go out by lane**. A real platform has far more lanes than prod, staging and dev. Each developer's own lane, the lane for each test run, canary slices and shadow traffic are all lanes, and each has an owner and an expiry time.
 
 These are only the rules that newcomers miss most. For all of them, read the Non-Negotiable Rules section in each skill's SKILL.md.
 
@@ -94,8 +94,8 @@ These are only the rules that newcomers miss most. For all of them, read the Non
 - **Propagate the lane through every hop**, including queues. Do not hard-code a cluster URL to get around lane routing, or traffic from different environments will mix.
 - **Promote on SLIs, not on a timer.** Connect the SLI query to the promotion gate, and refuse to promote when the SLI is not met. "Wait 30 minutes, then add traffic" is a guess.
 - **At the edge, do not trust routing or correlation headers from outside.** The gateway derives lane and routing keys from the **authenticated identity**. Otherwise anyone could forge a lane header and send themselves into a gradual rollout. It checks the format of an incoming log-id, the correlation ID of the platform, and creates a new one if it is missing or malformed. Every later hop propagates the log-id unchanged.
-- **Make writes idempotent if they can be retried.** Each retry of a call or write to another service can repeat its side effects.
-- **For high-risk changes** (money, permissions, data isolation, writes that set a final state), wait for the tags from `feature-risk-router`. Then write the scenario matrix and run the drill that the high-risk resilience gate of `product-rd-workflow` asks for.
+- **Retries need idempotence.** Each retry of a call or write to another service can repeat its side effects, so writes must be idempotent.
+- **For high-risk changes** (money, permissions, data isolation, writes that set a final state), first run `feature-risk-router` to get the risk tags. Then write the scenario matrix and run the drill that the high-risk resilience gate of `product-rd-workflow` asks for.
 
 ## Further reading
 

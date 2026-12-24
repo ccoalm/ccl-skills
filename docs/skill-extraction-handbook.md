@@ -16,7 +16,7 @@ Calling a result a "success" or a "failure" does not help much. Look for the mec
 
 ```mermaid
 flowchart TD
-  A["Result of a real task"] --> B["Fix what you are looking at<br/>boundary, evidence, completion criteria"]
+  A["Result of a real task"] --> B["Settle what you are looking at<br/>boundary, evidence, completion criteria"]
   B --> C{"Failure, stable success, or unstable?"}
   C --> D["Check the facts and the current version<br/>explain the mechanism behind the result"]
   D --> E{"Reusable and verifiable?"}
@@ -33,7 +33,7 @@ Most changes to a mature skill do not add a rule. They keep what works, merge du
 
 ## Reconstruct what happened, then decide whether to change the skill
 
-1. **Fix what you are looking at.** Before you start, write down the purpose, scope, sources of evidence and completion criteria. Otherwise the question drifts with whatever you happen to read.
+1. **Settle what you are looking at.** Before you start, write down the purpose, scope, sources of evidence and completion criteria. Otherwise the question drifts with whatever you happen to read.
 2. **Define the result.** Write down the goal of the task, the actual result, the key evidence and what was not verified. Start with what the task actually produced, not with impressions of it.
 3. **Check the current version.** Confirm that the problem or success comes from the skill in use now, not from an old branch, an old install or an implementation that has since changed.
 4. **Explain the mechanism.** Look at the decisions made on the spot, the information available, the existing rules, the feedback from tools and the limits of the environment together. "Did not notice" and "be careful next time" are not causes.
@@ -86,7 +86,7 @@ Before the change, write down the evaluation criteria and the obligations that t
 | Attribution and interference | Whether the model, environment, data or requirement changed at the same time; explain the effect of the skill separately from other changes |
 | Decision | Keep, revise, withdraw or keep observing, with where the evidence is and when to check again |
 
-Fix the unit of comparison before you explain any change. One success or failure is a sample, not a trend, and no single total score works across tasks. First make sure that quality does not fall below the floor. Then compare efficiency, autonomy and human involvement among the candidates whose quality is acceptable.
+Settle the unit of comparison before you explain any change. One success or failure is a sample, not a trend, and no single total score works across tasks. First make sure that quality does not fall below the floor. Then compare efficiency, autonomy and human involvement among the candidates whose quality is acceptable.
 
 ## What a complete extraction leaves behind
 
