@@ -27,6 +27,8 @@ If CCL Skills is already installed in Claude Code, even if you disabled it, this
 
 Start a new Claude Code terminal in Orca and type `/plugin`: `ccl-skills` is listed. If it isn't, run `orca plugin logs ccoalm.ccl-skills`.
 
-If you installed the plugin from Orca's plugin directory, Orca updates it by itself, unless you turned that off. An update that asks for new access waits for your approval. If you installed it with `orca plugin install ccoalm/ccl-skills`, run `orca plugin update ccoalm.ccl-skills` to update it. Restart open Claude Code terminals after an update.
+If you installed the plugin from Orca's plugin directory, under **Settings → Plugins**, Orca updates it by itself, 12 hours or more after it has listed the new version. An update that asks for new access waits for your approval.
+
+To update the plugin yourself, click **Update** on its page, or run `orca plugin update ccoalm.ccl-skills`. You have to do this if you turned automatic updates off, or if you installed the plugin with `orca plugin install ccoalm/ccl-skills`. Restart open Claude Code terminals after an update.
 
 To stop using the plugin, disable or uninstall it in Orca under **Settings → Plugins**; new terminals then start without it.
