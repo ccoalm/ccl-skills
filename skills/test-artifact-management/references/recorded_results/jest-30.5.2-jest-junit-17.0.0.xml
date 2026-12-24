@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="35" failures="10" errors="0" time="2.461">
+  <testsuite name="undefined" errors="0" failures="5" skipped="1" timestamp="2026-12-24T19:52:15" time="1.562" tests="17">
+    <testcase classname="src/unlinked/auth.test.ts" name=" login" time="0.002">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Auth login" time="0">
+      <failure>Error: as planned
+    at Object.fails (/mnt/shop/src/unlinked/auth.test.ts:4:29)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Auth as admin login" time="0">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Auth skipped" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Auth planned" time="0">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Auth quotes &apos; &quot; &amp; &lt;tag&gt; $name 100%" time="0.001">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Auth its case again in the body" time="0">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Auth a b" time="0">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Auth a  b" time="0">
+      <failure>Error: as planned
+    at Object.fails (/mnt/shop/src/unlinked/auth.test.ts:4:29)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Auth two
+lines and a	tab" time="0">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Rows a b is 1%" time="0">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Rows c is 2%" time="0">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Rows x has 1 and {&quot;id&quot;: 1}" time="0">
+      <failure>Error: as planned
+    at fails (/mnt/shop/src/unlinked/auth.test.ts:4:29)
+    at Object.&lt;anonymous&gt; (/mnt/shop/node_modules/jest-each/build/index.js:80:140)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Rows the same title for each row" time="0">
+      <failure>Error: as planned
+    at fails (/mnt/shop/src/unlinked/auth.test.ts:4:29)
+    at Object.&lt;anonymous&gt; (/mnt/shop/node_modules/jest-each/build/index.js:80:140)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Rows the same title for each row" time="0">
+      <failure>Error: as planned
+    at fails (/mnt/shop/src/unlinked/auth.test.ts:4:29)
+    at Object.&lt;anonymous&gt; (/mnt/shop/node_modules/jest-each/build/index.js:80:140)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Rows $0 and $1" time="0">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Rows $0 and $1" time="0">
+    </testcase>
+    <testcase classname="src/unlinked/auth.test.ts" name="Plain group in the body" time="0">
+    </testcase>
+  </testsuite>
+  <testsuite name="undefined" errors="0" failures="5" skipped="2" timestamp="2026-12-24T19:52:15" time="1.735" tests="18">
+    <testcase classname="src/sign in/auth.test.ts" name=" login" time="0.002">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Auth login" time="0">
+      <failure>Error: as planned
+    at Object.fails (/mnt/shop/src/sign in/auth.test.ts:6:29)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Auth as admin login" time="0">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Auth skipped" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Auth planned" time="0">
+      <skipped/>
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Auth quotes &apos; &quot; &amp; &lt;tag&gt; $name 100%" time="0.001">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Auth its case again in the body" time="0">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Auth a b" time="0">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Auth a  b" time="0">
+      <failure>Error: as planned
+    at Object.fails (/mnt/shop/src/sign in/auth.test.ts:6:29)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Auth two
+lines and a	tab" time="0">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Rows a b is 1%" time="0">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Rows c is 2%" time="0">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Rows x has 1 and { id: 1 }" time="0">
+      <failure>Error: as planned
+    at fails (/mnt/shop/src/sign in/auth.test.ts:6:29)
+    at Object.&lt;anonymous&gt; (/mnt/shop/test/tc.ts:264:78)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Rows the same title for each row" time="0">
+      <failure>Error: as planned
+    at fails (/mnt/shop/src/sign in/auth.test.ts:6:29)
+    at Object.&lt;anonymous&gt; (/mnt/shop/test/tc.ts:264:78)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Rows the same title for each row" time="0">
+      <failure>Error: as planned
+    at fails (/mnt/shop/src/sign in/auth.test.ts:6:29)
+    at Object.&lt;anonymous&gt; (/mnt/shop/test/tc.ts:264:78)
+    at Promise.finally.completed (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/mnt/shop/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/mnt/shop/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/mnt/shop/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/mnt/shop/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/mnt/shop/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Rows null and [ 1, 2 ]" time="0.001">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Rows { a: 1 } and b" time="0">
+    </testcase>
+    <testcase classname="src/sign in/auth.test.ts" name="Plain group in the body" time="0">
+    </testcase>
+  </testsuite>
+</testsuites>

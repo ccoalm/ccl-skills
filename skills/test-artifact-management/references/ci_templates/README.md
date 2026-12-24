@@ -23,8 +23,9 @@ and posting a PR/MR comment with the regression delta.
    (GitLab) / `post { always {} }` (Jenkins) so red CI still gets the summary
    posted when developers need it most.
 6. **Artifact upload** — `test/results/` for debugging (7-day retention)
-7. **`TC_SIDECAR_STRICT=1`** is exported in every template — sidecar write
-   failures fail the test (instead of silently leaving Bitable stale).
+7. **`TC_SIDECAR_STRICT=1`** is exported in every template — a link that
+   cannot be written or has no test fails the run (instead of silently leaving
+   Bitable stale).
 
 ## Adapting to your project
 

@@ -1,0 +1,18 @@
+{"test":"src/sign in/auth.test.ts::login","root":"/mnt/shop","tc_ids":["TC-PASS-01"]}
+{"test":"src/sign in/auth.test.ts::Auth > login","root":"/mnt/shop","tc_ids":["TC-FAIL-02"]}
+{"test":"src/sign in/auth.test.ts::Auth > skipped","root":"/mnt/shop","tc_ids":["TC-SKIP-04"]}
+{"test":"src/sign in/auth.test.ts::Auth > planned","root":"/mnt/shop","tc_ids":["TC-SKIP-05"]}
+{"test":"src/sign in/auth.test.ts::Auth > quotes ' \" & <tag> $name 100%","root":"/mnt/shop","tc_ids":["TC-PASS-06"]}
+{"test":"src/sign in/auth.test.ts::Auth > its case again in the body","root":"/mnt/shop","tc_ids":["TC-PASS-11"]}
+{"test":"src/sign in/auth.test.ts::Auth > a b","root":"/mnt/shop","tc_ids":["TC-PASS-13"]}
+{"test":"src/sign in/auth.test.ts::Auth > a  b","root":"/mnt/shop","tc_ids":["TC-FAIL-14"]}
+{"test":"src/sign in/auth.test.ts::Auth > two\nlines and a\ttab","root":"/mnt/shop","tc_ids":["TC-PASS-15"]}
+{"test":"src/sign in/auth.test.ts::Auth > as admin > login","root":"/mnt/shop","tc_ids":["TC-PASS-03"]}
+{"test":"src/sign in/auth.test.ts::Rows > a b is 1%","root":"/mnt/shop","tc_ids":["TC-PASS-07"]}
+{"test":"src/sign in/auth.test.ts::Rows > c is 2%","root":"/mnt/shop","tc_ids":["TC-PASS-07"]}
+{"test":"src/sign in/auth.test.ts::Rows > x has 1 and { id: 1 }","root":"/mnt/shop","tc_ids":["TC-FAIL-08"]}
+{"test":"src/sign in/auth.test.ts::Rows > the same title for each row","root":"/mnt/shop","tc_ids":["TC-FAIL-09"]}
+{"test":"src/sign in/auth.test.ts::Rows > the same title for each row","root":"/mnt/shop","tc_ids":["TC-FAIL-09"]}
+{"test":"src/sign in/auth.test.ts::Rows > null and [ 1, 2 ]","root":"/mnt/shop","tc_ids":["TC-PASS-12"]}
+{"test":"src/sign in/auth.test.ts::Rows > { a: 1 } and b","root":"/mnt/shop","tc_ids":["TC-PASS-12"]}
+{"test":"src/sign in/auth.test.ts::Plain group > in the body","root":"/mnt/shop","tc_ids":["TC-PASS-10"]}
