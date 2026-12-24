@@ -11,10 +11,10 @@
 
 Use this recipe when a worker wrote the diff, or when the diff touches something others consume: shared or generated artifacts, lockfiles, contracts, migrations. Your other changes stay in their normal workflow, and a separate worktree or branch does not by itself bring them here; they come here only when the actual diff has a high-risk tag or shape from `feature-risk-router`. If the risk is unclear, ask that skill; do not classify it yourself.
 
-Work in sequence unless, before dispatch, you have an ownership manifest with path globs that do not overlap, a list of generated artifacts, and independent verification for each slice. If overlap is possible, work in sequence.
+Work in sequence unless, before dispatch, you have an ownership manifest with path globs that do not overlap, a list of generated artifacts, and independent verification for each slice. The `Yours` and `Proof` lines of your briefs, recorded where the landing reviewer can see them, are that manifest. If overlap is possible, work in sequence.
 
 1. **Set the lifecycle gate first.**
-   - Before dispatch, settle item 7 of step 2 in `SKILL.md` in full: name the lifecycle owner, implementation owner skill, test owner, review owner, and the branch or worktree boundary.
+   - Before dispatch, settle item 6 of step 2 in `SKILL.md` in full: name the lifecycle owner, implementation owner skill, test owner, review owner, and the branch or worktree boundary.
    - Before dispatch, or now if the work has already come back, create or update a handoff manifest somewhere the landing reviewer can inspect it: a task handoff file in the repository, a source-register row, the MR description, or a commit body. Its fields are `tier_artifact`, `review_pass_record`, `challenge_pass_record`, `verified_candidate` and `cleanup_proof`. `cleanup_proof` is written after landing; any other field that the review tier requires blocks landing while it is missing.
    - Record the review tier before dispatch: deterministic checks only, a single independent review, or review plus challenge.
      - The lifecycle or risk owner and the owning review gate make this decision. `tier_artifact` points to what authorizes it, such as a row of the table "Pick The Lane" in `code-review` or an owner skill's recorded decision, never to a bare statement. Do not copy the trigger table here.
@@ -22,7 +22,7 @@ Work in sequence unless, before dispatch, you have an ownership manifest with pa
      - A single independent review is allowed only when that artifact explicitly authorizes it for the actual diff, after deterministic checks pass. Use the artifact's own criteria for its labels. You cannot lower the tier by calling the slice routine, low-risk or reversible.
      - Shared-skill tiers belong entirely to `skill-extraction-workflow`. Routine local git and worktree cleanup follows `worktree-isolation`, unless the lifecycle or risk owner escalates it.
    - Say where the worker stops, for example "local commit plus report" or "pushed branch plus MR". Never leave it to infer that it may push or merge.
-   - For parallel workers that write, list the paths each one owns before dispatch. Shared generated files, lockfiles, indexes, migrations and contract artifacts stay sequential.
+   - For parallel workers that write, list the paths each one owns before dispatch. Shared generated files, lockfiles, indexes, migrations and contract artifacts stay sequential, unless step 2 of `SKILL.md` settled them first: a contract that was committed before the pieces started, or migration numbers that were handed out.
 
 2. **Keep workers in isolated scopes.**
    - Give each worker that writes its own worktree and a named branch.
@@ -41,12 +41,12 @@ Work in sequence unless, before dispatch, you have an ownership manifest with pa
    - `code-review` picks the reviewer. For a free-form reviewer: the larger or riskier the diff, the stronger the reviewer. Run the review with output you can watch and a time limit, and wait out short retries. A silent or retrying process is not a result; if nothing usable comes back, record the review as pending.
    - Review the whole landing candidate, not every small fix, and apply all findings in one batch. Then run only the passes that `code-review` still asks for (`../../code-review/references/development-completion.md`, "Before a pull request or a ready report", steps 3 and 4).
    - A review has passed only when the pass record proves all of these:
-     - the command succeeded; an exit code alone is not enough;
+     - the command ran to its end and gave a verdict (`code-review` exits with 0 for a pass and 1 for findings); an exit code alone is not enough;
      - the recorded SHA equals the committed head being landed, except for the changes that step 2 of that section exempts;
      - the wrapper's documented result is a pass. For `code-review` that is the expected `mode` with status `passed`, or with every finding disposed of as that skill says. A wrapper with no documented result is inconclusive;
      - no blocking finding is open;
      - the reviewer's packet held no untrusted outside text beside the diff, such as an issue or a spec from outside; a verdict tainted by such text never passes;
-     - the recorded list of changed files, from `git diff --name-only <pinned-base>..<reviewed-sha>`, matches the candidate, and you check it again before landing.
+     - the recorded list of changed files, from `git diff --name-only <pinned-base>..<reviewed-sha>`, matches the candidate, apart from the files that step 2 of that section exempts, and you check it again before landing.
    - Everything else is not a pass: empty, timed-out, partial, malformed, free-form or continuation-like output, a stale SHA, a finding nobody disposed of, a missing file, or a change after the review that step 2 does not exempt.
    - If the review gives a spec-compliance verdict, the pass record also names the requirement text the reviewer received and what you verified yourself outside its packet (may be `none`). A run that saw only the diff cannot record a conclusive spec verdict: check those requirements yourself, and record that you did.
 
@@ -120,7 +120,7 @@ The rules in `SKILL.md` are for workers you launch while developing. When a ship
 
 Several agents use more tokens than one on the same task: 3 to 10 times by Anthropic's own estimate, 1.41 to 3.31 times where a study measured it ([2610.10263](https://arxiv.org/abs/2610.10263)). Your time to brief them and join their results comes on top. Weigh tokens last, after quality and time.
 
-Each number below comes from a study of its own, mostly on benchmarks. We found no study that tests these steps together on a real repository, so read the numbers as direction, not as thresholds. "Two thirds", "six to eight" and "one small piece" in step 1 and the 30 minutes in step 4 are our own figures; "six to eight" comes from our trial runs with 26 small, independent modules. The first column names the step in `SKILL.md`.
+Each number below comes from a study of its own, mostly on benchmarks. We found no study that tests these steps together on a real repository, so read the numbers as direction, not as thresholds. "Two thirds", "six to eight" and "one small piece" in step 1 and the 30 minutes in step 4 are our own figures. The first column names the step in `SKILL.md`.
 
 | Step | What was measured |
 |---|---|

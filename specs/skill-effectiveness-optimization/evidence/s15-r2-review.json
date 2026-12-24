@@ -1,0 +1,124 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Apply Step 3 pre-dispatch checks and Step 4 monitoring when dispatching a standalone reviewer",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 9,
+      "body": "Line 9 tells an agent doing the work itself that it needs only Step 2 items 1 and 7, Step 6, and Step 5 for a review, and Step 1's table at line 22 jumps straight to \"One fresh reviewer (step 5)\", while Step 5's reviewer subsection (lines 123–138) never routes back to Step 3 or Step 4. Because the artifact-egress confidentiality gate (line 76), untrusted-input fencing (line 78), capability denial and no-recursion admission control (lines 82–84), and worker watch/timeout rules (lines 88–106) now live only in Steps 3 and 4 instead of ahead of the flow, an agent implementing locally or reviewing finished work backed by an NDA spec or external issue skips Step 3 and dispatches a free-form reviewer that can leak confidential/NDA content, ingest unfenced attacker text as instructions, retain write/delegation tools, or hang unnoticed past its deadline."
+    },
+    {
+      "severity": "P1",
+      "title": "Bound reviewer code execution by sandbox and tool-posture rules instead of defaulting to running checks",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 125,
+      "body": "Line 125 makes \"One fresh reviewer that runs its own checks is the default\" with no sandbox, secret-isolation, network-off, or untrusted-code boundary. When a controller dispatches a free-form reviewer over an unreviewed PR or a workspace containing credentials and network access, granting shell or test execution so the reviewer runs its own checks by default directly contradicts line 82 (default-deny arbitrary code execution for reasoning tasks and secret/authenticated reads), `agent-context/session-start.md:26` (untrusted code must run in a secret-free, network-off, non-mutating sandbox), and `skills/code-review/references/development-completion.md:49` (packet clients receive zero tools and `review_diff.py` reviewers are read-only), allowing untrusted code to exfiltrate secrets, reach the network, or mutate local state."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop mutating or pushing the reviewed branch while a review is running",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 125,
+      "body": "Line 125 tells the controller that \"A review holds back only landing and the word 'finished'; meanwhile join, run CI and move this job's branch.\" If a controller starts a required review on this job's branch and then joins another slice onto that branch or pushes to trigger remote CI while the review is still in flight, moving the branch violates `skills/multi-agent-delegation/SKILL.md:143` (work during a review must stay off the pending change's files or on a new branch from its checked commit) and `skills/product-rd-workflow/references/pre-final-continuation-gate.md:108`, aborts a live non-snapshot `review_diff.py` run on candidate change (`skills/code-review/references/diff-first-runner.md:67`), invalidates the review's candidate SHA before completion (`skills/code-review/references/development-completion.md:21` and `playbook.md:45`), and pushing to run remote CI pushes an unreviewed ref in violation of `SKILL.md:44` and `playbook.md:54`."
+    },
+    {
+      "severity": "P1",
+      "title": "Remove `outside systems` and `logins` from routine leaf-worker `Also allowed:` grants",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 56,
+      "body": "The Step 3 brief template lists `Also allowed: installs, services, outside systems, logins, or none` as ordinary brief-level grants without promotion, limits, or transcript return. This directly contradicts line 82—which allows brief-level grants only for installs, processes, services, environment, and config, while keeping \"publishing or changing any outside system\" and \"anything behind a login\" under default-deny requiring an explicit promotion, limits in the brief, and transcript return—and is not listed as an intentional relaxation on `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:131`, so a controller filling out the template can hand a leaf worker external mutation or authenticated-read capabilities without promotion or transcript auditing."
+    },
+    {
+      "severity": "P1",
+      "title": "Require Manual transfer acceptance before declaring an in-progress or prior-offer handoff complete",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 164,
+      "body": "Lines 162–164 instruct opening the new session, sending the brief, and treating the piece as handed over as soon as it has begun (\"Watch its screen until it has begun; then leave it alone\"), and only afterward does line 165 say to \"Read 'Session Handoff' in the playbook first when the work is in progress, an earlier offer or owner is on record, or the brief must not disclose something.\" When an agent hands over a slice with commits already on its branch or an unstarted slice with a prior offer on record, following lines 162–164 in order closes the sender before the receiver verifies branch drift or records acceptance under `Manual transfer` (`playbook.md:104` and `skills/product-rd-workflow/references/pre-final-continuation-gate.md`), leaving zero owners if the receiver halts read-only on drift or creating two concurrent writers when a prior designated receiver accepts."
+    },
+    {
+      "severity": "P2",
+      "title": "Exempt required independent reviews from controller self-takeover paths",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 117,
+      "body": "Step 5 item 3 (line 117) directs the controller to \"load the skill and check or finish the piece yourself\" when a worker's `required_skills` loading still cannot be shown, Step 4 item 6 (line 104) says to \"do the piece yourself\" if replacing a worker fails, and `playbook.md:91` says \"and only then do the piece yourself\" after an ambiguous nested-delegation attempt. None of the three exempts a required independent review—even though `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:126` claims Step 5 item 3 never lets the coordinator replace a required independent review—so an agent following these steps in order before reaching line 137 can substitute its own self-review for a required independent review when a reviewer fails skill-load, replacement, or no-recursion checks."
+    },
+    {
+      "severity": "P2",
+      "title": "Align Step 5 missing-skill recovery with the playbook for preload-only hosts",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 117,
+      "body": "Line 117 accepts host-preloaded skills as load evidence where the host shows no tool events, but then unconditionally instructs \"send the same worker back once to load it, re-check and repair its work, and rerun its focused verification\" when a skill is missing. On a host that preloads skills at startup and exposes no skill-load events, continuing the same worker cannot change its startup preload list and emits no load event—directly contradicting `playbook.md:85` (\"start the worker again with it preloaded, because asking it to load one proves nothing here\") and forcing a doomed retry followed by an unnecessary takeover."
+    },
+    {
+      "severity": "P2",
+      "title": "Reorder Step 2 before dispatch and align its pre-dispatch requirements with the landing recipe",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 43,
+      "body": "Step 2 item 6 (line 43) tells an agent to start every ready piece and \"Read about joining, landing and clean-up only while they work\" before Step 2 item 7 (line 44) requires settling landing ownership/review and reading `Handoff-Style Delivery Recipe` before dispatch for high-risk or shared-surface diffs (and before Step 3's brief and safety checks). Furthermore, for ordinary worker-written diffs, line 44 defers opening `Handoff-Style Delivery Recipe` until \"before you land\" (after Step 5 integration), yet `playbook.md:14, 17, 19, 25, 31` still demands pre-dispatch and pre-integration gates that line 44 omits (`lifecycle owner`, `implementation owner skill`, `branch or worktree boundary`, an authorizing `tier_artifact`, a pre-dispatch ownership manifest with non-overlapping path globs and generated-artifact list, and pre-integration diff-vs-manifest verification), leaving the controller missing required landing fields only after work is already integrated."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile the landing recipe's sequential-only rule for migrations and contracts with `SKILL.md`",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 25,
+      "body": "Line 25 still states unconditionally that \"Shared generated files, lockfiles, indexes, migrations and contract artifacts stay sequential.\" Because `SKILL.md:44` requires opening this recipe before dispatch whenever contracts or migrations are touched, an agent following `SKILL.md:28, 41–42`, `playbook.md:106`, and `s15-multi-agent-delegation-purpose.md:186`—which deliberately allow parallel slices once Step 2 settles the contract or hands out migration numbers—hits a direct contradiction at dispatch time."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the playbook pass-record checklist with `code-review` exit code 1 for disposed findings and step-2 exempt changes",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 44,
+      "body": "The pass-record checklist requires \"all of these\": line 44 demands \"the command succeeded\" while line 46 accepts `code-review` runs \"with every finding disposed of as that skill says\", and line 45 allows post-review changes exempted by `development-completion.md` step 2 while line 49 still demands that `git diff --name-only <pinned-base>..<reviewed-sha>` match the candidate's changed files before landing. Because `code-review` (`review_diff.py`) exits with non-zero code `1` whenever `status` is `findings` (`skills/code-review/SKILL.md:45`), and because an exempt post-review change such as committing `evidence/*.json` or a non-colliding target merge alters the candidate's file list relative to `<reviewed-sha>`, a controller enforcing lines 44 and 49 literally rejects valid `code-review` passes that lines 45–46 and `code-review` explicitly permit."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove premature completion and result claims for `multi-agent-delegation` in the optimization plan",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 484,
+      "body": "Lines 484 and 488 mark `multi-agent-delegation` as `（已做）` (\"done\") and state \"The evidence page gives the result and says what it does not show\", while `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:5, 241` states \"Result. Not known yet. Not run yet. The counted runs use the reviewed text, so they come after the reviews.\" Because `plan.md` is the active agent-consumed tracker that tells a session to move straight to the next slice once a slice is done (line 3), marking S15 done and claiming the evidence page already gives the result misleads a resuming session into skipping the deciding comparison or treating an unrun evaluation as complete."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct refuted baseline counts and un-rerun round-1 probe claims in `source-register.md`",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1263,
+      "body": "Lines 1263 and 1265 still record the retracted keyword counts \"92 of 441\" and \"223 of 441\" takeover sessions without any superseding correction, even though `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:13–21` explicitly refutes those figures as keyword counts that included routine cleanup orders (actual manual count: 54 and 60 of 2,165 sessions, not out of 441). In addition, line 1267 reports \"fourteen rules were checked one by one on two models\" where `s15-multi-agent-delegation-purpose.md:201` reports 27, and lines 1269–1270 assert current compliance (\"now all 10 do\", \"now in none of 20\") from round-1 probes that `s15-multi-agent-delegation-purpose.md:215` says have not yet been re-run on the second round's rewritten text."
+    },
+    {
+      "severity": "P3",
+      "title": "Update the `feature-delivery-handbook.md` flowchart to allow a short shared step before parallel work",
+      "file": "docs/feature-delivery-handbook.md",
+      "line": 157,
+      "body": "Line 151 was updated to allow parallel work \"once a short shared step is done\", matching `skills/multi-agent-delegation/SKILL.md:19, 28, 41` and `docs/multi-agent-delegation-handbook.md:28–31`, but the mermaid flowchart directly underneath (lines 157–159) still routes every \"yes\" answer to \"Do they share state or depend on order?\" directly to `ONE[\"One agent, in order\"]`. A reader or agent following the diagram serializes slices whose shared contract or numbering can be settled first in Step 2, contradicting the paragraph above it and the other handbook."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "26ef6d36c4ec7b68134dd8bff850f03676aaed26",
+  "head": "31c23e395ab747d88cbd7cd2a1d4d2dd74943ac4",
+  "candidate_digest": "b8e3882e932378606d9d8d0d4cc75d04cbc6ef847b87116966336dd995675e88",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "7f3a52afda84f64cb6d615eda67d7533b50f15eb6338dcccc71517cfd7c6508d",
+  "elapsed_seconds": 474.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 474.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T10:25:20+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T102520Z-review-2880842.txt"
+}

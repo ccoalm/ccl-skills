@@ -154,7 +154,7 @@ By default, one agent does the work in order. Use `multi-agent-delegation` to wo
 flowchart TD
   I["6 Implement, with a plan and gates in place"] --> Q{"Are there two or more slices?"}
   Q -->|"no, one continuous slice"| ONE["One agent, in order"]
-  Q -->|"yes"| D{"Do they share state or depend on order?"}
+  Q -->|"yes"| D{"Once a short shared step is done, do they still share state or depend on order?"}
   D -->|"yes"| ONE
   D -->|"no, truly independent"| MUL["Hand them to multi-agent-delegation"]
   MUL --> EA["Each agent works in isolation and runs the tests of its own piece"]

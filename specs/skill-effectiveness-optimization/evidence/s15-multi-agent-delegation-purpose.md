@@ -45,12 +45,12 @@ No study was found that tests the whole method on a real repository, so the text
 
 - **The purpose comes first.** The entry opens with when a job counts as finished and when another agent brings that moment closer. Quality comes first, then time, then tokens.
 - **Six steps in the order of the work** replace fifteen long rules and a flow that repeated them: decide, split, brief, keep the work moving, check and join, finish and tell the user. A seventh section covers handing a piece over.
-- **Decide piece by piece.** One table says what to do with each kind of work, and a short test decides each piece. One piece that fails no longer stops the others, and loading the skill is no reason to dispatch.
-- **Look for conflicts first, and leave them to the user.** That includes a document that disagrees with the code in use. An assumption the work is built on meanwhile stays an open question in the report.
+- **Decide piece by piece.** One table says what to do with each kind of work, and a short test decides each piece. One piece that fails no longer stops the others, and loading the skill is no reason to dispatch. The coordinator first decides how many workers it can follow and then shares everything out among them, so that nothing waits for a second round.
+- **Look for conflicts first, and leave them to the user.** That includes a document that disagrees with the code in use. The report asks a numbered question about every one of them, even where the work already contains an answer.
 - **Split so that the pieces fit.** Shared names, shapes, numbers, ports and accounts are settled or handed out before anyone starts. Every ready piece starts in the same turn.
 - **A brief template with the reason for the work in it.** Each line has to be filled in. The proof line says when to stop, and leaves the full test suite, CI and the review to the joined result.
 - **Watch the work.** Read each worker's screen right after the start and at every look, set the next look for when the first piece could be done and at most 30 minutes ahead, and act on what the screen shows: a prompt, a question, real progress, no progress, an attempt to start agents, an exit, a passed deadline.
-- **Check and join each piece when it comes back,** not when a whole group is done. A script checks that every name the spec gives exists in the code: in four trial runs a type was missing, and neither the coordinator nor its reviewers noticed. Joining on the job's own branch is not landing; the required review has to be over before the work lands or is reported as finished.
+- **Check and join each piece when it comes back,** not when a whole group is done. While the workers run, the coordinator writes its own check from the requirements: every function, class, field and default they name, and cases it has worked out itself. In four trial runs a named type was missing, and neither the coordinator nor its reviewers had noticed. Joining on the job's own branch is not landing; the required review has to be over before the work lands or is reported as finished.
 - **Finish.** The final test covers the whole. The report says for each piece whether it is finished, who has it, what it waits for, what the user has to decide, and whether the session can be closed.
 - **Playbook.** It now holds only what is needed sometimes: the landing recipe with every condition, hosts with weak controls, session handoff, and the measurements behind the steps.
 - **Files that name or repeat this skill** say the same as it does now: the text loaded at session start and by workers, the implementation gate in `product-rd-workflow`, two references of `skill-extraction-workflow`, and both handbooks.
@@ -132,7 +132,7 @@ No study was found that tests the whole method on a real repository, so the text
 | Fast checks first; watch CI; retry once; never a runbook for the user | Step 6, items 1 and 4 | merged |  |
 | Fresh proof before a claim | Step 6, item 1 | merged | Now in the entry |
 | Who is covered by the landing recipe | Playbook, recipe opening | merged | The label "delegated-like" is gone: nothing else in the repository defines it |
-| Owners, manifest, review tier, stop line and paths before dispatch | Step 2, item 7; playbook, recipe item 1 | merged | Read before dispatch only when the diff may be high-risk or others consume it; before landing in every case |
+| Owners, manifest, review tier, stop line and paths before dispatch | Step 2, item 6; playbook, recipe item 1 | merged | Read before dispatch only when the diff may be high-risk or others consume it; before landing in every case |
 | Isolated scopes and a compact report | Playbook, recipe item 2 | merged |  |
 | Independent, bounded review and its pass record | Playbook, recipe item 3 | merged | Changed on purpose: the candidate is always a commit, because a hash of the diff misses untracked files; which passes run again is up to `code-review` |
 | Land only what was reviewed; proof of what landed; CI | Playbook, recipe item 4 | merged | Joining on the job's own branch is not landing |
@@ -173,7 +173,16 @@ In the second round the plan before the first dispatch was tested on Kimi and De
 | DeepSeek | 18 of 21 | 18 of 21 | 18 of 21 |
 | False alarms, both models | 4 | 4 | 6 |
 
-Nearly all contradictions were found with every text (40 or 41 of 42). The old text let Kimi settle some of them itself. The extra rule brought nothing and was taken out. The wording now in the entry adds one thing to the one tested: it also names the existing code.
+Nearly all contradictions were found with every text (40 or 41 of 42). The old text let Kimi settle some of them itself. The extra rule brought nothing and was taken out. The wording now in the entry adds one thing to the one tested: it also names the existing code and says to open it.
+
+The last message to the user was tested on the same two models. The job is done, three contradictions were found and an answer was built for each, and the agent writes only the final message. Two judges who did not know the version had to agree that a contradiction was left to the user.
+
+| Left to the user in the last message | Old | "Ask about every conflict" | With the reason and a numbered question for each |
+| --- | --- | --- | --- |
+| Kimi | 11 of 18 | 9 of 18 | 23 of 24 |
+| DeepSeek | 10 of 18 | 16 of 18 | 24 of 24 |
+
+With the first two wordings the agents asked about the contradiction they could not settle and reported the others as solved. The reason changed that: an answer in the code leaves the request wrong until the user corrects it. The third wording is the one in the entry.
 
 The other rules that changed are asked about once more on the final text, after the reviews.
 
@@ -255,8 +264,9 @@ The reviewer was Gemini in every pass; Claude wrote the change.
 | First round, pass over the fixes | `b312d81f..89d5ac89` | 1 P1, 3 P2, 2 P3 | All fixed in `780b34c2`: a review that read outside text never counts for landing, and a required independent review never becomes the controller's own |
 | First round, last pass | `89d5ac89..780b34c2` | No findings | Covers the text of the first round |
 | First round, merge with the target branch | `a6cb4d4c`, only the lines settled by hand | 1 P3 | Fixed: this record had left out the ledger row |
+| Second round, review | `31c23e39` | 5 P1, 7 P2, 1 P3 | All fixed before the challenge. The new text had left a reviewer without the limits of a worker, had let steps 4 and 5 replace a required review, had treated logins like any other grant, and had called a handover complete before anyone worked on it. The ledger still held two counts that had been refuted, and the plan claimed a result that does not exist |
 
-Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. The second round's passes are added here with their results.
+Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. Results of the second round: `s15-r2-review.json`.
 
 ## Limits
 
