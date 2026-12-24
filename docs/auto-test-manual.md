@@ -13,10 +13,10 @@ How to use the setup described in the [automated testing scheme](auto-test-schem
 | Task | Command | When |
 | --- | --- | --- |
 | Initialize | `make report-init [BITABLE_URL=...]` | First setup, once the project has the Makefile |
-| Run tests and produce the report | `make report-run` | Every day, every time |
+| Run tests and produce the report | `make report-run` | For every routine run |
 | List existing cases | `make inventory` | Before writing new cases |
 | Get the next free ID | `gen_report.py --next-id` | When several people add cases in parallel, to avoid ID clashes |
-| Check the plan | `make report-validate-matrix MATRIX=...` | After the matrix changes |
+| Validate the test matrix | `make report-validate-matrix MATRIX=...` | After the matrix changes |
 | Check drift after editing cases | `make report-diff-md MD=...` | After editing directly in the Bitable |
 | Find orphan cases | `make report-orphans` | Periodic check |
 | Undo a mistaken retirement | `gen_report.py --unfreeze IDs --unfreeze-reason "..."` | After a case was marked `废弃` (retired) by mistake |
@@ -39,7 +39,7 @@ How to use the setup described in the [automated testing scheme](auto-test-schem
 
 ### 1.0 Install dependencies (step 0, required)
 
-> Principle: **copy every script and helper library into the project repository** and depend on no global path. The version in the repository is the truth, and a CI runner does not need ccl-skills.
+> **Copy every script and helper library into the project repository**, and depend on no global path. The copy in the repository is the version that counts, so a CI runner does not need ccl-skills.
 
 **Standard layout** (the default, unless the project overrides it with `GEN_REPORT` / `TC_SIDECAR` / the pytest pythonpath):
 
@@ -49,7 +49,7 @@ project root/
 ├── .gitlab-ci.yml                   # CI template
 └── test/
     ├── scripts/gen_report.py        # ← copied from ccl-skills
-    ├── tc.{py,go,ts,dart}           # ← copy the one for your stack
+    ├── tc.{py,ts,dart}              # ← copy the one for your stack (Go: internal/testkit/tc/tc.go)
     ├── .report-config.json          # config (commit it)
     ├── cases/all.md                 # md mirror of the cases
     ├── cases/test-matrix.md         # test matrix
@@ -58,12 +58,13 @@ project root/
 
 **Three things to do**:
 
-1. **Copy the script and helper library into the project** (once). The templates come from a checkout of the ccl-skills repository; `$CS` below is its root. (If you installed only the plugin and have no checkout, clone it first as the [contributing guide](CONTRIBUTING.md) describes.)
+1. **Copy the script and helper library into the project** (once). The templates come from a checkout of the ccl-skills repository; `$CS` below is its root. (If you installed only the plugin and have no checkout, clone the ccl-skills repository first.)
 
    ```
    Source: $CS/skills/test-artifact-management/references/
        gen_report.py             → test/scripts/gen_report.py
-       tc_helpers/tc.{py,go,ts,dart}  → pick one for your stack, copy to test/tc.{py,go,ts,dart}
+       tc_helpers/tc.{py,ts,dart} → pick the one for your stack, copy to test/
+       tc_helpers/tc.go          → internal/testkit/tc/tc.go (Go needs its own package)
        makefile-template.md      → generate the project Makefile from it, or append to it
        bitable-setup.md          → for reference
        ci_templates/gitlab-ci.yml → .gitlab-ci.yml (or include it)
@@ -71,17 +72,18 @@ project root/
 
    The template defaults to `GEN_REPORT ?= test/scripts/gen_report.py`, so it works as is.
 
-2. **Copy the Makefile targets**. If the project already has a `Makefile`, append the `# Report` section following the 5-state matrix in `makefile-template.md`; if it has none, generate the full version.
+2. **Copy the Makefile targets**. If the project already has a `Makefile`, append the `# Report` section following the table of existing states in `makefile-template.md`; if it has none, generate the full version.
 
 3. **Install lark-cli and log in to Feishu** (first time, or on a new machine):
 
    ```bash
-   npm install -g @larksuiteoapi/lark-cli
+   npm install -g @larksuite/cli
+   lark-cli config init    # first time only: connect the CLI to a Feishu app
    lark-cli auth login --domain base --scope "base:app:create base:table:read base:table:create base:field:read base:field:create base:field:update base:view:write_only base:record:create base:record:read base:record:update"
    lark-cli auth login --domain docs --scope "docx:document:create docx:document:update"
    ```
 
-**How to pull template updates**: ccl-skills keeps fixing bugs and adding features. To pull them:
+**Pulling template updates**: ccl-skills will keep fixing bugs and adding features. To pull them:
 
 ```bash
 CS=/path/to/ccl-skills          # your local ccl-skills checkout
@@ -91,14 +93,14 @@ diff -u test/tc.py "$CS"/skills/test-artifact-management/references/tc_helpers/t
 # If you want it: overwrite with cp -i, and say in the commit what you pulled
 ```
 
-Convention: every 1-2 iterations the test owner runs the diff once and decides whether to pull. CI does not pull automatically (to avoid supply-chain risk).
+Every 1-2 iterations, the test owner runs the diff once and decides whether to pull the update. CI does not pull automatically, to avoid supply-chain risk.
 
 ### 1.1 Decide the path
 
-| Your situation | Path |
+| What you need | Path |
 | --- | --- |
-| Several people work together, cases are managed, and you want a Feishu report | **Bitable mode** |
-| You only want a JUnit summary report (no TC management) | **Simple mode** |
+| Several people work together, and you need case management and a Feishu report | **Bitable mode** |
+| Only a JUnit summary report (no TC management) | **Simple mode** |
 
 ### 1.2 Initialize the config
 
@@ -151,7 +153,7 @@ addopts = ["-p", "tc"]
 > ⚠️ **Implicit contract**: `test_suites[].command` must write its JUnit XML to the path in `results_file`. The XML path produced by the `test` target in the Makefile must match it too. Otherwise `make report-run` reports an infrastructure failure (`基础设施失败`).
 > `test_suites[].layer` is used to validate the matrix, and `test_suites[].test_type` to group the report's statistics by how the tests run. Write both from the first version of the config, so you do not have to add them later.
 
-**Several stacks in one repository (Python + Go + TS in one unit)**: one suite per stack, each with its own sidecar (`TC_SIDECAR` points to a different file), joined with cat before gen_report.py reads them. Example:
+**Several stacks in one repository (Python + Go + TS in one unit)**: configure one suite per stack, and give each its own sidecar by pointing `TC_SIDECAR` to a different file. After the run, join the sidecars with cat for gen_report.py. Example:
 
 ```json
 {
@@ -167,7 +169,7 @@ addopts = ["-p", "tc"]
       "name": "go-unit",
       "layer": "unit",
       "test_type": "api-automation",
-      "command": "TC_SIDECAR=test/results/tc-map.go.jsonl mkdir -p test/results && go test ./... -v 2>&1 | go-junit-report > test/results/go.xml",
+      "command": "mkdir -p test/results && TC_SIDECAR=test/results/tc-map.go.jsonl go test ./... -v 2>&1 | go-junit-report > test/results/go.xml",
       "results_file": "test/results/go.xml"
     },
     {
@@ -195,7 +197,7 @@ test-go:  ; TC_SIDECAR=test/results/tc-map.go.jsonl go test ...
 test-ts:  ; TC_SIDECAR=test/results/tc-map.ts.jsonl npx vitest run ...
 ```
 
-**Several units in one repository** (a monorepo) goes another way: one config, one Bitable and one Feishu report per unit. The root Makefile delegates with `$(MAKE) -C <unit> ...` and does not merge reports.
+**Several units in one repository** (a monorepo) work differently: each unit has its own config, Bitable and Feishu report. The root Makefile delegates with `$(MAKE) -C <unit> ...` and does not merge reports.
 
 ### 1.5 First run
 
@@ -203,8 +205,8 @@ test-ts:  ; TC_SIDECAR=test/results/tc-map.ts.jsonl npx vitest run ...
 make report-run
 ```
 
-- **Bitable mode**: creates the Feishu report document automatically and writes its URL back into the config
-- **Simple mode**: prints the report to stdout (if `report_doc_url` is set, writes it to that Feishu document)
+- **Bitable mode** creates the Feishu report document automatically and writes its URL back into the config.
+- **Simple mode** prints the report to stdout, or writes it to a Feishu document if you set `report_doc_url`.
 
 ---
 
@@ -222,19 +224,19 @@ make report-run
 
 > ⚠️ Run `make inventory` first to see the existing cases, or you will write duplicates.
 
-Sort by what the document says:
+What the document says about a feature decides what you do with its case:
 
 | The document says | Existing case | Action |
 | --- | --- | --- |
 | Added | None | NEW: continue the ID sequence and add it to the Bitable |
 | Adjusted | Exists | UPDATE: change the steps or expected result, and append to the activity log |
-| Taken offline | Exists | DEPRECATE: set the status to `废弃` (retired) and trigger the cascade in the test code |
+| Removed | Exists | DEPRECATE: set the status to `废弃` (retired) and trigger the cascade in the test code |
 | Exists, unchanged | Exists | NO-OP: skip |
 
 ### 2.3 Bug regression
 
 1. Get an RCA from `defect-diagnosis` first
-2. test-artifact-management writes a P0 `[回归]` (regression) case (steps copied from the bug's reproduction, expected result = expected, a link to the RCA in the activity log)
+2. test-artifact-management writes a P0 `[回归]` (regression) case (steps copied from the bug's reproduction, expected result = the correct behavior from the bug report, a link to the RCA in the activity log)
 3. Write the test code and mark it `tc("TC-XX")`
 
 ### 2.4 Race conditions and bugs that do not reproduce reliably
@@ -242,36 +244,36 @@ Sort by what the document says:
 | Field | Content |
 | --- | --- |
 | Feature point | `[回归][race]` + a label |
-| Preconditions | Trigger envelope (concurrency / cold cache / network latency / db pool) |
+| Preconditions | The conditions that trigger it (concurrency / cold cache / network latency / db pool) |
 | Steps | Stress parameters (M rounds × K concurrent + seed) |
-| Expected result | An invariant assertion (not a single output) |
-| Activity log | RCA link + flake budget (tolerated retry ratio) + seed that reproduces it |
+| Expected result | An assertion on an invariant (not on a single output) |
+| Activity log | RCA link + flake budget (the ratio of retries you tolerate) + the seed that reproduces it |
 
 ### 2.5 QA / PM workflow (no code)
 
-You can use this setup without writing test code. Do these 4 things:
+You can use this setup even if you do not write test code. Do these 4 things:
 
 1. **Take a requirement → write cases**: follow §2.1, break the feature into cases and fill in the 12 Bitable fields (case ID continues the sequence / module / feature point / priority P0/P1/P2 / test layer / test type / preconditions / steps / expected result; status defaults to `未测试`, not tested; set the owner, and start the activity log with `[姓名 日期] 用例初始化`, that is, `[name date] case created`)
 2. **Reserve case IDs**: when you write cases in parallel with development, run `make inventory` first to see each module's highest ID, then continue from it, to avoid clashes
-3. **Update the status after a run**: after a manual or automated run, change the status in the Bitable UI (`通过` passed / `失败` failed / `阻塞` blocked / `跳过` skipped), and append `[name date] result` to the activity log
-4. **Help development link the tests**: when QA has written the cases, tell development to mark `tc("TC-XX")` in the test code (developers read §3)
+3. **Update the status after a run**: after a manual run, change the status in the Bitable UI (`通过` passed / `失败` failed / `阻塞` blocked / `跳过` skipped), and append `[name date] result` to the activity log
+4. **Help development link the tests**: once QA has written the cases, tell the developers to mark `tc("TC-XX")` in the test code (they read §3)
 
-What a PM mainly reads: the release recommendation (bottom of the Feishu report, ✅/⚠/❌), the details of P0 cases that did not pass, and "📋 coverage and residual risk".
+A PM mainly reads three parts of the Feishu report: the release recommendation at the bottom (`发布建议`, ✅/⚠/❌), the P0 cases that did not pass (`P0 未通过明细`), and coverage and residual risk (`📋 覆盖与残余风险`).
 
-**The QA / PM "I am done" list** (no need to wait for development to confirm):
+**QA / PM: how you know you are done** (you do not have to wait for development to confirm):
 
 - [ ] Every feature point of this requirement has a case ID in the Bitable
-- [ ] All 12 fields of each case are filled in (case ID / module / feature point / priority / test layer / test type / preconditions / steps / expected result / status = `未测试` / owner / activity log started)
+- [ ] All 12 fields of each case are filled in (listed in §1.2); the status is `未测试` and the activity log is started
 - [ ] In `test/cases/test-matrix.md`, every module this requirement touches has a case ID in at least one cell; blocked cells state a reason and an owner
 - [ ] Development knows which TC IDs to attach in the test code (send a list, or @ them in a PR comment)
-- [ ] When the next report comes out, you check the P0 details and "📋 coverage and residual risk" and none of your cases is missing
+- [ ] When the next report came out, you checked `P0 未通过明细` and `📋 覆盖与残余风险`, and none of your cases was missing
 
 ---
 
 ## 3. Every day: writing test code
 
-> Principle: every stack attaches case IDs through the helper library; **do not embed them in function names**.<br>
-> The mapping file is written at registration (marking / wrapping), so **a skipped test is not lost when the code runs**.
+> In every stack, attach case IDs through the helper library; **do not embed them in function names**.<br>
+> The library writes the mapping file when a test is registered (marked / wrapped), so **a test that is skipped at run time is still recorded**.
 
 ### 3.1 Python (pytest)
 
@@ -305,7 +307,7 @@ func TestLoginSuccess(t *testing.T) {
 }
 ```
 
-> ⚠️ **A wrapper uses `MarkAt`**: does the project wrap `Mark` in another layer? Then it must call `tc.MarkAt(t, 1, ids...)`. Otherwise the package name resolves to the wrapper's package and never links to JUnit.<br>
+> ⚠️ **In a wrapper, use `MarkAt`**: if the project wraps `Mark` in another layer, that layer must call `tc.MarkAt(t, 1, ids...)`. Otherwise the package name resolves to the wrapper's package and never links to JUnit.<br>
 > ```go
 > // internal/testkit/tcsmoke/smoke.go
 > func Smoke(t *testing.T, ids ...string) {
@@ -349,11 +351,11 @@ void main() {
 
 ### 3.5 e2e / browser / real-device tests
 
-e2e tests (Playwright / Cypress / Appium / Espresso / mini-program automation and so on) **attach `tc()` at registration just as above**. Once they produce JUnit XML, they go into the same report and hold up the MR in the same way. The harness does not care about the layer, so e2e needs no separate setup.
+e2e tests (Playwright / Cypress / Appium / Espresso / mini-program automation and so on) **attach `tc()` at registration just as above**. Once they produce JUnit XML, they go into the same report and gate the MR in the same way. The harness does not care about the layer, so e2e needs no separate setup.
 
-All it takes: the test framework can produce JUnit XML (or a pipe can convert it, as for Flutter), and `test_suites` has a suite for it (mark it `blocking`, or run it apart from the fast tests with an opt-in marker).
+You need two things. The test framework must produce JUnit XML, or output that a pipe can convert, as with Flutter. And `test_suites` must have a suite for it, which you can mark `blocking` or run apart from the fast tests with an opt-in marker.
 
-**How to write e2e, what to assert, smoke tests per client, and what to do about blocking and unavailable** → see the automated e2e part of [writing tests and test cases](testing-handbook.md) and `testing-strategy`. This manual only covers how e2e plugs into the harness.
+For **how to write e2e tests, what to assert, the smoke tests for each client, and what to do about blocking and unavailable**, see the automated e2e part of [writing tests and test cases](testing-handbook.md) and `testing-strategy`. This manual only covers how e2e plugs into the harness.
 
 ---
 
@@ -365,7 +367,7 @@ All it takes: the test framework can produce JUnit XML (or a pipe can convert it
 make report-run
 ```
 
-What it does: runs `test_suites` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (a failure or missing infrastructure → 1)
+It runs `make test` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (1 if a test failed or the infrastructure is missing).
 
 ### 4.2 GitLab CI
 
@@ -378,30 +380,30 @@ Template: `test-artifact-management/references/ci_templates/gitlab-ci.yml`
    - `LARK_BOT_APP_SECRET`
    - `GITLAB_API_TOKEN` (scope = api, used to post MR comments)
 
-**Already in the template**:
-- `resource_group` serializes runs of the same (unit, branch)
-- The cache has a stable key per (unit, branch), with the default branch as fallback
+**The template already does this**:
+- `resource_group` makes runs of the same (unit, branch) wait for each other
+- The cache key is stable per (unit, branch) and falls back to the default branch
 - `after_script` posts an MR comment whether the run is red or green
 - `TC_SIDECAR_STRICT=1` is on by default
 
-> ⚠️ **Do not write `report-run` with a prerequisite, as in `report-run: test`**! A red `make test` stops make early, gen_report does not run, and `--fail-on` has no effect. The template writes `-$(MAKE) test` in the body.
+> ⚠️ **Do not make `test` a prerequisite, as in `report-run: test`**. A red `make test` would stop make early, so gen_report would not run and `--fail-on` would have no effect. The template writes `-$(MAKE) test` in the body.
 
 ### 4.3 What the report contains
 
-1. Overview (including code coverage and a comparison with the last run)
-2. Statistics by module
-3. Details of P0 cases that did not pass
-4. Details of P1 / P2 failures
-5. Statistics of tests not linked to a TC (tests without `tc(...)`)
-6. Orphan TC IDs (the test carries the ID, but the Bitable has no record or the case is retired)
-7. 📋 Coverage and residual risk
-8. Release recommendation (✅ / ⚠ / ❌)
+1. Overview (`总览`) (including code coverage and a comparison with the last run)
+2. Statistics by module (`按模块统计`)
+3. Details of P0 cases that did not pass (`P0 未通过明细`)
+4. Details of P1 / P2 failures (`失败 / 阻塞明细（P1/P2）`)
+5. Statistics of tests not linked to a TC (`未链接 TC 的测试`) (tests without `tc(...)`)
+6. Orphan TC IDs (`孤儿 TC ID`) (the test carries the ID, but the Bitable has no record or the case is retired)
+7. Coverage and residual risk (`📋 覆盖与残余风险`)
+8. Release recommendation (`发布建议`) (✅ / ⚠ / ❌)
 
 ### 4.4 Format of the MR comment
 
-`make pr-summary` (`gen_report.py --pr-summary`) produces the comment body: it prints a short summary to stdout with the overview and a comparison with the last run. In CI, post that as the comment; you do not need to build the string yourself.
+`make pr-summary` (`gen_report.py --pr-summary`) produces the comment body. It prints a short summary to stdout, with the overview and a comparison with the last run. CI only has to post that as the comment; you do not build the string yourself.
 
-It posts for both red and green runs. The script writes the comment in Chinese (automated test results, passed / total, failed, coverage, then new failures or blocks in this run):
+CI posts the comment for both red and green runs. The script writes the comment in Chinese (automated test results, passed / total, failed, coverage, then new failures or blocks in this run):
 ```
 ### 🧪 自动化测试结果
 
@@ -412,7 +414,7 @@ It posts for both red and green runs. The script writes the comment in Chinese (
 - `TC-AU-003`
 ```
 
-When the infrastructure fails, a 🚨 banner is added at the top.
+When the infrastructure fails, the comment starts with a 🚨 banner.
 
 ---
 
@@ -441,7 +443,7 @@ make report-diff-md MD=test/cases/all.md
 
 ### 5.3 Undoing a mistaken retirement (`废弃` retired → `未测试` not tested)
 
-> ⚠️ `废弃` is a permanent final state, and automation never changes it. A mistake can be undone only with `--unfreeze`:
+> ⚠️ `废弃` is a permanent final state, and automation never changes it. If you set it by mistake, only `--unfreeze` can undo it:
 
 ```bash
 python test/scripts/gen_report.py \
@@ -452,21 +454,26 @@ python test/scripts/gen_report.py \
 
 `--unfreeze-reason` is required.
 
-### 5.4 Checking the plan
+### 5.4 Validating the test matrix
 
 ```bash
 make report-validate-matrix MATRIX=test/cases/test-matrix.md
 ```
 
-It reports 3 kinds of drift: the matrix lists a case the Bitable does not have / the Bitable has a case the matrix does not list / the matrix lists a case marked `废弃` (retired).
+It reports 4 kinds of drift:
 
-**This target only prints, exits with 0, and does not block CI or a merge** (in the template it prints `NOT A GATE` itself). To make CI really block, use the blocking variant; do not grep stdout yourself:
+- The matrix lists a case that the Bitable does not have.
+- The Bitable has a case that the matrix does not list.
+- The matrix lists a case marked `废弃` (retired).
+- The matrix puts a case in a layer, but the case did not pass in a suite of that layer. A case that ran there and failed, was blocked or was skipped counts too. This covers only layers that some suite sets as its `layer`; a layer without a suite is listed as unverified instead.
+
+**This target only prints. It exits with 0 and does not block CI or a merge** (in the template it even prints `NOT A GATE`). If you want CI to block, use the blocking variant; do not grep stdout yourself:
 
 ```bash
 make report-validate-matrix-gate MATRIX=test/cases/test-matrix.md
 ```
 
-It runs the tests and a blocking check. Note that its gate has levels: **the existence of cases and the Bitable sync always block; layer coverage blocks only after the test suites carry layer metadata**. `report-validate-matrix-report` is an alias of the non-blocking version and equals the target without a suffix.
+It runs the tests and a check that blocks. Not every part of the check blocks from the start: **a case that does not exist or a Bitable that is out of sync always blocks; layer coverage blocks only after you give the test suites layer metadata**. `report-validate-matrix-report` is an alias of the non-blocking version, the target without a suffix.
 
 ### 5.5 Finding orphan cases
 
@@ -474,7 +481,7 @@ It runs the tests and a blocking check. Note that its gate has levels: **the exi
 make report-orphans
 ```
 
-Finds IDs that the test code marks but the Bitable has no record of, or has retired.
+It finds IDs that the test code marks but that the Bitable has no record of or has retired.
 
 ### 5.6 Seeing the next free ID
 
@@ -482,7 +489,7 @@ Finds IDs that the test code marks but the Bitable has no record of, or has reti
 python test/scripts/gen_report.py --config test/.report-config.json --next-id
 ```
 
-Prints the next free TC-XX-NNN for each module, so that people adding cases in parallel do not clash.
+It prints the next free TC-XX-NNN for each module, so that people adding cases in parallel do not clash.
 
 ---
 
@@ -492,21 +499,21 @@ Prints the next free TC-XX-NNN for each module, so that people adding cases in p
 
 **Q: CI is green, but the tests clearly failed?**
 
-A: Does the Makefile use `report-run: test` (the wrong prerequisite)? `-$(MAKE) test` must be in the body. Otherwise a red test stops make early, gen_report does not run, and `--fail-on` has no effect.
+A: Check whether the Makefile says `report-run: test`. That prerequisite is wrong; §4.2 says why and what to write instead.
 
-**Q: I want to see the regression difference on the PR, but no comment is posted when CI is red?**
+**Q: I want to see on the PR what regressed, but why is no comment posted when CI is red?**
 
-A: Look at the stderr of after_script in the GitLab runner log. A missing tool (python / curl / jq) makes it skip, and an MR token without the `api` scope makes it fail. The template has a `command -v` probe and `|| true`, so it no longer fails, but a missing tool makes it skip.
+A: Look at the stderr of after_script in the GitLab runner log. If a tool is missing (python / curl / jq), the comment is skipped. If the MR token lacks the `api` scope, posting fails. The template has a `command -v` probe and `|| true`, so the job itself no longer fails, but a missing tool still means no comment.
 
 ### 6.2 The first run fails (most frequent first)
 
 **Q: `lark-cli: command not found`?**
 
-A: The third thing in §1.0 was not done. `npm install -g @larksuiteoapi/lark-cli`.
+A: You skipped the third step in §1.0. Run `npm install -g @larksuite/cli`.
 
 **Q: `lark-cli` reports `missing_scope` / `unauthorized`?**
 
-A: The `auth login` steps in §1.0 were not all run. You need both, base and docs. To verify: `lark-cli auth check --scope "base:record:read"`.
+A: Run both `auth login` commands in §1.0, the one for base and the one for docs. To verify: `lark-cli auth check --scope "base:record:read"`.
 
 **Q: `make report-run` reports `gen_report.py: No such file`?**
 
@@ -514,46 +521,46 @@ A: The script was not copied into the project in §1.0. Copy `gen_report.py` to 
 
 **Q: The Bitable `+record-upsert` reports `field not found`, or creating a record fails?**
 
-A: `make report-init BITABLE_URL=...` only parses the URL and creates no fields. First add the 12 fields as `bitable-setup.md` describes (`用例ID` / `模块` / `功能点` / `优先级` / `测试层级` / `测试类型` / `前置条件` / `操作步骤` / `预期结果` / `状态` / `跟进人` / `信息流转`), then run init.
+A: `make report-init BITABLE_URL=...` only parses the URL and creates no fields. First add the 12 fields listed in §1.2, as `bitable-setup.md` describes, then run init.
 
 **Q: `make report-run` reports `基础设施失败` (infrastructure failure): N test suites produced no JUnit XML?**
 
-A: The XML path that `test_suites[].command` writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
+A: The XML path that the Makefile's `test` target writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
 
 **Q: Every test is reported as not linked to a TC?**
 
-A: The mapping file did not join with JUnit. Check:
+A: The mapping file could not be matched to the JUnit results. Check:
 - Python: does `pyproject.toml` have `addopts = ["-p", "tc"]`?
 - Go: with a wrapper, use `tc.MarkAt(t, n, ids...)`, where n = how many function layers you put between the test and `MarkAt` (one wrapper function → n=1; one more → n=2)
 - Vitest: you must use `createTcSuite(test, describe)` (pass describe), not only `createTcTest(test)`
-- All stacks: does the `test` target in the Makefile have `rm -f $(TC_SIDECAR)`? Stale entries from the last run stop this run from joining
+- All stacks: does the `test` target in the Makefile have `rm -f $(TC_SIDECAR)`? Stale entries from the last run keep this run from matching
 
 ### 6.3 Project structure
 
 **Q: What about a monorepo with several units?**
 
-A: One `.report-config.json`, one Bitable and one Feishu report per unit. The root Makefile delegates with `$(MAKE) -C <unit> ...`; do not merge the reports.
+A: One `.report-config.json`, one Bitable and one Feishu report per unit. See "Several units in one repository" in §1.4.
 
 **Q: Can a test go without a case ID?**
 
-A: Yes. It does not appear in the Bitable report, but it does appear in the section of tests not linked to a TC. Unit, boundary and internal-invariant tests are like this by default; linking is not required.
+A: Yes. It does not appear in the Bitable report, but it does appear in the section of tests not linked to a TC. Unit, boundary and internal-invariant tests work this way by default; you do not have to link them.
 
 ### 6.4 Status mapping
 
 **Q: Several tests cover the same case. How is its status computed?**
 
-A: Pessimistically: `失败 > 阻塞 > 跳过 > 通过` (failed > blocked > skipped > passed). If any one test fails, the whole case is marked failed. The same applies across suites.
+A: The worst result wins: `失败 > 阻塞 > 跳过 > 通过` (failed > blocked > skipped > passed). If any one test fails, the whole case is marked failed. The same applies across suites.
 
 **Q: Should a pytest `@skip` map to `阻塞` (blocked) or `跳过` (skipped)?**
 
-A: The keywords in the reason decide. A reason containing `requires / needs / no driver / no device / service unavailable / platform / linux / windows / darwin / fixture not ready / environment / credential` → `阻塞` (caused by the environment); anything else → `跳过` (excluded by a person).
+A: That depends on keywords in the reason. A reason containing `requires / needs / no driver / no device / service unavailable / ci only / platform / linux / windows / darwin / fixture not ready / environment / credential` → `阻塞` (caused by the environment); anything else → `跳过` (excluded by a person).
 
 **Q: The number of cases keeps growing. Will the activity log field overflow?**
 A: By default the latest 100 entries are kept and older ones are dropped. To keep them all, set `TC_INFO_KEEP=0` (still limited by the maximum length of one Bitable field).
 
-**Q: Every failure in the `last-run.json` report is "new"?**
+**Q: Why does the `last-run.json` report call every failure "new"?**
 
-A: The schema was upgraded; it returns to normal after one cold start. When `load_last_run` sees a different schema_version, it treats the run as a cold start.
+A: The schema was upgraded. When `load_last_run` sees a different schema_version, it treats the run as a cold start. The next run is back to normal.
 
 ---
 
@@ -561,4 +568,4 @@ A: The schema was upgraded; it returns to normal after one cold start. When `loa
 
 - **Design**: see the [automated testing scheme](auto-test-scheme.md)
 - **Template source (for reference; copy it into your project)**: `skills/test-artifact-management/` in the ccl-skills repository. It holds `SKILL.md` (the full rules) and, under `references/`, `tc-marker-conventions.md` (the helper library in detail), `bitable-setup.md` (Bitable setup), `makefile-template.md`, `ci_templates/` (CI templates), `gen_report.py` (the script source) and `tc_helpers/` (helper sources for the 4 stacks)
-- Merging several sources, Source A-E, the test matrix, the residual risk section: the matching sections of test-artifact-management's SKILL.md
+- For merging several sources, Source A-E, the test matrix and the residual risk section, read the matching sections of test-artifact-management's SKILL.md

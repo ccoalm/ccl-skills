@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "State that layer-mismatch requires a passing run, not merely execution",
+      "file": "docs/auto-test-manual.md",
+      "line": 468,
+      "body": "In `skills/test-artifact-management/references/gen_report.py:698-700`, `collect_results()` only records a case in `tc_layers[suite_layer]` when its status is `通过` (pinned by `test_collect_results_failed_tc_is_not_layer_evidence` in `skills/test-artifact-management/references/test_gen_report.py:1559-1595`). When a case declared in `e2e` runs in the configured `e2e` suite but fails, is blocked, or is skipped, `make report-validate-matrix` reports `!1 layer-mismatch` (`declared=e2e actual=none`); reading line 468 (\"the case did not run in a suite of that layer\") misleads the engineer into debugging the suite `layer` setting or sidecar mapping even though the case did run in that suite."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "46140ec3e0c847055c54c93ca28c97ff7099f5f5",
+  "head": "aa0b7204a542d0c27c4972c1001bfcd1cb54afde",
+  "candidate_digest": "e3c45c38a8de90958b4f281d8f5ebf48d070eedad66b631d64fc355a4bce633b",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "beac2003ea0eba474176df912385496cc6e38fe19c348bed102d46b21883053f",
+  "elapsed_seconds": 241.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 240.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T02:55:49+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T025549Z-review-790893.txt"
+}

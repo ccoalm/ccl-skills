@@ -23,7 +23,7 @@ variables:
       fallback_keys:
         - "tc-last-run-${UNIT}-${CI_DEFAULT_BRANCH}"
   before_script:
-    - npm i -g @larksuiteoapi/lark-cli
+    - npm i -g @larksuite/cli
     - printf '%s' "$LARK_BOT_APP_SECRET" |
         lark-cli config init
           --app-id "$LARK_BOT_APP_ID"

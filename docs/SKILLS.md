@@ -2,20 +2,20 @@
 
 This is the **only authoritative catalog** of the skills in this repository, and it covers everything in `skills/`. The README and `agent-context/` both point here and keep no list of their own.
 
-Skills are grouped in **delivery order**: when you look for a skill, you are thinking "which step of the delivery am I at", not "which abstract category does it belong to". Each entry has two lines: **when to use it**, and **when not to, and what to use instead**.
+Skills are grouped in **delivery order**, because someone looking for a skill knows which step of the delivery they are at, not which abstract category the skill belongs to. Each entry has two lines: **when to use it**, and **when not to, and what to use instead**.
 
-The marks are **facts you can check, not guesses**:
+You can **check each mark against the repository**:
 
-- `entry`: the always-loaded layer, `agent-context/session-start.md`, holds a routing criterion for it. Every session on every host gets that layer, so its byte budget allows no net growth.
-- `leaf`: the entry routing table has no criterion for it. It is reached through its `description` in the host's skill list, or when an owner skill hands work to it. **This does not mean you never call it directly** (`release-coordination` is often called directly), and it does not mean the always-loaded layer has no say over it. `worktree-isolation` and `multi-agent-delegation` are bound by hard rules in that layer, but those are **discipline required before work starts**, not a criterion for where to send a request.
+- `entry`: the always-loaded layer, `agent-context/session-start.md`, says when to route a request to it. Every session on every host loads that layer, so its byte budget allows no net growth.
+- `leaf`: the entry routing table does not mention when to use it. Agents reach it through its `description` in the host's skill list, or when an owner skill hands work to it. **You can still call it directly**, as people often do with `release-coordination`. The always-loaded layer can still set rules for it: `worktree-isolation` and `multi-agent-delegation` are both under hard rules there. Those rules say **what must be done before work starts**, not where to send a request.
 
-Why not put more skills into the always-loaded layer? We measured it. With `eval-routing-bank.rb --with-bootstrap`, we ran an A/B on 22 real cases for 7 skills outside that layer. With the full skill list the score went from 19/22 to 19/22; with each description cut to 250 characters it went from 20/21 to 21/22. **Adding the always-loaded layer did not fix any additional case.** So before claiming that a skill must be in that layer, measure the gain with that flag, then spend the bytes.
+Why not put more skills into the always-loaded layer? We measured it. With `eval-routing-bank.rb --with-bootstrap`, we ran an A/B on 22 real cases for 7 skills outside that layer. With the full skill list the score stayed at 19/22; with each description cut to 250 characters it went from 20/21 to 21/22. **Adding the always-loaded layer did not fix a single additional case.** So before you claim that a skill must be in that layer, measure the gain with that flag. Only then spend the bytes.
 
-Trigger phrases and execution details are in each skill's `description` and `SKILL.md`; they are not copied here.
+For trigger phrases and execution details, read each skill's `description` and `SKILL.md`; they are not copied here.
 
 ## Requirements
 
-- `product-rd-workflow` `entry` — Use for: adding a feature, a new requirement, a multi-stage refactor, starting over from scratch, a technical solution, comparing solutions, feasibility and effort estimates, technology selection, project analysis, and correcting wrong substance in a spec, PRD or requirement document. It is the end-to-end delivery router: it hands work to design, architecture, implementation, testing and release, and it holds the lifecycle gates.
+- `product-rd-workflow` `entry` — Use for: adding a feature, a new requirement, a multi-stage refactor, starting over from scratch, a technical design, comparing solutions, feasibility and effort estimates, technology selection, project analysis, and correcting wrong substance in a spec, PRD or requirement document. It is the end-to-end delivery router: it hands work to design, architecture, implementation, testing and release, and it holds the lifecycle gates.
   - Not for: a single bug or a narrow fix in one stack → `defect-diagnosis`; only a risk level and a gate list → `feature-risk-router`; only one requirement document → the other four narrow owners in this group.
 - `requirement-intent` `entry` — Use for: a deliverable that answers "what does this requirement really want": intent, target users, success criteria, user paths, non-goals **at the intent level**, acceptance points per feature, a pool of probing questions, and a backlog of decisions to close.
   - Not for: an inventory of the current state → `requirement-baseline`; the boundary of a change, including the **change-level** "what we leave alone this round" → `requirement-scope`; a written PRD → `requirement-doc-writer`; a pressure interview with one question at a time → `grill-me`; correcting an existing spec or PRD whose substance is wrong (not clarifying it), or moving into multi-stage delivery and an implementation plan → `product-rd-workflow`.
@@ -34,7 +34,7 @@ Trigger phrases and execution details are in each skill's `description` and `SKI
 ## Architecture
 
 - `software-architecture` `entry` — Use for: Go, Python, Node.js/TypeScript or cross-stack backends: service and package boundaries, RPC/API and IDL contracts, data ownership, async and task boundaries, reliability and security invariants, multi-tenant isolation, event-driven, message-queue and data platform architecture, platform selection, and runtime layering.
-  - Not for: writing implementation code or a local refactor → `go-microservice-dev` / `python-service-dev` / `nodejs-service-dev`; delivering a multi-stage architecture change across repositories or modules → `product-rd-workflow`; a request for a technical solution also enters through `product-rd-workflow`, which loads this skill before drafting.
+  - Not for: writing implementation code or a local refactor → `go-microservice-dev` / `python-service-dev` / `nodejs-service-dev`; delivering a multi-stage architecture change across repositories or modules → `product-rd-workflow`; a request for a technical design also enters through `product-rd-workflow`, which loads this skill before drafting.
 
 ## Implementation
 
@@ -72,14 +72,14 @@ Trigger phrases and execution details are in each skill's `description` and `SKI
   - Not for: questioning a solution that is not code yet → `grill-me`; deciding which gates to run → `feature-risk-router`.
 - `grill-me` `entry` — Use for: a pressure interview, one question at a time, that challenges a solution, design, API shape, data model or feature direction before it is built.
   - Not for: reviewing code that is already written → `code-review`; full delivery or writing a plan → `product-rd-workflow`; the question pool for clarifying requirements → `requirement-intent`.
-- `feature-risk-router` `entry` — Use for: setting a risk level, deciding whether a gradual rollout is needed and which gates apply, and **deciding whether the gate is required** for two-person review, architecture review, security review and threat modeling.
+- `feature-risk-router` `entry` — Use for: setting a risk level, deciding whether a gradual rollout is needed and which gates apply, and **deciding whether a change needs the gate** for two-person review, architecture review, security review or threat modeling.
   - Not for: carrying out the review itself → `code-review`; choosing test layers → `testing-strategy`; classifying the deliverable and routing by stage → `product-rd-workflow`.
-- `multi-perspective-research` `entry` — Use for: researching a topic or product, deep research, research from several perspectives, and research before writing: list the perspectives → map the contradictions → synthesize a brief → assess it yourself.
+- `multi-perspective-research` `entry` — Use for: researching a topic or product, deep research, research from several perspectives, and research before writing. The steps: list the perspectives → map the contradictions → synthesize a brief → assess it yourself.
   - Not for: a single fact that one lookup settles (answer it directly); choosing among named candidates, or a verdict on "which one" or "is it feasible" → `product-rd-workflow`; questioning an existing solution → `grill-me`.
 
 ## Release
 
-- `release-coordination` `leaf` — Use for: cutting a release, releasing to production, confirming the release scope, merging to main, tagging, production builds, pipeline evidence, the release watch, and the reset after a release.
+- `release-coordination` `leaf` — Use for: cutting a release, releasing to production, confirming the release scope, merging to main, tagging, production builds, pipeline evidence, watchers, and the reset after a release.
   - Not for: designing lasting release capabilities such as builds, environments, gradual rollout or rollback → `platform-release-engineering`; writing the body of a launch document → `release-doc-writer`.
 - `release-doc-writer` `leaf` — Use for: writing, filling in or checking the substance of test handoff and launch documents, drawing on Git, configuration, deployment and verification evidence.
   - Not for: coordinating a release, authorizing a merge or changing production state → `release-coordination`; polishing the wording only → `tighten-doc`.
@@ -101,7 +101,7 @@ Trigger phrases and execution details are in each skill's `description` and `SKI
   - Not for: starting a delivery over, or clearing the code and rebuilding → first back to `product-rd-workflow` to reclassify, then create the worktree with this skill.
 - `multi-agent-delegation` `leaf` — Use for: handing delivery work to several coding agents: cutting independent slices, isolating context and write scope, reviewing in stages, and verifying what the agents produced.
   - Not for: an agent runtime that ships in a product (tool call contracts, injection defense, session persistence) → `llm-inference-integration`; a single linear local edit (just do it).
-- `agents-file-coverage-gate` `leaf` — Use for: running the AGENTS.md coverage gate in a repository: find the source directories that lack an AGENTS.md, add stubs in one step, and connect the gate to CI.
-  - Not for: when the contract itself should be updated and how to layer it → the spec/repo-contract sync gate in `product-rd-workflow`; defining the input and output schema of agent tool calls → `llm-inference-integration`.
+- `agents-file-coverage-gate` `leaf` — Use for: running the AGENTS.md coverage gate in a repository. It finds the source directories that lack an AGENTS.md, can add the stubs in one step, and connects the gate to CI.
+  - Not for: deciding when the contract itself should be updated or how to layer it → the spec/repo-contract sync gate in `product-rd-workflow`; defining the input and output schema of agent tool calls → `llm-inference-integration`.
 - `tighten-doc` `entry` — Use for: finishing the wording once the substance is settled: polishing, shortening, light restructuring, removing AI-sounding phrasing, and keeping decisions and comments intact. It also drafts documents that have no other owner ("write something to share", "a document for my colleagues").
-  - Not for: substance that is not settled → first back to its owner (spec, PRD or standard → `product-rd-workflow`; technical solution or architecture document → `software-architecture`; release document → `release-doc-writer`; test cases → `test-artifact-management`; retrospective → `skill-extraction-workflow`); this skill still does the final pass.
+  - Not for: substance that is not settled → first back to its owner (spec, PRD, standard or technical design → `product-rd-workflow`; architecture document → `software-architecture`; release document → `release-doc-writer`; test cases → `test-artifact-management`; retrospective → `skill-extraction-workflow`); this skill still does the final pass.

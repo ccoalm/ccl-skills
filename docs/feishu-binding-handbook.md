@@ -1,16 +1,16 @@
 # Feishu handbook: where each work product goes
 
-The products of the development lifecycle can live in a Feishu Wiki and Bitables, but nobody has to set up a fixed project space first. General Wiki and Base operations use `lark-wiki` / `lark-base`. The test case Base, its content and its records belong to [`test-artifact-management`](../skills/test-artifact-management/SKILL.md), and the CI execution strategy belongs to [`testing-strategy`](../skills/testing-strategy/SKILL.md).
+You can keep the work products of the development lifecycle in a Feishu Wiki and Bitables, and you do not have to set up a fixed project space first. General Wiki and Base operations use `lark-wiki` / `lark-base`. The test case Base, its content and its records belong to [`test-artifact-management`](../skills/test-artifact-management/SKILL.md), and the CI execution strategy belongs to [`testing-strategy`](../skills/testing-strategy/SKILL.md).
 
 ## Find your part by role
 
 | Who you are | What to read |
 |---|---|
-| New to working with Feishu | [Overview](#overview) → [What Feishu holds](#what-feishu-holds-a-layout-to-use-as-needed) |
+| You are new to working with Feishu | [Overview](#overview) → [What Feishu holds](#what-feishu-holds-a-layout-to-use-as-needed) |
 | You want to know where your work product goes | [By lifecycle stage](#by-lifecycle-stage) |
 | You want to know how a skill relates to Feishu | [By skill](#by-skill) |
-| Connecting a new repository | [Connecting a new repository](#connecting-a-new-repository) |
-| Debugging a CI write-back | [Authorization and troubleshooting](#authorization-and-troubleshooting) |
+| You are connecting a new repository | [Connecting a new repository](#connecting-a-new-repository) |
+| You are debugging a CI write-back | [Authorization and troubleshooting](#authorization-and-troubleshooting) |
 
 ---
 
@@ -20,15 +20,15 @@ Development data has three sources of truth (SoT):
 
 | SoT | Content | Form |
 |---|---|---|
-| **Git repository** | Code, AGENTS.md, technical solutions, CI configuration | Text |
+| **Git repository** | Code, AGENTS.md, technical designs, CI configuration | Text |
 | **Feishu Wiki project space** | Requirements / cases / batches / reports / bugs / test handoffs | Bitable + Wiki Doc |
-| **CI runner** | Test pass or fail, build artifacts, commit | Temporary; kept once written back to Feishu |
+| **CI runner** | Test pass or fail, build artifacts, commit | Temporary; only what CI writes back to Feishu is kept |
 
 **Hard rules**:
 
 1. Feishu is the SoT for requirements, cases and test handoffs; Git is the SoT for code and agent contracts
-2. **Only CI writes** test reports and case status
-3. During an MVP some products may stay `feishu-deferred`: put the evidence in the matching plan, and do not force every item to sync
+2. **CI writes** the test reports and the status of automated cases; testers update manual cases by hand. People write every other business table by hand, as needed
+3. During an MVP, some work products may stay `feishu-deferred`. Put the evidence in the matching plan; not every item has to sync
 
 ---
 
@@ -50,7 +50,7 @@ Development data has three sources of truth (SoT):
     └── Archive/                                ← Wiki Docs of past decisions and retrospectives
 ```
 
-The field contract for test cases is in [`test-artifact-management/references/bitable-setup.md`](../skills/test-artifact-management/references/bitable-setup.md). Each domain owner defines the other tables as they are really needed; there is no longer a global six-table schema.
+The field contract for test cases is in [`test-artifact-management/references/bitable-setup.md`](../skills/test-artifact-management/references/bitable-setup.md). The owner of each domain defines the other tables when the work needs them; there is no longer a global six-table schema.
 
 ---
 
@@ -62,7 +62,7 @@ The field contract for test cases is in [`test-artifact-management/references/bi
 |---|---|---|---|---|
 | Requirement list row | `Requirement list` Bitable | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | By hand / a future omo req | When the requirement is established |
 | PRD | `Requirements/REQ-YYYY-NNN-vX.Y` Wiki Doc | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) + [`tighten-doc`](../skills/tighten-doc/SKILL.md) | By hand / lark-cli | Before the requirement review |
-| Technical solution across modules | `Requirements/solution-XX` Wiki Doc | The technical design gate of [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | By hand | Before the technical review |
+| Technical design across modules | `Requirements/solution-XX` Wiki Doc | The technical design gate of [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | By hand | Before the technical review |
 | Risk tags | Metadata of the requirement Doc / review record | [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) | Recorded by hand | At project start |
 | Algorithm launch material | `Requirements/algorithm-launch-XX` or its own Wiki | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) (algorithm launch SOP) | By hand | At the algorithm review |
 
@@ -81,8 +81,8 @@ The field contract for test cases is in [`test-artifact-management/references/bi
 | Test cases | Default table of the test case Base (the test layer field separates functional / API / code unit tests) | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | `lark-base` / lark-cli | Before coding |
 | Test strategy / test matrix | `test/cases/test-matrix.md` + fields of the test case Base | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | git + Bitable | Before coding |
 | Test batch | `Batch list` Bitable | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | Filled in when the batch runs | Before test handoff |
-| **Test report** ⭐ | Test report Doc / CI artifact | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | `gen_report.py` in the repository writes the report; [`testing-strategy`](../skills/testing-strategy/SKILL.md) defines what execution and evidence mean | Every MR / push |
-| **Test case status write-back** ⭐ | Status field in the default table of the test case Base | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | `gen_report.py --sync` in the repository writes the status; [`testing-strategy`](../skills/testing-strategy/SKILL.md) defines what execution and results mean | After every CI run |
+| **Test report** ⭐ | Test report Doc / CI artifact | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | `gen_report.py` in the repository writes the report; [`testing-strategy`](../skills/testing-strategy/SKILL.md) defines what execution and evidence mean | Every MR, and every push to the default branch, that changes the unit |
+| **Test case status write-back** ⭐ | Status field in the default table of the test case Base | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | `gen_report.py` in the repository (without `--dry-run`) writes the status; [`testing-strategy`](../skills/testing-strategy/SKILL.md) defines what execution and results mean | After every CI run |
 
 ### Stage 4: defects and diagnosis
 
@@ -112,7 +112,7 @@ The field contract for test cases is in [`test-artifact-management/references/bi
 
 ## By skill
 
-Skills fall into 4 groups by how they relate to Feishu.
+How a skill relates to Feishu puts it in one of 4 groups.
 
 ### A. Skills that write to Feishu
 
@@ -128,12 +128,12 @@ Skills fall into 4 groups by how they relate to Feishu.
 | [`release-doc-writer`](../skills/release-doc-writer/SKILL.md) | Test handoff / launch documents (can go to the Feishu Wiki) | By hand |
 | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | Test strategy, matrix and execution evidence (used by the case and report flow) | Indirect / CI |
 | [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md) | Diagnosis results and RCA (can go to a business Base or the Wiki) | By hand |
-| [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | Requirement list + technical solution Doc (the PRD text belongs to requirement-doc-writer below) | By hand |
+| [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | Requirement list + technical design Doc (the PRD text belongs to requirement-doc-writer below) | By hand |
 | [`requirement-intent`](../skills/requirement-intent/SKILL.md) | Doc of clarifications, open questions and pending decisions (under Requirements/) | By hand |
-| [`requirement-baseline`](../skills/requirement-baseline/SKILL.md) | Current-state inventory Doc (under Requirements/) | By hand |
+| [`requirement-baseline`](../skills/requirement-baseline/SKILL.md) | Doc with the inventory of the current state (under Requirements/) | By hand |
 | [`requirement-scope`](../skills/requirement-scope/SKILL.md) | Change scope / non-goals / version slices, written in the requirement Doc | By hand |
 | [`requirement-doc-writer`](../skills/requirement-doc-writer/SKILL.md) | PRD Doc (under Requirements/) | By hand |
-| [`multi-perspective-research`](../skills/multi-perspective-research/SKILL.md) | Research brief Doc (under Requirements/ or with the technical solution) | By hand |
+| [`multi-perspective-research`](../skills/multi-perspective-research/SKILL.md) | Research brief Doc (under Requirements/ or with the technical design) | By hand |
 | [`product-ui-ux-design`](../skills/product-ui-ux-design/SKILL.md) | Design review Doc (under Requirements/) | By hand |
 | [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) | Risk tags in the metadata of the requirement or handoff Doc | By hand |
 | [`tighten-doc`](../skills/tighten-doc/SKILL.md) | Does not write to Feishu itself; a person publishes the edited text | Indirect |
@@ -168,7 +168,7 @@ Skills fall into 4 groups by how they relate to Feishu.
 
 ## Connecting a new repository
 
-A new repository does not get a fixed six-table space in advance. When you need test case management, go this way:
+Do not create a fixed six-table space for a new repository in advance. When you need test case management, follow these steps:
 
 ```
 Phase 1: test-artifact-management + lark-base            ← reuse or set up the test case Base
@@ -179,7 +179,7 @@ Phase 3: CI syncs status and reports automatically       ← turn on only when n
 
 `testing-strategy` and the matching dev skill decide how the tests run. `test-artifact-management/references/ci_templates/` has templates for the report flow; adjust them to the repository's real commands before use.
 
-Create a general Wiki tree, or business tables such as requirements, defects and test handoffs, only when the work really needs them, through `lark-wiki` / `lark-base`.
+Use `lark-wiki` / `lark-base` to create a general Wiki tree, or business tables such as requirements, defects and test handoffs. Do so only when the work really needs them.
 
 ---
 
@@ -194,57 +194,56 @@ Migrate within these limits:
 1. Record where the current `.feishu/project.yaml`, `test/.feishu-mvp.yaml`, CI configuration and past
    test report Base are. Record only resource IDs and URLs; do not copy secrets.
 2. Follow the report setup steps of `test-artifact-management` to install `gen_report.py`, the TC helper and
-   `test/.report-config.json`. For an old three-table case Base, the user first chooses a migration
-   path as `bitable-setup.md` describes; do not merge or delete automatically.
+   `test/.report-config.json`. If there is an old three-table case Base, first let the user choose one of the
+   migration paths in `bitable-setup.md`; do not merge or delete automatically.
 3. In a separate change, switch the old `feishu_writer.*` job to the `report-run` flow of
    `test-artifact-management`, and complete one authorized one-shot CI write-back. Verify the target TCs, the report and
    the absence of `91403` before you retire the old job.
-4. Past test report Bases are kept as a read-only archive by default. Exporting, moving or deleting past records is
-   a separate data decision: the user must authorize it explicitly, and it is done through `lark-base` / `lark-drive`
-   on the exact target resources.
+4. Keep past test report Bases as a read-only archive by default. Exporting, moving or deleting past records is
+   a separate decision about data. The user must authorize it explicitly, and you must do it through
+   `lark-base` / `lark-drive` on the exact target resources.
 
 ---
 
 ## Rolling it out to a team
 
-Adding a self-built app as a document app is a permission **of the app**, not of a person. An admin authorizes the app once, and **everyone and every CI runner shares it**. The secret is never handed to individuals.
+When you add a self-built app as a document app, the permission belongs **to the app**, not to a person. An admin authorizes the app once, and **everyone and every CI runner shares it**. Never hand the secret to individuals.
 
-### 3 roles × 3 sets of authorization
+### Who needs which authorization
 
 | Role | Token | What is authorized in Feishu | Who sets it up |
 |---|---|---|---|
-| A teammate creates or checks resources locally | The teammate's user OAuth | The teammate's Feishu account can access the target Wiki/Base | The teammate, by logging in to Feishu |
-| A teammate dry-runs the CI path locally | tenant token (`FEISHU_APP_ID/SECRET`) | The **self-built app** has been added to the target Bitable + Wiki parent page | An admin, once |
-| The CI runner runs | Same as above | Same as above | Same as above |
+| A teammate creates or checks resources locally | The teammate's user OAuth | The teammate's Feishu account, which needs access to the target Wiki/Base | The teammate, by logging in to Feishu |
+| A teammate previews a report locally with `gen_report.py --dry-run`, which writes nothing | The teammate's user OAuth | Same as above | Same as above |
+| The CI runner does its run | tenant token (`LARK_BOT_APP_ID` / `LARK_BOT_APP_SECRET`) | The **self-built app**, added to the target Bitable + Wiki parent page | An admin, once |
 
 ### Setup an admin does once (for everyone)
 
 ```
 [ ] Feishu Open Platform: give the self-built app read/write on the target Base and the permissions the report Doc needs + publish a version
 [ ] Feishu: target test case Base (and any report resource CI writes to) → add document app (self-built app → can edit)
-[ ] GitLab Variables: FEISHU_APP_ID + FEISHU_APP_SECRET (Masked, visible to this project only)
+[ ] GitLab Variables: LARK_BOT_APP_ID + LARK_BOT_APP_SECRET (Masked, visible to this project only)
 [ ] Feishu project space: give team members access (if they do not have it by default)
 ```
 
-Adding a document app in Feishu **is not inherited by child resources**: confirm the permission separately on every Base or document that CI writes to. Permission on a parent folder is not write permission on what is inside it.
+In Feishu, child resources **do not inherit** a document app added to their parent. Confirm the permission separately on every Base or document that CI writes to. Never take permission on a parent folder for write permission on what is inside it.
 
 ### Setup each team member does once
 
 ```
-[ ] Install the Feishu MCP in OpenCode/Claude/Codex: ~/.claude/feishu-mcp/server.mjs
-[ ] Log in with OAuth once (writes ~/.claude/feishu-mcp/tokens.json)
+[ ] Install lark-cli and log in with your own account (automated testing manual, §1.0)
 [ ] git clone the repository; if you need the test case sync, check that `test/.report-config.json` points to the right Base
 ```
 
 ### What each team member does every day
 
 ```
-[ ] git push / open an MR → the CI runner writes back to Feishu automatically (nothing else to do)
+[ ] push to the default branch / open an MR → the CI runner writes back to Feishu automatically (nothing else to do)
 ```
 
 ### Never give these to a teammate
 
-- ❌ `FEISHU_APP_SECRET` (a secret; it lives only in GitLab Variables)
+- ❌ `LARK_BOT_APP_SECRET` (a secret; it lives only in GitLab Variables and never goes into git)
 - ❌ Your user OAuth token / refresh token (personal credentials; whoever has them can act as you)
 
 ### Moving to a new project space (another department / another Feishu root)
@@ -257,13 +256,13 @@ Adding a document app in Feishu **is not inherited by child resources**: confirm
 
 | Item | Who does it |
 |---|---|
-| One self-built app (`FEISHU_APP_ID`) | An admin creates it and publishes a version |
+| One self-built app (`LARK_BOT_APP_ID`) | An admin creates it and publishes a version |
 | The app is added to the target Base / report Doc that CI writes to | An admin sets it up |
 | The secret is in GitLab Variables | An admin, once |
 | `test/.report-config.json` in the repository points to the right Base | `test-artifact-management` sets it up and checks it |
-| Report script + CI configuration in the repository | Connected with the `test-artifact-management` templates, using the repository's commands |
+| Report script + CI configuration in the repository | Whoever connects the repository, from the `test-artifact-management` templates and with the repository's own commands |
 
-With all 5 in place, any team member's or CI runner's code push writes back to Feishu automatically.
+Once all 5 are in place, results go back to Feishu automatically on every MR, and every push to the default branch, that changes the unit.
 
 ---
 
@@ -274,17 +273,17 @@ With all 5 in place, any team member's or CI runner's code push writes back to F
 | Situation | Token type | Where it comes from |
 |---|---|---|
 | Creating a Wiki/Base by hand | **user OAuth** | The login of lark-cli or the host's Lark tools |
-| CI write-back (Bitable records) | **tenant token** | GitLab Variables `FEISHU_APP_ID/SECRET` |
-| Simulating CI on your machine | tenant token | `export FEISHU_APP_ID=...` + `env -u FEISHU_USER_ACCESS_TOKEN` |
+| CI write-back (Bitable records) | **tenant token** | GitLab Variables `LARK_BOT_APP_ID` / `LARK_BOT_APP_SECRET` |
+| Previewing a report on your machine (`gen_report.py --dry-run`) | user OAuth | The login of lark-cli |
 
-Changes to the structure of a Wiki or Base use a user identity with permission on the target resource. The CI tenant token only reads and writes records in tables it is authorized for.
+To change the structure of a Wiki or Base, use a user identity that has permission on the target resource. The CI tenant token only reads and writes records in tables it is authorized for.
 
 ### Two levels of authorization in Feishu (required for every new repository)
 
 1. **Open Platform**: tick `bitable:app` for the app → **publish a new version** (shared by repositories, once)
 2. **Document level**: on every test case Base or report Doc to write to → `···` → More → add document app → the same app → **can edit**
 
-If either is missing, you get 91403.
+If you miss either one, you get 91403.
 
 ### What to do when it fails
 
@@ -307,7 +306,7 @@ test/.report-config.json             (in the repository, in git, no secrets)
   ├─ test case base_token + table_id
                                      ↓ read by the CI runner
 GitLab Variables                     (Masked, not in git)
-  ├─ FEISHU_APP_ID / FEISHU_APP_SECRET
+  ├─ LARK_BOT_APP_ID / LARK_BOT_APP_SECRET
                                      ↓ used by gen_report.py
 Test case Base / test report Doc     (written)
 ```
@@ -316,11 +315,9 @@ Test case Base / test report Doc     (written)
 
 ## Boundaries and hard rules
 
-- Feishu is the SoT for structured data and for people to read; Git is the SoT for code and contracts
-- **CI writes only the test report Doc / artifact and the test case status**; people write every other business table by hand, as needed
 - Do not put private tokens in SKILL.md or references (a shared skill must stay general)
-- Resource IDs may go into project configuration; `FEISHU_APP_SECRET` never goes into git
-- An existing `.feishu/project.yaml` is only a compatible input: a new repository does not have to generate one, and it does not authorize creating other resources in bulk
+- Resource IDs may go into project configuration
+- An existing `.feishu/project.yaml` is read only for compatibility. A new repository does not have to generate one, and having one does not authorize creating other resources in bulk
 
 ---
 

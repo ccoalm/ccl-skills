@@ -1,16 +1,16 @@
 # Delegating to AI agents and running work in parallel
 
-> Topic page: use AI agents, subagents or parallel workers to carry out a plan that is already defined. The entry is [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md).
+> This page is about using AI agents, subagents or parallel workers to carry out a plan that is already defined. Start with [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md).
 >
-> The key distinction: **you delegate to agents to "distribute the work", not because it is "safer" or because "the task is big"**.
+> The point to remember: **delegate to agents to spread the work out, not because it feels safer or because the task is big**.
 
 ## When to use it
 
-- A plan that is **already defined** contains several independent tasks with no shared state and no order between them.
-- **In the middle of a delivery**, 2+ really independent slices appear (read-only review angles, or changes by repository or module whose write scopes do not overlap). This is a moment for it too, not only "planned from the start". **The most common miss is not noticing that the work has become parallel halfway through.**
+- You have an **already defined** plan with several independent tasks that share no state and have no order between them.
+- **In the middle of a delivery**, 2+ truly independent slices appear: read-only review angles, or changes by repository or module whose write scopes do not overlap. You do not have to have planned it from the start. **The most common miss is not noticing halfway through that the work can now run in parallel.**
 - Someone says explicitly "run a few agents in parallel / have a subagent do it / split it over several agents / distribute it".
 
-**Do not** use agents because a task is big, needs a lot of reading or "has risk". Do a single linear task directly; do not add the overhead of distributing it.
+**Do not** use agents because a task is big, needs a lot of reading or "has risk". Do a single linear task yourself, without the overhead of distributing it.
 
 ```mermaid
 flowchart TD
@@ -28,23 +28,23 @@ flowchart TD
 | Who owns what |
 |---|
 | `product-rd-workflow` owns the lifecycle gates and the acceptance boundary |
-| `multi-agent-delegation` owns the recipe for execution: splitting tasks, isolating context, deciding parallelism, staged review, verifying what agents produce, escalating when blocked |
+| `multi-agent-delegation` owns how the work is run: splitting tasks, isolating context, deciding parallelism, staged review, verifying what agents produce, escalating when blocked |
 
-That is: **first have a plan (from product-rd-workflow or a planning skill), then distribute the work with multi-agent-delegation**. Agents do not replace the plan.
+So **first get a plan (from product-rd-workflow or a planning skill), then distribute the work with multi-agent-delegation**. Agents do not replace the plan.
 
 ## The flow at a glance
 
-| Stage | What to do | Hard line |
+| Stage | What to do | Hard rule |
 |---|---|---|
 | Split | Break the work into independent tasks that can run in parallel | Tasks with shared state or an order do not run in parallel |
-| Check what leaves | Check the plan, requirement, status, retrospective or task card about to go into a worker prompt, and any text derived from them | It passes the artifact-egress confidentiality gate first; restricting capabilities cannot take back sensitive content already sent |
-| Dispatch | Each worker brief carries an executable owner contract: `required_skills: [ccl-skills:<owner>, …]` | Take the smallest set that is enough; the controller picks the right owners before dispatch and does not leave the worker to guess |
-| Isolate | Each worker has its own context | Workers that **change the repository** each get a worktree; read-only reviews do not need one (see the isolation handbook) |
-| Limit the role | By default a worker is a leaf that cannot delegate further | It may delegate only when explicitly promoted to orchestrator, with a depth limit, a scope for its subtasks and the transcript returned |
-| Parallelism | Independence decides how many run at once | — |
+| Check what leaves | Check what goes into a worker prompt | It passes the artifact-egress confidentiality gate first |
+| Dispatch | Each worker brief carries an executable owner contract: `required_skills: [ccl-skills:<owner>, …]` | The controller picks the owners before dispatch |
+| Isolate | Each worker has its own context | Workers that **change the repository** each get a worktree |
+| Limit the role | By default a worker is a leaf that cannot delegate further | It may delegate only when explicitly promoted to orchestrator |
+| Parallelism | Let the independence of the tasks decide how many run at once | — |
 | Staged review | Review what the workers produce in stages | — |
-| Verify | Verify the agents' output yourself; do not trust it blindly | A free-form reviewer must return `verdict_scope` and `cannot_verify`; the controller still verifies obligations outside the packet |
-| Escalate | When stuck, escalate; do not spin | — |
+| Verify | Verify the agents' output yourself; do not trust it blindly | A free-form reviewer must return `verdict_scope` and `cannot_verify` |
+| Escalate | When you are stuck, escalate; do not keep trying the same thing | — |
 
 ```mermaid
 flowchart TD
@@ -58,22 +58,22 @@ flowchart TD
 
 ## Key discipline
 
-- **Isolate parallel work**: several workers changing one repository each need their own worktree or clone; they cannot share a working tree (see [isolated development](worktree-isolation-handbook.md)). A read-only review worker does not change the repository and needs no worktree.
-- **Restrict capabilities, not only context**: give a worker only the capabilities its task needs. By default **deny** side effects, durable writes, access across systems, reading secrets, further delegation and free code execution. Isolating context limits what it can see; restricting capabilities limits what it can break.
-- **Check the prompt before you talk about capabilities**: before a plan, requirement, status, retrospective, task card, finding or review packet goes into a worker prompt, run the artifact-egress confidentiality gate of `product-rd-workflow` on it. The gate handles credentials, PII, customer data, unannounced strategy, NDA content and named people with a negative judgment. A tool allowlist only limits what is read and done after dispatch; it cannot take back what is already in the prompt.
-- **Delegation lives within a turn and is easily orphaned**: by default a subagent lives only in the current turn. Interrupting the parent agent **does not guarantee that the child stopped** (it may still be running as an orphan), and side effects it already caused (files, git, outputs) stay. After an interruption, first confirm that it really stopped and check its write scope, then continue. Work that must outlive the turn uses a durable mechanism (a scheduled job, a queue, a managed background process), not a default subagent.
-- **An owner contract counts only when the skills are really loaded, not when it is written down**: if a brief lists `required_skills`, the worker must really load them before it starts on the substance. The host has a mechanical backstop: it injects a cold-start reminder when a subagent is dispatched, and at the end checks whether the worker really invoked a skill. The backstop does not replace choosing the right owners.
-- **When a skill was not loaded, the controller fixes it itself and does not turn to the user**: if a worker did not go through its owner skill, the controller dispatches again or adds the context. Do not escalate it into "please confirm, user".
-- **A leaf worker does not delegate further**: prefer to turn off the delegation tools with the host's capabilities, and check the tool set that is really in effect. Another level is allowed only when a worker is explicitly promoted to orchestrator with a written depth limit, a scope for its subtasks and the transcript returned. Writing "do not dispatch again" in the prompt is not capability isolation.
-- **Verify what agents return**: like any LLM output, a subagent's output is only a hypothesis. Verify it independently, above all when it claims "passed" or "done".
-- **A review verdict has a scope**: the return of a free-form reviewer must explicitly contain `verdict_scope` and `cannot_verify`; without either, it is not a complete review. This sentence is only prose, and no parser will stop it for you: **if either is missing, the controller treats the result as `INCONCLUSIVE` and dispatches again; it must not read it as a pass**. The check belongs in the controller's own convergence logic; do not count on the reviewer to remember it. Requirements not in the packet, obligations in unchanged code and content removed by the confidentiality gate are still checked by the controller by default; they do not pass because the reviewer did not mention them. A constrained wrapper follows its own pass-record contract.
-- **"Stuck / cannot reproduce / environment not available" is a claim of giving up, not a result**: this is different from "verify what agents return". That rule guards against false success; this one guards against accepting a surrender as a conclusion. When you get such a reply, check it yourself: is it really the environment, or was the task not done?
-- **Watch for silent truncation when you read a worker's return**: a large diff or report read through a tool that keeps only the head and tail looks complete, but the middle is gone. Read what you need to check in parts, or save it to disk first; do not judge from truncated content.
+- **Isolate parallel work**: if several workers change one repository, each needs its own worktree or clone; they must not share a working tree (see [isolated development](worktree-isolation-handbook.md)). A read-only review worker does not change the repository and needs no worktree.
+- **Restrict capabilities, not only context**: give a worker only the capabilities its task needs. By default **deny** side effects, durable writes, access across systems, reading secrets, further delegation and arbitrary code execution. Isolating its context limits what it can see; restricting its capabilities limits what it can break.
+- **Check the prompt before you think about capabilities**: before a plan, requirement, status, retrospective, task card, finding or review packet, or any text derived from one, goes into a worker prompt, run the artifact-egress confidentiality gate of `product-rd-workflow` on it. The gate handles credentials, PII, customer data, unannounced strategy, NDA content and negative judgments about named people. A tool allowlist only limits what is read and done after dispatch; it cannot take back what is already in the prompt.
+- **A subagent lives only within a turn and is easily orphaned**. That is the default. If you interrupt the parent agent, **the child may not have stopped**: it may still be running as an orphan, and the side effects it already caused (files, git, outputs) stay. After an interruption, confirm that it really stopped and check its write scope before you continue. For work that must outlive the turn, use a durable mechanism (a scheduled job, a queue, a managed background process), not a default subagent.
+- **Writing an owner contract down is not enough; the skills must be loaded**: if a brief lists `required_skills`, the worker must actually load them before it starts on the substance. Hooks are only a backstop. One reminds the worker when it starts. In repositories that opted in to owner-dispatch, another checks at the end whether a skill was really invoked, on hosts that report the end of a subagent; it lets the worker pass if it cannot read the record. So the controller checks the tool calls itself before it accepts the work. You still have to choose the right owners yourself, and take the smallest set that is enough.
+- **When a skill was not loaded, the controller fixes it itself and does not turn to the user**: if a worker did not go through its owner skill, the controller dispatches again or adds the context. It does not ask the user to confirm.
+- **A leaf worker does not delegate further**: preferably turn off its delegation tools through the host, and check which tools are actually in effect. Allow another level only when you explicitly promote a worker to orchestrator, with a written depth limit, a scope for its subtasks and the transcript returned. Writing "do not dispatch again" in the prompt does not isolate its capabilities.
+- **Verify what agents return**: like any LLM output, a subagent's output is only a hypothesis. You must verify it independently, above all when it claims "passed" or "done".
+- **A review verdict has a scope**: what a free-form reviewer returns must explicitly contain `verdict_scope` and `cannot_verify`. If either is missing, the review is not complete. No parser enforces this for you, so the controller must: **if either is missing, it treats the result as `INCONCLUSIVE` and dispatches again; it must not read it as a pass**. Put this check in the controller's own convergence logic, and do not count on the reviewer to remember it. By default, the controller still checks what the reviewer could not see: requirements not in the packet, obligations in unchanged code, and content removed by the confidentiality gate. They do not pass just because the reviewer did not mention them. A constrained wrapper follows its own pass-record contract.
+- **A worker that replies "stuck", "cannot reproduce" or "environment not available" has given up; that is not a result**. The rule above guards against false success; this one keeps you from accepting "I gave up" as a finding. When you get such a reply, check it yourself: is it really the environment, or was the task not done?
+- **Watch for silent truncation when you read a worker's return**: some tools keep only the head and tail of a large diff or report. It looks complete, but the middle is gone. If you need to check it, read it in parts or save it to disk first; do not judge from truncated content.
 - **Delegating does not remove your responsibility**: you still answer for the final delivery and the gates; the agents only carry out the work.
-- **Anchor progress to a durable file**: use the durable file `multi-agent-delegation` defines for the progress of the delegation, not only the conversation; a subagent's context is isolated.
+- **Record progress in a durable file**: a subagent's context is isolated, so the conversation alone is not enough. Record the progress of the delegation in the durable file that `multi-agent-delegation` defines.
 
 ## Further reading
 
 - [`multi-agent-delegation` skill](../skills/multi-agent-delegation/SKILL.md)
-- [Isolated development and working alongside others](worktree-isolation-handbook.md) · [building a requirement, adding a feature, refactoring](feature-delivery-handbook.md)
-- If `superpowers:dispatching-parallel-agents` or `subagent-driven-development` is installed, you can have those skills write the execution recipe
+- [Isolated development and working alongside others](worktree-isolation-handbook.md) · [delivering features and refactors](feature-delivery-handbook.md)
+- If `superpowers:dispatching-parallel-agents` or `subagent-driven-development` is installed, you can have those skills plan how the work is run

@@ -30,7 +30,7 @@ pipeline {
             string(credentialsId: 'lark-bot-app-secret', variable: 'LARK_BOT_APP_SECRET'),
           ]) {
             sh '''
-              npm i -g @larksuiteoapi/lark-cli
+              npm i -g @larksuite/cli
               # Pipe secret via stdin so it never appears in ps/argv.
               printf '%s' "$LARK_BOT_APP_SECRET" | \
                 lark-cli config init \
