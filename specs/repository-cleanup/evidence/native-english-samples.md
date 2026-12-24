@@ -57,6 +57,7 @@ Gemini reviewed the change, then tried to break it, then checked each round of c
 | [First check of the corrections](native-english-samples-delta.json) | `c5eaf59a` | 7 (7 P2) | All corrected in `2358981d`. Each example became a case |
 | [Second check](native-english-samples-delta-2.json) | `2358981d` | 5 (5 P2) | All corrected in the commit after it |
 | [Third check](native-english-samples-delta-3.json) | `b1a3b228`, a draft of the commit after `2358981d` | 1 (1 P1) | Corrected in that commit |
+| [Fourth check](native-english-samples-delta-4.json) | `ee37514c`, only the correction of the third check | 0 | Nothing to correct |
 
 The four P1 findings:
 
@@ -66,3 +67,5 @@ The four P1 findings:
 - The draft changed a row of the source register that was already committed, although that file only takes new rows. `make test-affected` failed for the same reason. Fixed: the row is back as it was, and a new row describes the later change.
 
 The first four passes all found sentences that the patterns of `scope-appetite-na` judged wrongly. After the fourth the patterns were replaced instead of corrected again, as described under Tests. The second check also found two false statements in this record, about which patterns had been tested and how many answers had been graded. Both are corrected above.
+
+In the file of the third check, one citation names two lines of this record (`:51,58`), a form that `scripts/check-spec-references.py` cannot read. The two backticks around it are written as `\u0060`, so the parsed text is the same as the review output.
