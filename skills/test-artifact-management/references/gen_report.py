@@ -146,8 +146,9 @@ def load_sidecar(sidecar_path: Path) -> list[dict]:
       {"test": "<test file>::<name of the test>", "root": "<folder>", "tc_ids": ["TC-XX-NNN", ...]}
     `root` is the folder in which the path of the test file starts.
 
-    Missing file → no links (not an error). A file or a line that cannot be read gives a link
-    without IDs. It has no test, so it is reported like every link that gets lost.
+    Missing file → no links (not an error). A file or a line that cannot be read, or a line with an
+    empty name or ID, gives a link without IDs. It has no test, so it is reported like every link
+    that gets lost.
     """
     def unreadable(place: str) -> dict:
         return {"test": place, "root": "", "tc_ids": []}
@@ -165,9 +166,9 @@ def load_sidecar(sidecar_path: Path) -> list[dict]:
         link = unreadable(f"{sidecar_path.name}:{number}")
         try:
             entry = json.loads(line.decode("utf-8"))
-            ids = entry["tc_ids"]
-            if ids and isinstance(ids, list):
-                link = {"test": str(entry["test"]), "root": str(entry.get("root", "")),
+            test, ids = entry["test"], entry["tc_ids"]
+            if isinstance(ids, list) and all([test, ids, *ids]):
+                link = {"test": str(test), "root": str(entry.get("root", "")),
                         "tc_ids": [_normalize_tc_id(tc_id) for tc_id in ids]}
         except (ValueError, LookupError, TypeError, AttributeError):
             pass
@@ -180,7 +181,8 @@ def _normalize_tc_id(tc_id: str) -> str:
 
 
 def _names_in_results(link: dict) -> list[tuple[str, str]]:
-    """The class name and the test name under which the test of a link can stand in a result file.
+    """The class name and the test name under which the test of a link can stand in a result file,
+    the most certain one first.
 
     Go, Vitest and Jest write what the helper recorded. pytest and junitreport (Dart) make a
     dotted name of the test file.
@@ -196,8 +198,9 @@ def _names_in_results(link: dict) -> list[tuple[str, str]]:
     if file.endswith(".dart"):
         # With Flutter, junitreport gets the full path of the file.
         return [(re.sub(r"[/\\]", ".", re.sub(r"(_test)?\.dart$", "", path)).replace("-", "_"), name)
-                for path in (file, f"{link['root']}/{file}")]
-    return [(file, name)]
+                for path in (f"{link['root']}/{file}", file)]
+    # Vitest and Jest write tabs and line breaks as they are, and an XML reader makes blanks of them.
+    return [(file, re.sub(r"\r\n|[\t\r\n]", " ", name))]
 
 
 def _link_tests(links: list[dict], tests: list[dict]) -> list[dict]:
@@ -209,24 +212,26 @@ def _link_tests(links: list[dict], tests: list[dict]) -> list[dict]:
     only if it is clear which test it means.
     """
     def key(classname: str, name: str) -> tuple[str, str]:
-        return classname, " ".join(name.split())  # jest-junit writes a blank before some names
+        return classname, name.lstrip()  # jest-junit writes a blank before a test outside of all groups
 
     results: dict[tuple, list[dict]] = defaultdict(list)
     for test in tests:
         results[key(test["classname"], test["name"])].append(test)
-    names = [[key(*name) for name in _names_in_results(link)] for link in links]
-    links_to: dict[tuple, list[dict]] = defaultdict(list)
-    for link, keys in zip(links, names):
-        for k in keys:
-            links_to[k].append(link)
+    links_to: dict[tuple | None, list[dict]] = defaultdict(list)
+    for link in links:
+        names = [key(*name) for name in _names_in_results(link)]
+        name = next((name for name in names if name in results), None)
+        links_to[name].append(link)
 
-    clear = {k for k, linking in links_to.items() if k in results and _is_clear(linking, results[k])}
-    for k in clear:
-        for test in results[k]:
-            test["tc_ids"] += [tc_id for link in links_to[k] for tc_id in link["tc_ids"]]
-    lost = {(link["test"], *link["tc_ids"]): {"test": link["test"], "tc_ids": link["tc_ids"],
-                                              "found": sum(len(results.get(k, ())) for k in keys)}
-            for link, keys in zip(links, names) if not clear.intersection(keys)}
+    lost: dict[tuple, dict] = {}
+    for name, linking in links_to.items():
+        found = results.get(name, [])
+        if found and _is_clear(linking, found):
+            for test in found:
+                test["tc_ids"] += [tc_id for link in linking for tc_id in link["tc_ids"]]
+        else:
+            lost.update({(link["test"], *link["tc_ids"]):
+                         {"test": link["test"], "tc_ids": link["tc_ids"], "found": len(found)} for link in linking})
     return list(lost.values())
 
 
@@ -234,8 +239,9 @@ def _is_clear(links: list[dict], results: list[dict]) -> bool:
     """Whether these results are the tests of these links, which all have the same name.
 
     No test writes more links to a case than it has results. So with fewer links than results, one of
-    the tests has no link, and nothing tells which one. And if the tests of two folders have the same
-    name but different cases, nothing tells which folder a result comes from.
+    the tests has no link, and nothing tells which one. And nothing tells which folder a result comes
+    from. So if the tests of several folders have the same name, all of them need the same cases, and
+    each needs a result.
     """
     tests = len(results)
     if ".py::" in links[0]["test"]:
@@ -248,7 +254,8 @@ def _is_clear(links: list[dict], results: list[dict]) -> bool:
         cases[link["root"]].update(link["tc_ids"])
         for tc_id in set(link["tc_ids"]):
             written[tc_id] += 1
-    return min(written.values()) >= tests and all(ids == cases[links[0]["root"]] for ids in cases.values())
+    return (min(written.values()) >= tests and len(results) >= len(cases)
+            and all(ids == cases[links[0]["root"]] for ids in cases.values()))
 
 
 def _junit_status(tc_el: ET.Element) -> str:

@@ -89,11 +89,19 @@ def _strict() -> bool:
     return os.environ.get("TC_SIDECAR_STRICT", "").lower() in ("1", "true", "yes")
 
 
-def _append_entry(test: str, ids: list[str]) -> None:
-    """Append one JSONL line for the test with this node ID. Safe under thread parallelism.
+def _new_ids(test: str, ids: list[str]) -> list[str]:
+    """The IDs that the test with this node ID has not named yet.
 
     A test that names a case again, or runs again, gets no second link: gen_report.py would take
-    it for the link of another test with the same name.
+    it for the link of another test with the same name. For gen_report.py, TC_SY_001 is TC-SY-001.
+    """
+    new = [tc_id for tc_id in (tc_id.replace("_", "-") for tc_id in ids) if (test, tc_id) not in _linked]
+    _linked.update((test, tc_id) for tc_id in new)
+    return new
+
+
+def _append_entry(test: str, ids: list[str]) -> None:
+    """Append one JSONL line for the test with this node ID. Safe under thread parallelism.
 
     Best-effort by default (CI sidecar write failures don't fail the test).
     Set TC_SIDECAR_STRICT=1 (recommended in CI) to raise on write failure —
@@ -101,10 +109,9 @@ def _append_entry(test: str, ids: list[str]) -> None:
     untracked tests and Bitable goes stale while CI passes.
     """
     with _lock:
-        ids = [tc_id for tc_id in ids if (test, tc_id) not in _linked]
+        ids = _new_ids(test, ids)
         if not ids:
             return
-        _linked.update((test, tc_id) for tc_id in ids)
         path = _sidecar_path()
         line = json.dumps({"test": test, "root": str(_root), "tc_ids": ids}, ensure_ascii=False)
         try:
@@ -174,4 +181,4 @@ def pytest_collection_finish(session):
         if first_worker:
             _append_entry(item.nodeid, ids)
         else:  # a call in the body must not link the test again
-            _linked.update((item.nodeid, tc_id) for tc_id in ids)
+            _new_ids(item.nodeid, ids)

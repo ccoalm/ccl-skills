@@ -166,11 +166,17 @@ def _collect(tmp_path, monkeypatch, links, **files):
      [("tests.test_a", "test_login", "failure"), ("tests.test_a", "test_login", "error")], {"TC-1": "失败"}),
     ([_link("tests/test_a.py::test_login", "TC-1")],
      [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")], {"TC-1": "失败"}),
-    ([_link("a.test.ts::Auth login", "TC-1")], [("a.test.ts", " Auth  login")], {"TC-1": "通过"}),
+    ([_link("tests/test_a.py::test_login", "TC-1", root="/work/web"),
+      _link("tests/test_a.py::test_login", "TC-1", root="/work/admin")],
+     [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")], {"TC-1": "失败"}),
+    ([_link("a.test.ts::login", "TC-1")], [("a.test.ts", " login")], {"TC-1": "通过"}),
+    ([_link("a.test.ts::two\nlines\r\nand a\ttab", "TC-1")], [("a.test.ts", "two lines and a tab")], {"TC-1": "通过"}),
     ([_link("a.test.ts::Auth\u2028login", "TC-1")], [("a.test.ts", "Auth\u2028login")], {"TC-1": "通过"}),
     ([_link("a.test.ts::login", "TC-1", root=["/work/shop"])], [("a.test.ts", "login")], {"TC-1": "通过"}),
 ], ids=["several links of one test", "rows with the same title", "the same case in two folders",
-        "pytest: the body and the clean-up fail", "pytest: a plugin runs a failed test again", "other blanks",
+        "pytest: the body and the clean-up fail", "pytest: a plugin runs a failed test again",
+        "pytest: one file has the results of two folders", "Jest writes a blank before the name",
+        "an XML reader makes blanks of line breaks and tabs",
         "a line separator in the name", "a folder that is not text"])
 def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch):
     found = _collect(tmp_path, monkeypatch, links, unit=results)
@@ -178,12 +184,23 @@ def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch)
     assert found["untracked"] == found["lost_links"] == []
 
 
+@pytest.mark.parametrize("file, classname, name, other_name", [
+    ("tests/test_a.py", "tests.test_a", "test_row[a b]", "test_row[a  b]"), ("a.test.ts", "a.test.ts", "a b", "a  b"),
+    ("test/a_test.dart", "test.a", "a b", "a\tb")])
+def test_names_that_differ_only_in_blanks_belong_to_different_tests(
+        file, classname, name, other_name, tmp_path, monkeypatch):
+    links = [_link(f"{file}::{name}", "TC-1"), _link(f"{file}::{other_name}", "TC-2")]
+    found = _collect(tmp_path, monkeypatch, links, unit=[(classname, name), (classname, other_name, "failure")])
+    assert (found["linked"], found["lost_links"]) == ({"TC-1": "通过", "TC-2": "失败"}, [])
+
+
 @pytest.mark.parametrize("line", [
     '{"test": "a.test.ts::login", "root": "/work/shop", "tc_i', '{"test": "a.test.ts::login"}',
     '{"test": "a.test.ts::login", "tc_ids": []}', '{"test": "a.test.ts::login", "tc_ids": "TC-2"}',
-    '{"tc_ids": ["TC-2"]}', "7", "\udcff", '{"test": "a.test.ts::log\udcffin", "tc_ids": ["TC-2"]}',
-], ids=["cut off", "no IDs", "empty IDs", "IDs that are not a list", "no test", "not a link", "not UTF-8",
-        "a name that is not UTF-8"])
+    '{"test": "a.test.ts::login", "tc_ids": ["TC-2", ""]}', '{"tc_ids": ["TC-2"]}', '{"test": "", "tc_ids": ["TC-2"]}',
+    '{"test": null, "tc_ids": ["TC-2"]}', "7", "\udcff", '{"test": "a.test.ts::log\udcffin", "tc_ids": ["TC-2"]}',
+], ids=["cut off", "no IDs", "empty IDs", "IDs that are not a list", "one ID is empty", "no test", "an empty name",
+        "a name that is null", "not a link", "not UTF-8", "a name that is not UTF-8"])
 def test_line_that_cannot_be_read_is_a_lost_link(line, tmp_path, monkeypatch):
     _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
     with (tmp_path / "links.jsonl").open("a", encoding="utf-8", errors="surrogateescape") as links:
@@ -207,18 +224,39 @@ _TWO_LOGINS = [("a.test.ts", "login"), ("a.test.ts", "login", "failure")]
     ([_link("a.test.ts::login", "TC-1"), _link("a.test.ts::login", "TC-2")], _TWO_LOGINS, 2),
     ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-2", root="/work/admin")],
      [("a.test.ts", "login")], 1),
+    ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-1", root="/work/admin")],
+     [("a.test.ts", "login")], 1),
+    ([_link("tests/test_a.py::test_login", "TC-1", root="/work/web"),
+      _link("tests/test_a.py::test_login", "TC-2", root="/work/admin")],
+     [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")], 2),
+    ([_link("a.test.ts::Auth login", "TC-1"), _link("a.test.ts::Auth login", "TC-2")],
+     [("a.test.ts", "Auth login"), ("a.test.ts", " Auth login", "failure")], 2),
     ([_link("tests/test_a.py::test_login", "TC-1")], [("orders.tests.test_a", "test_login")], 0),
     ([_link("a.test.ts::login", "TC-1")], [("b.test.ts", "login")], 0),
     ([_link("login", "TC-1")], [("a.test.ts", "login")], 0),
 ], ids=["another test with this name has no case", "two tests with this name have different cases",
-        "one of two folders has no result", "another folder has a file with this name",
+        "one of two folders has no result", "one of two folders has no result, and both have the same case",
+        "pytest: one file has the results of two folders with different cases",
+        "Jest: a test in a group and one outside of it", "another folder has a file with this name",
         "another file has a test with this name", "a link without a file"])
 def test_link_counts_for_no_test_if_its_own_is_missing_or_not_clear(links, results, same_name, tmp_path, monkeypatch):
     found = _collect(tmp_path, monkeypatch, links, unit=results)
     assert found["linked"] == {}
     assert len(found["untracked"]) == len(results)
-    assert found["lost_links"] == [
-        {"test": link["test"], "tc_ids": link["tc_ids"], "found": same_name} for link in links]
+    assert found["lost_links"] == [  # each link only once
+        {"test": test, "tc_ids": [tc_id], "found": same_name}
+        for test, tc_id in dict.fromkeys((link["test"], *link["tc_ids"]) for link in links)]
+
+
+@pytest.mark.parametrize("links, linked", [
+    ([_link("test/a_test.dart::login", "TC-1", root="/work/api"), _link("test/a_test.dart::login", "TC-2", root="/work/app")],
+     {"TC-1": "通过", "TC-2": "失败"}),
+    ([_link("test/a_test.dart::login", "TC-1", root="/work/api"), _link("test/a_test.dart::login", "TC-1", root="/work/app")],
+     {"TC-1": "失败"}),
+])
+def test_tests_of_dart_and_flutter_with_the_same_name_are_told_apart(links, linked, tmp_path, monkeypatch):
+    found = _collect(tmp_path, monkeypatch, links, dart=[("test.a", "login")], flutter=[(".work.app.test.a", "login", "failure")])
+    assert (found["linked"], found["lost_links"]) == (linked, [])
 
 
 @pytest.mark.parametrize("links, linked", [(1, {}), (2, {"TC-1": "通过"})])
@@ -3341,7 +3379,7 @@ func TestSuite(t *testing.T) {
 }
 
 func smoke(t *testing.T) {
-	tc.Mark(t, "TC-PASS-04")
+	tc.Mark(t, "TC_PASS_04")
 }
 
 func TestSmoke(t *testing.T) {
@@ -3411,7 +3449,13 @@ def test_that_the_command_leaves_out():
 @pytest.mark.tc("TC-PASS-09")
 def test_that_names_its_case_again():
     tc("TC-PASS-09")
-    tc("TC-PASS-09")
+    tc("TC_PASS_09")
+
+
+@pytest.mark.parametrize("name", ["a b", "a  b"])
+def test_blanks(name):
+    tc({"a b": "TC-PASS-10", "a  b": "TC-FAIL-11"}[name])
+    assert len(name) == 3
 """
 
 

@@ -58,7 +58,8 @@ the IDs of all of them. Tests without a link are left out of the Bitable sync.
 into a test case. It is not clear if
 
 - a test without a link has the same file and name
-- two folders of the unit have a test with the same path and name, but the two tests have different IDs
+- two folders of the unit have a test with the same path and name, but the two tests have different IDs,
+  or only one of them has a result
 
 ### Links without a test
 
@@ -68,7 +69,7 @@ status of its case does not change. The report gives one of these reasons:
 
 - `结果里没有这个测试`: no result has this file and name.
 - `有多个同名测试，分不清是哪一个`: several could be meant, see above.
-- `无法读取`: this line of the sidecar, or the whole file, cannot be read.
+- `无法读取`: this line of the sidecar, or the whole file, cannot be read, or an ID in the line is empty.
 
 Usual causes:
 

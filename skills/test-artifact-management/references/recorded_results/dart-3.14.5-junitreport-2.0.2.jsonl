@@ -3,6 +3,9 @@
 {"test":"test/sign-in/auth_test.dart::Auth as admin login","root":"/mnt/shop","tc_ids":["TC-PASS-03"]}
 {"test":"test/sign-in/auth_test.dart::Auth skipped","root":"/mnt/shop","tc_ids":["TC-SKIP-04"]}
 {"test":"test/sign-in/auth_test.dart::Auth quotes ' \" & <tag> $name 100%","root":"/mnt/shop","tc_ids":["TC-PASS-05"]}
+{"test":"test/sign-in/auth_test.dart::Auth a b","root":"/mnt/shop","tc_ids":["TC-PASS-12"]}
+{"test":"test/sign-in/auth_test.dart::Auth a  b","root":"/mnt/shop","tc_ids":["TC-FAIL-13"]}
+{"test":"test/sign-in/auth_test.dart::Auth two\nlines and a\ttab","root":"/mnt/shop","tc_ids":["TC-PASS-14"]}
 {"test":"test/sign-in/auth_test.dart::Skipped group login","root":"/mnt/shop","tc_ids":["TC-SKIP-06"]}
 {"test":"test/sign-in/auth_test.dart::Skipped by the platform login","root":"/mnt/shop","tc_ids":["TC-SKIP-10"]}
 {"test":"test/sign-in/auth_test.dart::Too slow login","root":"/mnt/shop","tc_ids":["TC-FAIL-11"]}

@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<testsuites name="vitest tests" tests="30" failures="8" errors="0" time="0.024358082">
-    <testsuite name="src/sign in/auth.test.ts" timestamp="2026-12-24T18:41:16.657Z" hostname="shop" tests="15" failures="4" errors="0" skipped="2" time="0.012192941">
-        <testcase classname="src/sign in/auth.test.ts" name="login" time="0.001802582">
+<testsuites name="vitest tests" tests="36" failures="10" errors="0" time="0.019979987">
+    <testsuite name="src/sign in/auth.test.ts" timestamp="2026-12-24T19:52:14.000Z" hostname="shop" tests="18" failures="5" errors="0" skipped="2" time="0.008849933">
+        <testcase classname="src/sign in/auth.test.ts" name="login" time="0.001392274">
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; login" time="0.003760672">
+        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; login" time="0.002429378">
             <failure message="as planned" type="Error">
 Error: as planned
  ❯ fails src/sign in/auth.test.ts:6:29
             </failure>
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; as admin &gt; login" time="0.000269483">
+        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; as admin &gt; login" time="0.000160525">
         </testcase>
         <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; skipped" time="0">
             <skipped/>
@@ -17,52 +17,63 @@ Error: as planned
         <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; planned" time="0">
             <skipped/>
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; quotes &apos; &quot; &amp; &lt;tag&gt; $name 100%" time="0.000177815">
+        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; quotes &apos; &quot; &amp; &lt;tag&gt; $name 100%" time="0.000115457">
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; its case again in the body" time="0.000328532">
+        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; its case again in the body" time="0.000265194">
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; a b is 1%" time="0.000205974">
+        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; a b" time="0.000093068">
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; c is 2%" time="0.000142446">
-        </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; x has 1 and { id: 1 }" time="0.001462982">
+        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; a  b" time="0.000343151">
             <failure message="as planned" type="Error">
 Error: as planned
  ❯ fails src/sign in/auth.test.ts:6:29
- ❯ test/tc.ts:263:78
             </failure>
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; the same title for each row" time="0.000553476">
+        <testcase classname="src/sign in/auth.test.ts" name="Auth &gt; two
+lines and a	tab" time="0.000118507">
+        </testcase>
+        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; a b is 1%" time="0.000153146">
+        </testcase>
+        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; c is 2%" time="0.000133816">
+        </testcase>
+        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; x has 1 and { id: 1 }" time="0.000868498">
             <failure message="as planned" type="Error">
 Error: as planned
  ❯ fails src/sign in/auth.test.ts:6:29
- ❯ test/tc.ts:263:78
+ ❯ test/tc.ts:264:78
             </failure>
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; the same title for each row" time="0.000487928">
+        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; the same title for each row" time="0.000333802">
             <failure message="as planned" type="Error">
 Error: as planned
  ❯ fails src/sign in/auth.test.ts:6:29
- ❯ test/tc.ts:263:78
+ ❯ test/tc.ts:264:78
             </failure>
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; null and [ 1, 2 ]" time="0.000126017">
+        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; the same title for each row" time="0.000232394">
+            <failure message="as planned" type="Error">
+Error: as planned
+ ❯ fails src/sign in/auth.test.ts:6:29
+ ❯ test/tc.ts:264:78
+            </failure>
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; { a: 1 } and b" time="0.000117947">
+        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; null and [ 1, 2 ]" time="0.000100727">
         </testcase>
-        <testcase classname="src/sign in/auth.test.ts" name="Plain group &gt; in the body" time="0.000345901">
+        <testcase classname="src/sign in/auth.test.ts" name="Rows &gt; { a: 1 } and b" time="0.000080748">
+        </testcase>
+        <testcase classname="src/sign in/auth.test.ts" name="Plain group &gt; in the body" time="0.000246464">
         </testcase>
     </testsuite>
-    <testsuite name="src/unlinked/auth.test.ts" timestamp="2026-12-24T18:41:16.666Z" hostname="shop" tests="15" failures="4" errors="0" skipped="2" time="0.012165141">
-        <testcase classname="src/unlinked/auth.test.ts" name="login" time="0.001305935">
+    <testsuite name="src/unlinked/auth.test.ts" timestamp="2026-12-24T19:52:14.008Z" hostname="shop" tests="18" failures="5" errors="0" skipped="2" time="0.011130054">
+        <testcase classname="src/unlinked/auth.test.ts" name="login" time="0.001867702">
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; login" time="0.00267288">
+        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; login" time="0.003562118">
             <failure message="as planned" type="Error">
 Error: as planned
  ❯ fails src/unlinked/auth.test.ts:4:29
             </failure>
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; as admin &gt; login" time="0.000268063">
+        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; as admin &gt; login" time="0.000249914">
         </testcase>
         <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; skipped" time="0">
             <skipped/>
@@ -70,37 +81,48 @@ Error: as planned
         <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; planned" time="0">
             <skipped/>
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; quotes &apos; &quot; &amp; &lt;tag&gt; $name 100%" time="0.000148276">
+        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; quotes &apos; &quot; &amp; &lt;tag&gt; $name 100%" time="0.000191135">
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; its case again in the body" time="0.000128687">
+        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; its case again in the body" time="0.000148586">
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; a b is 1% undefined" time="0.000151076">
+        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; a b" time="0.000132377">
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; c is 2% undefined" time="0.000113587">
-        </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; x has 1 and { id: 1 }" time="0.000530486">
+        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; a  b" time="0.000491427">
             <failure message="as planned" type="Error">
 Error: as planned
  ❯ fails src/unlinked/auth.test.ts:4:29
             </failure>
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; the same title for each row" time="0.00039895">
+        <testcase classname="src/unlinked/auth.test.ts" name="Auth &gt; two
+lines and a	tab" time="0.000173006">
+        </testcase>
+        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; a b is 1% undefined" time="0.000213964">
+        </testcase>
+        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; c is 2% undefined" time="0.000283713">
+        </testcase>
+        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; x has 1 and { id: 1 }" time="0.000441868">
             <failure message="as planned" type="Error">
 Error: as planned
  ❯ fails src/unlinked/auth.test.ts:4:29
             </failure>
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; the same title for each row" time="0.000358541">
+        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; the same title for each row" time="0.000328341">
             <failure message="as planned" type="Error">
 Error: as planned
  ❯ fails src/unlinked/auth.test.ts:4:29
             </failure>
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; null and [ 1, 2 ]" time="0.000117197">
+        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; the same title for each row" time="0.000293372">
+            <failure message="as planned" type="Error">
+Error: as planned
+ ❯ fails src/unlinked/auth.test.ts:4:29
+            </failure>
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; { a: 1 } and b" time="0.000089828">
+        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; null and [ 1, 2 ]" time="0.000101438">
         </testcase>
-        <testcase classname="src/unlinked/auth.test.ts" name="Plain group &gt; in the body" time="0.000127476">
+        <testcase classname="src/unlinked/auth.test.ts" name="Rows &gt; { a: 1 } and b" time="0.000086548">
+        </testcase>
+        <testcase classname="src/unlinked/auth.test.ts" name="Plain group &gt; in the body" time="0.000092688">
         </testcase>
     </testsuite>
 </testsuites>

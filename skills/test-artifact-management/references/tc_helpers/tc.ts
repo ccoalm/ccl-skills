@@ -123,7 +123,8 @@ function record(names: string[] | undefined, ids: string[], inBody = false): voi
   if (!running) return notLinked(ids, 'neither Vitest nor Jest runs this file. For Playwright, see the top of tc.ts')
   if (!names) return notLinked(ids, 'no test is running, or several at the same time')
   const test = `${running.file}::${names.join(running.separator)}`
-  const newIds = inBody ? ids.filter((id) => !linked.has(`${test} ${id}`)) : ids
+  const sameForm = ids.map((id) => id.replace(/_/g, '-')) // for gen_report.py, TC_SY_001 is TC-SY-001
+  const newIds = inBody ? sameForm.filter((id) => !linked.has(`${test} ${id}`)) : sameForm
   if (newIds.length === 0) return
   for (const id of newIds) linked.add(`${test} ${id}`)
   const path = sidecarPath()

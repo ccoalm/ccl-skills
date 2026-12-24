@@ -41,12 +41,12 @@ The script knows what each tool makes of it:
 | Dart, `junitreport` | `test/my-app/auth_test.dart::Auth login` | `test.my_app.auth` | `Auth login` |
 | Flutter, `junitreport` | the same | `.work.shop.test.my_app.auth` (the full path) | `Auth login` |
 
-The helper joins the names of the groups in the same way as its tool. Only blanks are compared loosely, because `jest-junit` writes one in front of some names.
+The helper joins the names of the groups in the same way as its tool. The script compares the names exactly, because two tests can have names that differ only in blanks. It knows two exceptions: `jest-junit` writes a blank in front of a test outside of all groups, and a tab or a line break in a Vitest or Jest name becomes a blank when the XML file is read.
 
 **A link is used only if it is clear.** It is not clear if
 
 - more tests have this name than links with this ID were written: one of the tests has no link, and nobody can say which one
-- links from different folders have the same path and name, but not the same IDs
+- links from different folders have the same path and name, but not the same IDs, or there are fewer results than folders
 
 pytest writes several results for one test if its body and its clean-up both fail, or if a plugin runs it again. So for pytest, the script counts the result files that have the name, not the results.
 
@@ -66,8 +66,9 @@ This works since Playwright 1.42, also for skipped tests, for groups, with sever
 - in the comment on the pull request, with one line
 - by the exit code: with `TC_SIDECAR_STRICT=1`, the run fails, except with `--fail-on=never`. A suite with `matrix_gate: false` that has no results must not make the run fail. So in such a run, links whose test has no result do not count
 
-A line of the links file that cannot be read is a lost link too, and so is a file that cannot be read.
-Until now, both were skipped without a word.
+A line of the links file that cannot be read, or that has an empty ID or name, is a lost link too, and so
+is a file that cannot be read. Until now, all of them were skipped without a word, except for an empty
+ID: it counted as a case of its own.
 
 **The links must come from the run that wrote the results.** The script counts how often a test has
 written its link. If the file still has the links of an earlier run, a test without a link can look as if
@@ -86,8 +87,9 @@ The blocking check of the test matrix does not report lost links. It leaves out 
 | Dart | `tcGroup` records the name of the group. It now takes `testOn`, `timeout`, `tags` and `onPlatform` too, as `group` does. The path of the test file is decoded |
 
 In every helper, a test that names a case in its marker and in its body, or that runs again, writes no
-second link to it. The script compares the number of links with the number of results, so an extra link
-would hide that another test with the same name has none.
+second link to it, also if it writes the ID once as `TC_SY_001` and once as `TC-SY-001`. The script
+compares the number of links with the number of results, so an extra link would hide that another test
+with the same name has none.
 
 **Three more ways to write a wrong or no status.** The runs with the real tools showed them, and the
 helpers now prevent them:
@@ -131,7 +133,7 @@ If someone then only creates the report, two tests with the same file and name c
 link. The same happens after tests that were run by hand, or that an editor listed with Vitest 2 to 4:
 there the helper cannot tell that no test will run. The last complete run has reported such a pair.
 
-Three more cases are not reported:
+Four more cases are not reported:
 
 - In Jest before 29.6, `tc()` in the body of `test.concurrent` gets the name of another test. The page
   and the helper forbid this use.
@@ -140,6 +142,11 @@ Three more cases are not reported:
   result file does not say in which folder its tool was started.
 - pytest gives the tests of `tests/a/b/test_x.py` and of `tests/a.b/test_x.py` the same name, if it can
   run both files at all. The case of one of them then gets the worse result of the two.
+- Two Dart or Flutter tests in one file have the same full name and the same case, and only one of them
+  runs, because of `--exclude-tags`, or because `--fail-fast` stops the run in between. The case then
+  gets the result of the one that ran. The links file can have more links than there are results for
+  other reasons too, for example after a check of the test matrix, so the script does not report it.
+  Vitest and Jest write the results of all tests of a file, or of none.
 
 ## Runs that end differently
 

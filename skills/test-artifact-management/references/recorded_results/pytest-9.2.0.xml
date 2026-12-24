@@ -1,51 +1,69 @@
-<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="4" failures="4" skipped="2" tests="24" time="0.081" timestamp="2026-12-24T19:10:33.512343+00:00" hostname="shop"><testcase classname="tests.unlinked.test_unlinked" name="test_login" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_unlinked.TestLogin object at 0x7007bafdf290&gt;
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="4" failures="6" skipped="2" tests="28" time="0.106" timestamp="2026-12-24T19:53:07.043477+00:00" hostname="shop"><testcase classname="tests.unlinked.test_unlinked" name="test_login" time="0.001" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_login" time="0.001"><failure message="assert False">self = &lt;test_unlinked.TestLogin object at 0x7bc48b6ef350&gt;
 
     def test_login(self):
 &gt;       assert False
 E       assert False
 
-tests/unlinked/test_unlinked.py:11: AssertionError</failure></testcase><testcase classname="tests.unlinked.test_unlinked.TestLogin.TestAdmin" name="test_login" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[a b]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[c::d (e)]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[f/g.py]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[h[i]]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked" name="test_skipped" time="0.000"><skipped type="pytest.skip" message="unconditional skip">/mnt/shop/tests/unlinked/test_unlinked.py:22: unconditional skip</skipped></testcase><testcase classname="tests.unlinked.test_unlinked.TestSetUpFails" name="test_login" time="0.000"><error message="failed on setup with &quot;assert False&quot;">self = &lt;test_unlinked.TestSetUpFails object at 0x7007bafe0d10&gt;
+tests/unlinked/test_unlinked.py:11: AssertionError</failure></testcase><testcase classname="tests.unlinked.test_unlinked.TestLogin.TestAdmin" name="test_login" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[a b]" time="0.001" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[c::d (e)]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[f/g.py]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked.TestLogin" name="test_in_the_body[h[i]]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked" name="test_skipped" time="0.000"><skipped type="pytest.skip" message="unconditional skip">/mnt/shop/tests/unlinked/test_unlinked.py:22: unconditional skip</skipped></testcase><testcase classname="tests.unlinked.test_unlinked.TestSetUpFails" name="test_login" time="0.000"><error message="failed on setup with &quot;assert False&quot;">self = &lt;test_unlinked.TestSetUpFails object at 0x7bc48c2195e0&gt;
 
     def setup_method(self):
 &gt;       assert False
 E       assert False
 
-tests/unlinked/test_unlinked.py:29: AssertionError</error></testcase><testcase classname="tests.unlinked.test_unlinked.TestBodyAndCleanUpFail" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_unlinked.TestBodyAndCleanUpFail object at 0x7007bafe1a60&gt;
+tests/unlinked/test_unlinked.py:29: AssertionError</error></testcase><testcase classname="tests.unlinked.test_unlinked.TestBodyAndCleanUpFail" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_unlinked.TestBodyAndCleanUpFail object at 0x7bc48b6ee7e0&gt;
 
     def test_login(self):
 &gt;       assert False
 E       assert False
 
-tests/unlinked/test_unlinked.py:40: AssertionError</failure></testcase><testcase classname="tests.unlinked.test_unlinked.TestBodyAndCleanUpFail" name="test_login" time="0.000"><error message="failed on teardown with &quot;assert False&quot;">self = &lt;test_unlinked.TestBodyAndCleanUpFail object at 0x7007bafe1a60&gt;
+tests/unlinked/test_unlinked.py:40: AssertionError</failure></testcase><testcase classname="tests.unlinked.test_unlinked.TestBodyAndCleanUpFail" name="test_login" time="0.000"><error message="failed on teardown with &quot;assert False&quot;">self = &lt;test_unlinked.TestBodyAndCleanUpFail object at 0x7bc48b6ee7e0&gt;
 
     def teardown_method(self):
 &gt;       assert False
 E       assert False
 
-tests/unlinked/test_unlinked.py:37: AssertionError</error></testcase><testcase classname="tests.unlinked.test_unlinked" name="test_that_names_its_case_again" time="0.000" /><testcase classname="tests.v1.2.test_names" name="test_login" time="0.000" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_names.TestLogin object at 0x7007bafe2420&gt;
+tests/unlinked/test_unlinked.py:37: AssertionError</error></testcase><testcase classname="tests.unlinked.test_unlinked" name="test_that_names_its_case_again" time="0.000" /><testcase classname="tests.unlinked.test_unlinked" name="test_blanks[a b]" time="0.000" /><testcase classname="tests.unlinked.test_unlinked" name="test_blanks[a  b]" time="0.001"><failure message="AssertionError: assert 4 == 3&#10; +  where 4 = len('a  b')">name = 'a  b'
+
+    @pytest.mark.parametrize("name", ["a b", "a  b"])
+    def test_blanks(name):
+        pass
+&gt;       assert len(name) == 3
+E       AssertionError: assert 4 == 3
+E        +  where 4 = len('a  b')
+
+tests/unlinked/test_unlinked.py:56: AssertionError</failure></testcase><testcase classname="tests.v1.2.test_names" name="test_login" time="0.000" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_names.TestLogin object at 0x7bc48b7c8080&gt;
 
     @pytest.mark.tc("TC-FAIL-02")
     def test_login(self):
 &gt;       assert False
 E       assert False
 
-tests/v1.2/test_names.py:13: AssertionError</failure></testcase><testcase classname="tests.v1.2.test_names.TestLogin.TestAdmin" name="test_login" time="0.000" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[a b]" time="0.001" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[c::d (e)]" time="0.000" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[f/g.py]" time="0.000" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[h[i]]" time="0.000" /><testcase classname="tests.v1.2.test_names" name="test_skipped" time="0.000"><skipped type="pytest.skip" message="unconditional skip">/mnt/shop/tests/v1.2/test_names.py:25: unconditional skip</skipped></testcase><testcase classname="tests.v1.2.test_names.TestSetUpFails" name="test_login" time="0.000"><error message="failed on setup with &quot;assert False&quot;">self = &lt;test_names.TestSetUpFails object at 0x7007bafe3ad0&gt;
+tests/v1.2/test_names.py:13: AssertionError</failure></testcase><testcase classname="tests.v1.2.test_names.TestLogin.TestAdmin" name="test_login" time="0.000" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[a b]" time="0.001" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[c::d (e)]" time="0.001" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[f/g.py]" time="0.001" /><testcase classname="tests.v1.2.test_names.TestLogin" name="test_in_the_body[h[i]]" time="0.001" /><testcase classname="tests.v1.2.test_names" name="test_skipped" time="0.000"><skipped type="pytest.skip" message="unconditional skip">/mnt/shop/tests/v1.2/test_names.py:25: unconditional skip</skipped></testcase><testcase classname="tests.v1.2.test_names.TestSetUpFails" name="test_login" time="0.000"><error message="failed on setup with &quot;assert False&quot;">self = &lt;test_names.TestSetUpFails object at 0x7bc48b7c9040&gt;
 
     def setup_method(self):
 &gt;       assert False
 E       assert False
 
-tests/v1.2/test_names.py:33: AssertionError</error></testcase><testcase classname="tests.v1.2.test_names.TestBodyAndCleanUpFail" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_names.TestBodyAndCleanUpFail object at 0x7007bafe3ef0&gt;
+tests/v1.2/test_names.py:33: AssertionError</error></testcase><testcase classname="tests.v1.2.test_names.TestBodyAndCleanUpFail" name="test_login" time="0.000"><failure message="assert False">self = &lt;test_names.TestBodyAndCleanUpFail object at 0x7bc48b7c9550&gt;
 
     @pytest.mark.tc("TC-FAIL-07")
     def test_login(self):
 &gt;       assert False
 E       assert False
 
-tests/v1.2/test_names.py:46: AssertionError</failure></testcase><testcase classname="tests.v1.2.test_names.TestBodyAndCleanUpFail" name="test_login" time="0.000"><error message="failed on teardown with &quot;assert False&quot;">self = &lt;test_names.TestBodyAndCleanUpFail object at 0x7007bafe3ef0&gt;
+tests/v1.2/test_names.py:46: AssertionError</failure></testcase><testcase classname="tests.v1.2.test_names.TestBodyAndCleanUpFail" name="test_login" time="0.000"><error message="failed on teardown with &quot;assert False&quot;">self = &lt;test_names.TestBodyAndCleanUpFail object at 0x7bc48b7c9550&gt;
 
     def teardown_method(self):
 &gt;       assert False
 E       assert False
 
-tests/v1.2/test_names.py:42: AssertionError</error></testcase><testcase classname="tests.v1.2.test_names" name="test_that_names_its_case_again" time="0.000" /></testsuite></testsuites>
+tests/v1.2/test_names.py:42: AssertionError</error></testcase><testcase classname="tests.v1.2.test_names" name="test_that_names_its_case_again" time="0.000" /><testcase classname="tests.v1.2.test_names" name="test_blanks[a b]" time="0.001" /><testcase classname="tests.v1.2.test_names" name="test_blanks[a  b]" time="0.001"><failure message="AssertionError: assert 4 == 3&#10; +  where 4 = len('a  b')">name = 'a  b'
+
+    @pytest.mark.parametrize("name", ["a b", "a  b"])
+    def test_blanks(name):
+        tc({"a b": "TC-PASS-10", "a  b": "TC-FAIL-11"}[name])
+&gt;       assert len(name) == 3
+E       AssertionError: assert 4 == 3
+E        +  where 4 = len('a  b')
+
+tests/v1.2/test_names.py:64: AssertionError</failure></testcase></testsuite></testsuites>

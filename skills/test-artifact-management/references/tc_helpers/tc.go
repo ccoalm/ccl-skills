@@ -56,6 +56,7 @@ func Mark(t *testing.T, ids ...string) {
 	defer mu.Unlock()
 	var missing []string
 	for _, id := range ids {
+		id = strings.ReplaceAll(id, "_", "-") // for gen_report.py, TC_SY_001 is TC-SY-001
 		if !linked[link{t, id}] {
 			linked[link{t, id}] = true
 			missing = append(missing, id)

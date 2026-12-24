@@ -9,3 +9,5 @@
 {"test": "tests/v1.2/test_names.py::TestLogin::test_in_the_body[c::d (e)]", "root": "/mnt/shop", "tc_ids": ["TC-PASS-04"]}
 {"test": "tests/v1.2/test_names.py::TestLogin::test_in_the_body[f/g.py]", "root": "/mnt/shop", "tc_ids": ["TC-PASS-04"]}
 {"test": "tests/v1.2/test_names.py::TestLogin::test_in_the_body[h[i]]", "root": "/mnt/shop", "tc_ids": ["TC-PASS-04"]}
+{"test": "tests/v1.2/test_names.py::test_blanks[a b]", "root": "/mnt/shop", "tc_ids": ["TC-PASS-10"]}
+{"test": "tests/v1.2/test_names.py::test_blanks[a  b]", "root": "/mnt/shop", "tc_ids": ["TC-FAIL-11"]}

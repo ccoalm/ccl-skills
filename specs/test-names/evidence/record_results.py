@@ -45,7 +45,10 @@ tcDescribe('Auth', () => {
   tcTest.skip('TC-SKIP-04', 'skipped', fails)
   tcTest.todo('TC-SKIP-05', 'planned')
   tcTest('TC-PASS-06', 'quotes \\' " & <tag> $name 100%%', passes)
-  tcTest('TC-PASS-11', 'its case again in the body', () => { tc('TC-PASS-11'); tc('TC-PASS-11') })
+  tcTest('TC-PASS-11', 'its case again in the body', () => { tc('TC-PASS-11'); tc('TC_PASS_11') })
+  tcTest('TC-PASS-13', 'a b', passes)
+  tcTest('TC-FAIL-14', 'a  b', fails)
+  tcTest('TC-PASS-15', 'two\\nlines and a\\ttab', passes)
 })
 
 tcDescribe('Rows', () => {
@@ -74,6 +77,9 @@ void main() {
     });
     tcTest(['TC-SKIP-04'], 'skipped', () => fail('no'), skip: true);
     tcTest(['TC-PASS-05'], 'quotes \\' " & <tag> \\$name 100%', () {});
+    tcTest(['TC-PASS-12'], 'a b', () {});
+    tcTest(['TC-FAIL-13'], 'a  b', () => fail('as planned'));
+    tcTest(['TC-PASS-14'], 'two\\nlines and a\\ttab', () {});
   });
 
   tcGroup('Skipped group', () {
