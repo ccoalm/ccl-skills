@@ -37,7 +37,7 @@ flowchart TD
 ## Data charts and emphasis in the text
 
 - **First write the sentence the data should say, then choose the form**: put one or two numbers in a sentence, use a table to look up exact values, a bar chart to compare sizes, and a line chart to show a trend. If you cannot write that sentence, do not draw a chart.
-- **The chart title states the conclusion**. The value axis of a bar chart starts at 0, names stand directly on the line or beside the bar, and only the one thing you want to say is highlighted.
+- **The chart title states the conclusion**. The value axis of a bar chart starts at 0, labels sit directly on the line or beside the bar, and only the one thing you want to say is highlighted.
 - **Use the platform's default font, size and line spacing for the text**. Use bold only for conclusions, things to do and limits that must not be broken. Color cannot be the only signal.
 
 The full rules are in §2b and §2c of `figure-and-table-craft.md`.
@@ -84,7 +84,7 @@ python3 skills/tighten-doc/scripts/doc-lint.py   <document.md>
 | Not blocking | Missing legend, unlabeled connectors, a background that cannot be resolved | Number columns without a unit, a table that should have been a figure, too much carried by tables |
 | Not covered | Whether the chart type is right, whether the caption states a claim, the independence test | Quality of the text (belongs to `tighten-doc`) |
 
-**Why a missing legend and unlabeled connectors do not block**: the C4 rule itself is `[外]`, but the checker recognizes them by **closeness and by counting color blocks**, which is a `[工]` proxy. In tests the proxy was wrong in both directions: it rejected a valid legend with two entries, and it let a figure through because a comment contained the word `legend`. A proxy should not block someone's commit. To make these checks block again, you need a **structural link** (a group declared in the contract / `aria-labelledby` / `textPath`), not a better-tuned threshold.
+**Why a missing legend and unlabeled connectors do not block**: the C4 rule itself is `[外]`, but the checker recognizes them by **proximity and by counting color blocks**, which is a `[工]` proxy. In tests the proxy was wrong in both directions: it rejected a valid legend with two entries, and it let a figure through because a comment contained the word `legend`. A proxy should not block someone's commit. To make these checks block again, you need a **structural link** (a group declared in the contract / `aria-labelledby` / `textPath`), not a better-tuned threshold.
 
 ## The only acceptance test for a figure
 
@@ -97,10 +97,10 @@ Half of this test depends on the caption: **write what the figure claims, not wh
 ## Three cases where you cannot trust the checkers
 
 1. **Green locally does not mean green on the target.** Some targets change the z-order when you push to them. A rectangle can then cover the text of an ungrouped "shape + text", while the local rendering is all green. **Read the figure back on the target before you accept it.**
-2. **The number reported is a lower bound, not the total.** The checker finds connector labels by closeness, so a section title near the midpoint can hide the fact that a connector has no label.
+2. **The number reported is a lower bound, not the total.** The checker finds connector labels by proximity, so a section title near the midpoint can hide the fact that a connector has no label.
 3. **When the checker cannot resolve a background, it says so** (`CONTRAST-UNSUPPORTED`) and skips every criterion that depends on geometry. **Do not read "no error" as "no problem".**
 
-## Worked example: adding figures to a solution
+## Worked example: adding figures to a design document
 
 1. **Freeze the layout**: write `figure-contract.json` (canvas ratio, font size scale, color tokens and the contrast of each, text limit per cell, grouping unit). A missing contract is a defect in itself, because nobody can then judge consistency.
 2. **Choose the chart type by the claim**: draw a deployment diagram only when deployments differ, and a sequence diagram only when components interact in an order. **If there is no such claim, do not draw anything**.

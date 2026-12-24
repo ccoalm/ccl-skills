@@ -31,7 +31,7 @@ flowchart TD
   D -->|"between services"| W{"Which side?"}
   W -->|"how to reach another service safely: discovery / mTLS / timeout, retry, circuit breaking / request budget"| CONN["platform-service-connectivity"]
   W -->|"is the change visible in production: logs / metrics / traces / alerts / SLO"| OBS["platform-observability"]
-  W -->|"can traffic grow safely and come back: gradual rollout / promotion gates / rollback / config"| REL["platform-release-engineering"]
+  W -->|"can you ramp up traffic safely and roll back: gradual rollout / promotion gates / rollback / config"| REL["platform-release-engineering"]
 ```
 
 Contracts across languages: route to the architecture skill on the side whose boundary changes.
@@ -74,7 +74,7 @@ People get this wrong in two ways. Some build inside a service what the platform
 | Encryption between services | **The mesh enforces mTLS**; an application cannot turn it off | No plaintext HTTP/gRPC between services. Local development may skip the mesh, but build and staging paths always test with it |
 | How service discovery works | **There is no default**: the platform explicitly chooses one and writes it down (registry / native k8s / a mix) | Use the one that was chosen; do not set up another |
 | Logs / metrics / traces | **The framework connects them by default**; a new service writes **zero** lines of observability boilerplate | If something is missing, add it to the framework, not to your own service |
-| Sensitive information | Logs are masked **at the moment they are emitted**, not cleaned after storage | Logs are durable; a secret that has been emitted is leaked forever. Token-like request headers are masked by default |
+| Sensitive information | Logs are redacted **when they are emitted**, not scrubbed after they are stored | Logs are durable; a secret that has been emitted is leaked forever. Token-like request headers are redacted by default |
 | Where secrets come from | From the secret store, at deploy time or run time | **Never commit them to the source repository** |
 | Build outputs | The same `source@commit + version` → the same image | In production, **never use a floating tag** (`latest`, a branch name); use an immutable version or digest |
 | Everyday deployment | The declarative path (control plane API or GitOps) | `bash deploy.sh` is allowed only for the one-time bootstrap of a cluster. If a service still relies on a script for everyday releases, that is an audit and rollback risk; mark the service for migration |
@@ -101,4 +101,4 @@ The table shows only the rules that newcomers miss most. For the full set, read 
 
 - The SKILL.md of the three skills (links above) + [`feature-risk-router`](../skills/feature-risk-router/SKILL.md)
 - [Backend service development](backend-dev-handbook.md) (architecture inside a service)
-- [Building a requirement, adding a feature, refactoring](feature-delivery-handbook.md)
+- [Delivering features and refactors](feature-delivery-handbook.md)

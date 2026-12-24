@@ -13,10 +13,10 @@ How to use the setup described in the [automated testing scheme](auto-test-schem
 | Task | Command | When |
 | --- | --- | --- |
 | Initialize | `make report-init [BITABLE_URL=...]` | First setup, once the project has the Makefile |
-| Run tests and produce the report | `make report-run` | Every day, every time |
+| Run tests and produce the report | `make report-run` | For every routine run |
 | List existing cases | `make inventory` | Before writing new cases |
 | Get the next free ID | `gen_report.py --next-id` | When several people add cases in parallel, to avoid ID clashes |
-| Check the plan | `make report-validate-matrix MATRIX=...` | After the matrix changes |
+| Validate the test matrix | `make report-validate-matrix MATRIX=...` | After the matrix changes |
 | Check drift after editing cases | `make report-diff-md MD=...` | After editing directly in the Bitable |
 | Find orphan cases | `make report-orphans` | Periodic check |
 | Undo a mistaken retirement | `gen_report.py --unfreeze IDs --unfreeze-reason "..."` | After a case was marked `废弃` (retired) by mistake |
@@ -58,7 +58,7 @@ project root/
 
 **Three things to do**:
 
-1. **Copy the script and helper library into the project** (once). The templates come from a checkout of the ccl-skills repository; `$CS` below is its root. (If you installed only the plugin and have no checkout, clone it first as the [contributing guide](CONTRIBUTING.md) describes.)
+1. **Copy the script and helper library into the project** (once). The templates come from a checkout of the ccl-skills repository; `$CS` below is its root. (If you installed only the plugin and have no checkout, clone the ccl-skills repository first.)
 
    ```
    Source: $CS/skills/test-artifact-management/references/
@@ -234,7 +234,7 @@ What the document says about a feature decides what you do with its case:
 ### 2.3 Bug regression
 
 1. Get an RCA from `defect-diagnosis` first
-2. test-artifact-management writes a P0 `[回归]` (regression) case (steps copied from the bug's reproduction, expected result = expected, a link to the RCA in the activity log)
+2. test-artifact-management writes a P0 `[回归]` (regression) case (steps copied from the bug's reproduction, expected result = the correct behavior from the bug report, a link to the RCA in the activity log)
 3. Write the test code and mark it `tc("TC-XX")`
 
 ### 2.4 Race conditions and bugs that do not reproduce reliably
@@ -256,7 +256,7 @@ You can use this setup even if you do not write test code. Do these 4 things:
 3. **Update the status after a run**: after a manual or automated run, change the status in the Bitable UI (`通过` passed / `失败` failed / `阻塞` blocked / `跳过` skipped), and append `[name date] result` to the activity log
 4. **Help development link the tests**: once QA has written the cases, tell the developers to mark `tc("TC-XX")` in the test code (they read §3)
 
-A PM mainly reads three parts of the Feishu report: the release recommendation at the bottom (✅/⚠/❌), the details of P0 cases that did not pass, and "📋 coverage and residual risk".
+A PM mainly reads three parts of the Feishu report: the release recommendation at the bottom (`发布建议`, ✅/⚠/❌), the P0 cases that did not pass (`P0 未通过明细`), and coverage and residual risk (`📋 覆盖与残余风险`).
 
 **QA / PM: how you know you are done** (you do not have to wait for development to confirm):
 
@@ -264,7 +264,7 @@ A PM mainly reads three parts of the Feishu report: the release recommendation a
 - [ ] All 12 fields of each case are filled in (case ID / module / feature point / priority / test layer / test type / preconditions / steps / expected result / status = `未测试` / owner / activity log started)
 - [ ] In `test/cases/test-matrix.md`, every module this requirement touches has a case ID in at least one cell; blocked cells state a reason and an owner
 - [ ] Development knows which TC IDs to attach in the test code (send a list, or @ them in a PR comment)
-- [ ] When the next report came out, you checked the P0 details and "📋 coverage and residual risk", and none of your cases was missing
+- [ ] When the next report came out, you checked `P0 未通过明细` and `📋 覆盖与残余风险`, and none of your cases was missing
 
 ---
 
@@ -349,7 +349,7 @@ void main() {
 
 ### 3.5 e2e / browser / real-device tests
 
-e2e tests (Playwright / Cypress / Appium / Espresso / mini-program automation and so on) **attach `tc()` at registration just as above**. Once they produce JUnit XML, they go into the same report and hold up the MR in the same way. The harness does not care about the layer, so e2e needs no separate setup.
+e2e tests (Playwright / Cypress / Appium / Espresso / mini-program automation and so on) **attach `tc()` at registration just as above**. Once they produce JUnit XML, they go into the same report and gate the MR in the same way. The harness does not care about the layer, so e2e needs no separate setup.
 
 You need two things. The test framework must produce JUnit XML, or output that a pipe can convert, as with Flutter. And `test_suites` must have a suite for it, which you can mark `blocking` or run apart from the fast tests with an opt-in marker.
 
@@ -388,20 +388,20 @@ Template: `test-artifact-management/references/ci_templates/gitlab-ci.yml`
 
 ### 4.3 What the report contains
 
-1. Overview (including code coverage and a comparison with the last run)
-2. Statistics by module
-3. Details of P0 cases that did not pass
-4. Details of P1 / P2 failures
-5. Statistics of tests not linked to a TC (tests without `tc(...)`)
-6. Orphan TC IDs (the test carries the ID, but the Bitable has no record or the case is retired)
-7. 📋 Coverage and residual risk
-8. Release recommendation (✅ / ⚠ / ❌)
+1. Overview (`总览`) (including code coverage and a comparison with the last run)
+2. Statistics by module (`按模块统计`)
+3. Details of P0 cases that did not pass (`P0 未通过明细`)
+4. Details of P1 / P2 failures (`失败 / 阻塞明细（P1/P2）`)
+5. Statistics of tests not linked to a TC (`未链接 TC 的测试`) (tests without `tc(...)`)
+6. Orphan TC IDs (`孤儿 TC ID`) (the test carries the ID, but the Bitable has no record or the case is retired)
+7. Coverage and residual risk (`📋 覆盖与残余风险`)
+8. Release recommendation (`发布建议`) (✅ / ⚠ / ❌)
 
 ### 4.4 Format of the MR comment
 
 `make pr-summary` (`gen_report.py --pr-summary`) produces the comment body. It prints a short summary to stdout, with the overview and a comparison with the last run. CI only has to post that as the comment; you do not build the string yourself.
 
-It posts for both red and green runs. The script writes the comment in Chinese (automated test results, passed / total, failed, coverage, then new failures or blocks in this run):
+CI posts the comment for both red and green runs. The script writes the comment in Chinese (automated test results, passed / total, failed, coverage, then new failures or blocks in this run):
 ```
 ### 🧪 自动化测试结果
 
@@ -452,7 +452,7 @@ python test/scripts/gen_report.py \
 
 `--unfreeze-reason` is required.
 
-### 5.4 Checking the plan
+### 5.4 Validating the test matrix
 
 ```bash
 make report-validate-matrix MATRIX=test/cases/test-matrix.md

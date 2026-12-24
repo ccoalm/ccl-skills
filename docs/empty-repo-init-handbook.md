@@ -66,7 +66,7 @@ After this phase, nobody edits main directly, every directory has an AGENTS.md, 
 |---|---|---|---|---|
 | 0.1 | [`worktree-isolation`](../skills/worktree-isolation/SKILL.md) | As soon as the repository exists | **Required** | "Use worktree-isolation to create a feature branch worktree for this repository" |
 | 0.2 | [`agents-file-coverage-gate`](../skills/agents-file-coverage-gate/SKILL.md) | Once the worktree exists | **Required** | "Use agents-file-coverage-gate to set up AGENTS.md coverage in this repository" |
-| 0.3 | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | When the first real requirement arrives | **Recommended** | "Use product-rd-workflow to plan this new project: list the charter, the AC and the skill routing" |
+| 0.3 | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | When the first real requirement arrives | **Required** | "Use product-rd-workflow to plan this new project: list the charter, the AC and the skill routing" |
 
 You must run 0.3 before you write the first line of business code. It decides the AC, where each work product goes, and the risk tags; every later skill uses them.
 
@@ -240,7 +240,7 @@ Until this real write-back is done, Phase 3 is preflight-ready, not complete.
 
 ---
 
-## One-line decisions
+## Which skill to call
 
 | Where you are | Call |
 |---|---|

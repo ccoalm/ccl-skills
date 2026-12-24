@@ -1,4 +1,4 @@
-# Building a requirement, adding a feature, refactoring
+# Delivering features and refactors
 
 > Start with [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md). It does not write code for you. It **assigns** design, architecture, development, testing and release to the matching skills, and it holds the lifecycle gates. That skill is the authority on gates and templates; this handbook shows how to work with it.
 
@@ -31,10 +31,10 @@ flowchart TD
 | 1 Classify | Is this a new requirement / refactor / project analysis / high-risk change? | If you are restarting or starting over, the old spec is recovered or explicitly replaced. Never work from memory |
 | 2 Shape the requirement | User workflow, success criteria, non-goals, constraints, acceptance checks (narrow product documents are in the table below) | The acceptance criteria are clear. Without them, nothing goes into implementation |
 | 3 Risk level | Go through `feature-risk-router`: risk tags + gates that must run or can be skipped | The risk level is set, if the work touches money / permissions / data isolation / writes to a final state / AI with high impact |
-| 4 Design | Visible interface: the full record, or the light record for copy-only changes, that applies under [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) + Phase 0; across repositories, clients or contracts: a technical design review | Visible UI has a testable record, an owner and an evidence plan, and a contract that is high-risk or has external consumers has a technical design. Anything missing here is a process defect |
+| 4 Design | Visible interface: the full record, or the light record for copy-only changes, that applies under [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) + Phase 0; across repositories, clients or contracts: a technical design review | Visible UI has a testable record, an owner and an evidence plan, and high-risk work, and any contract with external consumers, has a technical design. Anything missing here is a process defect |
 | 5 Plan | Task breakdown, test case first, verification commands, stop conditions | A change with several steps has a plan. Without one, you must not touch code |
 | 6 Implement | Routed to the stack skill (see below) | The work is in a separate worktree, not on main |
-| 7 Verify | The implementer first self-reviews along the owner and risk axes until it converges and reports unit / integration / E2E / manual / build evidence; then `code-review` runs an independent review | The independent review is done; self-review does not replace, shorten or soften it. There is evidence behind any claim of completion. Changed behavior must have tests |
+| 7 Verify | The implementer first self-reviews along the owner and risk axes until nothing new turns up, and reports unit / integration / E2E / manual / build evidence; then `code-review` runs an independent review | The independent review is done; self-review does not replace, shorten or soften it. There is evidence behind any claim of completion. Changed behavior must have tests |
 | 8 Release | For gradual rollout, rollback and observability, see the platform infrastructure handbook; `release-coordination` runs the release; `release-doc-writer` writes the release document | The rollback plan is set; until then, do not send more traffic. The release goes through `release-coordination`, not around it by hand |
 | 9 Close out | The mechanisms worth reusing, drawn from both failures and stable successes, handed to the extraction skill | — |
 
@@ -58,7 +58,7 @@ Three of these gates are easy to skip:
 |---|---|---|
 | **Implementation entry / re-entry gate** | You are about to write code, or to continue after an interruption | Working from memory. To resume a delivery, first confirm which durable document you are continuing; do not rely on a summary of the context |
 | **Completion evidence gate** | You want to say "done / fixed / passed" | Saying so without having run the verification yourself |
-| **Closeout and continuation gate** | A slice has landed or is waiting as an MR for review, and you are about to give the final reply | Stopping halfway. Either say that you are continuing with the next slice, or give a concrete reason to stop and the evidence you checked |
+| **Closeout and continuation gate** | A slice has landed or is waiting as an MR for review, and you are about to give the final reply | Stopping halfway. Either go on to the next slice, or give a concrete reason to stop and the evidence you checked |
 
 ## Shaping a requirement: the coverage matrix
 

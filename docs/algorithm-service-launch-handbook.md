@@ -6,7 +6,7 @@ This page covers the steps for launching an algorithm service, where the materia
 
 | What you want to do | Read |
 |---|---|
-| Build the engineering side of an LLM / RAG / prompts / evaluation / streaming | [Connecting an LLM or algorithm, and launching it](llm-algorithm-handbook.md) |
+| Integrate an LLM: RAG, prompts, evaluation, streaming | [Connecting an LLM or algorithm, and launching it](llm-algorithm-handbook.md) |
 | Decide whether an algorithm capability can go into development or launch | [Launch gate SOP for algorithm capabilities](../skills/product-rd-workflow/references/algorithm-launch-sop.md) |
 | Write an evaluation report | [Evaluation report template](../skills/product-rd-workflow/references/algorithm-launch-evaluation-report-template.md) |
 | Go through every item before the launch review | [Launch checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) |
@@ -28,7 +28,7 @@ Project start → solution review (freeze the thresholds) → development (sever
 | Full traffic | — | — |
 | Retrospective | Benefits / bad cases / datasets / later improvements | — |
 
-For the full gates and veto items, the [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and the [checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) decide.
+The [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and the [checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) are authoritative for the full gates and veto items.
 
 ## By role
 

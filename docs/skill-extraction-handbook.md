@@ -23,7 +23,7 @@ flowchart TD
   E -->|"not enough evidence"| N["Keep the sample, keep observing"]
   E -->|"yes"| F["Bind an owner · a place · a trigger"]
   F --> G["Keep · merge · delete · move · add if needed"]
-  G --> S["The implementer self-reviews until it converges"]
+  G --> S["The implementer self-reviews until nothing new turns up"]
   S --> H["Behavioral evidence and independent checks in this round"]
   H --> I["Results of later tasks of the same kind"]
   I --> A
@@ -31,7 +31,7 @@ flowchart TD
 
 Most changes to a mature skill do not add a rule. It matters just as much to keep what works, merge duplicates, delete what does nothing and move content to where it will be used.
 
-## Restore the result first, then decide whether to change the skill
+## Reconstruct what happened, then decide whether to change the skill
 
 1. **Freeze what you are extracting.** Before you start, write down the purpose, scope, sources of evidence and completion criteria, so that the question does not change with whatever you happen to read.
 2. **Define the result.** Write down the goal of the task, the actual result, the key evidence and what was not verified. Read what the task produced first; do not replace facts with impressions.

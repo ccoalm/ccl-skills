@@ -27,7 +27,7 @@
 | Component | Purpose | Who decides |
 | --- | --- | --- |
 | Feishu Bitable | Case library (status, activity log, owner) | **The only authority on case status** |
-| `test/cases/all.md` | Local mirror of the Bitable (definition fields only) | Nothing: people read it to review and compare |
+| `test/cases/all.md` | Local mirror of the Bitable (definition fields only) | No authority: a readable copy for review and comparison |
 | `test/cases/test-matrix.md` | Module × test layer (unit / contract / integration / end-to-end / manual / blocked) | The plan |
 | `test/results/tc-map.jsonl` | Mapping file from test code to case IDs | Used to join with JUnit |
 | `test/results/last-run.json` | Snapshot of the last run | Compared with the last run |
@@ -50,7 +50,7 @@
 | **E Bug report** (RCA from defect-diagnosis first) | Regression cases | Report fields → case fields (marked `[回归]`, regression, + P0) |
 
 > ⚠️ **Settling conflicts between sources**<br>
-> Code wins on "current behavior". Figma wins on "visible states". The document wins on "business intent". The contract wins on "published contract". A bug report beats every source (for the content of a regression case). **Record the conflict; do not align it silently.**
+> Code wins on "current behavior". Figma wins on "visible states". The document wins on "business intent". The contract wins on "published contract". A bug report beats every source (for the content of a regression case). **Record the conflict; do not resolve it silently.**
 
 ---
 
@@ -128,21 +128,21 @@ Details: `test-artifact-management/references/tc-marker-conventions.md`.
 **Rules of use**
 - Do not embed a case ID in a test function name; register it through the helper library and keep the function name clean
 - CI must set `TC_SIDECAR_STRICT=1`. The run then fails if the mapping file cannot be written, so the Bitable cannot go stale silently
-- The `report-run` target must not have a prerequisite, as in `report-run: test` (a red test stops make early); write `-$(MAKE) test` in the body
+- Never make `test` a prerequisite of `report-run` (`report-run: test`), because a red test stops make early; write `-$(MAKE) test` in the body
 - The activity log keeps the latest 100 entries by default (`TC_INFO_KEEP=0` makes it unlimited)
 
 ---
 
 ## What the report contains (in order)
 
-1. **Overview**: passed / failed / blocked / skipped / code coverage / comparison with the last run
-2. **Statistics by module**
-3. **Details of P0 cases that did not pass**
-4. **Details of P1 / P2 failures**
-5. **Statistics of tests not linked to a TC**: tests without `tc(...)`
-6. **Orphan case IDs**: the test carries the ID, but the Bitable has no record or the case is retired
-7. **📋 Coverage and residual risk**: weak modules / untested P0 / infrastructure failures / unlinked tests that failed
-8. **Release recommendation**: ✅ all passed / ⚠ only non-P0 failures / ❌ a P0 did not pass or was not tested
+1. **Overview** (`总览`): passed / failed / blocked / skipped / code coverage / comparison with the last run
+2. **Statistics by module** (`按模块统计`)
+3. **Details of P0 cases that did not pass** (`P0 未通过明细`)
+4. **Details of P1 / P2 failures** (`失败 / 阻塞明细（P1/P2）`)
+5. **Statistics of tests not linked to a TC** (`未链接 TC 的测试`): tests without `tc(...)`
+6. **Orphan case IDs** (`孤儿 TC ID`): the test carries the ID, but the Bitable has no record or the case is retired
+7. **Coverage and residual risk** (`📋 覆盖与残余风险`): weak modules / untested P0 / infrastructure failures / unlinked tests that failed
+8. **Release recommendation** (`发布建议`): ✅ all passed / ⚠ only non-P0 failures / ❌ a P0 did not pass or was not tested
 
 ---
 

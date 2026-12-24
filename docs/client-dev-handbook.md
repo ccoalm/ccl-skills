@@ -24,7 +24,7 @@ Vue, Svelte, static or vendor Web, Electron, desktop, TV shells and other client
 
 > **Before you write the first line of visible UI code, read testing Phase 0 and the full brief that applies, or the light record for a low-risk copy-only change.** Each affected client, and each content or host layer, first writes `client_entry` as [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) describes: the quote or ID of the local rules and the implementation decisions, the target runtime, the commands planned for the real run and capture, and the behavior that must stay. After the real run it returns the complete canonical client member: affected files/components, preserved behavior, the immutable candidate binding, the run target, artifacts, observations per criterion, the limits of coverage, gaps, and the backend/config/prompt/model producer member/version it actually used. Testing Phase 1 combines the set and judges sufficiency; then the design owner gives the verdict. For a composite host such as WebView, mini-program `web-view` or Electron, the record of one client is not enough to close the work. All of this also applies to work so narrow that it went straight to a client skill and never entered product-rd-workflow.
 
-## Rendering evidence (a hard line)
+## Rendering evidence (a hard rule)
 
 A visible UI change needs **rendering evidence** from its target before you claim `complete` or a design is `accepted`. If you hand over a branch, commit or draft MR before the runtime is available, record what you actually tried, the failure you saw, the residual risk, the immutable candidate binding, the missing layer, the owner, the command and the next step. The state can then only be `pre-runtime-test-ready` or `blocked`; do not write MR-ready, merge-ready or complete. Each client needs its own kind of evidence:
 
@@ -53,4 +53,4 @@ An automated test proves only what its oracle actually checks. A build, DOM that
 ## Further reading
 
 - The SKILL.md of the four skills (above) + the [UI/UX design handbook](uiux-design-handbook.md)
-- [Writing tests and test cases](testing-handbook.md) · [building a requirement, adding a feature, refactoring](feature-delivery-handbook.md)
+- [Writing tests and test cases](testing-handbook.md) · [delivering features and refactors](feature-delivery-handbook.md)

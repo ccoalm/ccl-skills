@@ -9,7 +9,7 @@
 - You are connecting or iterating on any LLM or inference capability (the full list is under "What it covers" below).
 - An algorithm capability is about to enter development or launch (a new capability or an iteration).
 
-## Two lines: do not mix them up
+## Integration and launch are separate questions
 
 | Your question | Where to go |
 |---|---|
@@ -32,13 +32,13 @@ These rules apply throughout:
 
 - **Treat retrieval, tool and model output as untrusted data**: user uploads, retrieved documents, web content, tool results and model output are all untrusted until validated. Check them at a trust boundary **before you use them in any privileged action**, to prevent prompt injection, privilege escalation and data leaks. Boundaries for security, authorization, data integrity and tool execution always **fail closed**; only non-critical telemetry and logs may fail soft.
 - **High-risk AI output**: product first defines the degraded or refused behavior users will see, and how support explains it; then engineering implements fallback, retry and degradation. On a high-impact route, a fallback needs evidence of equal quality or a compliance approval. Without either, refuse or degrade explicitly; never drop silently to a weaker model.
-- **Evaluate before launch**: when you change a model or prompt, you need an offline evaluation baseline and a comparison of old and new; the happy path alone is not enough. Launch when **core business metrics do not drop**, not because a local metric of a sub-algorithm went up.
+- **Evaluate before launch**: when you change a model or prompt, you need an offline evaluation baseline and a comparison of old and new; the happy path alone is not enough. Judge the launch by whether **core business metrics hold**, not by a gain in the local metric of one sub-algorithm.
 - **Treat the output of optimizers and automatic prompt rewriting as untrusted input**. Before you adopt it, it must pass a heldout set, a security review, a PII audit of traces, a check that the contract still holds and a PR reviewed by a person.
 - **Token cost and latency** are part of the engineering baseline, not something to look at after launch.
 
 ### Five stages when model output reaches a client
 
-A change here may alter what a client shows, does or decides. That can happen with a prompt, model or tool output, citation or provenance, refusal or degradation copy, streaming state, permission or capability, default or result shape. In such a case, first list everything that consumes the output (the consumer universe) from manifests, contracts, release targets and a repository inventory. Zero hits in the inference repository alone proves nothing.
+A change to a prompt, model or tool output, citation or provenance, refusal or degradation copy, streaming state, permission or capability, default or result shape can alter what a client shows, does or decides. When it might, first list everything that consumes the output (the consumer universe) from manifests, contracts, release targets and a repository inventory. Zero hits in the inference repository alone proves nothing.
 
 - If you know which consumers are affected, first create the full design record, or the light record for a low-risk copy-only change, as [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) describes, with Phase 0 from `testing-strategy`. `llm-inference-integration` returns the `producer_record` for prompt/model/tool and so on, with an immutable binding; each affected client returns its own member and the producer member/version it actually ran. Phase 1 combines the design/test/producer/client set and judges sufficiency; the design owner then gives the verdict.
 - If the universe or a member is incomplete or cannot be accessed, record `unknown-consumers` and the owner/action for the gap, and stay `pending + blocked`. An offline eval, a ready model service or producer logs cannot close a gap on the client side.

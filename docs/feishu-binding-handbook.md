@@ -20,7 +20,7 @@ Development data has three sources of truth (SoT):
 
 | SoT | Content | Form |
 |---|---|---|
-| **Git repository** | Code, AGENTS.md, technical solutions, CI configuration | Text |
+| **Git repository** | Code, AGENTS.md, technical designs, CI configuration | Text |
 | **Feishu Wiki project space** | Requirements / cases / batches / reports / bugs / test handoffs | Bitable + Wiki Doc |
 | **CI runner** | Test pass or fail, build artifacts, commit | Temporary; only what CI writes back to Feishu is kept |
 
@@ -62,7 +62,7 @@ The field contract for test cases is in [`test-artifact-management/references/bi
 |---|---|---|---|---|
 | Requirement list row | `Requirement list` Bitable | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | By hand / a future omo req | When the requirement is established |
 | PRD | `Requirements/REQ-YYYY-NNN-vX.Y` Wiki Doc | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) + [`tighten-doc`](../skills/tighten-doc/SKILL.md) | By hand / lark-cli | Before the requirement review |
-| Technical solution across modules | `Requirements/solution-XX` Wiki Doc | The technical design gate of [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | By hand | Before the technical review |
+| Technical design across modules | `Requirements/solution-XX` Wiki Doc | The technical design gate of [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | By hand | Before the technical review |
 | Risk tags | Metadata of the requirement Doc / review record | [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) | Recorded by hand | At project start |
 | Algorithm launch material | `Requirements/algorithm-launch-XX` or its own Wiki | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) (algorithm launch SOP) | By hand | At the algorithm review |
 
@@ -128,12 +128,12 @@ How a skill relates to Feishu puts it in one of 4 groups.
 | [`release-doc-writer`](../skills/release-doc-writer/SKILL.md) | Test handoff / launch documents (can go to the Feishu Wiki) | By hand |
 | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | Test strategy, matrix and execution evidence (used by the case and report flow) | Indirect / CI |
 | [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md) | Diagnosis results and RCA (can go to a business Base or the Wiki) | By hand |
-| [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | Requirement list + technical solution Doc (the PRD text belongs to requirement-doc-writer below) | By hand |
+| [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | Requirement list + technical design Doc (the PRD text belongs to requirement-doc-writer below) | By hand |
 | [`requirement-intent`](../skills/requirement-intent/SKILL.md) | Doc of clarifications, open questions and pending decisions (under Requirements/) | By hand |
 | [`requirement-baseline`](../skills/requirement-baseline/SKILL.md) | Doc with the inventory of the current state (under Requirements/) | By hand |
 | [`requirement-scope`](../skills/requirement-scope/SKILL.md) | Change scope / non-goals / version slices, written in the requirement Doc | By hand |
 | [`requirement-doc-writer`](../skills/requirement-doc-writer/SKILL.md) | PRD Doc (under Requirements/) | By hand |
-| [`multi-perspective-research`](../skills/multi-perspective-research/SKILL.md) | Research brief Doc (under Requirements/ or with the technical solution) | By hand |
+| [`multi-perspective-research`](../skills/multi-perspective-research/SKILL.md) | Research brief Doc (under Requirements/ or with the technical design) | By hand |
 | [`product-ui-ux-design`](../skills/product-ui-ux-design/SKILL.md) | Design review Doc (under Requirements/) | By hand |
 | [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) | Risk tags in the metadata of the requirement or handoff Doc | By hand |
 | [`tighten-doc`](../skills/tighten-doc/SKILL.md) | Does not write to Feishu itself; a person publishes the edited text | Indirect |
@@ -209,7 +209,7 @@ Migrate within these limits:
 
 When you add a self-built app as a document app, the permission belongs **to the app**, not to a person. An admin authorizes the app once, and **everyone and every CI runner shares it**. Never hand the secret to individuals.
 
-### 3 roles × 3 sets of authorization
+### Who needs which authorization
 
 | Role | Token | What is authorized in Feishu | Who sets it up |
 |---|---|---|---|
@@ -316,7 +316,7 @@ Test case Base / test report Doc     (written)
 
 ## Boundaries and hard rules
 
-- Feishu is the SoT for structured data and for people to read; Git is the SoT for code and contracts
+- Feishu is the SoT for structured data and documents people read; Git is the SoT for code and contracts
 - **CI writes only the test report Doc / artifact and the test case status**; people write every other business table by hand, as needed
 - Do not put private tokens in SKILL.md or references (a shared skill must stay general)
 - Resource IDs may go into project configuration; `FEISHU_APP_SECRET` never goes into git

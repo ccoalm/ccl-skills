@@ -16,10 +16,10 @@
 
 ## The flow at a glance
 
-| Stage | What to do | Hard line |
+| Stage | What to do | Hard rule |
 |---|---|---|
 | 0 Come back here | If you were first asked to clean up, switch the branch or install the dependencies, do that, then come back here to classify the work | Preparation must not make you forget that an overall review was asked for |
-| 1 Evidence boundary | Record the repository path, stack, local rules, build and test scripts, generated areas, and what you could not read or run | Write a startup list first: the owner of each dimension + the evidence boundary + what cannot be tested or closed. Without it, the work is only interim exploration, not complete |
+| 1 Evidence boundary | Record the repository path, stack, local rules, build and test scripts, generated areas, and what you could not read or run | Write a startup list first: the owner of each dimension, the evidence boundary, what you cannot test, and where the assessment ends. Without it, the work is only interim exploration, not complete |
 | 2 Assessment matrix | Route each dimension to its owner (see the table below) | If the work touches visible interfaces, add a design row; if it touches login, permissions or payment, add a scenario matrix |
 | 3 Findings with evidence | Rank on two axes, severity (P0–P3) × confidence, and cite file paths, commands and the output you saw | Do not turn "the docs say" into "the code does". A build alone does not replace tests with assertions or rendering evidence |
 | 4 Next steps | Separate quick fixes / structural refactoring / test debt / product and design follow-up | Before you fix anything, turn the fixes into a plan; an assessment is not permission to patch |
@@ -51,7 +51,7 @@ flowchart TD
 
 > **Are you taking stock of the code or the product?** This handbook assesses the quality of a codebase. If you want a list of what a product, flow, page or API offers today, for example as input for a PRD, use `requirement-baseline`. A quality assessment is the wrong tool for that.
 
-## Key discipline
+## Key rules
 
 - **Do not finish a quality assessment with `codebase-analysis`**: it only gives you a first understanding of the structure. The owner skills make the quality judgments.
 - **Rank findings on two axes**: severity (P0–P3, how bad the consequence is) × confidence (verified, with code or command evidence · likely, inferred from code patterns · speculative, a guess). Give both; "serious" or "possible" alone is not enough.
@@ -73,5 +73,5 @@ For the default form of the report, see `product-rd-workflow/references/existing
 ## Further reading
 
 - [`product-rd-workflow` skill](../skills/product-rd-workflow/SKILL.md), the Existing Project Assessment part
-- [Building a requirement, adding a feature, refactoring](feature-delivery-handbook.md) (go here to fix things after the assessment)
+- [Delivering features and refactors](feature-delivery-handbook.md) (go here to fix things after the assessment)
 - [Architecture overview](ARCHITECTURE.md)

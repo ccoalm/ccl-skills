@@ -45,4 +45,4 @@ Some backend changes reach the client: a string users see, an API/event/schema f
 ## Further reading
 
 - The SKILL.md of each skill (above)
-- [Platform infrastructure](platform-infra-handbook.md) · [building a requirement, adding a feature, refactoring](feature-delivery-handbook.md)
+- [Platform infrastructure](platform-infra-handbook.md) · [delivering features and refactors](feature-delivery-handbook.md)

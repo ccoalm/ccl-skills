@@ -42,7 +42,7 @@ Mark links in the chain you are not sure about as "to be confirmed"; do not make
 
 ```text
 Use product-rd-workflow + llm-inference-integration + testing-strategy. Help me review whether this iteration of the algorithm meets the launch gates.
-Check the comparison of the core metrics of the new and old versions, whether the business metrics do not get worse, whether the evaluation dataset can be trusted, whether the combined chain is accepted end to end, and whether the gradual rollout and rollback can be carried out.
+Check the comparison of the core metrics of the new and old versions, whether the business metrics have held, whether the evaluation dataset can be trusted, whether the combined chain has passed end-to-end acceptance, and whether the gradual rollout and rollback can be carried out.
 ```
 
 ### Combined chain of several algorithms
@@ -50,7 +50,7 @@ Check the comparison of the core metrics of the new and old versions, whether th
 ```text
 Use product-rd-workflow. First verify the real product chain and the code chain, then design the acceptance.
 This capability consists of several algorithms/strategies/tools. For each, give the acceptance of the changed module, the upstream and downstream interface contracts, the end-to-end business acceptance, version attribution, and the monitoring and rollback requirements.
-Do not write a module you have not verified as part of the fixed real chain.
+Do not present a module as part of the real chain until you have verified it.
 ```
 
 ### Improving a document
@@ -64,7 +64,7 @@ Keep the decisions, owners, thresholds, gates and risks, and do not delete subst
 
 ```text
 Use skill-extraction-workflow to sum up what we learned from this algorithm launch.
-Look at failures, rework and stable successes together: first explain the mechanism behind the result, then judge whether existing content should be kept, merged, deleted, moved or added to, and update the CCL Skill, handbook or check that will really take effect in the next task.
+Look at failures, rework and stable successes together: first explain the mechanism behind the result, then judge whether to keep, merge, delete or move existing content or to add something new, and update the CCL Skill, handbook or check that will really take effect in the next task.
 ```
 
 ## Gates

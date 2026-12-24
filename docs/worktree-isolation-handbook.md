@@ -64,7 +64,7 @@ BRANCH=$(git symbolic-ref --quiet --short HEAD)
 
 ## The flow at a glance
 
-| Stage | What to do | Hard line |
+| Stage | What to do | Hard rule |
 |---|---|---|
 | Start | Step 0 check → create a worktree and branch if not isolated | No development on main or in the main checkout |
 | Develop | Edit and commit in the worktree | — |
@@ -135,7 +135,7 @@ How you delete the remote branch depends on the path. On the MR path, wait until
 
 ## Further reading
 
-- [worktree-isolation skill](../skills/worktree-isolation/SKILL.md) (the check before you start, and the entry for each moment)
+- [worktree-isolation skill](../skills/worktree-isolation/SKILL.md) (the check before you start, and where to go at each later step)
 - [Landing checks before a push, an MR or a merge](../skills/worktree-isolation/references/pre-merge-landing-checks.md) (with the full command order for updating before a merge)
 - [Merging and teardown](../skills/worktree-isolation/references/merge-and-teardown.md) (merge protocol, integration criteria, cleanup order)
 - [Architecture overview](ARCHITECTURE.md)

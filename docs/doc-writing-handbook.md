@@ -27,7 +27,7 @@ Before `tighten-doc` takes over, the substance of the document needs an owner:
 |---|---|
 | PRD / requirement document / user story / acceptance criteria | `requirement-doc-writer` (if the requirement is not clear yet, `requirement-intent` first) |
 | Launch document / release notes / release evidence | `release-doc-writer` |
-| Technical solution / spec / plan / material for a delivery across stages | `product-rd-workflow` |
+| Technical design / spec / plan / material for a delivery across stages | `product-rd-workflow` |
 | Test case document | `test-artifact-management` |
 | Retrospective / lasting lessons / skill changes | `skill-extraction-workflow` |
 | Research brief | `multi-perspective-research` |
@@ -80,7 +80,7 @@ Removing filler is only half of what `tighten-doc` does. The other half is givin
 - **Named links, not bare URLs**: `[real document name](url)`, not a long string of links.
 - **One point per line**: break an enumeration into bullets or a table, not one long line joined with `;` (or `；` in Chinese).
 - **Replace words the reader does not know with plain ones**: write for the reader (by default, a new colleague without context). Replace internal names, and names and numbers made up during the work; adding a gloss beside them is not enough. Keep the names and numbers a reader will use or look up, such as protocol, field, contract and service names or ticket numbers, even temporary ones. The first time one appears, say what it is and what it is for. An unfamiliar or invented abbreviation is worth introducing only when it is much shorter and used again and again.
-- **Conclusion first (BLUF)**: start a bullet or paragraph meant for scanning with the conclusion, the action or the exact topic. Order narrative and reasoning by what the reader needs from them. **A condition that changes the conclusion** (a red line, threshold or exception) must stay in the same sentence and on the same screen as the conclusion. Do not weaken it by moving it later or into brackets.
+- **Conclusion first (BLUF)**: start a bullet or paragraph meant for scanning with the conclusion, the action or the exact topic. Order narrative and reasoning by what the reader needs from them. **A condition that changes the conclusion** (a hard rule, threshold or exception) must stay in the same sentence and on the same screen as the conclusion. Do not weaken it by moving it later or into brackets.
 - **Prefer the active voice, and the specific over the vague**: where work is divided or someone has to act, say who does what. If a sentence describes a state and the actor does not matter, leave it as it is; do not invent a subject. Use numbers, objects and thresholds, and delete empty phrases such as "improve across the board" or "push forward vigorously".
 
 For how to judge abbreviations, reordering lists, what a first sentence promises, code comments and voice, see [how to judge writing](../skills/tighten-doc/references/writing-judgments.md).
@@ -89,9 +89,9 @@ For how to judge abbreviations, reordering lists, what a first sentence promises
 
 **Before you share, publish, sync or open an MR** with any document that others will read (a spec, technical design, SOP, template, checklist, report, task card, launch material), confirm that it went through tighten-doc in this round. Record one line of evidence (the mode, the document, and what was applied or why nothing was), or an explicit waiver. A review of the substance (codex review, an engineering review) may mention readability along the way, but it does **not replace** this dedicated read.
 
-> **This read is a separate pass from drafting**: reading as you write does not count. Stop writing, treat the changed block as if a stranger had just pasted it, and read it once for each class of defect: structure and repetition across sections, then wordy sentences and mixed language, then leftovers. If you say "I ran tighten" while you are still writing, this read has not happened. The test: if a reader can still paste you a single sentence with a leftover of the same class, you did not do the read.
+> **This read is a separate pass from drafting**: reading as you write does not count. Stop writing, treat the changed block as if a stranger had just pasted it, and read it once for each class of defect: structure and repetition across sections, then wordy sentences and mixed language, then leftovers such as internal codes, talk about the document itself and bare URLs. If you say "I ran tighten" while you are still writing, this read has not happened. The test: if a reader can still paste you a single sentence with a leftover of the same class, you did not do the read.
 
-## Worked example: sending out the first draft of a solution
+## Worked example: sending out the first draft of a design
 
 1. Substance: the architecture and scope of the solution → settle them with `product-rd-workflow` or the owner in the table above.
 2. Text: once the substance is settled, use `tighten-doc` to remove filler, put the structure in order and use one term for each thing.

@@ -75,7 +75,7 @@ These eight are ways to write test code. They all belong to `testing-strategy`; 
 | Test smells | Spots tests that are fragile, obscure, duplicated, over-mocked or without a real assertion |
 | Object Mother / Test Data Builder | Reuses default fixtures so that only the difference in the current scenario stands out |
 | Behavior and state verification | Uses the contract to choose what to observe, the final state or the necessary interaction, so that the test does not fix implementation details in place |
-| Coverage: a floor, not a goal | Coverage is the weakest signal and never stands in for correctness; first check whether assertions really cover the risks |
+| Coverage: a floor, not a goal | Coverage is a minimum bar and never stands in for correctness; first check whether assertions really cover the risks |
 | Test isolation | Isolates data, time, environment and side effects, so results repeat and tests can run in parallel |
 | Parameterized / table-driven tests | Covers distinct inputs, boundaries and error classes with one behavior contract |
 
@@ -83,7 +83,7 @@ The reference also has two sections on maintenance: "porting tests across stacks
 
 ### After the layer, choose the oracle and the strength of verification
 
-Unit, integration and E2E answer "**at which layer do we observe the risk**". The oracle answers "**how do we decide right from wrong**". Mutation testing then asks "**can these assertions really find an error**". If you choose a layer but do not design an oracle, you can still end up with tests that run stably and prove nothing.
+Unit, integration and E2E answer "**at which layer do we observe the risk**". The oracle answers "**how do we decide right from wrong**". Mutation testing then asks "**can these assertions really find an error**". If you choose a layer but do not design an oracle, you can still end up with tests that pass every time and prove nothing.
 
 ```mermaid
 flowchart LR
@@ -150,7 +150,7 @@ For a change that is high-risk or visible in the product, write a small matrix b
   - Mini-program → compile and preview in the developer tools or on a real device; verify route/scene parameters, states and host capabilities (share / pay / subscribe / scan / webview bridge).
 - **A host smoke that depends on the runtime is blocking**: this applies when you touch platform requests or chunking, the final state of a stream, background and foreground recovery, host navigation, permission or capability dialogs, bridge callbacks, storage or session recovery, or host-rendered error states. If lower layers cannot prove the change, you must run the host smoke.
 - **Try to fix the environment before you mark something unavailable**: start the emulator/browser/server, wait until it is ready, restart the client daemon, run the repository's setup script, rerun the discovery command. For devices, first check `adb devices -l` and that the device is ready. Only if it still does not work, record `pre-runtime-test-ready` (a handoff with an owner, not merge-ready) or `blocked`.
-- **Accept a combined flow at three levels**: module-level (the changed module itself) + chain-level (upstream and downstream contracts, end-to-end recovery and rollback) + product-level (what users see does not get worse). Checking only the local metrics of one submodule is not enough.
+- **Test a combined flow at three levels before you accept it**: module-level (the changed module itself) + chain-level (upstream and downstream contracts, end-to-end recovery and rollback) + product-level (what users see does not get worse). Checking only the local metrics of one submodule is not enough.
 - e2e tests also carry `tc()` and go into the same report.
 
 ## test-artifact-management: source → TC → code → report
