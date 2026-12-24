@@ -11,9 +11,9 @@ This is the second half of the work on old records. The first half removes the `
 - **Rewritten:** plans, decisions, validation notes, comments in scripts, and two closed records in `docs/`. They are rewritten in English from the underlying facts, following [the writing standard](../english-first/writing-standard.md). A finished record keeps its decision, reasons, results, rejected options, accepted risks and open items. It does not retell every step.
 - **Left as they are:** model output, prompts, test inputs, saved results, quoted rule text, and any file whose hash is recorded somewhere. Changing them would falsify the evidence.
 - **Criteria that were frozen before a measurement** are rewritten only if no hash is recorded for them. Every condition and threshold stays, and the page says where Git history has the original.
-- **Scripts:** only comments and docstrings change. Printed messages stay, because saved results contain them. The one exception is `eval/body-compliance-eval.rb`: the text that explains each case is in English too, except for the three explanations that saved results contain.
-- **Evidence folders that are frozen after landing:** their `AGENTS.md` forbids edits that improve a conclusion. In specs 042, 064, 125 and the architecture merger, only the language changed; results and verdicts are the same. The two folders whose contract forbids any edit, `eval/evidence/placement-face-2026-08-28` and `eval/evidence/zh-doc-borrow-2026-08-27`, are left in Chinese.
-- **Statements that are no longer true:** a record describes its own time. Where a later change replaced what it says, the page now says so and names the later record.
+- **Scripts:** only comments and docstrings change. Printed messages stay, because saved results contain them. The one exception is `eval/body-compliance-eval.rb`: most explanations of its cases are in English too. Twelve stay in Chinese: three that saved results contain, and nine that are also part of a prompt.
+- **Evidence folders that are frozen after landing:** their `AGENTS.md` forbids edits that improve a conclusion. In specs 042, 125 and the architecture merger, only the language changes; results and verdicts stay the same. The two folders whose contract forbids any edit, `eval/evidence/placement-face-2026-08-28` and `eval/evidence/zh-doc-borrow-2026-08-27`, are left in Chinese.
+- **Statements that are no longer true:** a record describes its own time. Where a later change replaced what it says, the page says so, and names the later record where there is one.
 - **Chinese that other files point to stays findable.** Some source-register rows and evidence pages with recorded hashes cite a section by its Chinese heading or a Chinese phrase. Those rows and pages cannot be edited, so the new page repeats the phrase once and says why.
 - **Rows of the source register are not touched.** Their paths still resolve.
 
@@ -21,7 +21,7 @@ Leaving the records in Chinese was rejected because the plans explain rules and 
 
 ## Pull requests
 
-Each group is one pull request, which shows the exact files. No file is in two groups, so they can be merged in any order.
+Each group is one pull request, which shows the exact files. No file is in two groups, so they can be merged in any order. This page describes the result once all of them are merged.
 
 | Group | Content |
 | --- | --- |
@@ -43,7 +43,7 @@ No behavior changes, so the cases check the text.
 | Case | How | Expected |
 | --- | --- | --- |
 | A decision, rule, number or open item is lost | Someone who did not write the page compares it with the Chinese version, item by item | None is missing or changed |
-| Code changes along with a comment | Python syntax tree without docstrings, Ruby tokens without comments, and shell lines without comments, before and after | Identical |
+| Code changes along with a comment | Python syntax tree without docstrings, Ruby tokens without comments, and shell lines without comments, before and after | Identical, except for the explanations in `eval/body-compliance-eval.rb` |
 | A cited path or phrase disappears | `check-spec-references.py`, `check-markdown-links.py`, and the source-register checks in `check-ccl-skills.sh` | Pass |
 | A phrase that another file quotes disappears | For each rewritten file, search the repository for lines that name it and also quote Chinese text from it. The scripts above check only paths and register anchors | Every quoted heading or phrase is still on the page |
 | Evidence with a recorded hash changes | Search the repository for the SHA-256 and the Git blob ID that each changed file had before | No hit |
