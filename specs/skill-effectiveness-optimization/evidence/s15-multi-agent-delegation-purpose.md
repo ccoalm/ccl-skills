@@ -2,7 +2,7 @@
 
 The baseline is `skills/multi-agent-delegation/` on the target branch. The `description` is unchanged.
 
-**Result.** Not known yet. The comparison that decides uses the reviewed text, so it runs after the reviews (see "Comparison on a long job"). Until this paragraph gives a result, nothing on this page says that the new text is better.
+**Result.** Not known yet. The counted runs with Claude Opus are over, and those with Kimi and DeepSeek are still going on (see "Comparison on a long job"). Until this paragraph gives a result, nothing on this page says that the new text is better.
 
 ## Why change it
 
@@ -284,9 +284,17 @@ The first round used eight short situations with simulated workers. It showed th
 
 Each model and group gets five runs. The number was fixed beforehand, and no run is added after a look at the results. "Better" and "worse" mean that an exact one-sided rank test at 5% says so. Without ties this allows at most four of the 25 pairs of runs to point the other way. With ties the test is computed over all ways to deal the ten values into two groups. Everything between counts as "cannot tell". "At least two models" means the same measure on both. A run counts for no group when the test setup itself failed: a worker that never got a process, the computer's limit on file watchers, a real quota that ran out, or a full disk. Such a run is thrown away whatever its result was, and run again under the next number.
 
-While the counted runs were going on, the reason for the missing processes was found. The simulated tool numbers its workers in the order in which they start. When a coordinator named its workers after these numbers and started them all at once, a name could belong to another worker's number, and then one worker was started twice and the other never. The tool now gives such a worker the number of its name. The fix is the same for all groups, and names of any other kind are handled as before. Of the runs finished until then, only one was affected, and it does not count.
+While the counted runs were going on, the reason for the missing processes was found. The simulated tool numbers its workers in the order in which they start. When a coordinator named its workers after these numbers and started them all at once, a name could belong to another worker's number, and then one worker was started twice and the other never. The tool now gives such a worker the number of its name. The fix is the same for all groups, and names of any other kind are handled as before. Of the runs started until then, only one was affected, and it does not count.
 
-**Result.** Not run yet. The counted runs use the reviewed text, so they come after the reviews.
+The script that looks for such runs had two faults of its own, and both were found during the counted runs. It missed the affected run, because at the end of a run the harness marks every worker that is left as stopped, and the script looked only at workers still marked as running. And it broke off once because another run was just being set up; the runner read that as a broken run and would have thrown out a sound run without a skill. Both are corrected, each with made-up cases that fail on the old script. All finished runs were then checked again, and nothing else changed.
+
+**A fault in the mark.** The fourth condition asks that the eight short situations are not worse. Its rule compares 75 small marks one by one and calls a text worse when one of them falls behind by more than one run. When the first of these results came in, the rule was tried on two texts of exactly the same quality, by simulation. In 87% of 4,000 comparisons it still found something worse. So hardly any text can meet the mark as it was written, and improving the text again would not change that. This could have been worked out before the first run.
+
+The mark stays as it was written, and by its letter it is not met. With Opus, the final reply was free of unexplained internal words in 11 of 14 runs with the new text and in 13 of 14 with the old one, and the extra runs that the rule allows could not turn this. One of the two judges had marked the replies, for the words "worker" and "brief" and for names from the user's own plan. The other judge had marked none. Words like these stand in the replies of all three groups.
+
+A second reading was therefore written down before any short situation of Kimi or DeepSeek had been graded with this text. Those of Opus were known. Marks that a script measures keep the old rule. The marks of the judges are taken together: each run gets the share of its marks that are good, and new and old runs are compared inside each situation with a one-sided test at 5%. The one-line fix must start no other agent in any run. Two identical texts fail this reading somewhere in 29% of comparisons, so it still calls a text worse rather too often than too rarely. The results below give both readings.
+
+**Result.** The counted runs with Kimi and DeepSeek are still going on. The tables follow when the last run is over.
 
 ## First round: short situations
 

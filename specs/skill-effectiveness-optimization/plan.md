@@ -1,6 +1,6 @@
 # 技能效果优化方案
 
-状态：执行中。S1 至 S4 已合入，S4 的小题对照提前结束，结论见“S4 结果”；S5 进行中，先查清了返工的起因，见“S5 第一步”。之后的跨会话交接见 `evidence/s6-replay.md`，评审该不该质疑做法，试过但没有采用，见“S7 结果”；任务书自己加的限制，也没找到达标的通用做法，见“S8 结果”。入口改进已做完 `code-review`、`testing-strategy`、`product-rd-workflow`、`tighten-doc` 和 `defect-diagnosis`；`multi-agent-delegation` 见“S5 入口精简进度”。各切片各自开独立工作树，按顺序做，同一时间只做一片。一片合入后，做这一片的会话直接开新会话做下一片，不等人再提，直到 S5 做完。
+状态：S1 至 S5 已做完。S1 至 S4 已合入，S4 的小题对照提前结束，结论见“S4 结果”；S5 先查清了返工的起因，见“S5 第一步”。之后的跨会话交接见 `evidence/s6-replay.md`，评审该不该质疑做法，试过但没有采用，见“S7 结果”；任务书自己加的限制，也没找到达标的通用做法，见“S8 结果”。入口改进已做完 `code-review`、`testing-strategy`、`product-rd-workflow`、`tighten-doc`、`defect-diagnosis` 和 `multi-agent-delegation`，见“S5 入口精简进度”。各切片各自开独立工作树，按顺序做，同一时间只做一片。一片合入后，做这一片的会话直接开新会话做下一片，不等人再提，直到 S5 做完。
 
 ## 目标与边界
 
@@ -481,11 +481,12 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 - **`product-rd-workflow`（已做）：** 入口正文从 26,545 字节减到 19,424 字节，约 6,300 token，超过 5,000 的上限，但低于宿主的截断位置。第一版压到 16,138 字节，合计得分和旧入口一样，但按单条规则数，提到测试分层表和读阶段引用的次数比旧入口少。放回原位后，分层表 15 次对旧入口 12 次，三个阶段引用合计 35 次对 37 次，其中分类那一份仍少 4 次。另外新增一条要求：方案必须带逐条可判对错的用例表。写方案的题里，每条用例都标明改代码之前应有结果的方案从 6 份中的 1 份变成 6 份。后面的技能要按单条规则比较，不能只看合计分。
 - **`tighten-doc`（已做）：** 先研究写作理论和真实会话，再改技能，长度只是约束。真实会话里，抱怨看不懂的比抱怨废话的多得多，所以入口从规则清单改成五问：读者是谁、逻辑立不立得住、内容够不够、句子懂不懂、意思变没变。另外补了数据图、正文重点、进展回复、改旧文档不丢内容，以及更新和整理 wiki 的规则。入口正文仍在 5,000 词以内。整体效果未验证：文字题新旧分不出差别，试过一条“成文多出来的也要找依据”的规则，读者答对率反而下降，已撤回。变好的有两处：更新 wiki 时更容易选对这个技能；成文里没解释的内部叫法变少。Claude 上补测了路由和两道留出题：更容易选对技能，写出来的文字没有变差。结果见 `evidence/s13-tighten-doc-purpose.md`。
 - **`defect-diagnosis`（已做）：** 真实会话里最常见的抱怨不是查错，而是没查完：写“偶发”“机器忙”“未确认”就停，或者只说慢在哪一步，不说为什么变慢。旧入口写了什么时候不能下结论，没写什么时候不能停。现在写明原因成立的四个条件、每种停顿的下一步、什么情况下才可以没查出来就交回；查清之后接着修，用户的限制照样有效。测试要求没有移走或缩短。三种模型回放：Kimi 明显变好，四道主要题里修好的从 8 次中的 1 次变成 8 次；DeepSeek 偏好但分不清；Opus 新旧都全对。另出的一道新题新旧都能修好，所以好处能不能带到别的题上还没验证，事先定的“至少两种模型变好”没有清楚达到。结果见 `evidence/s14-defect-diagnosis-purpose.md`。
-- **`multi-agent-delegation`：** see `evidence/s15-multi-agent-delegation-purpose.md`.
+- **`multi-agent-delegation` (done):** see `evidence/s15-multi-agent-delegation-purpose.md`.
   - Real sessions show that the trouble comes after dispatch: the user had to ask who has the work, what it waits for, and whether it is done, and workers sat at a prompt that nobody looked at.
   - The entry is now six steps in the order of the work: decide piece by piece, split, brief, keep the work moving, check and join each piece as it comes back, finish and tell the user. No test requirement was moved out or shortened.
   - The first round replayed eight short situations. It showed that single rules fire, not that shared work gets better, and it missed the bar set beforehand.
-  - The second round is judged on a longer job with real workers, by quality first and time second, against a mark written beforehand. The mark, how far the comparison has got, and what it cannot show are on the evidence page.
+  - The second round was judged on a longer job with real workers, by quality first and time second, against a mark written beforehand. By its letter the mark is not met: its rule for the short situations calls even two identical texts different most of the time. The counted results, that fault and a second reading are on the evidence page.
+  - This was the last skill of S5. Nothing is planned after it.
 
 按本机真实加载的用量反推，这类文字每个 token 约合 2.9 字节，5,000 token 约等于 14,300 字节正文。之前按 17,000 字节估算偏宽，`code-review` 的 11,790 字节仍在限内。引用文件平时几乎没人读：加载 `testing-strategy` 的 834 个 Claude 会话里，830 个没有再读它的任何引用文件，所以日常要用的规则必须留在入口。
 
