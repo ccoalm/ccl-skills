@@ -16,7 +16,7 @@ You describe the task as you normally would, and the agent picks the skill:
 
 We gave Claude Code (Sonnet 5.6) the log of a failed CI run and asked what went wrong, six times with these skills and hooks, built from `main` on 24 December 2026, and six times without skills. With them, six of six runs left a tested fix on a branch of its own; without skills, none did. Every run named the right cause on both sides, and the question didn't ask for a fix.
 
-With the skills, a run took 6 to 17 minutes instead of up to 2, and cost $0.24–0.32 instead of $0.05–0.06. We tried four tasks in all. The other three showed no difference in quality, and on those the skills cost about two to four times as much.
+With the skills, a run took 6 to 17 minutes instead of up to 2, and cost $0.24–0.32 instead of $0.05–0.06, without the cost of the second AI model, Kimi, which reviewed the fix in five of the six runs. We tried four tasks in all. The other three showed no difference in quality, and on those the skills cost about two to four times as much.
 
 In one week of work on a real product, reviews by another AI model, mostly Codex, reported at least one serious problem in 174 of 321 changes before they were merged. Of 60 such problems picked at random, 46 were fixed before the merge. The product is private, so you can't check these numbers, and there is no version of that work without the skills to compare. They don't show that fewer defects were left. [See the example and the real work](https://github.com/ccoalm/ccl-skills#see-the-difference), or [all tasks and counts](https://github.com/ccoalm/ccl-skills/blob/main/docs/demo.md).
 

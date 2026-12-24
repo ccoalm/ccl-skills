@@ -74,7 +74,7 @@ Small tasks can't show what the skills do in daily work, so we also counted that
 
 Claude Code wrote the changes, so the reviewer was always another model: Codex for 281 of the changes, OpenCode for 33, Kimi for 17 and Gemini for 15. Some changes had more than one reviewer.
 
-Reviewers can be wrong, so we picked 60 of the serious findings at random. Two AI models read what the agent wrote afterwards and the commits of the branch. A finding counts as fixed only if both said so and both quoted the place.
+Reviewers can be wrong, so we picked 60 of the serious findings at random. Two AI models, Claude Sonnet 5.6 and Claude Opus 5.6, read what the agent wrote afterwards and the commits of the branch. Claude also wrote the changes, so the graders come from the same maker. A finding counts as fixed only if both said so and both quoted the place.
 
 | What became of it | Findings |
 | --- | --- |

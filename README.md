@@ -23,6 +23,8 @@ All twelve answers named the right cause, and all warned that a customer could g
 | Time per run | up to 2 minutes | 6 to 17 minutes |
 | Cost per run | $0.05–0.06 | $0.24–0.32 |
 
+The cost leaves out the second AI model, Kimi, which reviewed the fix in five of the six runs with the full install.
+
 Without skills, each answer suggested code for a fix. One put it this way:
 
 > I haven't applied or tested it, and I changed nothing in your repo.
@@ -38,7 +40,7 @@ The question didn't ask for a fix, so the full install did more than was asked. 
 **One week on a real product.** A maintainer of these skills builds a product with them, in five private repositories. From 17 to 24 December 2026, 411 changes merged there could be matched to agent sessions:
 
 - **321 were reviewed by another AI model before the merge**, mostly by Codex, and some by OpenCode, Kimi or Gemini. In 174 of these changes, the review reported at least one serious problem.
-- **Most of the problems we followed up were fixed.** We picked 60 single problems at random. The agent accepted and fixed 46 of them before the merge (29 in running code, 14 in plans or documents, 3 in tests), rejected 2 as wrong and left 3 open. For the other 9, the fix came later or the records are unclear.
+- **Most of the problems we followed up were fixed.** We picked 60 single problems at random, and two Claude models judged from the records what became of them. The agent accepted and fixed 46 of them before the merge (29 in running code, 14 in plans or documents, 3 in tests), rejected 2 as wrong and left 3 open. For the other 9, the fix came later or the records are unclear.
 - **This doesn't show fewer defects later.** Nearly every larger change shows some trace of a review, so there is no clear group without one to compare with.
 
 The repositories are private, so you can't check these numbers, and there is no second version built without the skills. [How we counted](docs/demo.md#one-week-on-a-real-product).
