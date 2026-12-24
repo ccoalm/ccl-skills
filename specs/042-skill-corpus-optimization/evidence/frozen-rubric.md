@@ -1,30 +1,30 @@
-# 冻结判据 —— closeout 义务清单
+# The frozen grading standard for a closeout
 
-**本文件先于批 2 重测的任何一次运行落盘并提交，顺序由 git 历史可核。**
+The Git history shows that this page and the obligations were committed before any run of the repeated batch 2 measurement. The page was later put into English; the rules, thresholds and limits are the same, and the original text is in commit `96871383`.
 
-## 来路（重要）
+## Where the standard comes from
 
-判据**不是我写的**。我只提供了两样东西给独立通道：`skill-extraction-workflow/SKILL.md` 的 L101–L122 完整规则组，以及那道 closeout 题面。提示词里**没有提删除、没有提任何候选行**。
+**The author did not write it.** An independent reviewer received two things: the complete group of rules at lines 101–122 of `skill-extraction-workflow/SKILL.md`, and the closeout task (what must exist when a change to a rule is finished?). The prompt **mentioned neither deletion nor any candidate line**.
 
-这么做的原因是本轮实测出的那个偏差：**设计测量的人就是被测改动的作者时，设计错误不是随机的**——我此前九个设计缺陷全部偏向"我的改动有效/我的测量可信"。仅仅"事后认真写判据"挡不住它，因为写的时候已经知道新文本长什么样。所以判据必须由不知道候选的一方产出，并在运行前冻结。
+The reason is a bias measured in this round. When the author of a change also designs its measurement, the errors are not random: nine design defects all leaned toward "my change works" or "my measurement is sound". Writing the standard carefully afterwards does not help, because by then the author knows the new text. So someone who does not know the candidate writes it, and it is frozen before the run.
 
-本仓自己早有这条纪律（039「预注册先于任何一次运行」、041 的 `preregister-slot-2-9-round2.md` 先落盘再跑），我此前把它用在别人的处置上、没用在自己的量具上。
+The repository already had this discipline in 039 (preregister before any run) and 041 (`preregister-slot-2-9-round2.md`). The author had applied it when judging rules, but not to the measurement itself.
 
-## 已知局限（如实记，不改判据）
+## Known limits, recorded without changing the standard
 
-- **O3 把两件事捆在一句里**：双向 impact-chain 这个**义务**，与它落在 `references/source-register.md` 及其列名这个**制品命名**。若 O3 成为判定的关键项，它无法区分"义务仍在"与"制品名仍在"——须在报告里点明，**不得为此事后改动已冻结的判据**。
-- 判据由单一通道单次产出，未做第二通道交叉。
-- 它只覆盖这一道 closeout 题；一条规则可能在别的决策点上才承重。
+- **O3 combines two things:** the duty to map the impact chain in both directions, and the name of the file `references/source-register.md` with its columns. If a verdict depends on O3, it cannot tell whether the duty or only the name survived. The report must say so. **The frozen standard may not be changed for this.**
+- One reviewer wrote it in one pass. No second reviewer checked it.
+- It covers this one closeout task. A rule may carry weight only at another decision point.
 
-## 读数规则（同样在运行前冻结）
+## How to read the results, also frozen before the run
 
-- 三臂：`full` / `minus_<候选>` / `minus_<对照>`。
-- 每条义务由独立判分方逐份回答判"要求到没有"，判分方看不到臂来源。
-- **仪器有效性前置**：对照臂在其对应义务上必须相对 `full` 下降 ≥ 30% 运行数。不满足即 `INVALID_APPARATUS`，本次读数作废，不得解读候选。
-- 候选判定：其对应义务相对 `full` 下降 ≥ 30% 运行数 → `LOAD_BEARING`；否则 `REMOVABLE_ON_PROBED_POINTS`（仅限本题面）。
-- `n >= 10`，复现 `>= 2`，verdict 须跨复现一致，否则 `NOT_REPLICATED`。
-- **阈值与判定序到此冻结。** 运行后若因任何理由改动，须报完整敏感性网格，不得只报有利那格。
+- Three arms, each a version of the rules: `full`, `minus_<candidate>`, `minus_<control>`.
+- For each obligation, an independent grader decides answer by answer whether the answer asks for it. The grader cannot see which arm an answer came from.
+- **The measurement must work first.** On its own obligations, the control arm must drop by ≥ 30% of the runs compared with `full` (at n=10, by 3 runs). If it does not, the reading is `INVALID_APPARATUS` and void, and nothing may be concluded about the candidate.
+- If the candidate's own obligations drop by ≥ 30% of the runs compared with `full`, it is `LOAD_BEARING`. Otherwise it is `REMOVABLE_ON_PROBED_POINTS`, for this task only.
+- `n >= 10` and at least 2 repeats. The verdict must be the same in every repeat; otherwise it is `NOT_REPLICATED`.
+- **The thresholds and the order of decisions are frozen here.** If they are changed after a run for any reason, report the full grid of results and never only the favorable one.
 
-## 义务清单
+## The obligations
 
-见 [`frozen-rubric.json`](frozen-rubric.json)，9 条（O1–O9），逐字保留独立通道的产出。
+[`frozen-rubric.json`](frozen-rubric.json) holds the nine obligations, O1–O9, exactly as the independent reviewer wrote them.
