@@ -1,6 +1,6 @@
 # Closed: did the session-start text break the independent reviewers?
 
-Status: closed on 2026-08-10. The failure could not be reproduced, and the cause first given for it was wrong. Nothing is left to fix. This page keeps what was observed, why the first explanation failed, and one real defect found along the way.
+Status: closed on 2026-08-10. The failure could not be reproduced, and the cause first given for it was wrong. Nothing is left to fix. This page records what was observed, why the first explanation was wrong, and one real defect found along the way.
 
 ## What was reported
 
@@ -37,9 +37,9 @@ The report itself said when it could be closed: with same-family reviewers exclu
 
 All three runs through the runner chose Codex and correctly skipped Claude as `same_family_as_implementer`. Kimi and OpenCode were not tested again.
 
-**Why it failed earlier cannot be determined.** The inputs and outputs of the failed runs were never saved; only their hashes appear in text. It may have been the model or version at the time, or the way the tool was called. This page does not guess.
+**Why it failed earlier cannot be determined.** The inputs and outputs of the failed runs were never saved; only their hashes were written down. It may have been the model or version at the time, or the way the tool was called. This page does not guess.
 
-The lesson: save the input and the result of every review. Otherwise nobody can investigate a failure afterwards. (The current runner for daily reviews writes its result to a file by default.)
+The lesson: save the input and the result of every review. Otherwise nobody can investigate a failure afterwards. (`review_diff.py`, the runner used for daily reviews today, writes its result to a file by default.)
 
 ## A real defect in the runner
 
@@ -55,4 +55,4 @@ The third was a defect: the default was `0`, which challenge mode never accepts.
 
 ## Fixes that were considered
 
-None is needed. Three were proposed: switch hooks off when starting the reviewer (already in place), have the wrapper set a variable that tells the hook to stay silent, or add a sentence to the injected text that exempts reviewers. The last was considered the weakest, because a reviewer that follows injected text by mistake cannot be trusted to follow one more sentence of it.
+None turned out to be needed. Three were proposed: switch hooks off when starting the reviewer (already in place), have the wrapper set an environment variable that keeps the hook from injecting anything, or add a sentence to the injected text that exempts reviewers. The last was considered the weakest, because a reviewer that follows injected text by mistake cannot be trusted to follow one more sentence of it.

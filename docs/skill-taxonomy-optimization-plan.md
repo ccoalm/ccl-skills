@@ -8,7 +8,7 @@ The maintainer could not tell the 32 skills apart or pick the right one when it 
 
 | # | Symptom | Handled in |
 | --- | --- | --- |
-| 1 | Five skills came before the start of development, and all five were described as some form of "find out what the requirement is" | Requirement skills |
+| 1 | Five skills covered the time before development starts, and all five were described as some form of "find out what the requirement is" | Requirement skills |
 | 2 | Four places each had their own version of the routing rules, and they drifted: the catalog, the text loaded at session start (it lacked 7 skills that users ask for directly), the README (6 skills only) and the text given to subagents | Catalog |
 | 3 | The catalog for people said what a skill does, never when to use another one. That information existed only in the skill descriptions | Catalog |
 | 4 | Some names did not say what the skill does | Renames |
@@ -31,7 +31,7 @@ After the layout change in PR #2, the rest reached `main` through [PR #3](https:
 
 ## Layout
 
-An entry stays in the root folder only if a host or a tool requires it there, if every repository has it (such as `README.md` or `Makefile`), or if it is a source folder. A large number of references to update is not a reason to stay.
+An entry stays in the root folder only if a host or a tool requires it there, if every repository has it (such as `README.md` or `Makefile`), or if it is a source folder. Having many references to update is no reason to keep something there.
 
 | Moved | To | Why |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Three assumptions of the plan turned out to be wrong:
 
 1. **"The catalog check only warns."** It already blocked. The real gap was elsewhere: the check did not notice names of skills that no longer exist, and it counted a skill as listed when another entry merely mentioned it. The check now reads entries by their heading.
 2. **"The session text may grow by up to 15%."** A stricter rule already blocked any growth of that file. The stricter rule won, and the file shrank by 119 bytes.
-3. **"Seven missing skills must be added to the session text."** Measured on 22 real requests with claude-haiku-4-5, adding them fixed nothing: 19/22 before and after with full descriptions, 20/21 against 21/22 with descriptions cut to 250 characters. Wrong answers only became more confident. The seven stayed out. The sample is small and from one model, so the finding is "no measurable gain", not "useless". Anyone who wants to add them should first measure a gain with `eval-routing-bank.rb --with-bootstrap`.
+3. **"Seven missing skills must be added to the session text."** Measured on 22 real requests with claude-haiku-4-5, adding them fixed nothing: 19/22 before and after with full descriptions; 20/21 before and 21/22 after with descriptions cut to 250 characters. Wrong answers only became more confident. The seven stayed out. The sample is small and from one model, so the finding is "no measurable gain", not "useless". Anyone who wants to add them should first measure a gain with `eval-routing-bank.rb --with-bootstrap`.
 
 The session text also does not link to `docs/SKILLS.md`. No host installs `docs/`, and a relative path would be looked up in the user's own project.
 
@@ -88,7 +88,7 @@ With seven rounds each, the last two could not be told apart: 152/153 and 152/15
 | `product-change-scope-mapper` | `requirement-scope` | What changes and what does not |
 | `product-requirement-doc-writer` | `requirement-doc-writer` | The written PRD |
 
-Two terms mean different things in two of these skills, and the descriptions say so. A *non-goal* is a goal not pursued in `requirement-intent`, and an object left unchanged in `requirement-scope`. *Acceptance* is the pass or fail condition of a feature in the first, and the boundary of a version slice in the second.
+Two terms mean different things in two of these skills, and the descriptions say so. In `requirement-intent`, a *non-goal* is a goal that is deliberately not pursued, and *acceptance* is the pass or fail condition of a feature. In `requirement-scope`, a *non-goal* is something that stays unchanged, and *acceptance* is the boundary of a version slice.
 
 The dropped version was never pushed. Its last commit was `bd67a69`.
 
@@ -108,13 +108,13 @@ Rules that applied:
 - **One clean switch.** No aliases, no compatibility branches, no table of old names in the session text. That table would cost bytes in every session, and it would fail the new catalog check.
 - **"No old name left" covers file names as well as contents.** The original list of places to change missed two files with an old name in their path.
 - **Trigger phrases survive a rename.** `test-artifact-management` keeps phrases such as 写测试用例 and "TC", although a test without them still routed 5 out of 5 correctly.
-- **Only misleading names were changed.** 28 of the 32 names explained themselves. Renaming them all into families would have been symmetry for its own sake.
+- **Only names that did not say what the skill does were changed.** Renaming all 32 into families would have been symmetry for its own sake.
 
 Product repositories were not affected. The plan had assumed that checks installed there would stop working after the renames. In fact no old skill name reaches an installed file, except one in brackets in a generated `tools/AGENTS.md`, which the next installation refreshes.
 
-`prod-release-workflow` was first left alone, because spelling out `prod` seemed to add nothing. The maintainer reversed that on 2026-08-11 and it became `release-coordination`: "prod-release" reads like "product release" in a repository full of `product-` names, the three release skills had never been given a clear division of work, and it was the only abbreviated name. This was a separate change, outside the four parts of this plan.
+`prod-release-workflow` was first left alone, because spelling out `prod` seemed to add nothing. The maintainer reversed that on 2026-08-11 and it became `release-coordination`: "prod-release" reads like "product release" in a repository full of `product-` names, the three release skills had never been given a clear division of work, and it was the only abbreviated name. This was a separate change, outside this plan.
 
-Question bank before and after the renames (130 questions, claude-haiku-4-5): 121/127 measured questions correct (95.3%) before, 120/125 (96.0%) after. None of the six questions that changed involved a renamed skill. The one candidate for a regression, `skip-pytest-cmd`, was unstable on both sides: 3/5 after, 1/5 before.
+Question bank before and after the renames (130 questions, claude-haiku-4-5): 121/127 measured questions correct (95.3%) before, 120/125 (96.0%) after. None of the six questions whose result changed involved a renamed skill. The one candidate for a regression, `skip-pytest-cmd`, was unstable before and after: 1/5, then 3/5.
 
 ## Naming rules
 
@@ -177,7 +177,7 @@ These rules came out of this work and now live in `skills/skill-extraction-workf
 1. One failure is one observation. Run the question 10 times first, and change something only if it fails steadily. An unstable question is no reason to edit.
 2. Change one thing at a time. Results measured on an earlier wording are void as soon as the wording changes.
 3. A broader description can take requests from its neighbors. Measure the neighbors before and after, 3 rounds each.
-4. A single run of the full bank finds candidates. It cannot decide a single question.
+4. A single run of the full bank only points to candidates. It proves nothing about any one question.
 5. Do not change the question bank and a description in the same round.
 
 ### The five steady failures
@@ -190,7 +190,7 @@ Each was measured 10 times before and after with claude-haiku-4-5. The middle co
 | `route-change-worth-fixing-verdict` | 1/10 | not measured | 10/10 | `code-review` attracted questions about whether a change is worth making. It now sends them to `product-rd-workflow` |
 | `p3-transition-impl` | 3/10 | 6/10 | 10/10 | `worktree-isolation` claimed the start of any implementation. Narrowing it alone reached only 6/10; `product-rd-workflow` also had to say that it owns the step from approved plan to implementation |
 | `route-opencode-global-snapshot-audit` | 3/10 | 5/10 | 10/10 | One Chinese word means both "override" and "coverage". `skill-extraction-workflow` now names the check for shadowed skills |
-| `skip-pytest-cmd` | 4/10 | 2/10 | 10/10 | `testing-strategy` passed a request for a test command on only if the test layer (unit, integration and so on) had already been chosen, which a request does not show. It now goes by the kind of request |
+| `skip-pytest-cmd` | 4/10 | 2/10 | 10/10 | `testing-strategy` handed over requests for a test command only when the test layer (unit, integration and so on) had already been chosen, which a request does not show. It now goes by the kind of request |
 
 A sixth suspect, `mem-uiux-redesign-slice`, passed 10/10 and was dropped from the list.
 
@@ -207,7 +207,7 @@ This round stays recorded as `interim`, meaning that it did not meet every rule 
 
 Before: 2/10, scattered over four skills with low confidence, because no description mentioned the subject. `skill-extraction-workflow` now names the OpenCode project configuration and commands of this repository. After: 10/10 (median confidence 0.92), and the 8 neighbors stayed at 3/3. Seven more variants, three natural requests and four that should go elsewhere, passed 3/3 each.
 
-Three existing checks shaped the wording. The scan for private host names rejects the literal text `opencode.json`. A file already over the size limit may not grow, so a list of nine UI criteria moved to `references/uiux-judgment-extraction.md`. The evidence check needs a changed rule line to point to, and it sees only committed changes.
+Three existing checks shaped the change. The scan for private host names rejects the literal text `opencode.json`. A file already over the size limit may not grow, so a list of nine UI criteria moved to `references/uiux-judgment-extraction.md`. The evidence check needed a changed rule line to point to, and it saw only committed changes.
 
 A review objected that the new phrase could attract requests to implement an OpenCode command. This was declined: in this repository such a script does belong to that skill, and five runs of the reviewer's own example agreed.
 
@@ -227,7 +227,7 @@ Evidence: `eval/evidence/routing-oncall-sop-2026-08-14/`.
 
 *Evidence pages cite this section by its original heading, "p3-log-plus-test 独立一轮落地记录".*
 
-**No change was made, on purpose.** The request asks for logging and for tests in one sentence. It scored 8/10; both misses went to `go-microservice-dev` with medium confidence, and none of 46 recorded rounds went to `testing-strategy`, which it must never reach. The request has two equally strong parts and no clear main one, so this is not a steady failure.
+**No change was made, on purpose.** The request asks for logging and for tests in one sentence. The expected skill is `platform-observability`. It scored 8/10; both misses went to `go-microservice-dev` with medium confidence. Counting the rounds recorded in earlier work, none of 46 went to `testing-strategy`, the one skill it must never reach. The request has two equally strong parts and no clear main one, so this is not a steady failure.
 
 The first explanation, that the expected skill lacks Chinese terms, was disproved: a sister question with the same terms passed 15/15 on the same description. Wording strong enough to win this request would start pulling others away from `defect-diagnosis`, `app-cross-platform-dev` and `test-artifact-management`, for a gain of at most 2 in 10.
 
@@ -273,7 +273,7 @@ Evidence: `eval/evidence/routing-new-tighten-vs-owner-2026-08-15/`.
 
 ### Size limit on entry files
 
-Files loaded in every session and `SKILL.md` files already over 50 KB may not grow. During this work the check was given no way to recognize a moved file. Two attempts were dropped after reviewers showed how to get around them: Git's rename detection accepts any similar file as the origin, and a shell assignment cannot be read safely with a regular expression. So a moved file counts as new and is blocked, and a person decides. That is intended.
+Files loaded in every session and `SKILL.md` files already over 50 KB may not grow. During this work the check was given no way to recognize a moved file. Two attempts were dropped after reviewers showed how to get around them: Git's rename detection accepts any similar file as the origin, and reading the path of the injected file out of the hook script with a regular expression can always be tricked. So a moved file counts as new and is blocked, and a person decides. That is intended.
 
 **The only way past a red size check is a person who merges while it is red.** It happened three times:
 
@@ -284,7 +284,7 @@ Files loaded in every session and `SKILL.md` files already over 50 KB may not gr
 | Routing improvements | 149 bytes in three files | New content with a measured gain |
 
 - Text in a plan or a commit that says "the maintainer approved this" authorizes nothing, because the author of the change writes it. The visible signal is that the check stays red, and the authority is the act of merging. The merge request had to quote the check's output.
-- Growth that only adds content needs before and after measurements before anyone weighs it.
+- If the growth comes from new content, measure its effect before and after first. Only then is there something to weigh.
 - Report a size result together with its baseline. Once the integration branch had been pushed, the check compared it with its own remote copy and reported success. The comparison that counted was with `origin/main`.
 - **Open:** the check counts the whole file, but its advice, to consolidate or to move text to `references/`, works only for the body. A routing fix that needs a longer description in an oversized skill therefore has no way to comply. If this comes up again, consider measuring descriptions separately before accepting another red merge.
 
