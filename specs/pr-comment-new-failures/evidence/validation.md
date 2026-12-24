@@ -80,6 +80,8 @@ Each of these 34 breaks, made one at a time in a copy of the folder, makes at le
 | `python3 -m pytest -q skills/test-artifact-management/references/test_gen_report.py`, as in CI | 238 passed |
 | The same with the variables of GitHub, GitLab and Jenkins all set | 238 passed |
 | `python3 run_pytestless.py test_gen_report.py` in the folder of the script | 237 passed, 1 failed: `test_default_author_and_version_scrub_poisoned_git_env`, which fails in the same way without this change, because the runner's stand-in for `monkeypatch` has no `chdir` |
+| `CCL_SKILL_BASE_REF=origin/main make test-affected` on commit `4885449e` | Passed. The slow suites are left to CI |
+| `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh` with the private list of names, on commit `4885449e` | Passed: `ccl_skill_check_clean_ok` |
 
 The comment was also printed for every row of the plan's table of situations and rendered with GitHub's Markdown service, with made-up names.
 
@@ -97,3 +99,29 @@ The tests use a stand-in for GitHub Actions, GitLab CI and Jenkins. They do not 
 | Pipelines of a protected branch, a Maintainer or an Owner use a cache of their own (GitLab 18.4.5 or later) | [GitLab: caching](https://docs.gitlab.com/ci/caching/) |
 | `lastWithArtifacts()` takes the last build that has artifacts, whatever its result; the plugin has it since version 1.42 | [Copy Artifact steps](https://www.jenkins.io/doc/pipeline/steps/copyartifact/) and the source of versions 1.41 and 1.42 |
 | `BUILD_TAG` names the build, and `JENKINS_HOME` is always set | [Jenkins: variables of a build](https://github.com/jenkinsci/jenkins/blob/master/core/src/main/resources/jenkins/model/CoreEnvironmentContributor/buildEnv.properties) |
+
+## Reviews
+
+An independent reviewer (Gemini) read every version of the change.
+
+| Pass | Commit | Compared with | Findings | Result |
+| --- | --- | --- | --- | --- |
+| Review | `9596d9f9` | `bef4ff48` | 4 | [review.json](review.json) |
+| Challenge: an attempt to break the change | `a37e6884` | `26ef6d36` | 3 | [challenge.json](challenge.json) |
+| Check of everything changed since the challenge | `4885449e` | `a37e6884` | 0 | [delta.json](delta.json) |
+
+The branch was moved to a newer `main` after the review, so commit `9596d9f9` is not in the history. Commit `04da1f43` makes exactly the same changes to `26ef6d36`.
+
+What became of each finding:
+
+1. **Review, P1: the comment did not mention suites outside the gate that have no results.** Correct. The comment now says how many there are.
+2. **Review, P2: the save step of the GitHub template could run without a key.** Correct. It now runs only if the restore step succeeded.
+3. **Review, P2: two local runs that write the same results counted as one run.** Correct. The time of writing now counts too. The second part of the finding, a new mapping of tests to cases with old results, was rejected: the test run writes both, so a new mapping comes with new results.
+4. **Review, P2: the tests' stand-in for the CI systems used a fixed order of steps and did not check keys, paths and conditions.** Correct. It now takes all of them from the template.
+5. **Challenge, P1: a run without any results replaced the snapshot if all its suites are outside the gate.** Correct. Such a run now leaves the snapshot as it was. So does a local run whose tests crashed and left old results without links to the cases, a case that came up while this finding was checked.
+6. **Challenge, P2: the time of writing was compared in whole seconds.** Correct. It is now compared exactly. The second part of the finding, reading the run ID on more CI systems, was rejected for the reason given in the plan.
+7. **Challenge, P2: a comment that does not see the CI variables removed the ID of its run from the snapshot.** Correct. The snapshot now keeps every name of its run.
+
+Every confirmed defect has a test that fails without its fix; the breaks listed above include all of them.
+
+**Design check.** Findings 3, 6 and 7 are all about how a run is recognized. Before the last fix, the design was therefore compared with its alternatives once more, and it was kept. The plan lists the alternatives and the reasons against them.
