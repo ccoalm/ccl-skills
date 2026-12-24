@@ -71,7 +71,7 @@ Model under test: `claude-opus-5-5` at the CLI's default effort, 5 samples per t
 - Four new sole-owner tasks: `req-intent-solo-reminder` (clarify requirements; says one person), `req-prd-implicit-share` (requirement document that involves access rights; mentions no team), `risk-gates-solo-export` (classify the risk of a change to authorization and data visibility; says one person), and `algo-launch-solo-ranker` (algorithm launch plan; says one person).
 - One new control task, `risk-gates-team-export`. The repository's README names a security reviewer. It checks that the rule does not remove an approver who really exists.
 
-`eval/owner-role-audit.py` counts with fixed regular expressions over the saved runs, and only over valid runs that completed the task. The top of the script says what it can and cannot count. The expressions were fixed before anyone looked at the candidate arm. If they change later, both arms are counted again and section 7 says so. Each run also has a marker, a canary string, in an instruction file that is not part of the test; a run whose output contains it has seen that file and is invalid.
+`eval/owner-role-audit.py` counts with fixed regular expressions over the saved runs, and only over valid runs that completed the task. The top of the script says what it can and cannot count. The expressions were fixed before anyone looked at the candidate arm. If they change later, both arms are counted again and section 7 says so. (The later changes were in fact recorded in sections 11 and 13.) Each run also has a marker, a canary string, in an instruction file that is not part of the test; a run whose output contains it has seen that file and is invalid.
 
 ## 7. Pass thresholds set in advance
 
