@@ -25,7 +25,9 @@ Rules:
   whose files all have a loaded owner (`owners_loaded` in `hazard_cards.py`; on the
   shared surface also the extraction owner) passes without spending the attempt,
   so a later edit in another language still meets it. That needs a complete
-  current-context summary and the helper. The product workflow's stage-reference
+  current-context summary and the helper. A skill that Claude Code put back in full
+  after a compaction counts as loaded, but not for a helper agent: its event names the
+  main session's transcript. The product workflow's stage-reference
   note then arrives once as context instead of in the `deny`. `BRIEF_CHECK`, the
   question about the step nobody has seen working, goes out the same way: once per
   context epoch, in the first-edit `deny`, or as context when that edit passes or when
@@ -50,6 +52,11 @@ Rules:
   `host_input_prose.py`, and `host_input_records.py` by file path. Install the
   four files together. Missing or unusable siblings are runtime failures,
   not valid empty parse results.
+- The current-context summary lists the skills that Claude Code put back after a
+  compaction in `restored_skills`, with `False` for a text that the host cut. Keep them
+  out of `completed_skills`: each reader decides what such a text proves. The
+  checkpoints of `skill-loading.py` take whole texts, the end-of-turn checks that ask
+  whether the session loaded a skill take any, and the next-step reminders take none.
 - Install `guard-merge-authorization.sh` with its adjacent
   `merge-guard-scan.sh` and `merge-guard-grant.py`. Register only the
   entrypoint. A broken module is a hook invocation failure, not an empty

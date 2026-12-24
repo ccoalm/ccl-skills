@@ -534,16 +534,39 @@ class HostInputTests(unittest.TestCase):
                             ('failed-owner', [marker, request, failed]),
                             ('no-boundary', [request]),
                             ('completed-without-boundary', [request, success]),
+                            # A next-step reminder in a large session still takes a call, not a restored text.
+                            ('owner-put-back-by-the-host', [marker, self.restored('product-rd-workflow')]),
                             ('invalid-context', [marker, None])]:
             for hook in ('skill-extraction-gate-stop.sh', 'proposed-next-stop.sh'):
                 with self.subTest(label=label, hook=hook):
                     result = self.run_hook('hooks/' + hook, {
-                        'session_id': label, 'cwd': str(self.repo),
+                        'session_id': label, 'turn_id': label, 'cwd': str(self.repo),
                         'transcript_path': self.transcript([{'type': 'ignored'}] * 20001 + tail),
                         'hook_event_name': 'Stop', 'stop_hook_active': False,
                         'last_assistant_message': 'Checks recorded.'})
                     self.assertIn('systemMessage', result)
+                    # Without its turn the check is skipped, which would pass for any evidence.
+                    self.assertNotIn('recheck skipped', result['systemMessage'])
                     self.assertNotIn('decision', result)
+
+    def restored(self, name, ending=''):
+        """The record Claude Code writes when it puts a loaded skill back after a compaction."""
+        return {'type': 'attachment', 'attachment': {'type': 'invoked_skills', 'skills': [
+            {'name': 'ccl-skills:' + name, 'path': 'plugin:' + name, 'content': '# Rules' + ending}]}}
+
+    def test_large_session_shows_no_size_notice_when_the_host_put_the_workflow_back(self):
+        # The question is whether the session loaded the workflow, so a cut text answers it too.
+        cut = '\n\n[... skill content truncated for compaction; use Read on the skill path]'
+        for name, ending, quiet in (('skill-extraction-workflow', '', True),
+                                    ('skill-extraction-workflow', cut, True), ('tighten-doc', '', False)):
+            with self.subTest(name=name, ending=ending):
+                result = self.run_hook('hooks/skill-extraction-gate-stop.sh', {
+                    'session_id': name + ending[:4], 'cwd': str(self.repo),
+                    'transcript_path': self.transcript([{'type': 'ignored'}] * 20001 + [
+                        {'type': 'system', 'subtype': 'compact_boundary'}, self.restored(name, ending)]),
+                    'hook_event_name': 'Stop', 'stop_hook_active': False,
+                    'last_assistant_message': 'Checks recorded.'})
+                self.assertEqual('systemMessage' not in result, quiet)
 
     def test_large_session_is_rejected_before_parsing_records(self):
         path = self.root / 'large.jsonl'
