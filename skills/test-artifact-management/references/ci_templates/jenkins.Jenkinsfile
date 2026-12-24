@@ -26,7 +26,7 @@ pipeline {
         dir("${UNIT}") {
           // Jenkins may keep the workspace of the last build. If the tests stop before they
           // write results, the old ones must not count as the results of this build.
-          sh 'rm -rf test/results'
+          sh 'rm -rf test/results pr-summary.md'
           // Install lark-cli
           withCredentials([
             string(credentialsId: 'lark-bot-app-id', variable: 'LARK_BOT_APP_ID'),
@@ -94,9 +94,9 @@ pipeline {
             withCredentials([string(credentialsId: 'github-token', variable: 'GH_TOKEN')]) {
               sh '''
                 python test/scripts/gen_report.py \
-                  --config test/.report-config.json --pr-summary --fail-on=never > /tmp/pr-summary.md || true
-                if [ -s /tmp/pr-summary.md ]; then
-                  gh pr comment "${CHANGE_ID}" --body-file /tmp/pr-summary.md \
+                  --config test/.report-config.json --pr-summary --fail-on=never > pr-summary.md || true
+                if [ -s pr-summary.md ]; then
+                  gh pr comment "${CHANGE_ID}" --body-file pr-summary.md \
                     --repo "${CHANGE_URL%/pull/*}" || true
                 fi
               '''

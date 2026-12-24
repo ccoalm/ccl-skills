@@ -2500,6 +2500,8 @@ import re  # noqa: E402
 import shutil  # noqa: E402
 import string  # noqa: E402
 import subprocess  # noqa: E402
+import time  # noqa: E402
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 
 _REFERENCES = Path(__file__).resolve().parent
 _TEMPLATES = {"github": "github-actions.yml", "gitlab": "gitlab-ci.yml", "jenkins": "jenkins.Jenkinsfile"}
@@ -2536,15 +2538,13 @@ class _Project:
             f"import sys\nsys.path.insert(0, {str(_REFERENCES)!r})\nimport gen_report\ngen_report.main()\n",
             encoding="utf-8")
         page = (_REFERENCES / "makefile-template.md").read_text(encoding="utf-8")
-        makefile = re.search(r"```makefile\n(SHELL .*?)```", page, re.S).group(1)
-        assert "<stack-specific-test-command>" in makefile
-        (self.unit / "Makefile").write_text(
-            makefile.replace("<stack-specific-test-command>", "sh run_tests.sh"), encoding="utf-8")
+        self.makefile = re.search(r"```makefile\n(SHELL .*?)```", page, re.S).group(1)
         self.configure(["unit"])
         self._tool("python", f'exec "{sys.executable}" "$@"')
         (self.tmp / "bitable.json").write_text(_BITABLE, encoding="utf-8")
         self._tool("lark-cli", f"""case "$*" in
   *+record-list*) cat "{self.tmp}/bitable.json" ;;
+  *+record-upsert*) echo >> "{self.tmp}/case-updates"; echo '{{}}' ;;
   *"docs +update"*) [ -z "$PUBLISHING_FAILS" ] || exit 1
     for report; do :; done; printf '%s' "$report" > "{self.tmp}/report.md" ;;
   *) echo '{{}}' ;;
@@ -2568,10 +2568,20 @@ esac""")
                              "results_file": f"test/results/{s}.xml", **settings.get(s, {})} for s in suites],
         }
         (self.unit / "test/.report-config.json").write_text(json.dumps(config), encoding="utf-8")
+        makefile = self.makefile
+        for placeholder, value in {
+            "<stack-specific-test-command>": "sh run_tests.sh",
+            "<result-files>": " ".join(suite[name] for suite in config["test_suites"]
+                                       for name in ("results_file", "coverage_file") if name in suite),
+        }.items():
+            assert placeholder in makefile
+            makefile = makefile.replace(placeholder, value)
+        (self.unit / "Makefile").write_text(makefile, encoding="utf-8")
 
-    def set_outcomes(self, outcomes):
+    def set_outcomes(self, outcomes, unlinked=()):
         """Let the project's test command write these results: {suite: {test: passed}}.
-        None instead of the tests: the suite crashes before it writes anything."""
+        None instead of the tests: the suite crashes before it writes anything.
+        A test whose name is a TC ID is linked to that TC, except the `unlinked` ones."""
         self.test_runs += 1
         written = self.tmp / "written"
         shutil.rmtree(written, ignore_errors=True)
@@ -2586,10 +2596,14 @@ esac""")
             (written / f"{suite}.xml").write_text(f'<testsuite name="{suite}">{cases}</testsuite>')
             # Two fast runs can end within the same second, so they are only 1 ms apart here.
             os.utime(written / f"{suite}.xml", ns=(1_000_000 * self.test_runs,) * 2)
-        (written / "tc-map.jsonl").write_text("".join(
-            json.dumps({"test": name, "tc_ids": [name]}) + "\n" for name in tests if name.startswith("TC-")))
+        # Like the TC helpers, this adds its lines to those that are already there.
+        (self.tmp / "tc-map.jsonl").write_text("".join(
+            json.dumps({"test": name, "tc_ids": [name]}) + "\n"
+            for name in tests if name.startswith("TC-") and name not in unlinked))
         failed = None in outcomes.values() or not all(tests.values())
-        (self.unit / "run_tests.sh").write_text(f'cp -p "{written}"/* test/results/\nexit {int(failed)}\n')
+        (self.unit / "run_tests.sh").write_text(
+            f'ls . test/results > "{self.tmp}/found-by-the-tests"\ncp -p "{written}"/*.xml test/results/\n[ ! -s "{self.tmp}/tc-map.jsonl" ] || '
+            f'cat "{self.tmp}/tc-map.jsonl" >> test/results/tc-map.jsonl\nexit {int(failed)}\n')
 
     def sh(self, script, cwd=None, **env):
         return subprocess.run(["bash", "-e", "-c", script], cwd=cwd or self.unit, env={**self.env, **env},
@@ -2598,6 +2612,11 @@ esac""")
     def report(self):
         """The report that was published last."""
         return (self.tmp / "report.md").read_text(encoding="utf-8")
+
+    def case_updates(self):
+        """How often a run has written to a test case in the Bitable."""
+        log = self.tmp / "case-updates"
+        return len(log.read_text().splitlines()) if log.exists() else 0
 
     def comment(self):
         """What `make pr-summary` prints, without the command line that make echoes first."""
@@ -2610,18 +2629,20 @@ class _CiJob(_Project):
     """The job of one CI template. The commands, their order, the conditions, the cache keys and
     the paths come from the template. Only what the CI system does with them is a stand-in."""
 
-    def __init__(self, ci, root):
+    def __init__(self, ci, root, machine_tmp=None):
         super().__init__(root)
         self.ci, self.root = ci, root
         self.kept = {}  # what the CI system keeps from run to run
         template = (_REFERENCES / "ci_templates" / _TEMPLATES[ci]).read_text(encoding="utf-8")
-        self.template = template.replace("<unit>", "web").replace("/tmp/", f"{self.tmp}/")
+        self.template = template.replace("<unit>", "web").replace("/tmp/", f"{machine_tmp or self.tmp}/")
         # `npm i -g` runs before the last snapshot is restored, `npm ci` after it.
         self._tool("npm", '[ "$1" = "$NPM_FAILS" ] && exit 1; exit 0')
         self._tool("apt-get", "exit 0")
-        self._tool("jq", 'cat "$4"')  # jq -Rn --rawfile body FILE '{body:$body}'
+        # The first tool that reads the text of the comment can be told to wait for a file before it does.
+        wait = '''[ -z "$WAIT_FOR" ] || { touch "$WAIT_FOR.asked"; until [ -e "$WAIT_FOR" ]; do sleep 0.01; done; }'''
+        self._tool("jq", f'{wait}\ncat "$4"')  # jq -Rn --rawfile body FILE '{body:$body}'
         posted = f'"{self.tmp}/comment.md"'
-        self._tool("gh", f'while [ "$1" != --body-file ]; do shift; done; cat "$2" > {posted}')
+        self._tool("gh", f'{wait}\nwhile [ "$1" != --body-file ]; do shift; done; cat "$2" > {posted}')
         self._tool("curl", f"""while [ "$1" != --data ]; do shift; done; printf '%s\\n' "$2" > {posted}""")
 
     def run(self, outcomes, run, attempt=1, branch="topic", **env):
@@ -2825,9 +2846,35 @@ def test_ci_job_that_fails_before_the_tests_does_not_lose_the_last_run(ci, comma
     job = _CiJob(ci, tmp_path)
     job.configure(["unit"], unit={"matrix_gate": in_gate})
     job.run({"unit": {A: True, B: True}}, run=1)
-    job.run({"unit": {A: True, B: False}}, run=2, NPM_FAILS=command)
+    stopped = job.run({"unit": {A: True, B: False}}, run=2, NPM_FAILS=command)
+    assert "总 **0**" in stopped
     comment = job.run({"unit": {A: True, B: False}}, run=3)
     assert _listed(comment, _NEW) == [B]
+
+
+@_ON_EVERY_CI
+def test_two_builds_on_one_machine_each_post_their_own_comment(ci, tmp_path):
+    first, second = (_CiJob(ci, tmp_path / name, machine_tmp=tmp_path) for name in ("first", "second"))
+    go = tmp_path / "go"
+    with ThreadPoolExecutor() as pool:
+        posted = pool.submit(first.run, {"unit": {A: True, B: True}}, run=1, WAIT_FOR=str(go))
+        while not (tmp_path / "go.asked").exists() and not posted.done():
+            time.sleep(0.01)
+        try:  # the first build has written its comment, but not posted it yet
+            comment_of_second = second.run({"unit": {A: False}}, run=1)
+        finally:
+            go.touch()
+    assert "通过 **2** / 总 **2**" in posted.result()
+    assert "通过 **0** / 总 **1**" in comment_of_second
+
+
+def test_jenkins_build_does_not_find_files_of_the_last_one(tmp_path):
+    job = _CiJob("jenkins", tmp_path)
+    for run in (1, 2):
+        job.run({"unit": {A: True}}, run=run)
+    found = (job.tmp / "found-by-the-tests").read_text().split()
+    assert "last-run.json" in found
+    assert not {"pr-summary.md", "unit.xml", "tc-map.jsonl"} & set(found)
 
 
 def test_github_job_does_not_save_a_snapshot_that_it_never_restored(tmp_path):
@@ -2873,8 +2920,97 @@ def test_local_run_that_crashes_does_not_lose_the_last_run(tmp_path):
     for outcomes in ({A: True, B: True}, None, {A: True, B: False}):
         project.set_outcomes({"unit": outcomes})
         project.sh("make report-run")
-    # The crashed run left the old XML in place, but no test in it was linked to a TC any more.
     assert _listed(project.comment(), _NEW) == [B]
+
+
+def test_run_without_links_does_not_lose_the_last_run(tmp_path):
+    project = _Project(tmp_path)
+    # In the second run, for example, the TC helper is not loaded.
+    for b_passes, unlinked in ((True, ()), (True, (A, B)), (False, ())):
+        project.set_outcomes({"unit": {A: True, B: b_passes}}, unlinked)
+        project.sh("make report-run")
+    assert _listed(project.comment(), _NEW) == [B]
+
+
+_RUN_TESTS = "python test/scripts/gen_report.py --config test/.report-config.json --run-tests"
+
+
+@pytest.mark.parametrize("command", ["make report-run", "make test || true; make report", _RUN_TESTS])
+def test_run_that_crashes_reports_nothing_of_the_last_run(command, tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit"], unit={"coverage_file": "test/results/coverage.xml"})
+    project.results.mkdir(parents=True)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    (project.tmp / "written/coverage.xml").write_text('<coverage lines-covered="8" lines-valid="10"/>')
+    assert project.sh(command).returncode == 0
+    assert "通过 **2** / 总 **2** · 📊 覆盖率 80.0%" in project.comment()
+    updates = project.case_updates()
+    assert updates == 2
+
+    project.set_outcomes({"unit": None})
+    assert project.sh(command).returncode != 0
+    assert "通过 **0** / 总 **0**" in project.comment()
+    assert "覆盖率" not in project.comment()
+    assert project.case_updates() == updates
+
+
+@pytest.mark.parametrize("command", ["make report-run", "make test || true; make report"])
+def test_run_that_stops_before_the_tests_reports_nothing_of_the_last_run(command, tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    project.sh("make report-run")
+    makefile = project.unit / "Makefile"
+    with_build, changed = re.subn(r"(?m)^(test:[^#\n]*)", r"\1build ", makefile.read_text(encoding="utf-8"))
+    assert changed == 1
+    makefile.write_text(with_build + "\nbuild: ; exit 1\n", encoding="utf-8")
+    assert project.sh(command).returncode != 0
+    assert "通过 **0** / 总 **0**" in project.comment()
+
+
+def test_tc_id_removed_from_a_test_is_not_linked_any_more(tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    project.sh("make report-run")
+    updates = project.case_updates()
+    project.set_outcomes({"unit": {A: True, B: False}}, unlinked=(B,))
+    project.sh("make report-run")
+    assert project.case_updates() == updates + 1  # only A
+
+
+def test_run_keeps_results_that_the_command_of_another_suite_has_just_written(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "api"], api={"command": "true"})
+    project.results.mkdir(parents=True)
+    project.set_outcomes({"unit": {A: True}, "api": {B: True}})  # the command of `unit` writes both files
+    assert project.sh(_RUN_TESTS).returncode == 0
+    assert "通过 **2** / 总 **2**" in project.comment()
+
+
+def test_run_that_cannot_start_deletes_nothing(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"])
+    project.set_outcomes({"unit": {A: True}, "device": {C: True}})
+    project.sh("make test")
+    config = project.unit / "test/.report-config.json"
+    settings = json.loads(config.read_text())
+    del settings["test_suites"][1]["command"]
+    config.write_text(json.dumps(settings))
+    done = project.sh(_RUN_TESTS)
+    assert done.returncode != 0
+    assert "device" in done.stderr and "Traceback" not in done.stderr
+    assert (project.results / "unit.xml").exists() and (project.results / "device.xml").exists()
+
+
+@pytest.mark.parametrize("command", ["make report-run", _RUN_TESTS])
+def test_run_that_cannot_delete_the_old_results_reports_nothing(command, tmp_path):
+    project = _Project(tmp_path)
+    (project.results / "unit.xml").mkdir(parents=True)  # a folder: neither rm -f nor unlink deletes it
+    project.set_outcomes({"unit": {A: True}})
+    done = project.sh(command)
+    assert done.returncode != 0
+    assert "test/results/unit.xml" in done.stderr and "Traceback" not in done.stderr
+    assert not (project.tmp / "report.md").exists()
+    assert project.case_updates() == 0
 
 
 def test_report_and_comment_belong_together_when_only_one_of_them_sees_the_ci(tmp_path):
@@ -2897,6 +3033,19 @@ def test_pr_comment_mentions_a_suite_outside_the_gate_that_has_no_results(tmp_pa
     comment = project.comment()
     assert _NOTHING_NEW in comment
     assert "另有 1 个不计入门禁的套件未产出 XML，未参与对比。" in comment
+
+
+@pytest.mark.parametrize("passed_last_time", [True, False])
+def test_suite_outside_the_gate_that_crashes_does_not_decide_whether_the_run_passes(passed_last_time, tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"matrix_gate": False})
+    project.set_outcomes({"unit": {A: True}, "device": {C: passed_last_time}})
+    project.sh("make report-run")
+    project.set_outcomes({"unit": {A: True}, "device": None})
+    assert project.sh("make report-run").returncode == 0
+    comment = project.comment()
+    assert "通过 **1** / 总 **1**" in comment
+    assert "另有 1 个不计入门禁的套件未产出 XML" in comment
 
 
 @pytest.mark.parametrize("cut_short", [{A: True}, {}])
@@ -2936,8 +3085,10 @@ def test_matrix_check_does_not_replace_the_last_run(tmp_path):
     outcomes = {"unit": {A: True, B: True}, "device": {C: False}}
     project.set_outcomes(outcomes)
     project.sh("make report-run")
+    project.set_outcomes({"unit": outcomes["unit"]})
     checked = project.sh("make report-validate-matrix-gate MATRIX=matrix.md")
     assert "device: skipped outside matrix gate" in checked.stderr
+    assert (project.results / "device.xml").exists()
     project.set_outcomes(outcomes)
     project.sh("make report-run")
     # C failed in the last run too. The check in between looked only at the unit suite.
@@ -2989,3 +3140,35 @@ def test_exit_with_gate_reports_a_snapshot_that_cannot_be_saved(tmp_path, monkey
         g._exit_with_gate(args, False, results, {"TC-A": "通过"})
     assert ei.value.code == 0
     assert "Could not save" in capsys.readouterr().err
+
+
+# ── run_pytestless.py: the runner for machines without pytest ─────────────────
+
+def test_runner_without_pytest_returns_to_the_folder_it_came_from(tmp_path):
+    sample = tmp_path / "test_sample.py"
+    sample.write_text(
+        "import os\n"
+        "BEFORE = os.getcwd()\n"
+        "def test_changes_the_folder_twice(monkeypatch, tmp_path):\n"
+        "    for name in ('first', 'second'):\n"
+        "        (tmp_path / name).mkdir()\n"
+        "        monkeypatch.chdir(tmp_path / name)\n"
+        "        assert os.path.samefile(os.getcwd(), tmp_path / name)\n"
+        "def test_changes_are_undone_before_the_folder_is_deleted(monkeypatch, tmp_path):\n"
+        "    class Target:\n"
+        "        value = 'old'\n"
+        "        def __setattr__(self, name, value):\n"
+        "            assert tmp_path.exists()\n"
+        "    monkeypatch.setattr(Target(), 'value', 'new')\n"
+        "def test_is_back():\n"
+        "    assert os.getcwd() == BEFORE\n", encoding="utf-8")
+    done = subprocess.run([sys.executable, str(_REFERENCES / "run_pytestless.py"), str(sample)],
+                          capture_output=True, text=True, encoding="utf-8")
+    assert "passed=3 failed=0" in done.stdout, done.stderr
+
+
+def test_runner_without_pytest_knows_every_monkeypatch_method_used_here():
+    import run_pytestless
+    used = set(re.findall(r"\bmonkeypatch\.(\w+)\(", Path(__file__).read_text(encoding="utf-8")))
+    assert "setattr" in used
+    assert used <= set(dir(run_pytestless.MonkeyPatch))

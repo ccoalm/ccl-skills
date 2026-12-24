@@ -358,7 +358,7 @@ Use this **only when Bitable is empty for the project**. Otherwise see Iteration
        - No-Bitable mode (skip TC management; report only): `python test/scripts/gen_report.py --config test/.report-config.json --init` (leaves `base_token`/`table_id` empty)
        - See `references/report-config-schema.md`.
     4. **Install TC helper** — copy `references/tc_helpers/tc.{py,go,ts,dart}` for the project's stack; follow `references/tc-marker-conventions.md`.
-    5. **Makefile check** — inspect the project root and apply the smallest change. See `references/makefile-template.md` for the 6-state matrix (no Makefile / missing report section / missing TC_SIDECAR var / outdated report-init form / `report-run` with `test` as a prerequisite / up to date) — never rewrite an existing Makefile, only append or surgically edit a single line.
+    5. **Makefile check** — inspect the project root and apply the smallest change. The table under "When to Apply" in `references/makefile-template.md` says what each state of the Makefile needs — never rewrite an existing Makefile, only append or surgically edit single lines.
     6. First `make report` (Bitable mode) creates the Feishu doc and writes its URL into `test/.report-config.json`; subsequent runs replace the doc in place. In no-Bitable mode, the report prints to stdout unless `report_doc_url` is set.
 
 ### Test Report

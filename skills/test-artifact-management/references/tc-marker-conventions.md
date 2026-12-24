@@ -278,10 +278,12 @@ merge is pessimistic (`失败 > 阻塞 > 跳过 > 通过`).
 
 ## CI
 
-- The Makefile `test` target truncates `test/results/tc-map.jsonl` before
-  each run. CI inherits this for free when using `make test`.
+- The Makefile target `clean-results` deletes `test/results/tc-map.jsonl` and
+  the results of the last run before each run. CI inherits this for free when
+  using `make test` or `make report-run`.
 - For non-Makefile CI runners, add `rm -f test/results/tc-map.jsonl` (or
-  `rm -f "$TC_SIDECAR"` if overridden) before the test command.
+  `rm -f "$TC_SIDECAR"` if overridden) before the test command, and delete the
+  JUnit XML and coverage files that the test command writes too.
 - The sidecar file is generated output; add `test/results/` to `.gitignore`.
 
 ## Overriding the sidecar path

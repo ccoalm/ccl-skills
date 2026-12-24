@@ -133,10 +133,35 @@ behavior, not an error. This happens in the very first run, and also:
   branch, which can read its secrets. Leave it off unless you trust all of these people
   with that
 
-If the comment says that nothing is new although a test has just begun to fail, the
-project most likely has an old copy of the script, which compared each run with
-itself. Replace `test/scripts/gen_report.py` with the current `gen_report.py`, and
-take over the snapshot steps of the current template.
+## Updating a project that copied these files earlier
+
+Older copies can report wrong results:
+
+| What you see | Why |
+|---|---|
+| The comment says that nothing is new although a test has just begun to fail | The script compared each run with itself |
+| The comment never lists a fixed test | The CI file did not keep the snapshot of a failed run |
+| The tests crash or do not start, but the run shows the results of the run before it, and may even pass | `make test` did not delete the old result files |
+| A pull request gets the comment of another build (Jenkins, GitLab) | Both builds ran on one machine and wrote their comments to the same file in `/tmp` |
+
+Change these files together:
+
+1. **`test/scripts/gen_report.py`**: replace it with the current `gen_report.py`. It reads
+   the snapshots that the old one saved.
+2. **`Makefile`**: the table "When to Apply" in `../makefile-template.md` lists what an older
+   Makefile can lack. Follow every row that fits yours. You need at least the target
+   `clean-results`: list the files that your test command writes, and make the target the
+   first prerequisite of `test` and a prerequisite of `report-run`.
+3. **The CI file**: take over these parts of the current template.
+   - GitHub: instead of the single `actions/cache` step, the restore step before the tests
+     and the save step after the comment, with their `id`, `key` and `if`
+   - GitLab: `when: always` in the cache settings, and the paths of `mr-summary.md` and
+     `mr-summary.err`, which are now in the unit directory
+   - Jenkins: `rm -rf test/results pr-summary.md` at the start of the setup stage, inside
+     `dir("${UNIT}")`; `selector: lastWithArtifacts()`; and the path of `pr-summary.md`,
+     which is now in the unit directory
+
+`test/.report-config.json` stays as it is.
 
 ## Concurrent runs
 

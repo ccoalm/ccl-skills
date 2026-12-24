@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run this directory's pytest-style tests without installing pytest.
 
-This is intentionally small and local to the CI fallback path. It implements
-only the pytest subset used by test_gen_report.py: parametrize, raises,
-tmp_path, monkeypatch, capsys, and skip/skipif handling.
+This is intentionally small. It implements only the pytest subset used by
+test_gen_report.py: parametrize, raises, tmp_path, monkeypatch, capsys, and
+skip/skipif handling.
 """
 
 from __future__ import annotations
@@ -161,6 +161,7 @@ def make_pytest_param(*values: Any, **kwargs: Any) -> ParamValue:
 class MonkeyPatch:
     def __init__(self) -> None:
         self._undo: list[Callable[[], None]] = []
+        self._cwd: str | None = None
 
     def setenv(self, name: str, value: str) -> None:
         old = os.environ.get(name, _NOT_SET)
@@ -197,10 +198,18 @@ class MonkeyPatch:
         setattr(target, name, value)
         self._undo.append(lambda: self._restore_attr(target, name, old))
 
+    def chdir(self, path: str | Path) -> None:
+        if self._cwd is None:
+            self._cwd = os.getcwd()
+        os.chdir(path)
+
     def undo(self) -> None:
         for undo in reversed(self._undo):
             undo()
         self._undo.clear()
+        if self._cwd is not None:
+            os.chdir(self._cwd)
+            self._cwd = None
 
     @staticmethod
     def _resolve_dotted_target(target: str) -> tuple[Any, str]:
@@ -339,7 +348,7 @@ def call_test(func: Callable, params: dict[str, Any]) -> None:
             continue
         if name == "tmp_path":
             tmp = tempfile.TemporaryDirectory(prefix=f"{func.__name__}-")
-            cleanups.append(tmp.cleanup)
+            cleanups.insert(0, tmp.cleanup)  # runs last: the test may still be in this folder
             kwargs[name] = Path(tmp.name)
         elif name == "monkeypatch":
             mp = MonkeyPatch()
