@@ -1,4 +1,4 @@
-# 034: Repay the three gaps in the theory behind the skills
+# 034: Close the three gaps in the theory behind the skills
 
 `docs/skills-theory-foundations.md` maps the rules in these skills to the theory they rest on, and it named three gaps itself. This plan closed them in three batches.
 
@@ -8,21 +8,21 @@
 | 2, platform rules for UI and UX | **interim**. Mechanical gates green, all 5 review rounds used | Accept two corrections to the record made after the last round, or extend the review |
 | 3, a second reading of known theory | **interim**. Mechanical gates green, 5 review rounds used without converging | Accept the change of scope and the fixes made after the last round, or freeze the scope again and extend the review |
 
-For batches 2 and 3, merging means accepting the difference. Refusing means running the review again until it converges. PR #24 later merged batch 2 (e645ea97) and PR #27 merged batch 3 (5146b3b3), so both differences were accepted.
+The table shows the state before batches 2 and 3 were merged; `interim` means that a decision was still open. For both, merging means accepting the changes in the last column. Refusing means running the review again until it converges. PR #24 later merged batch 2 (e645ea97) and PR #27 merged batch 3 (5146b3b3), so both were accepted as they stood and are closed.
 
 The follow-up from this plan, hardening the impact-chain gate, was done in `specs/038-impact-chain-attribution` (PR #30). The section "Gaps found in the impact-chain gate" lists what it started from.
 
 ## The three gaps
 
-1. **The architecture skills cited nothing.** The repository requires external authority for product-neutral architecture skills. `go-microservice-architecture` and `python-service-architecture` did not even name the theory behind their main line on boundaries and contracts. This broke a standing rule, so it was repaid at once.
+1. **The architecture skills cited nothing.** The repository requires external authority for product-neutral architecture skills. `go-microservice-architecture` and `python-service-architecture` did not even name the theory behind their core guidance on boundaries and contracts. This broke a standing rule, so it was fixed at once.
 2. **UI and UX rested on one source.** `product-ui-ux-design` covered community practice but not platform rules such as HIG and Material. This was an improvement, turned into a bounded task that could end with nothing.
-3. **Nobody read recognized theory a second time.** The document asks for a second look at what a recognized theory covers that we do not, and at where it stops working. It was only an appeal, with nothing to trigger it. Also a bounded improvement.
+3. **Nobody read recognized theory a second time.** The document asks for a second look at what a recognized theory covers that we do not, and at where it stops working. It was only a recommendation, with nothing to trigger it. Also a bounded improvement.
 
 ## Batch 1: sources for the architecture skills
 
 *The source register cites the batches by their original labels: 批次一 (batch 1), 批次二 (batch 2), 批次三 (batch 3).*
 
-The scope was locked to first-hand sources for the line on boundaries and contracts, with a statement of what was borrowed and what was not. The rules themselves were not rewritten. The matching rows in the theory document and the source register changed with it.
+The scope was locked to first-hand sources for the guidance on boundaries and contracts, with a statement of what was borrowed and what was not. The rules themselves were not rewritten. The matching rows in the theory document and the source register changed with it.
 
 **Sources.** Every citation was opened and its title and content checked, because the theory document had once carried a wrong PubMed ID. Two pages by Fowler were read. Conway's 1968 paper was read on the author's own page. The attribution to Evans was confirmed in a footnote on Fowler's page.
 
@@ -36,23 +36,23 @@ The scope was locked to first-hand sources for the line on boundaries and contra
 **Evidence.**
 
 - `check-ccl-skills.sh` printed `ccl_skill_check_clean_ok` with r0_status=private-ok, and `make eval-routing` reported no blocker.
-- `RED-baseline`: rewording the anchored line of the Go or the Python skill turned the impact-chain gate red and named only that owner; restoring it turned the gate green. Deleting the line did not work on the Python side: the file went back to its base state, the owner left the changed set, and its row was not checked. The proof therefore rewords instead of deleting.
+- `RED-baseline`, the proof that a check fails without the change. The impact-chain gate (`impact-chain-gate.rb`) checks that every changed skill, called the owner, has a row in the source register, and that the text the row points to, called the anchor, is still in the skill. Rewording the anchored line of the Go or the Python skill turned the gate red and named only that owner; restoring it turned the gate green. Deleting the line did not work on the Python side. It was the only line added there, so the file went back to its base state, the owner no longer counted as changed, and its row was not checked. The proof therefore rewords instead of deleting.
 
-**Reviews, all by Codex:**
+**Reviews, all by Codex.** A challenge is a second review that tries to break the change.
 
 | Round | Findings | Outcome |
 | --- | --- | --- |
 | r1, review | 1 P1, 2 P2 | All fixed: bounded context reduced to an input, transaction ownership no longer credited to the source, Conway's own paper added, Evans verified, plan status aligned |
-| r1, challenge (v2) | 2 P2 | Fixed: the theory document claimed the whole gap was repaid although only the boundary half was; the plan reported the review as complete before the record existed |
+| r1, challenge (v2) | 2 P2 | Fixed: the theory document claimed the whole gap was closed although only the boundary half was; the plan reported the review as complete before the record existed |
 | r2, challenge (v3) | 1 P1 | Fixed: a placeholder and the claim of completion would have landed together |
 | r3, challenge (v4) | 2 P1, 1 P2 | P1-a, a gap in the gate: deferred and registered (see below). P1-b: the only edit allowed after the review is to copy the last verdict into this record. P2: the reach of Conway narrowed as described above |
-| r4, challenge (v5, packet SHA-256 26493f72a5c86a804c9dcbab5a82118385901b4f27d040b9dab4aa7c04790033) | 2 P1 | One repeated r3 P1-b. The other repeated P1-a and asked for the gate to be fixed first. The budget (first review plus 4 rounds) was used up, so the decision went to the person merging, who merged |
+| r4, challenge (v5, packet SHA-256 26493f72a5c86a804c9dcbab5a82118385901b4f27d040b9dab4aa7c04790033) | 2 P1 | One repeated r3 P1-b, and copying this verdict into the record settled it. The other repeated P1-a and asked for the gate to be fixed first. The budget (first review plus 4 rounds) was used up, so the decision went to the person merging, who merged |
 
 ## Batch 2: platform rules for UI and UX as walkthrough criteria
 
-The deliverable was criteria that a reviewer can pass or fail, not a list of links. Only rules that touch the existing main line were borrowed: complete states, accessibility and platform conventions. What could not become a criterion was dropped on the record.
+The deliverable was criteria that a reviewer can pass or fail, not a list of links. Only rules that bear on the existing core guidance were borrowed: complete states, accessibility and platform conventions. A rule that could not become a criterion was dropped, and the drop was recorded.
 
-**What landed.** `product-ui-ux-design/references/external-ui-ux-quality-benchmarks.md` got a Platform Convention Walkthrough with 25 pass/fail criteria: 9 on complete states, 12 on accessibility and 4 on platform conventions. Each named its one source, (HIG) or (Material). Step 10 of `ui-ux-audit.md` led to it. The walkthrough has since been removed, and step 10 now warns against using one combined checklist for all platforms.
+**What landed.** `product-ui-ux-design/references/external-ui-ux-quality-benchmarks.md` got a Platform Convention Walkthrough with 25 pass/fail criteria: 9 on complete states, 12 on accessibility and 4 on platform conventions. Each named its one source, (HIG) or (Material). Step 10 of `ui-ux-audit.md` led to it. The walkthrough was removed on 2026-08-30 (050daf64), when that file became a ledger of sources and what each may be used for. Platform rules are still covered: step 10 now sends the reader to the current guidance of the target platform and warns against using one combined checklist for all platforms.
 
 **Dropped, five classes:** the taxonomy of media accessibility; platform integration and the chapters on watchOS and visionOS; the state-layer token mechanism; the full list of ARIA landmarks; and visual style.
 
@@ -66,7 +66,7 @@ The deliverable was criteria that a reviewer can pass or fail, not a list of lin
 - `testing-strategy`: unchanged. The walkthrough does not change how a test layer is chosen.
 - `web-react-dev`: unchanged. WCAG 2.2 in the same file remains the bar for the web.
 
-**What changed in judgment:**
+**How the design guidance changed:**
 
 - Aesthetics: no new evidence, by choice.
 - Interaction logic: confirmed. Two narrower points are new, a list of components that must not be disabled, and removing a FAB that is unavailable.
@@ -89,13 +89,13 @@ Two hashes in the record cover different things. The controller's candidate_sha2
 
 ## Batch 3: a second reading of known theory
 
-**The mechanism.** The Deep RCA section of `source-to-skill-extraction.md` has a **Second-harvest check (bounded)**. When a root-cause analysis involves a theory that the theory document already recognizes, the reader makes one bounded visit to its section on what to do after recognizing or borrowing a theory. Two questions are answered: what does the theory cover that we do not, and where does it stop working? The result is a candidate rule, an explicit "no new lesson", or a principle discarded or marked not applicable with evidence. The check depends on someone recognizing the theory, and the text says so; it is not a mechanical gate.
+**The mechanism.** The Deep RCA section of `source-to-skill-extraction.md` has a **Second-harvest check (bounded)**. When a root-cause analysis involves a theory that the theory document already recognizes, the reader goes once to that document's section on what to do after recognizing or borrowing a theory. Two questions are answered: what does the theory cover that we do not, and where does it stop working? The result is a candidate rule, an explicit "no new lesson", or a principle discarded or marked not applicable with evidence. The check depends on someone recognizing the theory, and the text says so; it is not a mechanical gate.
 
 **The trial: three theories.** If all three had come back empty, the mechanism would have been reduced or withdrawn. All three gave results.
 
 | Theory | Result |
 | --- | --- |
-| Double-loop learning, organizational defenses | Landed. An explanation that blames the host, a tool, a reviewer or the user must meet the same standard of testable evidence as any other. If an analysis is challenged and only repeats itself more firmly, it is protecting itself, and that counts as a repeated correction |
+| Double-loop learning, organizational defenses | Landed. An explanation that blames the host, a tool, a reviewer or the user must meet the same standard of testable evidence as any other. If an analysis is challenged and only repeats itself more firmly, it is protecting itself. Treat that as a sign that the analysis needs correcting, never as confirmation |
 | Safety-II | Three rules landed. (1) A runbook or SOP describes work as imagined. Pair it with at least one trace of work as done, or mark the rule WAI-only. (2) In a bounded retrospective, choose what to study by frequency too, not only by severity; severe incidents are still investigated. (3) In an interaction too tangled for a stable counterfactual, do not force a verdict of necessary or sufficient; mark it probabilistic, state the control as a condition that must hold, and do so only after recording which counterfactuals were tried and why they failed. Studying everyday success was already covered, and the tradeoff between efficiency and thoroughness (ETTO) gave no new lesson |
 | Checklist Manifesto, "killer items" | Landed in `rule-consolidation.md` as limits for a walkthrough checklist: include an item only if it is critical and nothing else covers it, 5–9 items per section, one confirmation per item, test before rolling out, and do not drop an item because it keeps failing. The existing DO-CONFIRM card (7 items) already complied |
 
@@ -115,16 +115,16 @@ Two hashes in the record cover different things. The controller's candidate_sha2
 | Weight by frequency | No difference in the outcome (2/2 in both arms), only in the reasons given |
 | Tangled interactions | No difference in the verdict; only the head arm put the control in the form of a condition |
 
-**Gate evidence.** Rewording the anchor "The mirror trap is the untested" made the gate exit 1 and name only `skill-extraction-workflow`; restoring it returned to green. `check-ccl-skills.sh` printed `ccl_skill_check_clean_ok` with r0_status=private-ok, `eval_routing_ok` held, and entry pages did not grow. Three rules have their own anchors, each proved red and green separately. The rest are paragraphs or table cells that an anchor cannot reach, and the register says so; review protects them.
+**Gate evidence.** Rewording the anchor "The mirror trap is the untested" made the gate exit 1 and name only `skill-extraction-workflow`; restoring it returned to green. `check-ccl-skills.sh` printed `ccl_skill_check_clean_ok` with r0_status=private-ok, `eval_routing_ok` held, and entry pages did not grow. Three rules have their own anchors, each proved red and green separately. The rest are paragraphs or table cells, where the gate did not accept an anchor. The register says so; review protects them.
 
 **Reviews by Codex, chain 034-b3:**
 
 | Round | Findings | Outcome |
 | --- | --- | --- |
 | r1, review | 1 P1, 1 P2 | Accepted: behavior evidence added per clause; the record had unfilled placeholders |
-| r2, challenge | 3 P1, 1 P2 | Accepted: "no new lesson" needs an exact mapping to an existing rule, an index may only point to an action, the trigger is not "mechanical", and filling in a verdict after the review changes the candidate's hash |
+| r2, challenge | 3 P1, 1 P2 | Accepted: "no new lesson" needs an exact mapping to an existing rule, a checklist item that refers to a rule may point to the action but not replace it, the trigger is not "mechanical", and filling in a verdict after the review changes the candidate's hash |
 | r3, challenge (v3) | 4 P1 | Accepted. Two "no new lesson" verdicts (frequency, tangled interactions) did not hold, so both rules landed. The remaining clauses got probes. One checklist item may confirm a compound duty if it names where that duty lives, as in WHO's own list |
-| r4, challenge (v4) | 4 P1 | Three accepted: wording kept to what the source claims, the exception for compound items narrowed to one confirmation of one connected set, and separate anchors where possible. The fourth went to the person merging: the frozen acceptance expected "no new lesson" for three sub-questions of Safety-II, and there was no budget to freeze the scope again |
+| r4, challenge (v4) | 4 P1 | Three accepted: wording kept to what the source claims, the exception for compound items narrowed to one confirmation of one connected set, and separate anchors where possible. The fourth went to the person merging: the frozen acceptance expected "no new lesson" for three sub-questions of Safety-II, and too few reviews were left to freeze the scope again and repeat the whole chain |
 | r5, last round (v5) | 3 P1, 1 P2 | **Not converged within the budget.** Fixed afterwards as v6: the three anchor probes rerun after the last edit; discarded or not applicable added as a third outcome; the requirement to record failed counterfactuals first; and the frequency rule split into the three claims the source really makes |
 
 From r2 on, the verdict of a round goes into this file before the next round starts. The last verdict is not copied in. It is kept outside the repository as a read-only file, keyed by the sha256 of the final candidate's bare diff (`git diff 5fcc211..HEAD`).
@@ -146,7 +146,7 @@ These were left to the next change to the gate tools. `specs/038-impact-chain-at
 3. The leak check runs even though all sources are public.
 4. An independent review and an adversarial challenge. A change beyond wording needs a behavioral-evidence row, and a change to a `description` or other frontmatter needs `make eval-routing`.
 5. A change to an upstream owner needs an impact-chain row and `check-ccl-skills.sh`.
-6. A citation follows the theory document's rules: check the title and not only the HTTP status, keep the reference inside the package before marking the row as grounded, and state what was borrowed and what was not.
+6. A citation follows the theory document's rules: check the title and not only the HTTP status, make sure the skill itself holds a URL or another reference that can be looked up before marking the row as grounded, and state what was borrowed and what was not.
 
 ## Acceptance
 

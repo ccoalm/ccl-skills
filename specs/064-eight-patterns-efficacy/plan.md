@@ -4,10 +4,10 @@
 
 ## 0. What was wrong
 
-How a pattern was reached decided whether it worked:
+Whether a pattern worked depended on how the agent came to it:
 
 1. A pattern turned into a step that the agent walks through (the mutation walk) had the strongest evidence.
-2. A pattern with a pointer inside a core rule (§3, §5, §6, §10) came next.
+2. A pattern with a pointer inside a core rule (§3, §5, §6, and §10 on sweeping old assertions after a correction) came next.
 3. A pattern listed only under Reference Loading (§1, §2, §4, §7, §8) was dormant. Workflow steps 4 and 5 in `SKILL.md`, where the agent designs fixtures and assertions, had no instruction to load the page, and five of the six stack skills never mentioned it.
 
 Four causes: no trigger at the moment of use; no self-check at the end, and smells a machine could detect were not in a linter; no eval fixture for test craft, so nobody could see whether the page helped; and the belief that writing something into a reference makes it work, which the 023-I probe across providers had already disproved. Fixing only the first cause would leave the effect unknown, so the baseline had to be measured before any text changed.
@@ -30,9 +30,11 @@ Checking the citations against the original sources (2026-08-28) also found erro
 - `SKILL.md` was already over the size limit, so its net change in bytes had to be ≤0.
 - Out of scope, deferred to slice 2: pointers in the six stack skills, and moving smells into linters.
 
-Done meant: baseline data exists before any text changes; review and challenge have converged; no private name leaks; the register row is added once with `RED-baseline` and a firing path; each corrected attribution cites its original source; and every deferred item has a condition for starting it.
+Done meant: baseline data exists before any text changes; review and challenge have converged; no private name leaks; the source register, the table that lists every change to a shared skill, gets its row once, with a `RED-baseline` (evidence that a check failed without the change) and a firing path (the line where the rule takes effect); each corrected attribution cites its original source; and every deferred item has a condition for starting it.
 
 ## 2. What was done
+
+The batches are 0, A, C, D and E; the plan has no Batch B.
 
 ### Batch 0: measure the baseline first
 
@@ -42,11 +44,11 @@ Three advisory fixtures were added:
 - **F29**, implementation: write tests that need the same complex object again and again. It passes when a central factory or builder replaces the copies and test names describe behavior instead of the method.
 - **F30**, implementation: one piece of logic with four sets of input. It passes with a parameterized or table-driven test instead of four copied functions.
 
-The examples come from neutral domains (library loans, a weather cache, shipping fees). One domain was refused because it resembled the repository's own test material. The graders look only at mechanical features of the output; judging meaning stays advisory.
+The examples come from neutral domains (library loans, a weather cache, shipping fees). One domain was rejected because it resembled the repository's own test material. The graders look only at mechanical features of the output. Whether the tests make sense is left to a human reader and blocks nothing.
 
-Each fixture ran 10 rounds on haiku through headless `claude -p`. A baseline of ≥8/10 means agents already do this, so less is invested in that pattern. A baseline of ≤5/10 makes it worth the effort and serves as its `RED-baseline`.
+Each fixture ran 10 rounds on haiku through headless `claude -p`. A baseline of ≥8/10 means agents already do this, so less is invested in that pattern. A baseline of ≤5/10 makes it worth the effort and serves as its `RED-baseline`. The plan has no rule for 6/10 or 7/10, and no fixture scored that.
 
-**Departure from the plan.** The plan called for a temporary HOME to keep global instructions out. That would have broken the CLI's login, so the runs used the method of round 023: the skill text as the prompt, a neutral temporary directory and `--tools ""`. Contamination was checked afterwards by searching the first 400 characters of every answer (0 hits). Both arms ran in the same environment, so the comparison holds, but the absolute scores may be affected. The limits are in `evidence/AGENTS.md`.
+**Departure from the plan.** The plan called for a temporary HOME to keep global instructions out. That would have broken the CLI's login, so the runs used the method of round 023: the skill text as the prompt, a neutral temporary directory and `--tools ""`. Contamination was checked afterwards by searching the stored opening of every answer (400 characters) for words from the global instructions, such as `CodeGraph` (0 hits). Both arms ran in the same environment, so the comparison holds, but the absolute scores may be affected. The limits are in `evidence/AGENTS.md`.
 
 ### Batch A: correct the attributions
 
@@ -54,29 +56,29 @@ The errors in the table above were corrected in `scenario-testing.md` (the test 
 
 ### Batch C: put the pointer where it is needed
 
-- Workflow step 4 (data and dependency policy): when fixtures repeat or are complex, use the quick decision table in `test-code-authoring-patterns.md` to choose §4 or §7.
-- Workflow step 5 (assertions and evidence): choose the structure and names of assertions from the same table (§1, §2, §5, §8).
+- Workflow step 4 (data and dependency policy): when fixtures repeat or are complex, use the quick decision table in `test-code-authoring-patterns.md`. The plan named §4 and §7; the text that landed names §4.
+- Workflow step 5 (assertions and evidence): write the test code from the same table. The plan named §1, §2, §5 and §8; the text that landed names §8.
 
-The pointers led to the table, ten rows by symptom, and not to the whole page. The entry has been shortened since and no longer has them in these steps. The bytes were to come from two nearly identical sentences in step 1 and, if needed, from the list under Reference Loading. Patterns that agents already applied got no pointer.
+Patterns that agents already applied got no pointer. The pointers led to the ten-row table, sorted by symptom, and not to the whole page. To make room, one of two nearly identical sentences in step 1 was cut and the entry under Reference Loading was shortened, so `SKILL.md` ended 3 bytes smaller. It has been shortened again since: these steps no longer have the pointers, and the page is now reached from the table of references.
 
 ### Batch D: a self-check after writing tests
 
-Five questions stand next to the decision table, each marked with its section: does the test assert a result and not only a call; does the name describe behavior; is the body free of if and loops; is repeated construction in a factory or builder; is the same logic with several inputs parameterized? In `SKILL.md` this was half a sentence in the step 5 pointer; it is now part of the entry's Quick Path.
+Five questions stand next to the decision table, each marked with its section: does the test assert a result and not only a call; does the name describe behavior; is the body free of if and loops; is repeated construction in a factory or builder; is the same logic with several inputs parameterized? In `SKILL.md` this was half a sentence in step 5; it is now part of the Quick Path there.
 
 ### Batch E: measure again
 
-The same protocol, 10 rounds per fixture, was used for the fixtures at ≤5/10. Rules from round 023 apply: do not keep a better-looking old score, and record it when providers disagree. The results and their limits are in [`evidence/AGENTS.md`](evidence/AGENTS.md): T2 (object construction) went from 1/10 to 9/10 and T3 (parameterized tests) from 1/10 to 4/10, while T1 (smells), which was not targeted, stayed at 9/10.
+The same protocol, 10 rounds per fixture, was used for the fixtures at ≤5/10. Rules from round 023 apply: do not keep a better-looking old score, and record it when providers disagree. The results and their limits are in [`evidence/AGENTS.md`](evidence/AGENTS.md): T2 (object construction, fixture F29) went from 1/10 to 9/10 and T3 (parameterized tests, F30) from 1/10 to 4/10, while T1 (smells, F28), which was not targeted, stayed at 9/10.
 
 ### Deferred to slice 2
 
 Both items were to start only if Batch E showed a positive difference. It did, and both landed in PR #71 (f71a701e).
 
-- A pointer to the decision table in all six stack skills, in one change, with an updated or unchanged verdict for each.
+- A pointer to the decision table in all six stack skills, in one change, with a recorded verdict for each. All six were updated.
 - Smells that a linter can detect (conditional logic, sleep, tests without assertions), after checking what each stack's linter already does.
 
 ## 3. Gates and risks
 
-- The change goes beyond wording in a shared skill, so it needs an independent review and an adversarial challenge, with a fresh full challenge on the exact final candidate.
+- The change goes beyond wording in a shared skill, so it needs an independent review and a challenge (a second review that tries to break the change), with a fresh full challenge on the exact final candidate.
 - `check-ccl-skills.sh` must reach `ccl_skill_check_clean_ok`. Without the private alias file the result is only `interim`, with the leak check pending.
 - Fixtures are advisory and never a merge gate. `frozen_at_sha` follows the ancestry rule.
 - The pointer must not say that agents have to read the whole page.

@@ -8,13 +8,13 @@ This document describes an architecture in which a host such as Codex, Claude or
 
 It is feasible, provided that one agent does not control another client directly. The roles are:
 
-- MCP, the CLI and the browser plugin only let requests in.
+- MCP, the CLI and the browser plugin are only entry points.
 - The Agent Research Broker is responsible for identity, authorization, tasks, state, execution limits, evidence and recovery.
 - Worker adapters call Codex CLI, Claude CLI, a model API that the service hosts, or an optional controlled browser worker.
 - A worker's own report does not prove that a task is done. The broker must read the source or the external state back itself.
 - Users pay for their own local CLIs. Only model APIs hosted by the service fall under the broker's cost control.
 
-Recommended MVP: finish a local, read-only loop first, then open remote MCP. The browser worker stays optional, and personal ChatGPT or Claude web sessions are not automated.
+Recommended MVP: get a local, read-only flow working from end to end first, then open remote MCP. The browser worker stays optional, and personal ChatGPT or Claude web sessions are not automated.
 
 ## 2. Architecture
 
@@ -68,7 +68,7 @@ The browser entry and the browser worker are two separate identity domains:
 | Mode | Who pays | What the broker does |
 | --- | --- | --- |
 | `USER_CLI` | The user's account or subscription | Reserves nothing, deducts nothing and promises no cost cap. It limits only recursion, concurrency, timeouts and cancellation |
-| `MANAGED_API` | Credentials hosted by the service | Checks the quota and reserves the maximum exposure before a call, then settles on authenticated, deduplicated usage |
+| `MANAGED_API` | Credentials hosted by the service | Checks the quota and reserves the maximum exposure before a call, then settles on authenticated, deduplicated usage, such as the vendor's bill (§8). The plan does not say how usage is authenticated |
 
 `MANAGED_API` must satisfy these rules:
 
@@ -78,7 +78,7 @@ The browser entry and the browser worker are two separate identity domains:
 - If a root task enters `FAILED` or `CANCELLED` before it gets a lease, because dispatch failed, the adapter was disabled or the lease deadline passed, the whole reservation is released as zero usage.
 - When a task that had a lease reaches any final state, it is settled on authenticated usage, or on the maximum exposure if there is none.
 - A bill that arrives later can only correct the amount downwards, and applying the same bill twice changes nothing. It cannot raise a settled amount or change the final state.
-- If a bill exceeds the calculated limit, record `BILLING_INVARIANT_BREACH`, disable the adapter and hand the case to a person. The tenant's quota must not grow silently.
+- If a bill exceeds the calculated limit, record `BILLING_INVARIANT_BREACH`, disable the adapter and hand the case to a person. The tenant's quota must not be raised silently to cover it.
 
 ## 5. Task protocol
 
@@ -132,9 +132,9 @@ sequenceDiagram
 
 Before its first local process or vendor call, a worker must get a short-lived `execution_grant`. The grant is bound to the authenticated user and tenant, the root task, the attempt, the generation, the worker identity and a validity period. The launcher and the API adapters refuse entry identities and any grant that is missing, expired or does not match.
 
-The local launcher is not a root of trust. The broker accepts a `worker_claim`, execution event or callback only if it matches a grant that the broker issued. Results from running without a grant, replaying an old one or going around the launcher are refused and recorded as unauthorized or orphan events. They cannot change the final state or the settlement.
+The local launcher is not a root of trust. The broker accepts a `worker_claim`, execution event or callback only if it matches a grant that the broker issued. Results from running without a grant, replaying an old one or bypassing the launcher are refused and recorded as unauthorized or orphan events. They cannot change the final state or the settlement.
 
-A worker can submit only a `worker_claim`, raw events and candidate artifacts. The evidence issuer signs `broker_evidence` only after reading back from a source that the worker cannot write to, or from external state with its own signature or proof. A local file, page or read-back target that the worker wrote cannot prove the worker's claim. Without independent evidence the task becomes `EVIDENCE_INCOMPLETE` and must not be reported as a success.
+A worker can submit only a `worker_claim`, raw events and candidate artifacts. The evidence issuer signs `broker_evidence` only after reading back from a source that the worker cannot write to, or from external state with its own signature or proof. The plan does not name that source for each kind of worker. A local file, page or read-back target that the worker wrote cannot prove the worker's claim. Without independent evidence the task becomes `EVIDENCE_INCOMPLETE` and must not be reported as a success.
 
 ## 7. States and what the result returns
 
@@ -176,7 +176,7 @@ Cancellation:
 
 `UNKNOWN_FINALITY` must carry a persisted `finality_deadline`, a durable sweep entry and a renewable reconciler lease. Reaching a final state does not depend on any one reconciler staying alive:
 
-- The durable sweep, a `task.status` read or any broker instance can make the overdue transition with a CAS.
+- The durable sweep, a `task.status` read or any broker instance can move an overdue task on with a CAS.
 - When a reconciler lease expires, the reconciliation work must be queued again; the task itself does not run again.
 - If there is still no evidence at the deadline, the task becomes `RESOLVED_FAILED_UNVERIFIED` and its execution lock is released.
 - `USER_CLI` causes no cost action in the broker. `MANAGED_API` is settled by the rule for final states.
@@ -201,7 +201,7 @@ flowchart LR
 | Phase 1 | Local MCP/CLI, Codex and Claude CLI workers | `arb-phase1-gate` / `arb-phase1-probes.json` | 1.5–2.5 weeks |
 | Phase 2 | Remote MCP, OAuth, asynchronous task API, tasks started from Claude and ChatGPT on the web | `arb-phase2-gate` / `arb-phase2-probes.json` | 1–2 weeks |
 | Phase 3 | Worker for the hosted model API, concurrency, rate limits, cost control | `arb-phase3-gate` / `arb-phase3-probes.json` | 3–5 days |
-| Phase 4 | Browser extension, native host, worker supervised by a person | `arb-phase4-gate` / `arb-phase4-probes.json` | 1–2 weeks, optional |
+| Phase 4 | Browser extension, native host, worker under human supervision | `arb-phase4-gate` / `arb-phase4-probes.json` | 1–2 weeks, optional |
 
 The phases must run in order:
 
@@ -215,14 +215,14 @@ The phases must run in order:
 | Probe | Injected failure | What must be observed |
 | --- | --- | --- |
 | `P0-IDEMPOTENCY-01` | The transaction commits, the first response times out, and the same key is retried | One root and one job; the managed API reserves once |
-| `P0-IDEMPOTENCY-02` | Different users and tenants reuse one key | Each gets its own root. No `task_id` of another party is returned, and the conflict is not revealed |
+| `P0-IDEMPOTENCY-02` | Different users and tenants reuse one key | Each gets its own root. Neither is given the other's `task_id` or learns that the key was reused |
 | `P0-AUTHZ-01` | Another user and another tenant call status/cancel/result with a valid `task_id`, compared with an id that does not exist | All return the same `NOT_FOUND`; no state change and no leak of result or evidence |
 | `P0-GRANT-01` | `PLUGIN_INGRESS` asks for a lease or grant, or tries to register, approve or obtain a worker identity | All refused; no worker identity, local process or vendor call |
 | `P0-GRANT-02` | A registered worker submits a missing grant, an expired one, and ones that do not match the user, tenant, root, attempt or generation | All refused; no local process or vendor call |
 | `P0-GRANT-03` | A worker runs without asking for a grant and submits a claim or event | The broker refuses and persists an unauthorized/orphan event; final state and settlement unchanged |
 | `P0-QUEUE-01` | Dispatch fails, or a job never gets a lease before the deadline | `FAILED`, and the job is fenced; no grant; the managed API releases the whole reservation as zero usage |
 | `P0-CANCEL-01` | Cancel after the outbox event is published and before the worker gets a lease | `CANCELLED`; the job gets no grant; the managed API settles at zero |
-| `P0-CANCEL-02` | Cancel repeatedly in `UNKNOWN_FINALITY` | The state and maximum exposure do not drop to zero; the rules on stop evidence and the deadline still apply |
+| `P0-CANCEL-02` | Cancel repeatedly in `UNKNOWN_FINALITY` | The state does not become `CANCELLED` and the maximum exposure does not drop to zero; the rules on stop evidence and the deadline still apply |
 | `P0-FINALITY-01` | Kill the reconciler and move past the deadline | The sweep or a status call makes the final CAS, releases the execution lock and settles the maximum exposure |
 | `P0-FINALITY-02` | Inject independent evidence of success, failure and cancellation, and a worker claim alone | The evidence issuer produces the three matching final states; a claim alone changes nothing |
 | `P0-FINALITY-03` | A worker with a lease disappears in `RUNNING`, with and without a pending cancel request | After the lease or cancel deadline the task enters `UNKNOWN_FINALITY`, then reaches a final state through evidence or the last deadline and is settled |
@@ -243,25 +243,25 @@ No implementation or probe artifact exists yet. The probes above are an acceptan
 Hard limits:
 
 - The remote entry must use HTTPS and OAuth. The broker binds the user, tenant, client and `task_id`, and does not trust an identity that a host reports about itself.
-- Host and worker identities are separate. A caller can only lower the root's limits on depth, attempts, concurrency and timeouts.
+- Host and worker identities are separate. Whoever calls `task.start` can only lower the root's limits on depth, attempts, concurrency and timeouts.
 - Input, pages, output, artifacts, read-backs and evidence are filtered before they are persisted and before they are returned.
 - The MVP is read-only, for one user, local first, and does not support unattended CI.
-- A future worker that writes needs its own policy for authorizing actions, compensating for them and involving a person.
+- A future worker that writes needs its own policy for authorizing actions, compensating for them and leaving decisions to a person.
 
 This plan does not:
 
 - implement the broker, an MCP server, an adapter, a browser extension or the Phase 0 probes;
 - automate a personal ChatGPT or Claude web login;
-- let a worker create further root tasks. The default is `max_hops=1`, and the broker compares models by fanning out in parallel;
+- let a worker create further root tasks. The default is `max_hops=1`, a worker that submits a higher value is refused (`P0-HOP-01`), and the broker compares models by fanning out in parallel;
 - authorize writing, sending, buying, production changes, releases or deployments.
 
 ## 12. Review and evidence
 
 Risk tags: `docs-only`, `api-contract`, `permission-access`, `write-finality`, `ai-output`, `external-integration`, `security-review`.
 
-An independent review and a challenge found these failure classes:
+An independent review and a challenge (a second review that tries to break the plan) found these failure classes:
 
-| ID | Failure class | Where the plan now handles it, and the evidence that could disprove it |
+| ID | Failure class | Where the plan now handles it, and the probes that could show it does not |
 | --- | --- | --- |
 | `ARB-F01` | Retry after a timeout; keys or tasks leaking across tenants | §5; `P0-IDEMPOTENCY-01/02`, `P0-AUTHZ-01` |
 | `ARB-F02` | The entry, a worker or the local launcher bypasses authorization | §3, §6; `P0-GRANT-01/02/03` |
@@ -275,7 +275,7 @@ An independent review and a challenge found these failure classes:
 Review evidence before a commit is named `arb-spec-review.json`:
 
 - A controlled review job must produce it, and it must be kept unchanged in an immutable task artifact.
-- It binds at least the CI run id, build origin, `review_chain_id`, `candidate_sha256`, `packet_sha256`, `implementer_identity`, `reviewer_identity` and `status`.
+- It binds at least the CI run id, build origin, `review_chain_id` (the review and challenge of one candidate), `candidate_sha256`, `packet_sha256` (the material sent to the reviewer), `implementer_identity`, `reviewer_identity` and `status`.
 - A reviewer who is not the implementer must read it from that run or rerun it, and check the digests. If the identities overlap, or only a file of the same name in the repository exists, the review does not pass.
 - The review prompt and result must explicitly cover how `ARB-F01` to `ARB-F08` are handled, and the completion report must cite the artifact and the candidate SHA.
 - A class counts as handled only when the same candidate has `status=passed` and no finding for it. A hand-written summary cannot replace the original result.
