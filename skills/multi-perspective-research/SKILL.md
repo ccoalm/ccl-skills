@@ -25,7 +25,7 @@ Run the coverage preflight first, then the four steps in order. Prompt templates
 
 **Light mode.** For a quick overview you may run only steps 1 and 3. In this mode:
 
-- The output **must not contain an actionable recommendation or any load-bearing conclusion** (the hard rules below say what counts as one).
+- The output **must not contain an actionable recommendation or any load-bearing conclusion**.
 - Without the contradiction map, the list of findings **must not claim to be ranked by reliability**, because judging reliability depends on the contradiction map and the self-review.
 - Deliver the result only as an exploratory overview, still with a `grounded` or `ungrounded` label on every finding.
 
@@ -34,7 +34,7 @@ Any brief that contains an actionable recommendation, a load-bearing conclusion 
 0. **Coverage preflight.** Before the first search, write the coverage matrix: `research question / load-bearing claim | required evidence classes | where to search | condition for closing | status`.
    - **Evidence classes follow from the claim.** Distinguish at least four: leads from the user, first-hand or official material, independent external evidence, and counterexamples or negative evidence. Add the matching class when a claim depends on recency, scale or causation.
    - **User leads.** Mark this class `not applicable` only when the user really gave no material or leads at all, and then state the reason and how it limits the conclusion. If the user gave any material, never mark it `not applicable`. Never invent leads to fill the four classes.
-   - **Closing a cell.** Close each cell with a source retrieved in this research, or state that the evidence is unavailable or not applicable and how that limits the conclusion. While the matrix is open, you may deliver only targeted or partial research and must not claim that the deep research is complete.
+   - **Closing a cell.** Close each cell with a source retrieved in this round, or state that the evidence is unavailable or not applicable and how that limits the conclusion. While the matrix is open, you may deliver only targeted or partial research and must not claim that the deep research is complete.
    - **Basis.** The external methods behind this step, and where they apply, are in `../skill-extraction-workflow/references/external-practice-controls.md#research-coverage`.
    - **Research on an organization.** State the estimand, meaning exactly which entity the figures describe: a single legal entity, the consolidated group, a brand or business unit, or a network. Give the basis and the as-of date. **If the basis is weak, call it only a "bounded working definition", and keep headcounts and ratios out of load-bearing conclusions.** For places to look, start from `references/public-disclosure-channels.md`; for fetching and parsing, see `references/public-data-acquisition.md`; for the detailed limits, see `references/evidence-controls-and-program-mode.md` §1.
 
@@ -57,7 +57,7 @@ Any brief that contains an actionable recommendation, a load-bearing conclusion 
   - **If the current session cannot search or fetch, every finding must be labelled `ungrounded`, and the whole output may be delivered only as an exploratory draft.**
   - Rows inherited in a multi-round program are the only exception. They do not pass for `grounded` in this session: they carry their own status, `grounded@round-N`. Its meaning and limits are in "Multi-round program mode".
 - **Load-bearing conclusions must really be verified.** This covers numbers, attributions (who proposed or published something), versions, timelines, and any conclusion the user will act on. Where retrieval is available, verify them with real searches or first-hand sources before you present them as facts. Where it is not, say plainly that they are unverified and lower the confidence. Never pass them off as verified.
-- **For an important decision, check correctness first with real retrieval plus an independent, different reviewer** (another model or a human who challenges the result), not with more rounds of debate between personas of the same model. Such debate helps coverage but gives no reliable gain in correctness, as explained above.
+- **For an important decision, check correctness first with real retrieval plus an independent reviewer other than the same model** (another model, or a person, who challenges the result), not with more rounds of debate between personas of the same model. Such debate helps coverage but gives no reliable gain in correctness, as explained above.
 - **In the contradiction map, look for blind spots the way the Co-STORM moderator does.** When you have retrieval, go through what was retrieved but not written into any perspective, and generate one or two more questions from it. Blind spots often hide in discarded search results.
 - **Never invent a citation.** If you cannot give a real source that opens, do not cite one; label the finding `ungrounded` instead.
 - **A full four-step deliverable must keep three layers apart:** consensus (all perspectives agree), disputes (the contradiction map) and blind spots (nobody mentions them). Blending the three into one smooth survey is the failure this skill exists to prevent. Light mode skips step 2, so mark the dispute and blind-spot layers "not analyzed (contradiction map skipped)". Do not leave them blank, which would read as "no disputes".
@@ -80,7 +80,7 @@ When research on one object or topic runs over several rounds or sessions, and e
 
   Reconciliation under a single writer, recovery of half-finished work and versioning of definitions are in `references/evidence-controls-and-program-mode.md` §5.
 - **Evidence passes between sessions through the evidence table, and inherited evidence does not stay fresh by itself.** In a multi-round program, a `grounded` row in an earlier evidence table (source link, excerpt retrieved, and where the call can be found in that round) is the anchor this round uses to cite that finding.
-  - An inherited row carries its own status, **`grounded@round-N`**. It is not written as, and does not equal, `grounded` in this session.
+  - An inherited row carries its own status, **`grounded@round-N`**. It is not written as, and does not equal, `grounded` in this session. Older tables may carry it as `grounded@第N轮`; the status is the same.
   - The hard rules about tool calls made in this session, and about labelling everything `ungrounded` without retrieval, apply only to claims **new in this round**. Inherited rows keep the label of their original round.
   - The rules for rechecking recency and fetching again are in `references/evidence-controls-and-program-mode.md` §5.
 - **The moment a second published copy appears, create a register of copies. When research turns into a program, go back and list the copies that already exist.** Give one row each to the local text, cloud documents, whiteboards, rendered charts and static exports: `copy | location | status (active/retired/superseded/ephemeral) | canonical source it derives from | last synced round`. Copies derive in one direction, starting from the canonical text, and never in a loop. The structural consistency checks and the steps for retiring a copy are in `references/evidence-controls-and-program-mode.md` §5.
@@ -92,7 +92,7 @@ When research on one object or topic runs over several rounds or sessions, and e
 
 Write the brief, its tables and its labels in the user's language. Keep `grounded`, `ungrounded` and `grounded@round-N` as they are.
 
-**Every research brief must come with two tables.** A deliverable without either one is unacceptable.
+**Every research brief must come with two tables.** A deliverable that lacks either one is unacceptable.
 
 1. **The coverage matrix with its closing results.** Any deliverable called "complete" or "deep" research must show all four classes, row by row: user leads, first-hand or official, independent external, and counterexamples or negatives. A missing class is an open cell; leaving its row out does not make it covered.
 2. **The evidence table, finding by finding,** with one row per key finding: `finding | grounded/ungrounded | source link + excerpt retrieved, or the verification still to do`. In a multi-round program, an inherited row may be `grounded@round-N` (see "Multi-round program mode"). A `grounded` row that lacks either the source URL or an excerpt actually retrieved drops to `ungrounded` automatically.

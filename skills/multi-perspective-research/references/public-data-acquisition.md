@@ -1,6 +1,6 @@
 # Fetching and parsing public data: recipes
 
-This page explains **how to really get public material, parse it and self-check it**. The order that keeps rework down is in `evidence-controls-and-program-mode.md` §3. It applies to every kind of subject: organizations, topics, policy, technology, markets and others.
+This page explains **how to actually get public material, parse it and self-check it**. The order that keeps rework down is in `evidence-controls-and-program-mode.md` §3. It applies to every kind of subject: organizations, topics, policy, technology, markets and others.
 
 The words for a channel that yielded nothing, "blocked" included, are defined in `evidence-controls-and-program-mode.md` §4; this page adds none. **A tool missing on your machine is not a channel status.** It is a gap in what you can run: note it in your own environment notes and do not write it up as a refusal by the source.
 
@@ -165,7 +165,7 @@ With acceptance before publishing, "the final name exists" means "the download c
 | `--max-filesize` | The byte limit. **Length known before the download** → an oversized one does not start (exit 63). **Length unknown (chunked)** → curl ≥8.4.0 stops at the threshold (exit 56); **before 8.4.0 it has no effect at all on such a response** |
 | `--max-time` | Limits time, not bytes, so you need **both** this and the previous one |
 | `--get --data-urlencode` | Lets curl encode the query parameters; do not build the query yourself (see §1.3) |
-| `trap … EXIT` | Clears the temporary directory `$DL` on exit, so throwaway intermediates do not pile up in the workspace |
+| `trap … EXIT` | Deletes the temporary directory `$DL` on exit, along with the throwaway intermediates in it |
 
 Measured here with curl 8.7.1:
 
@@ -199,7 +199,7 @@ Many regulators and public interfaces **require in writing** that automated acce
 
 **Legitimate use**: an official file was replaced or taken down, or you want historical versions for a time series.
 
-**"It was taken down" is not in itself permission to fetch it.** First ask why. Do not fetch or spread material withdrawn because of **personal information disclosed by mistake, a security problem, a legal dispute or a confirmed major error**, unless you have explicit authorization and minimize it. Bringing a table that was withdrawn as wrong back into a report is worse than not having it.
+**"It was taken down" is not in itself permission to fetch it.** First ask why. Do not fetch or spread material withdrawn because of **personal information disclosed by mistake, a security problem, a legal dispute or a confirmed major error**, unless you have explicit authorization and keep only the minimum you need. Bringing a table that was withdrawn as wrong back into a report is worse than not having it.
 
 **Clearly not covered**: the source still serves the file normally and only refuses automated access. Going through an archive would then get around the source's limit on automated access, which the table of limits on this page forbids. The right response is an approved manual download, an official bulk interface, or recording the channel as "blocked" (`evidence-controls-and-program-mode.md` §4).
 
@@ -238,7 +238,7 @@ fetch "$OUT/snap-$CDX_KEY-$TS.bin" "https://web.archive.org/web/${TS}id_/${TARGE
 | Timeout | Narrow the range (by year, quarter or page) and retry | How far you narrowed it while it still failed |
 | The names of yearly or periodic files follow no pattern | **Do not guess a template.** Copy the list from the official landing page, hard-code it, and note in the script which page it came from | The page the list came from; next time, first look there for additions |
 
-"Blocked" does not mean "we checked and there is none". The two mean entirely different things for a conclusion (see `public-disclosure-channels.md`).
+"Blocked" does not mean "we checked and there is none". The two mean entirely different things for a conclusion (see `evidence-controls-and-program-mode.md` §4).
 
 On the last row: the files one institution publishes year by year often follow a different pattern each year (`7-1-25` mixed with `7-1-2024`, months and days padded or not). Guessing a template silently misses a year, and nothing in the result shows it. So hard-code the list. **But the landing page may itself be incomplete**, and copying it does not mean you have everything. Record these with the list:
 
@@ -294,7 +294,7 @@ echo "fetched $OFF rows"          # compare with the row count the dataset state
 The output name is part of the correctness contract here too. `DOMAIN`, `ID`, `PAGE` and `OFF` all go into the file name, so that after a change of page size or data domain an old file cannot slip in through SKIP. The same holds for `CDX_KEY` and `CATALOG_KEY`: the caller must build them as stable keys that are **safe in a file name and tied to the target and the query definition**. A nice short name for the topic is not enough.
 
 - **The `$` in `$limit`, `$offset` and `$order` is part of the parameter name.** In double quotes the shell expands it to nothing (`?$limit=50000` → `?=50000`, measured here), so use single quotes or `\$`.
-- **Paging without a stable `$order` both misses and repeats rows.** Fetching a single page with no assertion to end the loop is the easiest way to undercount systematically: with 120,000 rows and 50,000 per page, you silently lose 58%. On a real dataset, the code above fetched all 2,368 rows, and deduplicating by row identifier still gave 2,368, with no repeats.
+- **Paging without a stable `$order` both misses and repeats rows.** Fetching one page without asserting that it was the last is the easiest way to undercount systematically: with 120,000 rows and 50,000 per page, you silently lose 58%. On a real dataset, the code above fetched all 2,368 rows, and deduplicating by row identifier still gave 2,368, with no repeats.
 - **Deduplicate by row identifier, not by row content.** In the same run, deduplicating by whole-row content dropped 9 rows that were **genuinely repeated records** (two notices in one batch with every field the same). Deduplicating by content silently changes the denominator. The row identifier (such as `:id` on this platform) is usually returned only if you select it explicitly.
 - Paging semantics and page limits: **official** ([Socrata LIMIT](https://dev.socrata.com/docs/queries/limit.html) / [OFFSET](https://dev.socrata.com/docs/queries/offset.html), checked 2026-08). The existence of the Discovery API is also official ([developer portal](https://dev.socrata.com/)); the **exact parameters** above are **measured**.
 - The gain is real: one search can find several datasets of the same kind and replaces dozens of guesses.
