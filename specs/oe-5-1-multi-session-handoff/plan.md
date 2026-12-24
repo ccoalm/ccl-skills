@@ -1,6 +1,6 @@
 # OE-5.1: handing a task from one session to another
 
-Two independent sessions should be able to read the same task record and agree on who has to verify and who may take which next step. This change covers only an explicit transfer of one work item. Work continued by one person, ordinary reports, new assignments and the controlled automatic runner keep their existing rules. The check for live agents before an assignment, the permission limits, long tasks that continue in place and personal closing labels must all stay. It adds no scheduler, lock, permission or general closing field.
+Two independent sessions should be able to read the same task record and agree on who has to verify and who may take which next step. This change covers only an explicit transfer of one work item. Work continued by one person, ordinary reports, new assignments and the controlled automatic runner keep their existing rules. The check for live agents before an assignment, the permission limits, long tasks that continue in place and personal closing labels must all stay. The change adds no scheduler, lock, permission or general closing field.
 
 It covers item OE-5.1 of the [evolution plan](../oss-evolution-plan/plan.md), sections 2, 7 and 9, and starts from b1170342 on the main branch. No other branch, open PR or record covered the same item. The outside statistics and withdrawn prompts named in [the notes behind that plan](../oss-evolution-plan/evidence/external-sources.md) were not used. The outcome is in the [validation record](evidence/validation.md).
 
