@@ -115,4 +115,4 @@ The channel record does not decide whether anything is closed. Closing and downg
 **Presentation:**
 
 - **Keep reflection on your own process out of the deliverable.** Put corrections straight into the text and method lessons into the skill. Never append a log of rounds at the end; see `references/evidence-controls-and-program-mode.md` §5.
-- **A disclaimer cannot rescue a wrong form of presentation.** When the form claims more than the evidence supports, change the structure. The test, which is to delete the disclaimer and see what is still claimed, is in `references/evidence-controls-and-program-mode.md` §5.
+- **A disclaimer cannot rescue a wrong form of presentation.** When the form claims more than the evidence supports, you must change the structure. The test, which is to delete the disclaimer and see what is still claimed, is in `references/evidence-controls-and-program-mode.md` §5.

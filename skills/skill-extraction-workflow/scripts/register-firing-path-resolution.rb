@@ -88,6 +88,12 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:skills/multi-perspective-research/references/public-data-acquisition.md#证实不了就进待核验清单，不得因为「复检过了」而升格为结论" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/multi-perspective-research/SKILL.md#形式超出证据时必须改结构，免责声明删除判据见" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
+  "file:skills/multi-perspective-research/SKILL.md#宿主另外装了深度调研类技能时，必须仍走本流程" =>
+    "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
   "file:skills/worktree-isolation/SKILL.md#已推送 / 挂着 MR / 别人可能在上面工作的分支" =>
     "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
   "file:skills/worktree-isolation/SKILL.md#右侧（远端独有）非" =>
@@ -611,6 +617,12 @@ end
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:skills/multi-perspective-research/references/public-data-acquisition.md#证实不了就进待核验清单，不得因为「复检过了」而升格为结论" =>
+    "1719c7ed294e666a7a48c10aa7f0a61895c9116d879d5aa376fd68c341ffc807",
+  "file:skills/multi-perspective-research/SKILL.md#形式超出证据时必须改结构，免责声明删除判据见" =>
+    "9b3d777a06375b8fdba9e61f36ef4d688ac7463fab3baf184954883e5432ab12",
+  "file:skills/multi-perspective-research/SKILL.md#宿主另外装了深度调研类技能时，必须仍走本流程" =>
+    "21355a2200822cc42b67b52b78a391d122af98ce07e5863d7244c9bb07bc2632",
   "file:skills/worktree-isolation/SKILL.md#已推送 / 挂着 MR / 别人可能在上面工作的分支" => [
     "c11c6a25f5eeab465dc7b5ed5db6bc20b3008fbad05eeef633dcd691f94f8386",
     "5acc3d93b6d9089ea74502fbc6476e579a0a50b89a042349469d8c39791c82b4",
