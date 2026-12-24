@@ -75,7 +75,8 @@ Usual causes:
 - The run stopped early, or the test command selects only some of the tests. In Dart and Flutter, a
   test that `--name`, `--exclude-tags` or `testOn` leaves out still has a link.
 - No suite in `test_suites` reads the result file.
-- Someone ran tests by hand after the last `make test`, and then only created the report.
+- After the last `make test`, someone ran tests by hand, and then only created the report. With
+  Vitest 2 to 4, an editor that lists the tests adds links in the same way.
 - Jest runs without `JEST_JUNIT_CLASSNAME="{filepath}"`, or pytest runs with `--junit-prefix`.
 - `tcTest` is inside a plain `describe` or `group`. Use `tcDescribe` or `tcGroup`.
 - The helper and `gen_report.py` are not from the same version. Copy both again.

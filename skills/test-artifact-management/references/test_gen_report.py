@@ -3625,12 +3625,17 @@ def test_go_test_says_that_it_is_not_linked_if_its_package_is_not_known(tmp_path
     assert project.links() == {}
 
 
-@pytest.mark.parametrize("worker, links", [("gw0", [A, B]), ("gw1", [B])])
-def test_only_the_first_worker_of_pytest_xdist_links_the_markers(worker, links, tmp_path):
+@pytest.mark.parametrize("workers, worker, links", [
+    ([], "gw0", [A, B]), ([], "gw1", [B]),
+    (["popen//id=linux", "popen"], "linux", [A, B]), (["popen//id=linux", "popen"], "gw0", [B]),
+    (["popen", "id=linux//popen"], "gw0", [A, B]), (["popen", "id=linux//popen"], "linux", [B]),
+])
+def test_only_the_first_worker_of_pytest_xdist_links_the_markers(workers, worker, links, tmp_path):
     """Every worker collects all tests, but runs only some of them."""
     project = _PythonProject(tmp_path)
     (project.unit / "api/conftest.py").write_text(
-        f"def pytest_configure(config): config.workerinput = {{'workerid': '{worker}'}}\n")
+        "def pytest_configure(config):\n"
+        f"    config.option.tx = {workers}\n    config.workerinput = {{'workerid': '{worker}'}}\n")
     (project.unit / "api/test_login.py").write_text(
         f"import pytest\nfrom tc import tc\n@pytest.mark.tc('{A}')\ndef test_login(): tc('{A}', '{B}')\n")
     done = project.sh("make test")
@@ -3644,6 +3649,15 @@ def test_python_test_that_one_program_runs_twice_has_a_link_for_each_run(tmp_pat
     done = project.sh(f'python -c "from pytest import main; {run}; {run}"')
     assert done.returncode == 0, done.stdout + done.stderr
     assert project.links() == {_LINKS: [A, A]}
+
+
+def test_python_run_that_only_lists_the_tests_writes_no_links(tmp_path):
+    project = _PythonProject(tmp_path)
+    (project.unit / "api/test_login.py").write_text(
+        f"import pytest\n@pytest.mark.tc('{A}')\ndef test_login(): pass\n")
+    done = project.sh("python -m pytest -p tc --collect-only api")
+    assert done.returncode == 0 and "test_login" in done.stdout, done.stdout + done.stderr
+    assert project.links() == {}
 
 
 def test_python_call_says_that_it_is_not_linked_if_no_test_is_running(tmp_path):

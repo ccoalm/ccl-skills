@@ -78,7 +78,7 @@ The blocking check of the test matrix does not report lost links. It leaves out 
 
 | Helper | Change |
 | --- | --- |
-| Python | Records markers when the selection of tests is final, so tests that `-m` leaves out have no link. With pytest-xdist, only the first worker records them, so each test has one link. A call in the body keeps the whole name |
+| Python | Records markers when the selection of tests is final, so tests that `-m` leaves out have no link. With pytest-xdist, only the first worker records them, so each test has one link. If pytest only lists the tests, as editors do, nothing is recorded. A call in the body keeps the whole name |
 | Go | Takes the package from its folder and `go.mod`, not from the call stack. That is right for suites, for `auth_test`, and for project functions that call `Mark`. `MarkAt` is no longer needed and goes away |
 | TypeScript | Asks Vitest or Jest for the test file instead of reading a stack trace, and says so if neither of them runs the test. `.each` fills in the title itself and registers one test for each row. A call in the body records the file too, and says so if it cannot tell which test is running |
 | Dart | `tcGroup` records the name of the group. It now takes `testOn`, `timeout`, `tags` and `onPlatform` too, as `group` does. The path of the test file is decoded |
@@ -126,7 +126,8 @@ There is no helper for tools like Cypress and Espresso; a project can write the 
 
 The blocking check of the test matrix keeps the links of the last run, because it leaves out some suites.
 If someone then only creates the report, two tests with the same file and name can look as if each had a
-link. The same happens after tests that were run by hand. The last complete run has reported such a pair.
+link. The same happens after tests that were run by hand, or that an editor listed with Vitest 2 to 4:
+there the helper cannot tell that no test will run. The last complete run has reported such a pair.
 
 Three more cases are not reported:
 

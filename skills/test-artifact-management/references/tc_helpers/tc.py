@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import warnings
 from pathlib import Path
@@ -149,13 +150,24 @@ def pytest_configure(config):
     )
 
 
+def _is_first_worker(config) -> bool:
+    """With pytest-xdist, every worker collects all tests. Only the first one writes their links.
+    Its name is gw0, or the one that the command gives it, as in `--tx popen//id=linux`."""
+    if not hasattr(config, "workerinput"):
+        return True  # pytest runs without workers
+    first = (config.getoption("tx", None) or [""])[0]
+    name = re.search(r"(?:^|[/*])id=([^/]+)", first)
+    return config.workerinput["workerid"] == (name[1] if name else "gw0")
+
+
 def pytest_collection_finish(session):
     """Record TC IDs from @pytest.mark.tc markers at the end of the collection.
     This catches @skip / @skipif / setup-failure cases (the test body never
     runs in those, so the in-body tc() call wouldn't be reached). Tests that
     -k or -m leaves out are gone by now, so they get no link."""
-    # With pytest-xdist, every worker collects all tests. Only the first one writes their links.
-    first_worker = getattr(session.config, "workerinput", {}).get("workerid", "gw0") == "gw0"
+    if session.config.option.collectonly:
+        return  # Editors list the tests in this way. No test runs, so there will be no results.
+    first_worker = _is_first_worker(session.config)
     for item in session.items:
         ids = [arg for marker in item.iter_markers(name="tc") for arg in marker.args
                if isinstance(arg, str) and arg]
