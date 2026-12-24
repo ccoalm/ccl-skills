@@ -32,10 +32,10 @@ For `agent.launch.before` the worker returns nothing, which leaves the launch un
 - the platform is macOS or Linux, which are the platforms the hooks support;
 - the command starts with the bare word `claude`;
 - the next word is not a subcommand such as `mcp`: it is absent, an option or a quoted prompt;
-- `workspace.list` shows the workspace on this machine (`hostId` is exactly `local` or null);
+- `workspace.list` shows the workspace on this machine (`hostId` is exactly `local` or null). A launch names a worktree as `<project ID>::<path>`, while Orca 1.4.322 lists it under another ID, so the worker compares project and path too. If the same project and path are listed on two machines, the launch stays unchanged;
 - Claude Code has no `ccl-skills` plugin recorded for this workspace, enabled or not. An installed copy keeps its own update channel, and a disabled one was turned off on purpose. The record is `plugins/installed_plugins.json` in `CLAUDE_CONFIG_DIR`, else in `~/.claude`. A missing file means nothing is installed. An entry with a `projectPath` counts only for workspaces inside that path.
 
-It then inserts `--plugin-dir='<plugin folder>'` after `claude`. The equals sign keeps a prompt that follows from being read as another folder: Claude Code 2.1.20 accepts several folders after a space. Any other error, an unreadable record included, is logged and leaves the launch unchanged. The worker reads one file and calls one host method. It makes no network request and writes nothing.
+It then inserts `--plugin-dir='<plugin folder>'` after `claude`. The equals sign keeps a prompt that follows from being read as another folder: Claude Code 2.1.20 accepts several folders after a space. Any other error, such as an unreadable record or a workspace that Orca does not list, is logged and leaves the launch unchanged. The worker reads one file and calls one host method. It makes no network request and writes nothing.
 
 Access asked for: the full-access profile that any worker needs, one hook, and `workspace:read`.
 

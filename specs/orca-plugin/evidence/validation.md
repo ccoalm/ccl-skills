@@ -15,8 +15,21 @@ The prototype was a gated worker (not committed) that acted only in one test wor
 - `node --test test/orca-plugin.test.mjs` before the build script existed: failed with `ERR_MODULE_NOT_FOUND` (external). After it: 8 of 8 passed.
 - Mutation check in a separate clone: 26 single changes to `worker.mjs`, `orca-plugin.mjs` and `finish-release.mjs`. The first pass left 3 undetected. One showed that a check on the agent name was redundant, so it was removed; two led to stricter assertions. In the second pass all remaining 25 were detected.
 - `orca plugin inspect` on the built tree first failed with exit code 2: `capabilities[0]: must be an object`. After the fix: exit code 0, 616 files, 10,603,818 bytes.
-- `orca plugin install` of the built tree on macOS with Orca 1.4.322: exit code 3, waiting for approval. Nothing was installed.
-- Not done yet: the installed plugin in a real terminal launch (O5).
+
+## Installed plugin, 2026-12-24
+
+The built tree was installed with `orca plugin install` on macOS with Orca 1.4.322 and Claude Code 2.1.322. That machine also has CCL Skills installed in Claude Code, so a second copy was tested in which the worker looks for another plugin name and does not find that install. Each copy got one terminal launch per round.
+
+| Round | Build as released | Copy that ignores the existing install |
+| --- | --- | --- |
+| 1 | Launch unchanged | Launch unchanged, nothing logged: a fault |
+| 2, after the fix | Launch unchanged, nothing logged, as intended | `claude --plugin-dir=<Orca's installed plugin folder> --dangerously-skip-permissions ...` |
+
+- The fault: the worker compared the launch's `workspaceId` with the `id` in `workspace.list`. Orca gives a worktree different values there, so the plugin would never have acted. The unit tests used one made-up ID for both. With IDs in Orca's format, 4 of 8 tests failed before the fix and all 8 passed after it.
+- In round 2 the transcript of the copy named Orca's plugin folder and not the installed one. It had no hook error and no `permission denied`. The installed folder kept the execute bit on 38 shell scripts.
+- Orca adds its own `--plugin-dir` for its agent view to the same command. Both were passed.
+- Not covered: a model reply, because the Claude login on that machine had expired, and a machine without CCL Skills.
+- Afterwards the plugin was uninstalled, and the test terminals and files were removed.
 
 ## Directory rules
 
@@ -36,3 +49,9 @@ Gemini reviewed the committed candidate and reported one P1, four P2 and three P
 | P3 Limits are measured before the manifest is rewritten, and on files only | Rejected. The plugin has 616 of 2,000 files and 10.6 of 50 MiB, and the directory runs Orca's own check |
 | P3 The test misses `*.test.sh` files | Fixed |
 | P3 An error code in this record needs a marker | Fixed |
+
+## Challenge, 2026-12-24
+
+The first run ended without a result: `total_timeout`. In the second, Gemini challenged commit `b298c8b8` and reported one P1 finding: with a space after `--plugin-dir`, Claude Code can read a prompt that follows as another folder and lose it.
+
+Confirmed and fixed. Claude Code 2.1.20 declares `--plugin-dir <paths...>`, and with the space it answered `Input must be provided either through stdin or as a prompt argument`. With `--plugin-dir=<folder>` it kept the prompt. Claude Code 2.1.354 accepts both forms.
