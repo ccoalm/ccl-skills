@@ -11,10 +11,10 @@ This page expands the "judging your own draft" half of the external-baseline rul
 
 - Sample by a **sampling frame and inclusion rules declared in advance**, and freeze them **before you measure the draft under review**. In the reverse order you see your own numbers first and then pick the reference that flatters you.
 - Record the **sample size, how things were counted, and the limitations**.
-- **Never pick samples that favor you to fill the quota.** "Several documents" is not a sufficient bar in itself.
+- **Never pick samples that favor you to fill the quota.** Having "several documents" is not enough in itself.
 - **Count Chinese and English samples separately**: merging two sets whose genres are not comparable means nothing.
 - **Place** the draft under review in the distribution.
-- If you find no reliable public samples, the genre is not comparable, or you decide not to measure because of cost or rate limits, honestly record "not benchmarked + reason" **before** you use the word or make the judgment. The cost of collecting is not an exemption; it only lowers the grade of the conclusion.
+- If you have not measured, for whatever reason (no reliable public samples, a genre that is not comparable, cost, rate limits), honestly record "not benchmarked + reason" **before** you use the word or make the judgment. Neither cost nor a rate limit is an exemption; it only lowers the grade of the conclusion.
 - **Trace every popular typography threshold to its first-hand source before you use it; if you cannot, do not use it** (numbers like "at most N bold phrases per screen" mostly circulate as second-hand retellings).
 
 ## What a position in the distribution allows you to say
@@ -22,7 +22,7 @@ This page expands the "judging your own draft" half of the external-baseline rul
 - It allows a **description** ("above / below the distribution of the chosen samples"), **not a verdict**. Your own taste is not a distribution.
 - "Suitable" also needs a judgment on **the reader's task and usability**. "Better than others of its kind" **can never be derived from coarse density metrics**.
 - Without a baseline, all you may report for that property is "not benchmarked".
-- Least of all does an average density show that the draft is well written. Overall quality is still judged on separate axes: the purpose of the document, the reader's task, checked facts and this rubric. **A distribution of presentation does not vouch for correct content.**
+- An average density says even less about whether the draft is well written. Overall quality is still judged on separate axes: the purpose of the document, the reader's task, checked facts and this rubric. **A distribution of presentation does not vouch for correct content.**
 
 ## Words for discoverability: what the corpus is, and how to read it
 

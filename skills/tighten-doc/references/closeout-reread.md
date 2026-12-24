@@ -10,7 +10,7 @@ This page expands the "After multi-round edits…" rule in `SKILL.md`. The trigg
 
 ## Evidence this pass must produce
 
-Read the affected delivery surface back against the rubric: repetition (including **the same content with a new face** that you introduced yourself earlier in this round), dense blocks, term drift, register drift, and whether each cell fits its column.
+Read the affected delivery surface back against the rubric: repetition (including **the same content in different words** that you introduced yourself earlier in this round), dense blocks, term drift, register drift, and whether each cell fits its column.
 
 Afterwards, record five things:
 
@@ -22,7 +22,7 @@ Afterwards, record five things:
 
 ## Three things that do not replace it
 
-Following the rubric line by line while you write, running only a grep at the end (a scan for half-width characters or leftover words), and a review of the substance: **neither alone nor together** are these evidence for this pass.
+Following the rubric line by line while you write, running only a grep at the end (a scan for half-width characters or leftover words), and a review of the substance: none of these, **alone or combined**, counts as evidence for this pass.
 
 The mistake that keeps coming back is to take them as equivalent evidence and then publish the repetition you introduced yourself, which is exactly what one read of the whole would have shown.
 
@@ -41,7 +41,7 @@ This also covers rewrites that point elsewhere: when you write "follow X" instea
 
 ## Closeout checklist and full sweep before delivery
 
-**The closeout checklist lists what blocks delivery; it is not a certificate.** Before you report "optimized" you must still finish Workflow 1–4, preserve every KEEP item and decided point, and do the whole closeout sweep below. The checklist only turns the most frequent blockers into a last gate that can be decided. Mark each item ✓ or N-A; if any item fails, do not report "optimized". Each item points to its canonical rule below or in the five questions and does not repeat all of it. Before you publish, sync or commit, stop generating, read each changed block line by line as if someone had just pasted it in, and only then judge:
+**The closeout checklist lists what blocks delivery; it is not a certificate.** Before you report "optimized" you must still finish Workflow 1–4, preserve every KEEP item and decided point, and do the whole closeout sweep below. The checklist only turns the most frequent blockers into a final pass/fail gate. Mark each item ✓ or N-A; if any item fails, do not report "optimized". Each item points to its canonical rule below or in the five questions and does not repeat all of it. Before you publish, sync or commit, stop generating, read each changed block line by line as if someone had just pasted it in, and only then judge:
 
 1. **A callout, or the text inside a figure, makes one point.** Split a dense block with several points, or move it down into the text or a table. Check the form of figures against `figure-and-table-craft.md`.
 2. **You have gone through the five questions in `SKILL.md` once**, and as the target reader, reading only the finished text, you find nothing you would stop to ask about or misunderstand (for a request to fix only typos, check only the places you changed and leave the rest). Internal names and management or business jargon the reader does not know are now plain words. Protocol, API, field and contract names stay, and so do compact `/` and `+` enumerations the user approved; explain a name that stays at first use if the reader does not know it.
@@ -57,7 +57,7 @@ This also covers rewrites that point elsewhere: when you write "follow X" instea
 
    If several generations exist, also mark the entry point of the current version and how the old ones were retired. If there is an export from an interactive source, also mark that it was exported fully expanded and counted against the source. **While any surface is blocked or pending security disposition, do not report "optimized" or "synced".** The definitions, the ways each state gets bypassed, and the handover rules are in `delivery-face-closeout.md`.
 
-This checklist is the minimum that can be decided. It does not replace the full closeout sweep below (scanning again for an earlier class of defect after a later edit, turning long prose into bullets or numbered lists, and so on). If the user can still paste one line and point out a defect of the same class, the checklist was not really run: the check failed to fire, and "fix one more place reactively" is not the answer.
+This checklist is a pass/fail minimum. It does not replace the full closeout sweep below (scanning again for an earlier class of defect after a later edit, turning long prose into bullets or numbered lists, and so on). If the user can still paste one line and point out a defect of the same class, the checklist was not really run: the check failed to fire, and "fix one more place reactively" is not the answer.
 
 - **Review-completeness gate — a reactive single-point pass is not "optimized", and "dirty scan 0" from it is a false claim.** When a converged reference card already exists in the family, optimizing a sibling means a **systematic full-card audit against that reference skeleton + the entire rubric in one pass**: scan every section for the same defect classes the reference already shed (RACI/owner enumerations, owner-level detail on threshold mechanics, jargon and foreign-language tokens, repetition across sections, run-on `+`/`、` mega-lines, text about itself, why-walls) and fix them all at once before reporting done. Do not declare "optimized" or "dirty scan 0" while the user can still point at same-class defects you didn't sweep — the recurring complaint "你不认真看么" (did you not read it properly?) is the compliant-but-weak defect. Proactively de-jargon for the product/biz/exec reader; do not wait to be asked "这是什么/看不懂" (what is this / I do not understand) line by line.
 - **A jargon term/label rename is a family-wide sweep, not per-card.** When plain-ifying a term or label that recurs across sibling cards (a gate name, a status word, an acronym), rename it across the whole card family in one pass and residual-scan the old term = 0 across all family cards; renaming only the card in hand causes intra-family term drift.
