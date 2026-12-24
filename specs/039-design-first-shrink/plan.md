@@ -115,7 +115,7 @@ One rule of that harness applies to every probe here: only a probe that can fail
 
 The first diagnosis was "nothing stops bloat". That was wrong:
 
-- `scripts/check-size-budget.sh` already limits their growth. It refuses a new entry page above the severe limit (50000 bytes) and an existing one that crosses it. An entry page already above the limit, and the always-loaded layer, may only stay level or shrink.
+- `skills/skill-extraction-workflow/scripts/check-size-budget.sh` already limits the growth of entry pages (`SKILL.md`) and of the always-loaded layer. It refuses a new entry page above the severe limit (50000 bytes) and an existing one that crosses it. An entry page already above the limit, and the always-loaded layer, may only stay level or shrink.
 - It works. Appending about 3 KB to an entry page that was already over the severe limit turned `entrypoint_size_block` and `entrypoint_word_budget_block` red, naming the file and the bytes (122101 → 125103). Restoring the file turned both green again, and the control stayed green.
 - What it stops moves elsewhere. The implementation record of 038 describes a new rule that the word budget kept out of `SKILL.md` and that went into `references/` instead. For that round the record calls it a good objection by the gate (this rests on the record's text and was not checked again). Across the whole program, `references/` had no gate at the time, so the total kept growing while the entry page looked clean.
 
@@ -146,7 +146,7 @@ Three earlier ways to choose the seed were dropped before any slot was judged, e
 
 - Two rows that resolve to the same rule keep two separate terminal states. They may share one action.
 - A row that resolves to no single rule is `unresolvable`, which makes the delivery `incomplete`.
-- There is no replacement draw and no redraw. If the judgment rules turn out to be defective, this round is recorded as `incomplete` with the defect, and corrected rules belong to a new, separately preregistered experiment. Patching them in place and redrawing under the same name are both forbidden. Whether to stop there is the user's decision.
+- There is no replacement draw and no redraw. If the judgment rules turn out to be defective, this round is recorded as `incomplete` with the defect, and corrected rules belong to a new, separately preregistered experiment and may not be used to complete this round. Patching them in place and redrawing under the same name are both forbidden. Whether to stop there is the user's decision.
 
 ## Terminal states
 
@@ -156,7 +156,7 @@ Frozen. Test the states in this order. **The first one that holds is the termina
 | --- | --- | --- |
 | 1 | `superseded` | Another existing rule or mechanical gate covers every obligation of this one: the zero-loss table can be filled in without an `intentionally-dropped` row |
 | 2 | `narrowed` | There is at least one concrete case in which the current wording fires and should not, written as a statement that can be decided |
-| 3 | `keep` | Both: (a) the firing point lies **outside the rule's own text**, at a decision point that uses the rule (a closeout row, a validator, a gate script, a trigger surface); (b) there is a **causal artifact** in one of the three forms below, which a third party can check without trusting the author's account |
+| 3 | `keep` | Both: (a) the firing point lies **outside the rule's own text**, at a decision point that uses the rule (a closeout row, a validator, a gate script, a trigger surface), and a rule citing itself does not count; (b) there is a **causal artifact** in one of the three forms below, which a third party can check without trusting the author's account |
 | 4 | `dormant` | The search protocol was carried out and its record kept, and **no** evidence was found that the rule fired after it landed |
 | none | `insufficient evidence` (**not terminal**) | The search could not be carried out or was inconclusive. Gather more evidence under the same protocol and apply the same rules again. A slot still here at the end makes the delivery `incomplete`, which is a mechanical status and no judgment |
 
@@ -200,7 +200,7 @@ Anything that rests on the author's own account is excluded: an `observed-failur
 
 1. The manifest (prompts, decoding parameters, runs per arm, decision function) is written down with a hash **before the first run**.
 2. There is **one** decision function, fixed in advance. "Any of the following counts as a difference" is not allowed.
-3. The false-positive bound is a **meaningful number**, controlled over the whole family of comparisons. A bound of 1.0 is no bound.
+3. The false-positive bound is a **meaningful number**, controlled over the whole family of comparisons. A bound of 1.0, or any other that rules nothing out, is no bound.
 4. A placebo arm changes a similar amount of unrelated text **at the same injection point**. Show separately that such a change can affect the output at all; a placebo that never could is no control. If the placebo arm then also shows a difference, the result is `insufficient evidence`.
 
 ### Zero-loss table
@@ -235,7 +235,7 @@ Record the time spent on each slot, as a reading of whether judging by hand woul
 
 ### Review by someone else
 
-The author may not both judge and certify, so an independent model family (`code-review` provides the Kimi, OpenCode and Codex reviewers) checks each slot. The reviewer gets the anchor; the frame's object id, the definition span and how it was derived; the required and extra search strings; the proposed state and action; the causal artifact or zero-loss table; the diff; the logs of all three searches; and the raw start and end times with the reason for every interruption that was subtracted. The span and extra strings must be agreed **before** the search. Only the counts for each state are held back, so that they do not steer the verdict. The reviewer signs each slot with "agree" or "disagree" and a reason. Where the two differ, the reviewer's verdict stands; the author may add material and resubmit. A slot with missing material counts as not done.
+The author may not both judge and certify, so an independent model family (`code-review` provides the Kimi, OpenCode and Codex reviewers) checks each slot. The reviewer gets the anchor; the frame's object id, the definition span and how it was derived; the required and extra search strings; the proposed state and action; the causal artifact or zero-loss table; the diff; the logs of all three searches; and the raw start and end times with the reason for every interruption that was subtracted. The span and extra strings must be agreed **before** the search. Only the counts for each state are held back, so that they do not steer the verdict. The reviewer signs each slot with "agree" or "disagree" and a reason. Where the two differ, the reviewer's verdict stands; the author may only add material and resubmit. A slot with missing material counts as not done.
 
 The round is complete when every slot has a verdict and the bound actions have been carried out.
 

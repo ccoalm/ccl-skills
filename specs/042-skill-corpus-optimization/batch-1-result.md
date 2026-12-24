@@ -71,7 +71,7 @@ In the first three repeats, P2 and P3 came out as `NOT_REPLICATED`. The author t
 
 Earlier versions of the probes failed through mistakes of the author: a question the model always got right (P1, 9/10 with the old text); an incident review treated as weak evidence, to which the model rightly objected; an input that really was an unverified rumor, which the old text already rejected (2/2); and keywords both arms contained (P4). The script now guards against these cases:
 
-- If the old arm already passes almost every run, it reports `INVALID_PROBE`. In the first twenty minutes this stopped one false positive (9/10 → 10/10) and one invalid design.
+- If the old arm already passes at least 90% of its runs and the new arm does no better, it reports `INVALID_PROBE`. The first version did so for any old arm above 1/3, whatever the new arm scored. In its first twenty minutes it stopped one false positive (9/10 → 10/10) and one invalid design. Since the change described above, the script reports 9/10 → 10/10 as a difference (`ARMS_DIFFER`).
 - A result without a difference needs n ≥ 10.
 - Runs must agree across repeats.
 - An answer that contains the right words and also words of refusal does not count as a hit.

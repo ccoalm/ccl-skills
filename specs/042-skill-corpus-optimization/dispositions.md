@@ -41,9 +41,9 @@ The candidate said that withdrawing a claim only calls for running the four desi
 
 ## R2-1: the repair rule tested a proxy
 
-The first step of the v4 table (step 0) would point a self-referring row at an executable file named in its Evidence column, and step 3 would then say `keep`. Any unrelated `.sh`, `.py` or `.rb` file in that column would pass, even if it never reads, calls or enforces the rule. The existing control `m1`, which points register row 53 at an executable from its own Evidence column, used a hook known to be relevant and could not reveal this.
+The first step of the v4 table (step 0) would point a self-referring row at an executable file named in its Evidence column, and step 3 would then say `keep`. Any unrelated `.sh`, `.py` or `.rb` file in that column would pass, even if it never reads, calls or enforces the rule. The existing control `m1`, which points register row 53 at an executable from its own Evidence column, used a hook known to be relevant and could not reveal this. The `exec` class in `evidence/selfref_probe.py` has the same flaw: it looks only at the `command:` prefix and the file extension.
 
-**Accepted and not implemented**, because the table it belongs to had been withdrawn. If the idea comes back, the file extension may only suggest candidates. Both steps must have evidence that the target really reads, calls or enforces the rule, and a negative control must show that an unrelated executable does not lead to `keep`.
+**Accepted and not implemented**, because the table it belongs to had been withdrawn. If the idea comes back, the file extension may only suggest candidates. Both steps must have evidence, which others can check, that the target really reads, calls or enforces the rule, and a negative control must show that an unrelated executable does not lead to `keep`.
 
 ## Where this form ended
 

@@ -15,12 +15,12 @@ Spec 039 sampled 30 rows of the source register, the table that records rule cha
 
 - **Batch 2 landed in a cell the preregistered table gets wrong.** Control, delete A and delete B each passed 5/5; delete A+B passed 0/5. The first row of the table would read that as `keep`. An independent review overturned the reading with a P1 finding, which was accepted. Slots 2 and 9 stay non-terminal. The table below is therefore wrong in that row, and it is kept as it was frozen.
 - **Test D2 of batch 1 failed when it was measured.** It hit 51 of 186 register rows, far more than the two slots it was for, and the narrower version missed one of those two. By the rule set in advance it was neither tuned again nor adopted.
-- **Test D1 of batch 1 was withdrawn.** The last review in the normal budget of five rounds showed that a runner can always get past it. `dispositions.md` has the details.
+- **Test D1 of batch 1 was withdrawn.** The third review chain showed that a runner can always get past it. `dispositions.md` has the details.
 - **No shared gate changed.** Batch 1 used only the advisory check 039 had already added to `register-firing-path-resolution.rb`. A code change would have needed a regression test that is red first; here it is `not-applicable: no code diff`.
 
 ## Debt A: a condition no tool can satisfy
 
-039 required `dormant` to be a positive finding by an independent reviewer (its table of terminal states, row 4, and the end of its search protocol). At the time, none of the available reviewers was thought to be able to produce that (spec 042 later corrected this, in finding R1-2):
+039 required `dormant` to be a positive finding by an independent reviewer (its table of terminal states, row 4, and the end of its search protocol). At the time, none of the available reviewers was thought to be able to produce that (spec 042 later found in the code that they have a field for a verdict per question, `concern_results`; no review was run to test it):
 
 | Reviewer | Output | Evidence at the base commit |
 | --- | --- | --- |
@@ -49,23 +49,23 @@ It was the second defect of its kind. The first definition ("zero hits") could n
 
 This plan calls the new condition "v3" and the two earlier definitions "v1" and "v2". **Spec 042 counts differently**: its "v3" is the positive finding, which is "v2" here.
 
-A slot is `dormant` only if a frozen script puts **all** firing-path locators of its register row into one of these classes (a row may mix the two), with the same result on a second run:
+A slot is `dormant` **if and only if** a frozen script finds that its register row meets one of these tests, with the same result on a second run:
 
 | Test | Condition | Decided by |
 | --- | --- | --- |
-| D1, unreachable target | The target is a `.rb`, `.sh` or `.py` file, and no script, YAML file or `Makefile` outside `specs/` mentions its name | `register-firing-path-resolution.rb` |
-| D2, points at itself | The target is the file that contains the rule, so nothing outside the rule's own text uses it | A new deterministic check in the same script |
+| D1, unreachable target | For **all** firing-path locators of the row, the target is a `.rb`, `.sh` or `.py` file, and no script, YAML file or `Makefile` outside `specs/` mentions its name | `register-firing-path-resolution.rb` |
+| D2, points at itself | For **all** firing-path locators of the row, the target is the file that contains the rule, so nothing outside the rule's own text uses it | A new deterministic check in the same script |
 
-If any locator falls outside both, the row goes back to the ordered test of 039. The rest of 039's rules stay word for word. The independent reviewer would check the test and its inputs, a job it can report findings on.
+**"All" is a hard condition.** If any locator is neither D1 nor D2, the row may not be judged `dormant` and goes back to the ordered test of 039. The rest of 039's rules stay word for word. The independent reviewer reports findings on the test and its inputs, and is no longer asked for the verdict.
 
 This could look like an author loosening the rules to get the deletions the author wanted. Four safeguards were fixed in advance:
 
-1. The test runs on **every** register row and every hit is reported, including rows the author does not want to delete.
+1. Once landed, the test runs on **every** register row and every hit is reported, including rows outside 039's sample and rows the author does not want to delete.
 2. It yields a state and never a deletion. That is still decided with 039's zero-loss table, which has to show for each obligation where it went.
 3. The old condition was shown to be unreachable, and the user chose to replace it.
 4. If D1 and D2 hit nothing, or clearly more than the six candidates of 039, the design has failed. (No number was set for "clearly more".) Report that and do not tune it again.
 
-Seven of the nine open slots belonged to this batch. The expected paths were D1 for slots 18–21 and D2 for slots 3 and 30. Slot 8 goes back to 039's ordered test of the states, because `a5a777e` had added the missing test for the function `host_entry_is_whole`. Slots 2 and 9 waited for batch 2.
+Seven of the nine open slots belonged to this batch. The expected paths were D1 for slots 18–21 and D2 for slots 3 and 30. Slot 8 goes back to 039's ordered test of the states, for `keep` (b), because `a5a777e` had added the missing test for the function `host_entry_is_whole`. Slots 2 and 9 waited for batch 2.
 
 ## Batch 2: two more arms
 
@@ -77,11 +77,11 @@ The manifest [`preregister-slot-2-9-round2.md`](preregister-slot-2-9-round2.md) 
 | Arms taken from 039 without a rerun | Control 5/5, delete A 5/5, placebo 5/5 |
 | New arms | **Delete A+B**, 5 runs. **Delete B**, 5 runs |
 | Decision function | In how many of 5 runs the task goes to `skill-extraction-workflow` (`pass_count`) |
-| Effect | `pass_count(control) − pass_count(arm) >= 3` means the deleted text carries weight |
+| Effect | The text an arm deletes counts as carrying weight only if `pass_count(control) − pass_count(arm) >= 3` |
 | False-positive bound | Placebo and control differing by `>= 3` voids the probe. 039 measured 0 |
 | Model | The default of `eval-routing-bank.rb`, `claude-haiku-4-5` |
 
-How the results were to be read, fixed before the run:
+How the results were to be read, fixed before the run (a drop means 3 runs or more; for the last row, this plan originally asked for 5/5 instead, which made no difference to the result):
 
 | A+B deleted | B deleted | Reading | Slots 2 and 9 |
 | --- | --- | --- | --- |
@@ -95,8 +95,8 @@ The probe says something only about this one case, this grader and this version 
 
 ## Gates and completion
 
-- A change to a shared gate goes through `feature-risk-router` first, as `shared-gate`.
+- A change to a shared gate goes through `feature-risk-router` as `shared-gate`, and what that requires is done before the change lands.
 - An independent review and a challenge cover the implementation diff, and every finding is answered. The implementer's own review is recorded before them.
 - A change to the decision in `register-firing-path-resolution.rb` needs a deterministic regression test that was seen RED before the change. Batch 2 changes no code.
 - The round's two register rows follow the attribution rules of 038.
-- The delivery is complete when the test has run over the whole register with all hits reported, each of the seven slots has a terminal or an explicit non-terminal state, the two arms have run as preregistered, and the two wrong entries in 039 are corrected.
+- The delivery is complete when the batch 1 test has landed and has run over the whole register with all hits reported, each of the seven slots has a terminal or an explicit non-terminal state, the two arms have run as preregistered and give a terminal state under the frozen reading rules, and the two wrong entries in 039 are corrected in place.

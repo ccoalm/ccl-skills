@@ -34,9 +34,9 @@ The two-arm probe (`eval/body-compliance-eval.rb --arm`) is used only to confirm
 
 ## Batches
 
-**Batch 1, contradictions.** Scan the `## Core Rules` of `skill-extraction-workflow`, group by group, plus known recurring themes across groups. An independent reviewer lists candidate pairs: both passages, the conflict and which one would win by position. Each pair is then judged, by someone other than the author, to be a true contradiction or an apparent one between rules with different scopes. Accepted when at least one confirmed contradiction is found and dealt with. Finding none is also a result and lowers the priority of this lever. **Stop if more than half of the candidates only differ in scope**: then fix the method first.
+**Batch 1, contradictions.** Scan the `## Core Rules` of `skill-extraction-workflow`, group by group, plus known recurring themes across groups. An independent reviewer lists candidate pairs: both passages, the conflict and which one would win by position. Each pair is then judged, by someone other than the author, to be a true contradiction or an apparent one between rules with different scopes. Accepted when at least one confirmed contradiction is found and its fix has landed (the two rules merged, or one deleted). Finding none is also a result and lowers the priority of this lever. **Stop if more than half of the candidates only differ in scope**: then fix the method first.
 
-**Batch 2, volume.** Look for brittle, hard-coded rules on the largest entry page. The scope is set when batch 1 closes.
+**Batch 2, volume.** Look for brittle, hard-coded rules on the largest entry page. Handle them as in batch 1. The scope is set when batch 1 closes.
 
 **Batch 3, position.** Move rules that are declared important but sit in the middle of deep references to where they fire.
 

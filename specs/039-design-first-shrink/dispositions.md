@@ -53,7 +53,7 @@ Where the time was recorded, a slot or a group judged together took between 2 an
 
 ### Slot 1
 
-The rule: a hand-maintained list of skills is allowed only if the same change adds a check that keeps the list from drifting.
+The rule: a hand-maintained list of skills is allowed only if the same change adds a check that keeps the list from drifting. The list and the always-loaded routing layer check each other; comparing their names is not that check.
 
 (a) The firing point is the catalog section of `check-ccl-skills.sh`, which compares `docs/SKILLS.md` with `agent-context/session-start.md`. (b) Two different mutations each turned the gate red and named the skill:
 
@@ -85,7 +85,7 @@ Seven places in the repository cite it: its own pointer to a detail page, one ci
 
 ### Slot 8
 
-The rule: a check that rejects input read with losses must not lose anything itself when it reads. The firing path names the parser `parse_probe_result.py`, which returns `rc=64` (usage error) when run alone and cannot serve as an oracle. Its test was green, but it **stayed green** after the `isinstance` branch of `host_entry_is_whole` was changed to always accept. The rule has an implementation and a test, and one deciding branch had no coverage. The gap has since been [closed](#fixed-test-gap-in-host_entry_is_whole).
+The rule: a check that refuses lossy reading of its input must not read lossily itself, and a check that decides trust must use the value the caller actually sent. The firing path names the parser `parse_probe_result.py`, which returns `rc=64` (usage error) when run alone and cannot serve as an oracle. Its test was green, but it **stayed green** after the `isinstance` branch of `host_entry_is_whole` was changed to always accept. The rule has an implementation and a test, and one deciding branch had no coverage. The gap has since been [closed](#fixed-test-gap-in-host_entry_is_whole).
 
 ### Slots 18 to 21
 
@@ -103,7 +103,7 @@ The register row names `test_register_firing_path_resolution.sh`. Line 18 of tha
 
 ### Slot 28
 
-The rule: when a required command fails, find out why the sandbox refused it before asking for more permission. `test_controlled_escalation_pins.sh` asserts it with 52 mutations, each red on its own assertion. The suite also moves the phrase under a decoy heading at the end of the file and must still go red, which rules out a plain text-exists check. This is the strongest artifact in the sample.
+The rule: when a required command fails, find out why the sandbox refused it before asking for more permission, and never escalate by default. `test_controlled_escalation_pins.sh` asserts it with 52 mutations, each red on its own assertion. The suite also moves the phrase under a decoy heading at the end of the file and must still go red, which rules out a plain text-exists check. This is the strongest artifact in the sample.
 
 ### Slot 30
 
@@ -122,7 +122,7 @@ The rule: the "would it have happened without this cause" test has a limit where
 
 ### The defect this exposed in the judgment rules
 
-The rules ask for a form of output that no available independent reviewer can give. `review` and `challenge` report problems and do not issue verdicts. `consult` has an `answer` field but goes to Claude, the author's own model family, so it is not independent. The first two versions of the rules had the same kind of defect: they defined `dormant` as zero search hits, which never happens, because a search always finds the rule's own text. (Spec 042 later corrected this, in finding R1-2: the review tools do return a verdict per question, in `concern_results`. The slots were not judged again.)
+The rules ask for a form of output that no available independent reviewer can give. `review` and `challenge` report problems and do not issue verdicts. `consult` has an `answer` field but goes to Claude, the author's own model family, so it is not independent. The first two versions of the rules had the same kind of defect: they defined `dormant` as zero search hits, which never happens, because a search always finds the rule's own text. (Spec 042 later found in the code that the review tools have a field for a verdict per question, `concern_results`. No review was run to test it, and the slots were not judged again.)
 
 ## Conclusions that were almost wrong
 
