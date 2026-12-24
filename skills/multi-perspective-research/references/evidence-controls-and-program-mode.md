@@ -1,6 +1,6 @@
 # Evidence controls, acquisition order and multi-round program mode
 
-This page expands the "Core workflow", "Hard rules for evidence", "Multi-round program mode" and "Closeout" sections of `SKILL.md`, and `references/public-data-acquisition.md`: tests, control experiments, the comparability vector, re-verification of an incremental pipeline and synchronization of several copies. The entry page keeps the hard rules and the definitions of the status words; this page holds the steps and the limits.
+This page expands the "Core workflow", "Hard rules for evidence", "Multi-round program mode" and "Closeout" sections of `SKILL.md`, and `references/public-data-acquisition.md`: tests, control experiments, the comparability vector, re-verification of an incremental pipeline and synchronization of several copies. The entry page keeps the hard rules; this page holds the steps and the limits.
 
 ## 1. Coverage preflight and claim types
 
@@ -153,7 +153,7 @@ Keep four kinds apart:
 
 None of the four is a judgment that something is closed. Use the coverage matrix in `SKILL.md` to decide which claim still lacks what. (How the last three get passed off as "no match" is covered in `references/public-disclosure-channels.md` §3.)
 
-Keep one line per channel you walked: the institution or database, the aliases, the time window, whether you paged or hit a cap, and the result in the status words of `SKILL.md`. This is not process overhead; it is where the next round starts. Without it, the next round walks the same path again, and "blocked" gets misread as "we checked and there is none".
+Keep one line per channel you walked: the institution or database, the aliases, the time window, whether you paged or hit a cap, and the result: what it yielded, or which of the four kinds above. This is not process overhead; it is where the next round starts. Without it, the next round walks the same path again, and "blocked" gets misread as "we checked and there is none".
 
 ## 5. Multi-round program mode and closeout in detail
 

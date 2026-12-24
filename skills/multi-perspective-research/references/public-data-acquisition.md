@@ -2,7 +2,7 @@
 
 This page explains **how to really get public material, parse it and self-check it, and how to reduce rework**. It applies to research on organizations, topics, policy, technology, markets and other subjects. `public-disclosure-channels.md` is a list of channels only for **research on a specific organization**. Other research must list its source classes from its own load-bearing claims and must not pass off that list as coverage.
 
-The channel status words, "blocked" included, belong to `SKILL.md`; this page neither defines nor adds any. **A tool missing on your machine is not a channel status.** It is a gap in what you can run: note it in your own environment notes and do not write it up as a refusal by the source.
+The words for a channel that yielded nothing, "blocked" included, are defined in `evidence-controls-and-program-mode.md` §4; this page adds none. **A tool missing on your machine is not a channel status.** It is a gap in what you can run: note it in your own environment notes and do not write it up as a refusal by the source.
 
 ## Limits (every recipe is bound by them, and the examples below must honor them)
 
@@ -153,7 +153,7 @@ With acceptance before publishing, "the final name exists" means "the download c
 ⚠ Three easy mistakes:
 
 - Run **`mkdir -p` first** for `$OUT` and its subdirectories. `fetch` creates no directories. If the parent is missing, contains a symlink or resolves outside `$OUT`, it returns `2` before downloading, so that a local path error is not mistaken for a network problem and nothing is read or written out of bounds.
-- **`$OUT` must be a controlled directory that only the caller uses**, not a shared temporary directory that others write to. `[ -L "$out" ]` and the `pwd -P` checks on the parent stop symlinks that already exist at the end or in the middle of the path. Between the path check and `accept "$out"` or `ln`, the recipe assumes that no untrusted concurrent writer replaces directory entries.
+- **`$OUT` must be a controlled directory that only the caller uses**, not a shared temporary directory that others write to. `[ -L "$out" ]` and the `pwd -P` checks on the parent stop symlinks that already exist at the end or in the middle of the path. Between the path check and `accept "$out"` or the hard link, the recipe assumes that no untrusted concurrent writer replaces directory entries.
 - **What you want to resume must not live in `$DL`.** The `trap` deletes `$DL` on exit, so finished files put there are downloaded from scratch every time. Finished files go to `$OUT`; only throwaway intermediates, such as unpacked files and rendered pages, go to `$DL`.
 
 | Option | What it really controls |
@@ -165,7 +165,7 @@ With acceptance before publishing, "the final name exists" means "the download c
 | `--max-filesize` | The byte limit. **Length known before the download** → an oversized one does not start (exit 63). **Length unknown (chunked)** → curl ≥8.4.0 stops at the threshold (exit 56); **before 8.4.0 it has no effect at all on such a response** |
 | `--max-time` | Limits time, not bytes, so you need **both** this and the previous one |
 | `--get --data-urlencode` | Lets curl encode the query parameters; do not build the query yourself (see §1.3) |
-| `trap … EXIT` | Clears the temporary directory, so untrusted files do not land in the workspace |
+| `trap … EXIT` | Clears the temporary directory `$DL` on exit, so throwaway intermediates do not pile up in the workspace |
 
 Measured here with curl 8.7.1:
 
@@ -187,7 +187,7 @@ The version condition of `--max-filesize` comes from the official curl manual ("
 
 **`accept` is an allowlist, not a denylist.** A denylist ("not HTML") accepts every type you did not think of; an allowlist stops when the type does not match. Set `EXPECT_MIME` again for each new kind of target, and add checks as needed: that the size of an archive **after unpacking** is of the expected order, or that the page count of a PDF is. This check exists to keep a WAF HTML page or a decompression bomb out of the parser, and it is now part of `fetch` instead of a reminder to check.
 
-**External commands can fail too**, often as empty output. If `file` is not installed or fails, `$(file …)` gives an empty string, no branch of the `case` matches and the function returns 0: **bytes that were never accepted are published as finished.** Wherever you base a decision on the output of a command, catch a non-zero exit and empty output explicitly, so that "cannot tell" does not turn into "pass" (same as §3.6).
+**External commands can fail too**, often as empty output. If `file` is not installed or fails, `$(file …)` gives an empty string, no branch of the `case` matches and the function returns 0: **bytes that were never accepted are published as finished.** Wherever you base a decision on the output of a command, catch a non-zero exit and empty output explicitly, so that "cannot tell" does not turn into "pass" (see "Your checker can lie to you" in `evidence-controls-and-program-mode.md` §2).
 
 ### 1.1 Throttle to the limit the source publishes
 
@@ -201,7 +201,7 @@ Many regulators and public interfaces **require in writing** that automated acce
 
 **"It was taken down" is not in itself permission to fetch it.** First ask why. Do not fetch or spread material withdrawn because of **personal information disclosed by mistake, a security problem, a legal dispute or a confirmed major error**, unless you have explicit authorization and minimize it. Bringing a table that was withdrawn as wrong back into a report is worse than not having it.
 
-**Clearly not covered**: the source still serves the file normally and only refuses automated access. Going through an archive would then get around the source's limit on automated access, which the table of limits on this page forbids. The right response is an approved manual download, an official bulk interface, or recording "blocked" in the status words of `SKILL.md`.
+**Clearly not covered**: the source still serves the file normally and only refuses automated access. Going through an archive would then get around the source's limit on automated access, which the table of limits on this page forbids. The right response is an approved manual download, an official bulk interface, or recording the channel as "blocked" (`evidence-controls-and-program-mode.md` §4).
 
 ### 1.3 Let curl encode the query parameters
 
@@ -455,7 +455,7 @@ for (const t of TAGS) Object.assign(series, { ...(await concept(t)), ...series }
 
 ## 3. Self-checks (the section most worth copying from this page)
 
-The source can be real, the tool calls real and the field right, and **what you do with the data afterwards can still be wrong**. Below are the kinds that really happened in this work, **not a complete list**. The full self-check duties, such as unit, period, scope, duplicate unique keys and missing partitions, are in `SKILL.md`; this section adds only the shapes it lacks.
+The source can be real, the tool calls real and the field right, and **what you do with the data afterwards can still be wrong**. Below are the kinds that really happened in this work, **not a complete list**. The other checks, such as unit, period, scope, duplicate unique keys and missing partitions, are in `evidence-controls-and-program-mode.md` §2.
 
 ### 3.1 A row with both components and a row total → summing the row gives twice the value
 
@@ -481,9 +481,9 @@ totB = sum(v[1] for v in rows.values())
 # Both match the totals the report states -> this assignment of columns is much more credible
 ```
 
-**But this does not confirm it.** A numerical identity shows only a relation between numbers, and components and totals from one source often come from the same program. The final assignment still has to rest on headers, footnotes, field definitions or an independent mapping (in line with the rule in `SKILL.md` that an identity is only a sanity check, not a semantic basis).
+**But this does not confirm it.** A numerical identity shows only a relation between numbers, and components and totals from one source often come from the same program. The final assignment still has to rest on headers, footnotes, field definitions or an independent mapping (see "Comparability across periods, and changes of coding" in `evidence-controls-and-program-mode.md` §2).
 
-### 3.4 Comparing who is on a list: a change of scope can look like an event
+### 3.3 Comparing who is on a list: a change of scope can look like an event
 
 When you diff snapshots of one list period by period (who came in, who went out), three kinds of noise can be mistaken for real changes:
 
