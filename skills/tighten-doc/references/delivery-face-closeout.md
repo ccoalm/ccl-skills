@@ -128,7 +128,7 @@ Go through it as an enumeration, not as one ✓:
    - **the location check in ①b confirms that the effective visibility is wider than expected (already exposed), cannot be verified so that a wider one cannot be ruled out, or shows an owner who is unexpected or cannot be verified.** This trigger leads to containment (the owner decides whether to narrow permissions, move it back, notify people and so on), which differs from cleaning up by deletion, but **the matching authority** closes it too: exposure and boundary go to the security / content owner; for an owner who does not match or cannot be verified, whoever closes it must actually govern content ownership, not merely control the target container.
 
    When triggered, hand it over as described under "When deletion is required" (exposure goes to containment). Neither deciding the scope nor carrying it out belongs to this skill. **If you are not sure that it is triggered, treat it as triggered and ask the owner**: a needless handover costs one question, a missed one leaves leaked content within reach.
-5. If there is an export from an interactive source, also mark that it was expanded completely, exported again and counted against the source.
+5. If there is an export from an interactive source, also mark that everything in the source was expanded before the export, and that the export was counted against the source.
 
 While any surface is blocked or `pending security disposition`, do not report "optimized" or "synced".
 
