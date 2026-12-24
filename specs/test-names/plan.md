@@ -160,4 +160,5 @@ Replace the helper and `gen_report.py` together. With Jest, set `JEST_JUNIT_CLAS
 
 ## Not in this change
 
-The set-up for pytest on the page about the helpers only starts with pytest 8.4 or newer. That has another cause and gets a fix of its own.
+- The set-up for pytest on the page about the helpers only starts with pytest 8.4 or newer. That has another cause and gets a fix of its own.
+- `junitreport` writes a Dart or Flutter test that passes only at a second try as failed, so its case fails too.
