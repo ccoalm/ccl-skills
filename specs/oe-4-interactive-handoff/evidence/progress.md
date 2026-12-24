@@ -91,7 +91,7 @@ Later work is based on 2cbbc1de0535c2a676bb39a065c1a8ccb72820a8. Without this fo
 
 ### What the reviews kept returning to
 
-At that commit the design and all results were read again. Reaping the old thread, authorized input, the offline recheck, the freeze and the limit on automatic chains each have their own evidence. Two assumptions that kept coming back still had to be handled apart.
+The results of the design, implementation, challenge and delta reviews were then checked again against the diff at 2cbbc1de0535c2a676bb39a065c1a8ccb72820a8. Reaping the old thread, authorized input, the offline recheck, the freeze and the limit on automatic chains each have their own evidence. Two assumptions that kept coming back still had to be handled apart.
 
 1. **Runners exclude each other.** With a temporary worktree and an offline host, a second start from another terminal with the same marker was tried during the first and the second item. The worktree lock refused both. The first runner saved exactly two edits, and a repeat after completion was refused by the task record. This holds only for runners that share private state and respect the lock.
 2. **What must be true before a write.** A device number describes a device, and a mount number a mount point. Whether an exchange works is tested directly with private temporary files on the same mount, never with a probe file in the user's source directory.

@@ -4,7 +4,7 @@
 
 **Classification:** implementation of a shared deterministic gate, `skills/skill-extraction-workflow/scripts/review_ledger_binding.py`, which was a required check in CI. The change added a way to be **accepted**, and so changed what acceptance means. The rules require a plan in the repository for that.
 
-[Round 084](../084-review-budget-third-round/plan.md) explains the terms. In short: the **candidate** is the diff that is about to land. A **ledger** records the external reviews of one candidate and its hash. A **round** is one reviewed piece of work on its own branch. Two more terms belong to this page:
+[Round 084](../084-review-budget-third-round/plan.md) explains the terms. In short: the **candidate** is the diff that is about to land. For a review it is **frozen** into a file, the **packet**, which the reviewer gets and which may have at most 200,000 bytes. The **controller**, `review_gate.py`, freezes the packet, runs the reviews and saves a **receipt** for each. A **challenge** is a second review, which tries to break the change. A **ledger** records the external reviews of one candidate and its hash. The finished one is the **closeout ledger**, and the **validator**, `validate_extraction_review_state.py`, decides whether it is accepted. A **round** is one reviewed piece of work on its own branch. Two more terms belong to this page:
 
 - A **promotion** is a pull request that brings the rounds collected on `dev` to `main`.
 - The **first-parent chain** is the history of `dev` if one follows only the first parent of every merge commit. The first parent (`p1`) is the state of `dev` before the merge. The second parent (`p2`) is the last commit of the branch that was merged.
@@ -63,7 +63,7 @@ Out of scope:
 
 One option was to extend the manifest of round 107 so that several ledgers may cover one file. It was rejected. In a promotion, the diff of a shared append-only file is the sum of what two rounds added, and no round's review contains that sum. No split by path can separate it.
 
-All content of a promotion comes in through the merge commits on the first-parent chain of `dev`. The second parent of each is the end of a reviewed branch, and the ledger of that round is bound to the diff from `merge-base(p1, p2)` to `p2`. This is exactly the candidate that the check computes when it runs on `p2` with `p1` as the base. So the check follows the first parents of HEAD, checks out `p2` of each merge commit in a temporary worktree, and **runs itself** there with `p1` as the base.
+All content of a promotion comes in through the merge commits on the first-parent chain of `dev`. Some of them only bring `main` into `dev` and need no review (D4). In all others the second parent is the end of a reviewed branch, and the ledger of that round is bound to the diff from `merge-base(p1, p2)` to `p2`. This is exactly the candidate that the check computes when it runs on `p2` with `p1` as the base. So the check follows the first parents of HEAD. For each merge commit that brings in a round, it checks out `p2` in a temporary worktree and **runs itself** there with `p1` as the base.
 
 ### D2: The same check judges every round, with the tools of the tree that lands
 
@@ -71,7 +71,7 @@ Every round goes through the same code, with a single ledger or a manifest. The 
 
 The first draft used the round's own tools, because CI had judged the round with them when it landed on `dev`. The challenge found the hole. A round could replace the validator on its own branch with a hollow one and bring a forged ledger; a later round could then put the real validator back. With the tools of its own time, the forgery would hold forever. With the tools of the landing tree, the real validator refuses it.
 
-This has a cost. If the controller or the validator changed between a round and the promotion, it may no longer be possible to reproduce an old round. That counts as a refusal, not as a pass.
+This has a cost. If the controller or the validator changed between a round and the promotion, the check may compute another hash than the one in the old ledger, or may no longer accept that ledger. That counts as a refusal, not as a pass.
 
 A round is never judged by following the merge history of its own branch. Each step must be accepted directly, by a single ledger or a manifest. Nested chains are out of scope, so the check cannot call itself without end.
 
@@ -95,7 +95,7 @@ A chain may have at most 64 steps (`MAX_CHAIN_STEPS`). The check also refuses if
 
 The existing ways come first, unchanged: a single ledger, if the whole candidate fits into one packet, then a manifest. The chain is tried only if both fail and `--paths` has its default value (`.`). With narrower paths a chain makes no sense, because each ledger is bound to a whole round; the check then says that it follows the chain only for the default paths.
 
-If the chain is refused, the check prints one line, `rejected chain -> …`, which names the first step that failed and why. It appears next to the existing lines about refused ledgers and manifests.
+If the chain is refused, the check prints one line, `rejected chain -> …`, with the first reason it met. That is either a step and what is wrong with it, or something about the whole chain, such as too many steps or a changed file that belongs to no round. The line appears next to the existing lines about refused ledgers and manifests.
 
 ### D6: File names as a safety net
 
@@ -103,16 +103,16 @@ If D3 holds, every file that differs between the base and HEAD was changed in on
 
 ### D7: The temporary worktree
 
-- It is created with `git worktree add --detach` in the system's temporary folder, outside the repository. Inside the repository it would count as an untracked file in the covered paths.
+- It is created with `git worktree add --detach` in the system's temporary folder, outside the repository. Inside the repository it would count as an untracked file in the paths that the check hashes.
 - Its removal is verified: the exit code of `git worktree remove` is checked, `git worktree list` is read again to confirm that the entry is gone, and the folder must no longer exist. If the removal fails, the result is an `error`, not a pass.
 - The check does not run `git worktree prune`, which works on the whole repository and would also remove entries that this run did not create. The first draft did run it; the review found that.
 - If the worktree cannot be created, or if Git does not support `git merge-tree --write-tree` (before 2.38), the result is `review_ledger_binding_error`. That is a fault of the environment, not a verdict on the change. It blocks the merge all the same.
-- The check writes no Python bytecode (`sys.dont_write_bytecode`, already in place). A `__pycache__` folder would be an untracked file in the tree that is hashed.
+- The check writes no Python bytecode (`sys.dont_write_bytecode`, already in place). Where Git does not ignore `__pycache__`, the files in it would count as untracked files in the tree that is hashed.
 - CI already checks out the whole history (`fetch-depth: 0`).
 
 ### D8: Limits, stated openly
 
-- The chain proves the same narrow thing as before, now round by round: every byte that lands was frozen in some external review. It does not prove that the review was honest or that it missed nothing.
+- The chain proves the same narrow thing as before, now round by round: every byte that lands was in the packet of some external review. It does not prove that the review was honest or that it missed nothing.
 - Every round is judged with the controller and validator of the landing tree (D2). A round that hollowed out the validator on its own branch could already have passed CI when it landed on `dev`, because no check inside the repository can judge a candidate that rewrites the validator. At the promotion, the real validator of HEAD judges it again, so the earlier pass does not carry over. If the validator of HEAD itself is hollow, the check still cannot see it. That is left to the people who review changes to the check.
 - Pull requests in a merge queue still cannot be combined, because they have no merge commits yet. The comment in `ci.yml` now states exactly this limit.
 
@@ -135,7 +135,7 @@ The rows of rounds [085](../085-p1-disposition-debt/plan.md) and [107](../107-la
 | The whole candidate is at most 200 KB and has a single ledger | `pass`, as before; tried before the chain |
 | The temporary worktree cannot be created, or `merge-tree` is not supported | `error`: exit code not 0, not a pass |
 
-After a run, `git worktree list` is the same as before, and no byte of the covered tree has changed; a test case checks this.
+After a run, `git worktree list` is the same as before, and no byte of the tree that the check hashes has changed; a test case checks this.
 
 ## Evidence
 
@@ -150,7 +150,7 @@ After a run, `git worktree list` is the same as before, and no byte of the cover
 | Every step counts as a sync merge, and a chain without a round is no longer refused | 6, all about evidence or the number of rounds: two rounds pass; a sync merge passes; a merge after `dev` moved on passes; a round without a ledger is refused; an outdated round is refused; the good chain still passes after all the refused ones |
 | A round that is not accepted is ignored | 2: a round without a ledger and an outdated round are refused |
 | The chain is also followed for narrower paths | 1: narrower paths do not follow the chain |
-| The temporary worktree is not deleted | 1: after the run, `worktree list` and the covered tree are unchanged |
+| The temporary worktree is not deleted | 1: after the run, `worktree list` and the tree that the check hashes are unchanged |
 | Only the safety net (D6) is removed | 0. While D3 holds, nothing can reach the net; it is there only in case D3 fails |
 | Every merge counts as automatic **and** the safety net is removed | the same 2 as in the first row; the edit by hand is now accepted instead of refused |
 
@@ -163,21 +163,21 @@ The safety net was also tested alone. With D3 switched off, the check was run on
 | Layer | Plan | Command | Why |
 | --- | --- | --- | --- |
 | Script suite | add and run, failing first | `bash skills/skill-extraction-workflow/scripts/test_review_ledger_binding.sh` (since removed) | One case for each way in which the chain refuses, cases that pass, and the worktree check |
-| Mutations | run | change in place, run the suite, restore, confirm with `git diff --quiet` | Each condition the design rests on turns only its own cases red |
-| Integration | run | `make test` | CI calls this check, and so do other test suites, in small throwaway repositories |
+| Mutations | run | change in place, run the suite, restore, confirm with `git diff --quiet` | Switching off a condition that the design rests on must turn the cases for it red, and no others. The safety net (D6) turned out to be the exception: without it nothing turns red |
+| Integration | run | `make test` | The check runs in CI, and in the small throwaway repositories of its own test suite, which `make test` includes |
 | Heavy suites, which only CI runs | run | `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | `make test` does not include them |
 | Privacy and structure | run | `python3 scripts/check-public-sanitization.py .`, `python3 scripts/check-spec-references.py`, `python3 scripts/check-release-version.py` | A new folder in `specs/`, shared documents and the version change |
-| Real case | run | the new check on `54e0f36..origin/dev`, where `origin/dev` was `fa0a7de` | These three rounds had caused the work; the check must pass and list three ledgers |
+| Real case | run | the new check on `54e0f36..origin/dev`, where `origin/dev` was `fa0a7de` | Rounds 108, 109 and 110, stacked on `dev`, had caused the work; the check must pass and list their three ledgers |
 | End to end, rendering, manual | not applicable | none | Nothing is rendered, and there is nothing to test by hand |
 
 ## Risk and boundaries
 
 - **Risk tags:** `shared-gate` and `release-ops`, because a required CI check accepts something new.
-- **Security:** the posture did not change. The caller still supplies the evidence. The new Git calls work on commit IDs of 40 hexadecimal digits, not on text from the caller. The temporary worktree lies outside the repository and must be removed (D7). The challenge still had to look for ways around the check, for example a merge that is automatic but brings in content nobody reviewed.
+- **Security:** the posture did not change. The caller still supplies the evidence. Apart from `HEAD`, every commit that the new Git calls name is an ID of 40 hexadecimal digits, never text from the caller. The temporary worktree lies outside the repository and must be removed (D7). The challenge still had to look for ways around the check, for example a merge that is automatic but brings in content nobody reviewed.
 - **Required:** this plan; tests that fail first, the mutations and the real case; `make test` and the heavy suites; one review and one challenge bound to the final diff, with a closeout ledger; all of CI green. The pull request then waits, and the user decides on the merge.
 - **Reasons to stop and ask first:** none. There was only one workable solution, it can be undone, and the real history had shown that all three rounds can be accepted.
 - **Command line:** no new option. The output words `review_ledger_binding_ok`, `review_ledger_binding_failed`, `review_ledger_binding_error` and `review_ledger_binding_no_change` did not change. After the pass message comes one line for each round, `round <sha12> <- <ledger> -- <output of the validator>`, and one for each sync merge, `sync <sha12> (already on the base)`. Diagnostics go to stderr. No interaction, color or terminal is needed.
-- **How the work was done:** by one agent, because it was one script and one suite, with nothing to split. The rules of `python-service-dev` and `testing-strategy` applied. Before the change, the suite and `make test-repo-gates` were run as a baseline. The plan gives the suite 54 cases; at that commit, `fa0a7de`, it has 60.
+- **How the work was done:** by one agent, because it was one script and one suite, with nothing to split. The rules of `python-service-dev` and `testing-strategy` applied. Before the change, at commit `fa0a7de`, the suite and `make test-repo-gates` were run as a baseline. The suite has 60 cases at that commit; the original version of this page said 54.
 - **Where the idea came from:** an earlier note said that following the chain was the real fix. It was treated as an assumption. Its three conditions were first reproduced on the real history: every round is accepted on its own, every tree is an automatic merge, and the commit where `dev` and `main` last met can be found. No outside source was used, because this was a gap in the repository's own check.
 
 ### Owners
@@ -194,7 +194,7 @@ The safety net was also tested alone. With D3 switched off, the check was run on
 
 ## Reviews
 
-All reviews were made by `codex`. Fixes were held back until after the challenge.
+All reviews were made by `codex`. Fixes were held back until after the challenge. P1 and P2 below are grades of a finding, P1 the more serious; they are not the parents `p1` and `p2`.
 
 ### First set of reviews
 
@@ -202,19 +202,19 @@ All reviews were made by `codex`. Fixes were held back until after the challenge
   - P1: the exit code of `worktree remove` was ignored, `worktree prune` could remove entries that this run had not created, and deleting the folder could leave a dangling entry while the check still reported success.
   - P2: with exactly 64 steps, the loop ended before it had checked the last commit, so a valid chain was reported as too long.
 - **[Challenge](evidence/ledger-round2-challenge.json)** on the same candidate, trying to get accepted through the chain: three findings. P1: the hollow validator with a forged ledger described in D2. P2: the 64 steps again, found independently. P2: a failed removal of the worktree that is ignored, the same kind as the P1 of the review.
-- **All of them were fixed together.** Rounds are judged with the tools of the landing tree. The removal of the temporary worktree is verified as in D7, without `prune`. The walk checks for an ancestor before it checks the limit. The three new cases failed on the check as it was before the fixes; with them all 75 cases pass, and the real case with three rounds still passes with the tools of the landing tree.
+- **All of them were fixed together.** Rounds are judged with the tools of the landing tree. The removal of the temporary worktree is verified as in D7, without `prune`. The walk checks for an ancestor before it checks the limit. Four cases were added. Three of them failed on the check as it was before the fixes; the fourth, a chain of 65 steps that must be refused as too long, was refused there too. With the fixes all 75 cases pass, and the real case with three rounds still passes with the tools of the landing tree.
 - **[The challenge on the fixed candidate](evidence/ledger-round3-succession-challenge.json)**, `e18fd73a…`: two findings.
-  - P1: a round may be refused if the way a packet is frozen changed between the round and the promotion. The round settled it as `accepted_tradeoff`: D2 had already stated this cost. This refusal is the price of closing the hole with the hollow validator, and it errs on the safe side. [The disposition](evidence/disposition-landing-tools-drift-refuses-old-round-1.json) says how to recover: promote the collected rounds before such a change, promote the change on its own, or get a new ledger for the whole candidate.
+  - P1: a round may be refused if the way a packet is frozen changed between the round and the promotion. It was settled as `accepted_tradeoff`, a known cost that is accepted and not fixed: D2 had already stated it. The refusal is the price of closing the hole that a hollow validator opens, and it errs on the safe side. [The disposition](evidence/disposition-landing-tools-drift-refuses-old-round-1.json) says how to recover: promote the collected rounds before such a change, promote the change on its own, or get a new ledger for the whole candidate.
   - P2: if `git worktree add` fails after it has already registered the worktree, only the folder was deleted, not the entry. Left open.
-- **End:** [`continuation_authorization_required`](evidence/closeout.json). On the user's instruction, PR #125 was merged into `dev` (`0d30526`).
+- **End:** [`continuation_authorization_required`](evidence/closeout.json): the last review that the budget allowed still had findings, and only the user could authorize more. On the user's instruction, PR #125 was merged into `dev` (`0d30526`).
 
 ### Second set of reviews
 
-The user authorized further reviews, with `0d30526` as the base. Their files start with `lane2-` and lie in the same evidence folder. The ledger of the first set was not changed; the second set has its own, bound to the candidate that it landed.
+The user authorized further reviews, with `0d30526` as the base. Their files start with `lane2-` and lie in the same evidence folder. The ledger of the first set was not changed; the second set has its own, bound to the candidate that landed through PR #126.
 
 - **The open point was fixed.** If `worktree add` fails, the same verified removal runs, and a failed removal is added to the error message. The case for it lets `worktree add` really create the worktree and then return an error. It failed before the fix and passes with it.
 - **One mistake was found before the review.** If `worktree add` failed *without* registering anything, the new code reported a failed removal and left behind the folder that this run had created. Now an entry that is still registered is an error, and an unregistered folder is deleted; only if that fails is it reported. A second case covers this harmless variant.
-- **[Review](evidence/lane2-ledger-round1-review.json)** on candidate `5b4ede7f…`: one P1. The input contained no results of the test runs, and the number of test cases was 76 in one place and 77 in another. Accepted as `accepted_tradeoff`, as in round 109: receipts and logs are outside the input by design, because the reviewer reads the frozen diff. The 76 came from an outdated sentence in the author's own review notes; [the disposition](evidence/lane2-disposition-packet-evidence-execution-claims-1.json) corrects it.
+- **[Review](evidence/lane2-ledger-round1-review.json)** on candidate `5b4ede7f…`: one P1. The packet contained no results of the test runs, and the author's own review notes said 76 test cases where the evidence said 77. Accepted as `accepted_tradeoff`, as in round 109: receipts and logs are outside the packet by design, because the reviewer reads the frozen diff. The 76 was an outdated sentence; [the disposition](evidence/lane2-disposition-packet-evidence-execution-claims-1.json) corrects it.
 - **[Challenge](evidence/lane2-ledger-round2-challenge.json)** on the same candidate: one P2. If the path of the temporary folder contains special characters, the output of `git worktree list --porcelain` may not match the path that the check looks for, so an entry that is still there could be reported as removed. The challenge's example, a tab, did not show the error with Git 2.50. A line break did, because it cuts the line in two. Fixed by reading `--porcelain -z`, which separates the fields with NUL. The case with a line break failed first.
 - **[The challenge on the fixed candidate](evidence/lane2-ledger-round3-succession-challenge.json)**, `f3a77a4d…`: one P2, left open. The new case with the line break leaves an outdated worktree entry in the synthetic repository that later cases use as well.
-- **End:** [`continuation_authorization_required`](evidence/lane2-closeout.json). It landed through PR #126. The open point was fixed later on the same day, through PR #128 (commit df27fc0b): the case then deleted its folder before the prune and checked that the list of worktrees was the same as before.
+- **End:** [`continuation_authorization_required`](evidence/lane2-closeout.json) again. The change landed through PR #126. The open point was fixed later on the same day, through PR #128 (commit df27fc0b): from then on the case deleted its folder and then ran `git worktree prune` in the synthetic repository, which removes entries whose folder is gone. It also checked that the list of worktrees was the same as before.

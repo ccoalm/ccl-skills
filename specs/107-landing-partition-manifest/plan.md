@@ -4,7 +4,7 @@
 
 **Classification:** implementation of a shared deterministic gate, `skills/skill-extraction-workflow/scripts/review_ledger_binding.py`, which was a required check in CI. The change added a way to be **accepted**, and so changed what acceptance means. The rules require a plan in the repository for that.
 
-[Round 084](../084-review-budget-third-round/plan.md) explains the terms. In short: the **candidate** is the diff that is about to land. A **packet** is the input that one reviewer gets. A **ledger** records the external reviews of a packet and its hash. The check at merge accepted a pull request only if a committed ledger carried the hash of the candidate. A **promotion** is a pull request that brings `dev` to `main`.
+[Round 084](../084-review-budget-third-round/plan.md) explains the terms. In short: the **candidate** is the diff that is about to land. For a review it is **frozen** into a file, the **packet**, which the reviewer gets. An external **review** comes first, then a **challenge**, which tries to break the change; the result of each is saved as a **receipt**. A **ledger** records the reviews of a packet and its hash, and the **closeout ledger** is the finished one. The check at merge accepted a pull request only if a committed ledger carried the hash of the candidate. A **promotion** is a pull request that brings `dev` to `main`.
 
 ## The problem
 
@@ -37,7 +37,7 @@ The remedy is in the code: the check accepts parts, one tool writes the list of 
 | 3 | Cases for it in `test_review_ledger_binding.sh`, failing first | tests |
 | 4 | The steps for landing in parts, in `dual-track-review-gate.md` and `extraction-quickstart.md` | documentation |
 | 5 | The comment in `.github/workflows/ci.yml`: one large candidate is solved, several pull requests in a merge queue are not | comment |
-| 6 | Rows in the source register, which only grows. One was planned, as the last commit; two landed, the second with the fixes from the reviews. Each names `test_review_ledger_binding.sh` as the test that enforces it | record |
+| 6 | Rows in the source register (`source-register.md`), the table that records the reason and the evidence for changes to shared skills. It only grows. One row was planned, as the last commit; two landed, the second with the fixes from the reviews. Each names `test_review_ledger_binding.sh` as the test that enforces it | record |
 | 7 | Version 0.11.0 → 0.12.0 in `packages/ccl-skills-npm/package.json` and `package-lock.json`, three places. A minor version, because the check gained a way to accept and new options. `check-release-version.py` passed; it would have refused anything below 0.11.0 | release |
 
 Out of scope: combining several pull requests in a merge queue (`merge_group`), any new field in the receipts of `review_gate.py`, and the value of `MAX_PACKET_BYTES`.
@@ -48,7 +48,7 @@ Out of scope: combining several pull requests in a merge queue (`merge_group`), 
 
 One option was to treat a promotion as the sum of the ledgers from its earlier landings on `dev`. It was rejected. After an "update branch" or a resolved conflict, the diff from `main` to `dev` is not the sum of the earlier packets, and merging or rebasing changes the hashes. ([Round 112](../112-landing-round-chain/plan.md) later found a safe way to use the history, for several rounds that land together.)
 
-So the candidate is split by **path**. The bytes of a part depend only on the diff under its own paths, not on the other parts. The existing command `--print-candidate --paths <paths of the part>` already printed the hash of a part.
+So the candidate is split by **path**. The bytes of a part depend only on the diff under its own paths, not on the other parts. The check already had an option for this: `--print-candidate --paths <paths of the part>` printed the hash of a part.
 
 ### D2: The manifest is an evidence file too, with one hash for the whole change
 
@@ -69,7 +69,7 @@ The manifest lies in a round's evidence folder, as `<round>/evidence/<name>.json
 
 The `candidate_sha256` at the top level is needed. The check leaves a new evidence file out of the candidate only if it carries such a field, so committing the manifest does not change the hash of any part. The check computes the hash of the whole again and refuses the manifest if it differs.
 
-**No new exception was added.** The gap `evidence-is-caller-controlled`, which the repository owner had accepted in [round 085](../085-p1-disposition-debt/plan.md) (R4 and R6), did not grow.
+**No new rule for leaving files out of the candidate was added.** The gap `evidence-is-caller-controlled`, which the repository owner had accepted in [round 085](../085-p1-disposition-debt/plan.md) (R4 and R6), did not grow: a pull request still supplies its own evidence, and the check cannot prove that it is real.
 
 ### D3: The parts must cover the change exactly
 
@@ -77,14 +77,14 @@ For each part, the check lists the changed files under its paths. It refuses the
 
 - A part covers no changed file.
 - A changed file is in no part. The message lists such files.
-- A changed file is in two parts. Two verdicts would then cover one file, and nobody could say which one counts. The message lists them.
+- A changed file is in two parts. Two verdicts would then cover one file, and nobody could say which one counts. The message lists these files.
 - A part covers changed files outside the reviewed scope, which can happen when `--paths` narrows the scope. The message lists them. The first review found this case: the check had looked only for missing files, not for extra ones.
 
 `code-review/SKILL.md` says that every part of a change must be in some packet and none may be dropped. The comparison of the two file lists makes the check enforce that. The ban on overlaps makes sure that every file is in exactly one part.
 
 ### D4: Every part needs its own accepted ledger
 
-The test is the same as for a whole candidate. The ledger has a `closeout_state` and `controller_receipts`, `validate_extraction_review_state.py` accepts it, and its `candidate_sha256` equals the hash of the part. A receipt still does not prove that it is real; that limit is unchanged. The check proves only that every part that lands is one that an external review had frozen.
+The test is the same as for a whole candidate. The ledger has a `closeout_state` and `controller_receipts`, `validate_extraction_review_state.py` accepts it, and its `candidate_sha256` equals the hash of the part. A receipt still does not prove that it is real; that limit is unchanged. The check proves only that every part that lands is exactly a part that an external review was given.
 
 ### D5: Order and messages
 
@@ -115,7 +115,7 @@ The rows of [round 085](../085-p1-disposition-debt/plan.md) still hold, except t
 | A manifest exists, every part's hash is the one that the check computes, the parts cover the change exactly without overlaps, and every part has an accepted ledger | `pass`. **This is the only new way to be accepted** |
 | A changed file is in no part | `refuse: uncovered` |
 | A file is in two parts | `refuse: overlap` |
-| A part's hash is not the one computed again, because the candidate moved after the manifest was written | `refuse: partition hash` |
+| A part's hash is not the one computed again, because the candidate changed after the manifest was written | `refuse: partition hash` |
 | A part has no accepted ledger | `refuse: no accepted ledger for partition` |
 | The manifest's `base` is not the fork point that the check computes | `refuse: base` |
 | The hash of the whole is not the one that the check computes | `refuse: aggregate` |
@@ -126,7 +126,7 @@ The rows of [round 085](../085-p1-disposition-debt/plan.md) still hold, except t
 
 ## Evidence
 
-**Failing first.** At commit `92d7bc4` the suite has 54 cases, 20 of them new. On the old code, 19 of the new cases fail; the plan had counted 18. The other new case passes there too: it checks that committing the manifest does not change the hash of a part. With the change all 54 pass.
+**Failing first.** In the first version of the change (commit `92d7bc4`) the suite has 54 cases, 20 of them new. On the old code, 19 of the new cases fail; the original version of this page said 18. The other new case passes there too: it checks that committing the manifest does not change the hash of a part. With the change all 54 pass.
 
 **Mutations.** On commit `92d7bc4`, five conditions were switched off, one at a time, and the suite was run. After each one the file was restored and checked with `git diff --quiet`. Each mutation turned only its own cases red:
 
@@ -136,7 +136,7 @@ The rows of [round 085](../085-p1-disposition-debt/plan.md) still hold, except t
 | The parts do not overlap | 2: the tool refuses an overlap, and an overlapping manifest is refused |
 | The hash of the whole | 1: a forged hash is refused |
 | The base | 1: a manifest for another base is refused |
-| The hash of a part | 1: a manifest is refused after the candidate has moved |
+| The hash of a part | 1: a manifest is refused after the candidate has changed |
 
 **The real case.** `--print-manifest` was run on the change that had caused all this, `6c14975b..origin/main` with 623,458 bytes. It was split into six parts, each small enough for one packet, and the manifest was written (hash of the whole `45121cb24664…`): the references and `SKILL.md` of `skill-extraction-workflow`; its scripts; the ten other skills; `specs/` in two groups; the root with `.github`. `skill-extraction-workflow` alone has 222,995 bytes, so it had to be split. Before, this change could land only as eight pull requests.
 
@@ -145,10 +145,10 @@ The rows of [round 085](../085-p1-disposition-debt/plan.md) still hold, except t
 | Layer | Plan | Command | Why |
 | --- | --- | --- | --- |
 | Script suite | add and run, failing first | `bash skills/skill-extraction-workflow/scripts/test_review_ledger_binding.sh` (since removed) | One case for each way in which the new path refuses |
-| Integration | run | `make test` (`test-repo-gates`, `test-regressions-fast`, `test-code-review`) | CI calls this check, and so do other test suites, in small throwaway repositories |
+| Integration | run | `make test` (`test-repo-gates`, `test-regressions-fast`, `test-code-review`) | The check runs in CI, and in the small throwaway repositories of its own test suite, which `make test` includes |
 | Heavy suites, which only CI runs | run | `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | `make test` does not include them |
 | Privacy and structure | run | `python3 scripts/check-public-sanitization.py .`, `python3 scripts/check-spec-references.py` | A new folder in `specs/`, and shared documents change |
-| Real case | run | `--print-manifest` on `6c14975b..origin/main` | This change had caused the round |
+| Real case | run | `--print-manifest` on `6c14975b..origin/main` | This diff had caused the round |
 | End to end, rendering, manual | not applicable | none | Nothing is rendered, and there is nothing to test by hand |
 
 ## Risk and boundaries
@@ -177,7 +177,7 @@ No outside source was used: this was a gap in the repository's own check, and no
 
 Every fix was held back until after the challenge.
 
-- **[Review](evidence/ledger-round1-review.json)** by `codex` on candidate `1fcd7cd4…`: two P2. Paths with wildcards were not refused, and with a narrower `--paths` the parts could cover more than the change.
+- **[Review](evidence/ledger-round1-review.json)** by `codex` on candidate `1fcd7cd4…`: two findings, both P2, the lowest grade. Paths with wildcards were not refused, and with a narrower `--paths` the parts could cover more than the change.
 - **[Challenge](evidence/ledger-round2-challenge.json)** on the same candidate, trying to get accepted through the manifest: one P2, the wildcards again, found independently.
-- **Both points were fixed**, each with a case that failed first. The fixes moved the candidate, so by the rules one more challenge was due, on the version that would land.
-- **[That challenge](evidence/ledger-round3-succession-challenge.json)** passed on `8c67681a…` with no findings. The [ledger](evidence/closeout.json) ended as `ready_for_human_decision`.
+- **Both points were fixed**, each with a case that failed first. The fixes changed the candidate, so by the rules one more challenge was due, on the version that would land.
+- **[That challenge](evidence/ledger-round3-succession-challenge.json)** passed on `8c67681a…` with no findings. The [ledger](evidence/closeout.json) ended as `ready_for_human_decision`: the last review had passed, nothing was open, and the user could decide on the merge.
