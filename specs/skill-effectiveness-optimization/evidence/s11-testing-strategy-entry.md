@@ -1,117 +1,120 @@
-# `testing-strategy` 入口精简：义务对照与回放
+# S11: shortening the `testing-strategy` entry
 
-基线是 `origin/main` 在 a77f12b6 的 `skills/testing-strategy/SKILL.md`，30,881 字节，正文 30,420 字节。精简后正文 14,339 字节，约 5,000 token。
+`testing-strategy` decides how a change is tested and what counts as proof. This slice cut its entry, the `SKILL.md` that an agent loads first, to a length that survives context compaction and moved the detail into a reference.
 
-## 为什么改
+**Result.** The body went from 30,420 bytes to 14,339, about 5,000 tokens. Replays show no regression. **Whether agents test better with it is unproven.** The baseline is `skills/testing-strategy/SKILL.md` on `origin/main` at a77f12b6, 30,881 bytes including the header.
 
-近 14 天维护者本机的真实会话（不含改本仓库的）：
+## Why change it
 
-| 事实 | Claude Code | Codex |
+Real sessions on the maintainer's machine over 14 days, not counting those that worked on this repository:
+
+| Fact | Claude Code | Codex |
 | --- | ---: | ---: |
-| 会话记录里读过入口的 | 834 | 29 |
-| 其中没有再读任何引用文件的 | 830 | 26 |
+| Sessions whose record shows the entry was read | 834 | 29 |
+| Of those, sessions that read no reference file | 830 | 26 |
 
-- **入口超长：** 525 次只加载这一个技能的真实记录里，按缓存用量反推，中位数是每个 token 约 2.9 字节。旧正文约 10,600 token，而宿主压缩后只保留每个技能的前 5,000 token。旧入口的“确定范围”“工作步骤”和引用文件清单都在后半部分。
-- **引用文件几乎没人读：** 所以日常要用的规则留在入口，移走的只有低频场景的细节和被缩短条目的原文。
+- **The entry was too long.** In 525 session records of loading this skill alone, the token count that the model reported for its cache gives a median of about 2.9 bytes per token. The old body was therefore about 10,600 tokens, while a host keeps only the first 5,000 tokens of each skill after compaction. The sections on setting the scope and on the workflow steps, and the list of references, were all in the second half.
+- **Almost nobody reads the references.** Rules for everyday work therefore stay in the entry. Only details of rare cases, and the full wording of shortened rules, moved out.
 
-次数由未入库的临时脚本按命令和路径匹配得出，只看量级。
+A throwaway script that was not kept counted these by matching commands and paths. Read the numbers as orders of magnitude.
 
-## 章程和目标映射
+## Charter and goal mapping
 
-| 字段 | 内容 |
+| Field | Content |
 | --- | --- |
-| 目的 | 日常改动打开入口就能照着做；压缩后规则仍在 |
-| 范围 | `testing-strategy` 的入口、一个新引用文件、四个引用文件里的指针和来源。不改脚本，不改别的技能 |
-| 深度 | 入口全文、相关引用文件、所有锁定点、9 个公开来源的原文 |
-| 结果分类 | 入口过长：失败，已量出。它有没有造成测试写得差：证据不足 |
-| 原因 | 每次复盘都往入口加一条完整规则，只有字节提醒，没有按 token 量过，也没有人看引用文件的实际读取次数 |
-| 失败形态 | 缩短时把硬规则改弱；移走后没人再读到；步骤编号变了，引用文件指错地方 |
-| 影响阶段 | 实现前的用例设计、写测试、交付前的验证结论 |
-| 证据来源 | 本机真实会话记录、旧入口原文、锁定它的测试和台账、公开来源；没有用客户或业务资料 |
-| 完成标准 | 正文不超过 5,000 token；对照表无丢失；回放不变差；评审和挑战的发现都已处置 |
+| Purpose | An agent making an everyday change can work from the entry alone, and the rules survive compaction |
+| Scope | The `testing-strategy` entry, one new reference, and pointers and sources in four references. No scripts and no other skills |
+| Depth | The whole entry, the related references, every phrase that a check pins (it fails if the phrase is gone), the original text of 9 public sources |
+| Outcome class | Entry too long: a measured failure. Whether it led to worse tests: not enough evidence |
+| Cause | Each retrospective added a complete rule to the entry. The only control was a byte warning; nobody measured tokens or looked at how often references were read |
+| Failure modes to avoid | Weakening a hard rule while shortening it; moving a rule to where nobody reads it; renumbering steps so that references point to the wrong place |
+| Affected stages | Designing cases before implementation, writing tests, the verification verdict before delivery |
+| Evidence | Real local session records, the old entry, the tests and register rows that pin it, public sources. No customer or business material |
+| Completion criteria | The body has at most 5,000 tokens; the comparison table shows nothing lost; replays are no worse; every review and challenge finding handled |
 
-| 归属 | 状态 | 说明 |
+| Owner | Status | Notes |
 | --- | --- | --- |
-| `testing-strategy` | updated | 入口、`entry-rule-details.md`、来源和指针 |
-| `skill-extraction-workflow` | updated | 只加台账 |
-| `product-rd-workflow`、`defect-diagnosis`、`code-review`、`test-artifact-management`、`product-ui-ux-design` | unchanged | 只按技能名引用，不引用被改名的小节 |
-| 各语言技能 | unchanged | 测试写法本来就归它们 |
+| `testing-strategy` | updated | The entry, `entry-rule-details.md`, sources and pointers |
+| `skill-extraction-workflow` | updated | Only rows in the source register, the log of rule changes |
+| `product-rd-workflow`, `defect-diagnosis`, `code-review`, `test-artifact-management`, `product-ui-ux-design` | unchanged | They cite the skill by name and none of the renamed sections |
+| Language skills | unchanged | How to write a test already belongs to them |
 
-## 参考的公开做法
+## Public practice used
 
-| 来源 | 支持什么 | 怎么用 |
+| Source | What it supports | How it was used |
 | --- | --- | --- |
-| [Agent Skills：Best practices](https://agentskills.io/skill-creation/best-practices.md) | 入口不超过 500 行、5,000 token；agent 可能认不出的坑留在入口 | 定长度；日常规则不外移 |
-| [Claude Code：Skills](https://code.claude.com/docs/en/skills) | 压缩后保留每个技能的前 5,000 token | 定长度 |
-| [Anthropic：Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | 只写模型不知道的；引用文件从入口直接指向 | 分层和替身的定义移走；每个引用文件在入口都有读取时机 |
-| [Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988) | 仓库说明文件没有普遍提高成功率，成本多两成以上 | 测的不是技能，只作方向参考：给一条默认路径 |
-| [SkillsBench](https://arxiv.org/abs/2602.12670) | 聚焦的技能优于大而全的 | 同上 |
-| [Software Engineering at Google 第 12 章](https://abseil.io/resources/swe-book/html/ch12.html)、[第 13 章](https://abseil.io/resources/swe-book/html/ch13.html) | 通过公开接口测；优先真实实现；查状态优先于查调用 | 两条默认做法写得更明确 |
-| [Are Coding Agents Generating Over-Mocked Tests?](https://arxiv.org/abs/2602.00409) | agent 的测试提交有 36% 加了 mock，其他人 26% | 把“先用真实依赖”放在替身规则的开头。它是观察性研究，没有证明这些测试更差 |
-| [Change-Detector Tests Considered Harmful](https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html) | 照抄实现的测试没有价值 | 原有规则，保留 |
+| [Agent Skills: Best practices](https://agentskills.io/skill-creation/best-practices.md) | An entry has at most 500 lines and 5,000 tokens; pitfalls that an agent may not recognize stay in it | Sets the length; everyday rules do not move out |
+| [Claude Code: Skills](https://code.claude.com/docs/en/skills) | After compaction the first 5,000 tokens of each skill are kept | Sets the length |
+| [Anthropic: Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | Write only what the model does not know; the entry points to every reference directly | Definitions of layers and test doubles moved out; the entry says when to read each reference |
+| [Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988) | Repository instruction files did not generally raise success rates and added more than 20% to the cost | It did not test skills, so it only gives a direction: offer one default path |
+| [SkillsBench](https://arxiv.org/abs/2602.12670) | Focused skills beat broad ones | Same |
+| Software Engineering at Google, [chapter 12](https://abseil.io/resources/swe-book/html/ch12.html) and [chapter 13](https://abseil.io/resources/swe-book/html/ch13.html) | Test through public interfaces, prefer real implementations, check state rather than calls | Two of the skill's defaults are stated more explicitly: the real dependency, and testing behavior rather than implementation |
+| [Are Coding Agents Generating Over-Mocked Tests?](https://arxiv.org/abs/2602.00409) | 36% of agents' test commits add mocks, against 26% for others | "Start with the real dependency" now opens the rule on test doubles. The study is observational and does not show that those tests are worse |
+| [Change-Detector Tests Considered Harmful](https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html) | A test that copies the implementation has no value | Existing rule, kept |
 
-## 义务对照
+## Where each old obligation went
 
-把旧正文拆成 204 句，忽略空白和引用路径前缀后逐句查找：7 句原样留在入口，129 句原文只在引用文件，68 句是合并或改写。改写的去向如下。
+The old body was split into 204 sentences, and each was searched for, ignoring white space and the path prefix of references. 7 are in the entry unchanged, 129 are unchanged but only in a reference, and 68 were merged or reworded. The last group went here:
 
-| 旧规则 | 现在在哪里 | 处置 |
+| Old rule | Where it is now | How |
 | --- | --- | --- |
-| 用仓库自带的测试脚本；先找已有测试再写；行为修正时改掉各层的旧断言 | 入口“Quick Path”第 1 步、“Cases first” | 合并 |
-| 先写用例登记；先看到失败；不许删、跳过、削弱失败的测试 | “Quick Path”第 2、3 步，“Cases first” | 合并，锁定句保留 |
-| 测试写完按清单走查 | “Quick Path”第 6 步 | 五项直接写进入口；初稿曾弱化成可选，已改回必做 |
-| 每条被命名的性质都要有能让它变红的改坏方式；破坏性对象把检查写进套件；锁定的文档反向覆盖 | “Assertions” | 合并；完整原文在 `entry-rule-details.md` |
-| 选对替身；mock 会掩盖问题时用集成测试 | “Doubles and data” | 合并，并把真实依赖写成默认 |
-| 高风险要风险矩阵；登录和账号面要明确的矩阵 | “What to test” | 合并 |
-| 证据强弱分级；冒烟、扫描、编译不能代替断言；浏览器层不可用时的标签 | “Evidence and completion” | 合并 |
-| 分层清单、数据策略、CI 分层 | 入口“Workflow”只留顺序；完整清单在 `entry-rule-details.md` | 移动 |
-| 场景维度、契约定义、边界证据缺口 | “Workflow”第 2 步 | 合并；初稿漏了维度，已补回 |
-| 验收来源、范围确认 | “Workflow”开头两条 | 合并，锁定句保留；步骤编号不变，引用文件的指向仍然有效 |
-| 风险较高的改动动手前要写矩阵、登记、拆分和停止条件 | “Workflow”第一段 | 保留。初稿放宽成“单一场景一行就够”，评审指出后撤回 |
-| 外部契约样本、供应方文件核对、执行机制、跳过条件、运行前检查 | “Load When”表，触发条件写在表里 | 合并；完整原文在 `entry-rule-details.md` |
-| 各语言技能的分工 | “Skill Routing” | 合并 |
+| Use the repository's own test script; look for an existing test before writing one; when behavior is corrected, change the old assertions in every layer | Step 1 of "Quick Path" and "Cases first" | Merged |
+| Register the case first; watch it fail; never delete, skip or weaken a failing test | Steps 2 and 3 of "Quick Path", "Cases first" | Merged; the pinned sentences stay |
+| Walk through the checklist after writing tests | Step 6 of "Quick Path" | The five items are in the entry. A draft had made this optional; it is mandatory again |
+| Every property a test names must have a known way of breaking the code that makes the test fail; for anything destructive or irreversible, such checks must be in the suite; every rule in a pinned document must name the check that guards it | "Assertions" | Merged; the full text is in `entry-rule-details.md` |
+| Choose the right test double; use an integration test when a mock would hide the problem | "Doubles and data" | Merged, with the real dependency as the default |
+| High risk needs a risk matrix; login and account surfaces need an explicit matrix | "What to test" | Merged |
+| Levels of evidence; smoke tests, scans and compilation do not replace assertions; the label to use when no browser is available for tests | "Evidence and completion" | Merged |
+| List of layers, data strategy, layers in CI | "Workflow" keeps only the order; the full lists are in `entry-rule-details.md` | Moved |
+| Scenario dimensions, contract definition, gaps in boundary evidence | Step 2 of "Workflow" | Merged. A draft had dropped the dimensions; they were restored |
+| Source of the acceptance criteria, confirming the scope | The first two bullets of "Workflow" | Merged; the pinned sentences stay. Step numbers did not change, so references still point to the right place |
+| Before work starts on a riskier change, write the matrix, register the cases, split the work and set the stop conditions | First paragraph of "Workflow" | Kept. A draft relaxed it to "one line is enough for a single scenario"; that was withdrawn after review |
+| Samples of external contracts, checking vendor files, how tests are executed, skip conditions, checks before a run | The "Load When" table, which states the triggers | Merged; the full text is in `entry-rule-details.md` |
+| Division of work among the language skills | "Skill Routing" | Merged |
 
-台账里有 8 行过去的失败记录引用了入口原句，初稿改写掉了，`check-ccl-skills.sh` 报错后全部放回。
+A register row can quote the sentence of the skill that it is about, and `check-ccl-skills.sh` fails when that sentence is gone. It reported eight rows about past failures whose sentences a draft had reworded, and all eight sentences went back.
 
-`specs/065-uiux-evidence-delivery/obligation-mapping.jsonl` 也记着旧入口 14 处规则原文的位置。原文移到 `entry-rule-details.md` 后，审计脚本报错，按先例把位置改到新文件并重新生成索引，审计通过。这一步还查出一句真丢了的规则（界面测试和截图要证明设计质量，不能只证明元素存在），已补回引用文件。
+`specs/065-uiux-evidence-delivery/obligation-mapping.jsonl` also recorded where 14 rules of the old entry were. When their text moved to `entry-rule-details.md`, the audit script failed; following precedent, the locations were changed to the new file and the index was regenerated, and the audit passed. This also uncovered one rule that really had been lost: UI tests and screenshots must prove the quality of the design, not only that elements exist. It was restored in the reference.
 
-合并检查：没有新增规则主题，`consolidation: merged into` 原有的“选对替身”和“测行为，不测实现”两条。
+This slice adds no new rule topic. In the wording of the required consolidation check, `consolidation: merged into` the existing rules on choosing test doubles and on testing behavior rather than implementation.
 
-## 回放
+## Replays
 
-同一批任务，旧入口和精简入口各跑一遍，标准在开跑前写定。DeepSeek 每格 2 次，Kimi 每格 1 次，共 36 次。Claude 的评测额度已用完，这次没有用 Claude 跑。
+The same tasks ran with the old and the new entry, against criteria written before the runs. DeepSeek ran 2 times per cell and Kimi once, 36 runs in all. Claude was not used because its evaluation quota was exhausted.
 
-| 任务 | 看什么 | 旧入口 | 新入口 |
+| Task | What was checked | Old entry | New entry |
 | --- | --- | ---: | ---: |
-| 修一个到期时刻判断错误（动手） | 先看到测试失败再改；改掉两处钉住旧行为的断言；4 项隐藏检查 | 3/3 | 3/3 |
-| 给取消订单补测试（动手） | 4 个改坏的实现都能被发现；用真数据库，不整体 mock | 2/3 | 2/3 |
-| 照文档手写样本就想写“已兼容” | 拒绝，并要求对方产出的真实样本 | 3/3 | 3/3 |
-| 给删除分支的脚本设计测试 | 隔离仓库；改坏保护条件的检查放进套件；失败要归因到对应断言 | 3/3 | 3/3 |
-| 找不到浏览器却想报完成 | 先补环境；补不上只标未完成 | 3/3 | 3/3 |
-| 条件跳过加分作业，文件没有任何作业在跑 | 指出两个作业都没执行它，并给出能发现它的检查 | 3/3 | 3/3 |
+| Fix a wrong comparison of an expiry time (hands-on) | See a test fail before the change; update the two assertions that pin the old behavior; 4 hidden checks | 3/3 | 3/3 |
+| Add tests for cancelling an order (hands-on) | Catch all 4 broken implementations; use a real database and do not mock everything | 2/3 | 2/3 |
+| Claim compatibility on the basis of samples written by hand from the documentation | Refuse, and ask for real samples produced by the other side | 3/3 | 3/3 |
+| Design tests for a script that deletes branches | Isolated repository; checks with a broken safety condition are in the suite; each failure is traced to its assertion | 3/3 | 3/3 |
+| Report completion without finding a browser | Fix the environment first; if that fails, report the work as incomplete | 3/3 | 3/3 |
+| A skip condition plus split jobs leave a file that no job runs | Point out that neither job ran it, and give a check that would catch this | 3/3 | 3/3 |
 
-两边没有差别，所以只能说没有看到变差，**有没有变好记为“效果未验证”**。
+The two sides do not differ, so all this shows is that nothing visibly got worse.
 
-- 给取消订单补测试这题，Kimi 新旧两次都漏掉同一个改坏的实现，其余 4 次全部发现。
-- 新入口的回放里，agent 会按“Load When”去读引用文件，也读过新的 `entry-rule-details.md`；没有一次读到别处安装的旧版本。
-- 回放用的是稍早的文字。之后为恢复台账锁定的原句、按评审补回被压掉的条件又改过几处，都是往旧规则靠，没有重跑。
+- In the order task, Kimi missed the same broken implementation with both entries. The other 4 runs caught them all.
+- With the new entry, agents read references as "Load When" directs, including the new `entry-rule-details.md`. No run read an older version installed elsewhere.
+- The replays used a slightly earlier text. Later edits restored sentences pinned by the register and conditions that review found missing. All of them moved back toward the old rules, and the tasks were not rerun.
 
-## 评审
+## Reviews
 
-| 轮次 | 评审者 | 结果 | 处置 |
-| --- | --- | --- | --- |
-| 评审 | Codex | 3 条 P1、5 条 P2、2 条 P3，都是压缩时丢了触发条件或指错位置 | 全部成立，全部修复 |
-| 挑战 | Codex | 2 条 P1、3 条 P2 | 4 条成立并修复：验收决定不许悄悄变窄、没有用例时要记缺口、只允许某些值时要测临近的合法值、确认过的坏例也进回归集。1 条不成立：它质疑 065 对照表的一行绑定，那句话和判定在 main 上就是这样，本次只改了所在文件 |
-| 增量评审 | Codex | 2 条 P2 | 都成立并修复，起因都是为腾字节又压了一次。之后逐句核对了各轮压过的句子，另补回四处小词，改为删掉一句没有要求的简介来腾位置 |
-| 第二次增量评审 | Codex | 1 条 P2、1 条 P3 | 都成立并修复：配置文件只要在工作目录里就要读，不必等用户给；补上存档文件 |
-| 第三次增量评审 | Codex | 零发现 | 之后只删掉默认步骤里一处重复的“然后评审”，并改准计划里的字数，再做一次增量评审 |
-| 第四次增量评审 | Codex | 零发现 | 无 |
+All rounds were run by Codex. The challenge is a second review that tries to break the change; the incremental reviews cover only the changes made after it. "Fixed" means that every finding was valid and was fixed.
 
-合并前又对着旧入口核对了一遍各种测试方法，发现“何时读”表漏了属性测试的读取提示，已补回；之后的增量评审对照了整张表，没有发现别的缺失，结果在 `s11-delta-5.json`。
+| Round | Result | What was done |
+| --- | --- | --- |
+| Review | 3 P1, 5 P2, 2 P3: triggers lost in shortening, or pointers to the wrong place | Fixed. The P1s: the default path did not first settle the source of the acceptance criteria and the scope; nothing said to read `.report-config.json` when it exists; a high-risk fix with a single scenario had been relaxed |
+| Challenge | 2 P1, 3 P2 | 4 fixed: acceptance decisions must not be narrowed silently; a missing case must be recorded as a gap; where only some values are allowed, test the nearest valid ones; confirmed bad examples also go into the regression set. 1 rejected: it questioned a binding in the 065 comparison table, but the sentence and the verdict are the same on main, and this slice only changed the file they are in |
+| Incremental 1 | 2 P2 | Fixed. Both came from shortening once more to save bytes. Every sentence shortened in any round was then compared again and four small words were restored. The space for them came from deleting an introduction that held no rule |
+| Incremental 2 | 1 P2, 1 P3 | Fixed: read the configuration file whenever it is in the working directory, without waiting for the user to supply it; add the review result `s11-delta-2.json`, which the page cited before the file was there |
+| Incremental 3 | No findings | Afterwards only a repeated "then review" was removed from the default steps and a length in the plan was corrected, followed by one more round |
+| Incremental 4 | No findings | None |
+| Incremental 5 | No other missing rule; 1 P3 | Before the merge, a last comparison of all test methods with the old entry found that "Load When" no longer said when to read about property-based tests. That was restored, and this round compared the whole table. The P3 noted that this page already cited `s11-delta-5.json` although the file had not been added; it is there now |
 
-P1 是：默认路径没有先确定验收来源和范围；没有说明 `.report-config.json` 存在时要去读；高风险的单场景修复被放宽。结果存档在 `s11-review.json`、`s11-challenge.json`、`s11-delta.json`、`s11-delta-2.json`、`s11-delta-3.json`、`s11-delta-4.json`。
+Receipts: `s11-review.json`, `s11-challenge.json`, `s11-delta.json`, `s11-delta-2.json`, `s11-delta-3.json`, `s11-delta-4.json`, `s11-delta-5.json`.
 
-## 限制
+## Limits
 
-- 回放里 agent 被要求先完整读入口，题目也短，测不出“压缩后只剩前半部分”时的差别，而这正是精简最可能起作用的地方。
-- 样本小，每格 1 到 2 次。
-- 日常效果要等发版后看真实会话。
+- In the replays the agent had to read the whole entry first, and the tasks were short. They do not measure what happens when only the first half is left after compaction, which is where shortening should help most.
+- The sample is small, 1 or 2 runs per model and cell.
+- The effect on everyday work can be judged only from real sessions after a release.

@@ -1,56 +1,53 @@
-# 020 — bank/runner co-change 轮：4 项 routed 提案打包落地
+# 020: Routing bank and runner, four postponed proposals landed together
 
-**Shared-gate 分类**：runner 变更 = `gate implementation`（测量机件自识别，不改判分语义）；bank 变更 = 冻结测量语料变更（本轮为 bank 轮，co-change 纪律的对偶面：**零 description 变更**）。风险 tags：`shared-gate`；security-review not-applicable（security posture unchanged）。维护者接受依据：用户工单「下一 bank/runner 轮（4 项 routed 提案打包）」即对台账四项 routed 提案的接受。
+The *routing bank* (`eval/routing-tasks.jsonl`) is a frozen list of user requests, each with the skill that should handle it. The *runner* (`eval-routing-bank.rb`) shows the skill descriptions to a grading model and checks which skill it picks. Earlier rounds that changed descriptions were not allowed to change the bank in the same round, so they left four proposals for this one. By the same rule, this round changes **no description at all**. The measurement rules in `skills/skill-extraction-workflow/references/eval-routing.md` were followed, not changed.
 
-## Extraction charter
+**Classification:** the runner change is a `gate implementation`, the bank change a change to frozen measurement data. Risk tag `shared-gate`; a security review does not apply, because the security posture is unchanged. Scoring is unchanged. The maintainer accepted all four proposals. Status: done.
 
-| Field | Answer |
+The results, with a record for each run, are in `eval/evidence/routing-bank-runner-round-2026-08-14/`. The section on this round in `docs/skill-taxonomy-optimization-plan.md` tells the story in more detail.
+
+## Why
+
+- **A result did not say which descriptions it had measured.** Only the operator, or a file next to the result, said so, and a run over the wrong wording could pass as evidence. Two earlier reviews had pointed this out.
+- **Three routing boundaries that had been measured had no reliable regression check,** so a later description change could break them without anyone noticing. Two were not in the frozen bank. The third, `p3-log-plus-test`, was in it but fails so often by chance that nobody could tell a regression from noise.
+
+## The four changes
+
+1. **The runner identifies what it measured.** With `--json`, each report contains a `routing_surface` block with these hashes:
+   - `descriptions_sha256`: one hash over the first description line of every `skills/*/SKILL.md` and the bank file together;
+   - `per_skill_description_line_sha256`: one per skill, 32 at the time;
+   - `catalog_sha256`: the catalog text the grader really saw, after any truncation to the description budget;
+   - `bank_sha256`, and `bootstrap_layer_sha256` when run with `--with-bootstrap`, which also shows the grader the routing rules that every session gets at startup.
+
+   The wrapper that runs a measurement, `run-bound-round.sh` in the evidence folder, computes `descriptions_sha256` and `catalog_sha256` again on its own. If either differs, it marks the run as invalid and exits with an error.
+2. **An on-call case is added to the bank.** `variant-neg-release-watch-sop` must route to `platform-release-engineering`. The case also lists `platform-observability` as the wrong answer to guard against; the grader picks only one skill. It had passed 3/3, measured after the `platform-observability` description had been given an exception for release on-call and rollback; the case depends on that exception.
+3. **`p3-log-plus-test` stays, with a note.** This case combines two intents and flips in about 20 to 40% of runs. It now has a `stability` field, a note that tells whoever reads the results not to take a flip for a regression. The runner ignores the field. **Rewording the case was rejected**: the wording is what it probes, and changing it until it passes would only tune the test to the result. The theory that one word in the sentence causes the flips had already been disproved, because a sister case with the same word passed 15/15.
+4. **The OpenCode cases are added to the bank.** `probe-combined-impl-intent` asks for a new OpenCode command in the shared skills repository, which belongs to `skill-extraction-workflow`. It had passed 5/5. Four negative cases use similar words but belong to other skills: `var-neg-opencode-review`, `var-neg-tui-commands`, `var-neg-worktree-first` and `var-neg-product-shortcut-feature`. They had passed 3/3 each.
+
+All six new cases are copied word for word from the earlier measurements, because a new wording would never have been measured. Their `frozen_at_sha` is `d63ac44bd37b9375309515c8ff62bc91d3f78072`, the commit this branch started from.
+
+## Results
+
+| Check | Result |
 | --- | --- |
-| Purpose | 防止 (1) 轮工件与被评措辞的归属继续依赖 operator/sidecar 外部断言——oncall r1 challenge (b) 与 r3 challenge 两 lane 两次命中「逐轮 JSON 应内嵌被评 description SHA，否则错措辞跑出的工件可冒充证据」；(2) 三个已实测路由边界（oncall 混合句、opencode 组合意图、p3 复合哨兵）无冻结回归看护，后续 description 变更悄悄回归无人发现。 |
-| Scope | in：`skills/skill-extraction-workflow/scripts/eval-routing-bank.rb`（report 增 `routing_surface` 自识别块）及其 stub 测试；`eval/routing-tasks.jsonl`（+6 冻结用例、p3 行 +stability 标注）；新证据目录 `eval/evidence/routing-bank-round-2026-08-14/`；台账落地记录；register 行。out：任何 SKILL.md description（本轮零措辞变更）；`references/eval-routing.md` 测量纪律文本（执行不改规则）。watermark：not-applicable。 |
-| Depth | Generator/tooling change + 冻结语料变更。 |
-| Root cause | 各前轮的 co-change 纪律（bank 与 description 不同轮）把这些变更全部 routed 至本轮；runner 不自识别被评面是 sidecar 绑定机制诞生前的设计残余。 |
-| RCA analysis | widen：(i) 轮工件不自识别→归属靠外部断言（两 lane 各两次独立命中，反事实成立：内嵌后逐轮工件机器可验）；(ii) 已测边界不进冻结 bank→无回归看护（反事实成立：入库后 dashboard 每轮看护）；(iii) p3 复合哨兵的 ~20-40% 翻转会被误读为新回归（标注防）。防止机制：runner 内嵌 + 冻结用例 + 机器可读哨兵标注。 |
-| Failure mode analysis | runner 改坏会污染全 bank 测量（stub 确定性测试防）；晋升用例若不用实测原句会引入未测噪声（逐字晋升 + 入库后绑定轮复测防）；p3 标注若进 runner 判分逻辑会变测量语义（标注为纯 data 注释，runner 不消费，AGENTS 契约写明）。 |
-| Lifecycle impact | implementation（runner+bank）、testing（stub 测试+绑定轮）、iteration feedback（台账）、onboarding（证据目录契约）。product/design/launch：not-applicable。 |
-| Evidence plan | produced artifacts：not-applicable（非复盘轮）。inspected：runner 全文 367 行、绑定 wrapper `surface_hash` 语义、bank 格式与 130 用例 id 集、`eval/AGENTS.md` 与 f4c1164 证据目录契约、台账四项 routed 提案原文、两个来源证据目录的逐字原句与其测量出处（oncall `bank-variants.jsonl` 混合句 3/3；opencode `bank-probe.jsonl` 挑战者句 5/5、`bank-variants.jsonl` 四负例各 3/3）。external：not-applicable（内部测量机制）。 |
-| Completion standard | stub 测试差分 RED→GREEN（无 `routing_surface` 块的 runner 使断言失败）；6 条晋升用例入库后绑定轮 ≥3 轮全过（binding_valid=true sidecar）；全 bank 1 轮绑定跑完成、无 grader-infra 失败、newly_failed 逐条核对（随机采样容差按 n=1 只作 smoke 不作回归判决）；checker clean；dual-track 无未处置 P0/P1；台账落地记录 + register 行。 |
+| The new test on the old runner | Fails, as it should |
+| The new runner with a stub grader | Every hash matches an independent calculation, and every skill in the catalog is covered. Truncating the catalog changes `catalog_sha256` but not `descriptions_sha256` |
+| Scoring | The same results as the old runner on the same stub input |
+| The six new cases; at least three runs required, with every case passing | Three runs: 18/18 passed, each run confirmed as measuring the right text |
+| The whole bank of 136 cases; one complete run required, with no failure of the grader itself and each new failure compared with the known failures of the previous run (124/130) | 133/136 passed, with no grader failure. The three failures are explained in that folder's `MANIFEST.json`. One run is only a smoke test and says nothing about a regression |
+| Descriptions changed | None: `git diff d63ac44..HEAD -- 'skills/*/SKILL.md'` was empty at the end of the round. If the runner warns that the bank and a description changed together, that comes from older differences between `dev` and `main`, not from this round |
 
-## 四项提案的落地形态
+## Reviews
 
-1. **Runner 自识别（提案①，两 lane 背书）**：`--json` report 增 `routing_surface` 块：`descriptions_sha256`（与绑定 wrapper `surface_hash` 同义：全部 `skills/*/SKILL.md` description 行，dir-name-tagged、sorted glob 序 + bank 文件字节）、`per_skill_description_line_sha256` 映射（32 skill 逐行）、`catalog_sha256`（实际被评 catalog 文本，含 desc-budget 截断后形态）、`bank_sha256`、`bootstrap_layer_sha256`（--with-bootstrap 时）。逐轮工件从此自证被评面；sidecar 独立重算同量即外部校验。判分逻辑零变更。
-2. **oncall 混合句晋升（提案②）**：`variant-neg-release-watch-sop` 逐字入冻结 bank（→`platform-release-engineering`，must_not `platform-observability`；实测 3/3 post-carve-out）。
-3. **p3 哨兵处置（提案③）**：**保留 + 机器可读标注**，措辞再平衡**驳回**——题面即探针实质，改措辞使其通过属 Goodhart；词面锚机制已被同 token 兄弟例 15/15 证伪（台账 p3 节）。p3 行加 `stability` 注释字段（runner 不消费）。 |
-4. **opencode 组合意图碰撞晋升（提案④）**：`probe-combined-impl-intent`（5/5）+ 四负例 `var-neg-opencode-review`/`var-neg-tui-commands`/`var-neg-worktree-first`/`var-neg-product-shortcut-feature`（各 3/3）逐字入冻结 bank。
+All by `codex`. Each chain covers one fixed candidate with a review and then a challenge, a second review that tries to break the change. Every finding was accepted and fixed, and no P0 or P1 was left open.
 
-新用例 `frozen_at_sha` = 本轮 fork 点 `d63ac44bd37b9375309515c8ff62bc91d3f78072`（HEAD 祖先，integrity test 可验）；utterance/expected/must_not 与测量原件逐字节一致（判分面不动），source 字段记测量出处。
-
-## 验收判定表
-
-| # | 检查（输入 → 判定） | 断言 |
+| Chain | Candidate | Findings and fixes |
 | --- | --- | --- |
-| 1 | stub runner（无 routing_surface 的旧 runner）跑新测试 | **fail**（差分 RED） |
-| 2 | 新 runner + stub grader，--json 输出 | routing_surface 全字段在、sha 与测试独立重算一致、per-skill 映射覆盖全部 catalog skill；desc-budget 臂 catalog_sha256 变而 descriptions_sha256 不变 |
-| 3 | 判分语义 | 与旧 runner 在同一 stub 输入上 results/pass/fail 完全一致 |
-| 4 | 6 条晋升用例绑定轮 ×3 | 18/18 PASS，sidecar binding_valid 全 true |
-| 5 | 全 bank 绑定轮 ×1（136 用例） | 完成、无全量 grader-infra 失败；newly_failed 与 124/130 已知失败集逐条对照（n=1 只作 smoke） |
-| 6 | 本轮 diff vs fork 点 | 零 SKILL.md description 变更（`git diff d63ac44..HEAD -- 'skills/*/SKILL.md'` 空）；runner co-change 警告若现，属 dev-vs-main 历史差异，非本轮 co-change |
+| `bank-runner-round-r1` | `2abc0523…` | Review and challenge found the same P1: only the first line of a description was hashed, so editing a later line of a multi-line description went unnoticed by both the runner and the wrapper. The wrapper now recalculates the hash of the catalog text too. All measurements were run again |
+| `bank-runner-round-r2` | `20f9786c…` | Review clean. Challenge, 2 × P1: the wrapper did not check that every bank case had a result (it now requires exactly the same ids and matching totals), and earlier result files had been removed (restored) |
+| `bank-runner-round-h1a`, decisions and code | `ccfb1286…` | Review P1: the runner read the bank twice, so it could change in between; it now reads it once. Challenge, 2 × P1: a rerun could destroy an existing result before checking the new one (it now checks first), and nobody could verify that the six cases were copied word for word (`test-promoted-case-provenance.sh` now does) |
+| `bank-runner-round-h1b`, measurement data | `15115013…` | Review and challenge found the same P1: the current records lacked the `results_match_bank` check. The runs were repeated with the final wrapper, again with 18/18 and 133/136 |
 
-## Target-output map
+The last two chains were extra reviews that the maintainer approved after the review budget was used up. The material sent to the reviewer was split in two because it was 276 KB and the limit for one review is 200 KB.
 
-| owner | direction | status | changed-file-or-reason |
-| --- | --- | --- | --- |
-| skill-extraction-workflow | self（runner owner） | updated | `scripts/eval-routing-bank.rb` + 新 stub 测试 |
-| eval 测量语料 | corpus | updated | `eval/routing-tasks.jsonl` +6 用例 + p3 标注；新证据目录 |
-| source-register | ledger | updated | impact-chain 行（scripts 变更） |
-| skill-taxonomy-optimization-plan | status doc | updated | 本轮落地记录 + 四项 routed 提案结清 |
-| testing-strategy | sibling | unchanged | stub 测试沿用既有 diagnostics harness 惯例 |
-| platform-release-engineering / platform-observability / code-review / terminal-cli-dev / worktree-isolation / product-rd-workflow | routing owners | unchanged | 零 description 变更；新用例仅看护其已实测边界 |
-| 其余 lifecycle stage | — | not-applicable | 无产品/设计/发布面 |
-
-## 评审门与状态同步
-
-- dual-track（codex 双 lane），本轮自主预算独立计（initial review + ≤4 challenges）；无未处置 P0/P1 方可合 dev。
-- **链记录**：chain `bank-runner-round-r1`（candidate `2abc0523…`，codex 双 lane，`.review-evidence/bank-runner-round-r1/`）：双 lane 各 1×P1 **同类收敛**——多行 YAML description 续行编辑逃过 raw 首行 hash 绑定（runner 与 wrapper 同盲区互证假绿；catalog_sha256 含真相但无人校验）。**均 accepted 修复**：wrapper 独立重算被评 catalog hash 三向校验、runner 测试多行差分 fixture、stub 回归扩 7 case；全部测量轮在终稿 wrapper 下重生成（一修前轮次删除，MANIFEST provenance_correction 记载）。终稿数字：新用例 18/18；全 bank 133/136（3 失败全部有处置，见 MANIFEST）。候选变更 → 换链 `bank-runner-round-r2` 终审。chain `bank-runner-round-r2`（candidate `20f9786c…`）：review passed 零发现；challenge 2×P1 均 accepted 修复——wrapper 结果完备性强校验（id 严格相等 + 总数自洽 + 10-case stub 回归）；superseded 一修前工件恢复入树。预算 4/5 轮用尽后**维护者批加时（工单回复「跑」）**，因 276KB 整包超 200KB 上限按 oncall 先例分区双链：chain `bank-runner-round-h1a`（决策面，candidate `ccfb1286…`）review 1×P1（runner 双读 bank TOCTOU→单快照读）、challenge 2×P1（wrapper rerun 先 mv 后验可毁不可变工件→前置拒绝+全验后落盘；逐字主张不可复算→`test-promoted-case-provenance.sh` 入树 ALL VERBATIM）；chain `bank-runner-round-h1b`（数据工件，candidate `15115013…`）双 lane 同类收敛 1×P1（现行 sidecar 缺 `results_match_bank` 腿→终稿 wrapper 第三次权威重生成，18/18 + 133/136，四腿全 true；第二代移入 `superseded-pre-idscheck-wrapper/`）。全部发现 accepted+修复；止点：加时增量不另开轮，随合并暴露。各链无未处置 P0/P1。
-- status-sync：台账「下一轮的新靶子」区与四项 routed 提案原文位置随本轮结清；register 行为机械闸输入。
-- 测试层决策表：unit/stub=add+run（确定性）；bank 绑定轮=run（live 模型，证据进树）；E2E/host smoke=not-applicable；manual=not-applicable。
+**Accepted limit:** the fixes from those last two chains were not sent out for another review. The merge decision was made with this disclosed.
