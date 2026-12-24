@@ -88,6 +88,42 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#可执行落点在 llm-inference-integration" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#中间稿的通过数在措辞再变的那一刻作废" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/external-practice-controls.md#必须先在本机读过该 CLI 的 help 输出" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#已修复的路由 miss 必须把其 utterance 冻结成 bank task" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#一次改前/改后对照只准动**一个路由变量**" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#平均改善不得抵消单条冻结案例的失守" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#必须先按 MAST 类别定位该修哪一层" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#改 bank 的那一轮必须同轮重建基线" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#必须用被测 agent 看不到的隐藏测试判分" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#隐藏测试会运行它写的代码，也要进沙箱" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#禁止把 Claude 的登录文件或密钥复制、挂载" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#停下先修源记录**，不得按旧版实现后事后补" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#停下改走人工/单线分配，不得按回读结果继续" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#必须按基础设施失败记录缺失套件并保留既有" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#批量更新预检必须拒绝直写信息流转字段" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#遇到截断、非法/不支持的多字节编码、元素或属性带 XML 命名空间" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#不得覆盖完整快照（精简模式与完整 Bitable 模式一致）" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#不得计入门禁缺失套件或误阻断其余有效门禁套件更新快照" =>
+    "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
   "file:skills/product-rd-workflow/references/delivery-lifecycle.md#由生产事故引发的非计划部署占全部部署的比例" =>
     "The page is now written in English. The row added with the delivery and testing pages (specs/english-first/evidence/delivery-text.md) cites the English sentence that holds this rule",
   "file:skills/testing-strategy/references/test-code-authoring-patterns.md#必须走每栈 lint 执行器登记面处置" =>
@@ -671,6 +707,42 @@ end
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#可执行落点在 llm-inference-integration" =>
+    "c3b51e14f22cb0b9557d37ccd60ac0792da591d5cca2d55760fd549ba829422b",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#中间稿的通过数在措辞再变的那一刻作废" =>
+    "1a77713fe00712a0786e510304ad737c498923de39832c8ebca5630a2b008d9d",
+  "file:skills/skill-extraction-workflow/references/external-practice-controls.md#必须先在本机读过该 CLI 的 help 输出" =>
+    "670235de3e74ef6857f10628f0ae7d4006f8a6c652006a90532ac1b8a32efcc1",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#已修复的路由 miss 必须把其 utterance 冻结成 bank task" =>
+    "5e1ebd92a9cb915272a9d85eb5635b1f232529c19ed4839bf2f1da3bf79b3ab0",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#一次改前/改后对照只准动**一个路由变量**" =>
+    "0c3620e1733ab846d4dfd2878263a3f7bcc8cffd7bb25f55ee1bf4a40bb03138",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#平均改善不得抵消单条冻结案例的失守" =>
+    "948c711a8862949aa9428512d08e59188721033aa62e5667fbebabf4103b58e0",
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#必须先按 MAST 类别定位该修哪一层" =>
+    "dd5c905042bbfddbfe2a16040fc3520f6a368b2e4fbef9c6a8cf7813cbf5f220",
+  "file:skills/skill-extraction-workflow/references/eval-routing.md#改 bank 的那一轮必须同轮重建基线" =>
+    "d7d8fecd9ec019a588264fa386356c3061dd7292abc236eeddafbaebbe40fa45",
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#必须用被测 agent 看不到的隐藏测试判分" =>
+    "fb6225e7302164a3012359700e4487097d010b278bfb971def8a95b5afbdde8f",
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#隐藏测试会运行它写的代码，也要进沙箱" =>
+    "ccb021cd996f5d54844bcb45a97d0822a410d510e7508f25a370baf3bf2f9645",
+  "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#禁止把 Claude 的登录文件或密钥复制、挂载" =>
+    "3ab6c760cfa25df6d3f2187bfcb3e68ef7bc954936bf6ef1e60830dbe9238f92",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#停下先修源记录**，不得按旧版实现后事后补" =>
+    "6f35a844cfd18973ba367dee3852acf591e2970692d937d9cfd7fe18a1a35a25",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#停下改走人工/单线分配，不得按回读结果继续" =>
+    "2e853024a09f6520ee90284970fba493d2de00d09ca07dc2a7a83cb1543c9ddf",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#必须按基础设施失败记录缺失套件并保留既有" =>
+    "2f4391ac748f44e1d94a0793677f3da7acc1c7c3cfbec8a8cf26948de9cbc828",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#批量更新预检必须拒绝直写信息流转字段" =>
+    "f308f48ab3a8a561b944579c66fbc73cceb612edb474e40e7dffc0d34bb583f4",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#遇到截断、非法/不支持的多字节编码、元素或属性带 XML 命名空间" =>
+    "3feca7cfbbc080a8a64ba581360d0b0e87da47ebf9f163298e8fbb84308cce05",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#不得覆盖完整快照（精简模式与完整 Bitable 模式一致）" =>
+    "8814b871caae13954ce36fde1ac52e8eff6cd6bf2e7aac385b91f30acee9e71f",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#不得计入门禁缺失套件或误阻断其余有效门禁套件更新快照" =>
+    "acfd7bbbbc8204dcc42c16466b51dbaac011df7c0ec39ba3d203c8b1fe0379a5",
   "file:skills/product-rd-workflow/references/delivery-lifecycle.md#由生产事故引发的非计划部署占全部部署的比例" =>
     "59d3916764f273fba449f34a92d1493c177b5958d1381fa1b58dab03c82aa2e6",
   "file:skills/testing-strategy/references/test-code-authoring-patterns.md#必须走每栈 lint 执行器登记面处置" =>
