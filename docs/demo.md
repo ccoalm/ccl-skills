@@ -167,7 +167,7 @@ This repository's own records are public. By the same method, 37 of 60 random se
 
 ## Other models
 
-An [earlier test of `defect-diagnosis`](../specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay) used Kimi K3.2 Flash, DeepSeek V4.1 Flash and Claude Opus 5.6 on four tasks, two runs each. The agents were told to read the skill and follow it.
+An [earlier test of `defect-diagnosis`](../specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay) used Kimi K3.2 Flash, DeepSeek V4.1 Flash and Claude Opus 5.6 on four tasks, two runs each. The agents were told to read the skill and follow it. In the runs without it, they were told not to use any skill. Two of the four tasks used a copy of this repository, so the skill files were in reach there, but no run without the skill opened one.
 
 | | Without the skill | With the revised skill |
 | --- | --- | --- |
