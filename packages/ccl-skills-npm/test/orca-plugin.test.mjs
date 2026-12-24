@@ -104,8 +104,8 @@ test("Windows launches stay unchanged", async t => {
 });
 
 test("an existing CCL Skills install in Claude Code wins", async t => {
-  const { fire, host, record: save, here, work } = await launcher(t);
-  const adds = async () => Boolean(await fire());
+  const { fire, host, log, record: save, here, work } = await launcher(t);
+  const adds = async over => Boolean(await fire(over));
   assert.equal(await adds(), true, "no record");
   save(record({ "other@market": [{ scope: "user" }], "ccl-skills@old": [] }));
   assert.equal(await adds(), true, "not installed");
@@ -120,17 +120,18 @@ test("an existing CCL Skills install in Claude Code wins", async t => {
   save(record({ "ccl-skills@ccl-skills": [{ scope: "project", projectPath: here.path }] }));
   symlinkSync(here.path, join(work, "link"));
   host([{ ...here, path: join(work, "link") }]);
-  assert.equal(await adds(), false, "a symlink to the project");
+  assert.equal(await adds({ workspaceId: "p::" + join(work, "link") }), false, "a symlink to the project");
+  assert.deepEqual(log, [], "each launch found its workspace");
 });
 
 test("an error is logged and leaves the launch unchanged", async t => {
-  const { fire, host, log, record: save } = await launcher(t);
+  const { fire, host, log, here, record: save } = await launcher(t);
   save("{");
   assert.equal(await fire(), undefined);
   save(record({}));
   host(Error("workspace.list refused"));
   assert.equal(await fire(), undefined);
-  host([], true);
+  host([here], true);
   assert.equal(await fire(), undefined);
   host([]);
   assert.equal(await fire(), undefined);

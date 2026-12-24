@@ -55,3 +55,13 @@ Gemini reviewed the committed candidate and reported one P1, four P2 and three P
 The first run ended without a result: `total_timeout`. In the second, Gemini challenged commit `b298c8b8` and reported one P1 finding: with a space after `--plugin-dir`, Claude Code can read a prompt that follows as another folder and lose it.
 
 Confirmed and fixed. Claude Code 2.1.20 declares `--plugin-dir <paths...>`, and with the space it answered `Input must be provided either through stdin or as a prompt argument`. With `--plugin-dir=<folder>` it kept the prompt. Claude Code 2.1.354 accepts both forms.
+
+## Review of the later changes, 2026-12-24
+
+Gemini reviewed the changes from `b298c8b8` to `f21f5edf` and reported two P2 findings and one P3.
+
+| Finding | Result |
+| --- | --- |
+| P2 One local match in an incomplete workspace list does not rule out the same project and path on another machine | Fixed: an incomplete list always leaves the launch unchanged and is logged. The new test failed before the fix |
+| P2 The symlink test no longer reached the check it names | Fixed. The test now fails when the worker stops resolving symlinks |
+| P3 A missing project ID is compared as the text `null` | Rejected. It needs a project whose ID is that text, and a match on another machine only leaves the launch unchanged |

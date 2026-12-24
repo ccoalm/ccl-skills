@@ -41,10 +41,12 @@ export default function activate(orca) {
     if (process.platform === "win32" || !SESSION.test(event.command) || !event.workspaceId) return;
     try {
       const { workspaces, truncated } = await orca.host.call("workspace.list");
+      // The missing part may hold the same project and path on another machine.
+      if (truncated) throw Error("Orca's workspace list is incomplete");
       // A launch names a worktree by project and path. The list may give it another ID.
       const found = workspaces.filter(({ id, projectId, path }) =>
         event.workspaceId === id || event.workspaceId === projectId + "::" + path);
-      if (!found.length) throw Error(truncated ? "Orca's workspace list is incomplete" : "Orca does not list this workspace");
+      if (!found.length) throw Error("Orca does not list this workspace");
       // An agent on another machine cannot read this folder.
       if (found.some(({ hostId }) => hostId !== "local" && hostId !== null)) return;
       const configDir = event.env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
