@@ -194,9 +194,10 @@ The reviewer was Gemini in every pass; Claude wrote the change.
 | Review | `6629b752` | 7 P1, 6 P2, 2 P3 | All fixed in `b312d81f`. The shorter text had weakened safeguards: what may leave the session, who may approve a worker's prompt, read-only workers on hosts that cannot be audited, and constraints softened in a brief |
 | Challenge | `b312d81f` | 7 P1, 4 P2 | All fixed in `89d5ac89`. The new rules had gaps between them: a handover brief skipped the checks every other brief gets, nothing said to look at workers while waiting inside a turn, and the landing recipe was opened too late |
 | Pass over the fixes | `b312d81f..89d5ac89` | 1 P1, 3 P2, 2 P3 | All fixed in `780b34c2`: a review that read outside text never counts for landing, and a required independent review never becomes the controller's own |
-| Last pass | `89d5ac89..780b34c2` | No findings | Covers the final text of the skill and the playbook |
+| Last pass | `89d5ac89..780b34c2` | No findings | Covers the rewritten text of the skill and the playbook |
+| Merge with the target branch | `a6cb4d4c`, only the lines settled by hand | 1 P3 | Fixed: this record had left out the ledger row |
 
-Results: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. After the last pass only this record, the plan and the review results changed. Merging the target branch then changed three lines: two mentions of a heading in the playbook that the target branch had renamed, and one link label in the handbook.
+Results: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge changed three lines of text: two mentions of a heading in the playbook that the target branch had renamed, and one link label in the handbook. It also added a ledger row for the renamed heading. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. Since then only this record has changed.
 
 ## Limits
 
