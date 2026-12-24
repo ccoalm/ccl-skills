@@ -14,7 +14,6 @@
 #
 #   ADVISORY (fuzzy / not ground truth — never blocks):
 #     - fuzzy collision: one skill's full trigger is a substring of another skill's trigger
-#     - asymmetric redirect: A redirects to B but B neither redirects back nor shares the trigger
 #     - prose redirect target: a Skip redirect that names an "owner"/"reviewer" but resolves
 #       to no backticked installed skill (an unresolvable prose dead-end an agent can't route)
 #
@@ -137,8 +136,9 @@ skill_files.each do |path|
   end
 
   # Redirect targets: a skill token immediately after an arrow, backticked or bare.
-  # Bare targets that are not installed skills are treated as generic English
-  # ("-> stack skill") and ignored; only a backticked unknown is a dangling defect.
+  # A bare target without a hyphen that is not an installed skill is treated as
+  # generic English ("-> stack skill") and ignored; a backticked unknown or any
+  # unknown with a hyphen is a dangling defect.
   # Allow leading whitespace and any opening bracket/quote (ASCII + fullwidth +
   # CJK) after the arrow, e.g. "→ (`missing-skill`)" / "→ ［`x`］" / "→ 「x」".
   redirect_targets(skip_seg).each do |backticked, target|

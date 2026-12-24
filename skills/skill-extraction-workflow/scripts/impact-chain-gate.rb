@@ -1084,15 +1084,6 @@ if upstream.any? || routing_entrypoint_changed || changed_paths.include?(LEDGER_
   # identical frontmatter apart from the single description entry. Every shape the
   # split cannot fully account for refuses the class.
 
-  # Whether an added line is a normative rule. Same shapes as the anchor test below,
-  # kept in one place so that two copies cannot drift apart.
-  normative_rule_line = lambda do |line|
-    next false if line.nil? || line.include?("<!--")
-    list_rule = line.lstrip.match?(/\A(?:[-*+]\s+|\d+[.)]\s+)/)
-    normative = line.match?(/(?:\b(?:must|shall|never|do\s+not|don'?t|required?|requires?|block(?:s|ed)?|reject(?:s|ed)?|deny|denied|invalidates?|forbid(?:s|den)?|cannot|enforcement)\b|必须|不得|禁止|拒绝|作废|仅限|只能|应当|应该|务必|不能|不允许|不可)/i)
-    list_rule && normative
-  end
-
   routing_surface_cache = {}
   # The file MODE is part of the entrypoint's identity, exactly as it is for the
   # package comparison above: bytes alone would let `chmod +x` on SKILL.md ride
@@ -1481,11 +1472,11 @@ if upstream.any? || routing_entrypoint_changed || changed_paths.include?(LEDGER_
       #   (2) The evidence cell holds the URL of the primary source that refutes the statement.
       #   (3) The evidence cell holds a pointer to the zero-loss obligation map that resolves,
       #       and the target file exists and is not empty.
-      #   (4) The net byte change of this owner package in the row's round is <= 0. A withdrawal
-      #       shrinks the package, so this stops a new rule from riding in as a factual
-      #       correction. It is a **mechanical floor, not a proof**: a net deletion can still
-      #       smuggle something elsewhere. The zero-loss check in the dual-track review covers
-      #       that, and this gate does not claim to replace it.
+      #   (4) The owner diff of the row's round is a pure deletion (see below), and every
+      #       deleted line of substance appears verbatim in the zero-loss map. This is a
+      #       **mechanical floor, not a proof**: whether the source really refutes the
+      #       statement is for a person to judge, and the zero-loss check in the dual-track
+      #       review covers what this gate cannot see.
       evidence_cell = row[:evidence].to_s
       refuting_source = evidence_cell.match?(%r{https?://\S+})
       # Zero-loss pointer: the file must exist **and the anchor must resolve**. When only the
@@ -1654,18 +1645,6 @@ if upstream.any? || routing_entrypoint_changed || changed_paths.include?(LEDGER_
     # that happened to be punctuation-only. Cumulative is the strictly stricter
     # reading of the two, so the round scoping cannot loosen this floor.
     valid = evaluated.all? { |entry| entry[:row_valid] }
-    # `source-refuted` can hold up this floor like the two no-behavior classes, for the same
-    # reason: the floor exists because a semantic-control label vouches for one named behavior
-    # and nobody vouches for the rest of the package. A withdrawal checked by the four bars
-    # **leaves nothing unvouched-for**: it is a net deletion, the obligation map can be checked,
-    # and so can the primary source. Insisting on an observed behavioral difference would only
-    # force someone to invent one.
-    # When a withdrawal holds up the floor, that must be a property of the **whole package**,
-    # not of one row in it. When a compliant withdrawal sat beside a semantic-control row that
-    # rode along, `any?` let the whole owner through; an independent review demonstrated that
-    # hole. Bar 4 (no new normative rule line this round) already stops a rider with a
-    # normative verb. Here **every** row of the owner outside the no-behavior classes must also
-    # be a withdrawal, which stops riders in non-normative wording too.
     # `source-refuted` **does not hold up this floor**. Seven rounds of independent review broke
     # every version of the bars that protected it (net bytes, the normative-line heuristic,
     # name-status, file existence, substring anchors, valid form), and both lanes gave the same

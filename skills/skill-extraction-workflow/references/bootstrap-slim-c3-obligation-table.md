@@ -1,6 +1,8 @@
 # Final obligation table for bootstrap.md, change C-3
 
-This table is the semantic-control evidence for MR !505, kept so that others can check it again. The baseline is the merge base of MR !505. The final `bootstrap.md` is 18262B (baseline 18664B, 402B or 2.2% less).
+This table is the semantic-control evidence for MR !505, kept as a record. The baseline is the merge base of MR !505. The final `bootstrap.md` is 18262B (baseline 18664B, 402B or 2.2% less).
+
+**This is a historical record; the commands below cannot be run in this repository.** Its history starts after that MR, so neither the commit `69d16032` nor the blob `ec0ba4fd3fe4` exists here, and the file is now `agent-context/session-start.md`. Do not use this table as evidence for the current file.
 
 The file was written in Chinese then. Quoted phrases in the tables and strings in the commands are evidence and stay verbatim; the column beside them says in English what they carry.
 
@@ -72,9 +74,9 @@ effective_len=11 text=三条硬判据：
 
 R34 is therefore the only baseline obligation under the default floor that was changed or removed. This proves only that the baseline obligations were preserved. It does not claim to list low-threshold text added in the final state.
 
-## Machine evidence that can be run again
+## Machine evidence recorded in the original repository
 
-The authority is the live result of the commands below on the current files, not a statement in this table or in the source register:
+When the MR was reviewed, the authority was the live result of these commands on the files of that time, not a statement in this table or in the source register:
 
 ```console
 $ git diff --quiet -- bootstrap.md skills/skill-extraction-workflow/references/source-register.md skills/skill-extraction-workflow/references/bootstrap-slim-c3-obligation-table.md; echo $?

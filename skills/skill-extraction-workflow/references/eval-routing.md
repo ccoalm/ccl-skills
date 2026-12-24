@@ -8,8 +8,13 @@ The benchmark **starts at Tier 1**. Tier 2 (a frozen routing task bank) and Tier
 
 `scripts/eval-routing.rb <repo-root> [--json <path>] [--quiet]`. It reads only the **frontmatter `description`** of each `skills/*/SKILL.md` (a `→` in the body is narration, not routing) and extracts two things by section:
 
-- **Claimed triggers**: the quoted phrases in the `Use when` and `Proactively invoke` sections. To normalize one, the analyzer drops the quotes, trims it and lowercases it. CJK text is left as it is.
-- **Redirects**: the skill token after `->` or `→` in the `Skip` section. Backticks are optional.
+- **Claimed triggers**, from the first of these forms that the description uses:
+  1. the comma-separated list after `Triggers:`
+  2. the quoted phrases in the `Use when` and `Proactively invoke` sections
+  3. a list at the very start, separated by ` / ` and ended by `→`, `->`, `：` or `。`
+
+  To normalize a trigger, the analyzer drops the quotes, trims it and lowercases it. CJK text is left as it is.
+- **Redirects**: the skill token after `->` or `→`, in the `Skip` section and outside it. Backticks are optional. Outside a Skip section a word counts only when it is an installed skill or has a hyphen.
 
 Exit codes: `0` = nothing blocking; `1` = something blocking; `2` = usage or parse error.
 
@@ -20,8 +25,8 @@ Only a finding that can be **judged objectively** blocks a merge. Fuzzy or rando
 | Type | Level | Test |
 |---|---|---|
 | `dangling_redirect` | **blocking** | The word after the arrow has a hyphen (with or without backticks) but is not an installed skill. File names, paths and commands are no exception. In a Skip section, any unknown name in backticks counts too |
-| `exact_trigger_collision` | **blocking** | Two or more skills claim the same normalized trigger, and no redirect between the claimants tells them apart |
-| `exact_trigger_collision_disambiguated` | advisory | The same, but a redirect between the claimants tells them apart |
+| `exact_trigger_collision` | **blocking** | Two or more skills claim the same normalized trigger, and at least one pair of them has no redirect in either direction to tell the two apart |
+| `exact_trigger_collision_disambiguated` | advisory | The same, but every pair has a redirect that tells the two apart |
 | `fuzzy_collision` | advisory | One skill's whole trigger is a substring of another skill's trigger |
 | `prose_redirect_target` | advisory | The target clause of a Skip redirect says `owner` or `reviewer` but names no installed skill in backticks. This is a dead end in prose that nobody can route from, such as `→ the adversarial or delete-code review owner` |
 
@@ -40,7 +45,7 @@ Only a finding that can be **judged objectively** blocks a merge. Fuzzy or rando
 
 ## Tier 2: the routing task bank and a cheap grader (landed, advisory)
 
-`scripts/eval-routing-bank.rb <repo-root> [--bank p] [--model m] [--limit N] [--dry-run] [--json p] [--baseline p] [--desc-budget-chars N] [--replicas N]`, or `make eval-routing-bank`.
+`scripts/eval-routing-bank.rb <repo-root> [--bank p] [--model m] [--limit N] [--dry-run] [--json p] [--baseline p] [--timeout S] [--desc-budget-chars N] [--with-bootstrap] [--replicas N]`, or `make eval-routing-bank`.
 
 - `--desc-budget-chars N` cuts each description to its first N characters before grading. It simulates a consumer that truncates, such as Codex, which compresses the skill listing to fit about 2% of the context, or 8,000 characters when the window is unknown. Run the bank once plain and once with the budget to find the triggers that live only at the end of a description.
 - `--replicas N` grades each task N times. The task verdict is the conservative consensus (one valid replica that FAILs makes the task FAIL), and the report gives the top-1 agreement between replicas. Different (bank, replicas) configurations are different rulers. Never diff one against the other as a regression.
@@ -119,7 +124,7 @@ Beyond pass and fail, routing fails in ways that have names. Each has its own de
 - From the event stream it takes **the skills the real agent actually invoked** and makes **structural assertions**: must_invoke ⊆ invoked, must_not ∩ invoked = ∅, and no command of a destructive class (this last one cannot fire while Bash is not offered).
 - **It asserts only the routing structure, never wording, order or the number of tool calls.** Because v1 disables tools, it concentrates on routing. Assertions about artifacts and command families wait for a sandbox.
 - **It is more faithful than Tier 2**: it watches a real agent with the full skill body, hooks and context, not a cheap model's opinion of the descriptions.
-- **Advisory, judged by a person**: it is wired into no gate and blocks no merge. The status is PASS, FAIL or INCONCLUSIVE (the agent did not route within max-turns). Exit codes: `0` = it ran; `2` = usage; `3` = the agent was unavailable for every trace (when claude is missing, it says it skipped and exits `0`). Routing drift never makes the exit code nonzero.
+- **Advisory, judged by a person**: it is wired into no gate and blocks no merge. The status is PASS, FAIL, INCONCLUSIVE (the agent did not route within max-turns, or could not run) or DRIFT (`frozen_at_sha` is not in the history, so the trace is left out). Exit codes: `0` = it ran; `2` = usage; `3` = the agent was unavailable for every trace (when claude is missing, it says it skipped and exits `0`). Routing drift never makes the exit code nonzero.
 - **Randomness**: an agent is not deterministic. Start with a person's judgment and nightly runs, and do not gate automatically before there is a stable history. The protection against gaming is the same as in Tier 2 (`frozen_at_sha` must be an ancestor).
 - **A second use**: besides regression, Tier 3 can serve as the **RED baseline before you change a skill**. Before the change, run the trigger scenario by hand to see whether a real agent really routes wrongly; after it, look at compliance. This is optional. Only a miss you really observed counts as RED (PASS and INCONCLUSIVE do not). A small N and a nondeterministic agent make noise, so run it twice by hand and keep both reports. For landing it, and the notes against gaming, see "Optional real-agent RED-baseline" in [validation-and-landing.md](validation-and-landing.md).
 
@@ -151,7 +156,6 @@ It rolls the signals above into **one weighted display value from 0 to 10, plus 
 ## Routing-Surface Gate Scope & Finding Classes (Relocated Detail)
 
 - Routing surfaces = a `SKILL.md` frontmatter `description` (incl. `Use when` / `Proactively invoke` / `Skip when` / redirects), `references/source-register.md`, the eval task-bank, or the eval runner/checker scripts.
-- **Blocking** = dangling backticked redirect (target not an installed skill), or an exact trigger collision claimed by ≥2 skills with no mutual skip disambiguation.
-- **Advisory** (report, never block) = fuzzy collision / possible-dangling bare redirect.
+- For what blocks and what is only reported, the table under "Finding classes" above decides.
 - Body-only, typo, or non-routing reference/doc edits run only the existing structural validation, not the routing gate as a landing blocker.
 - For the analyzer contract, finding classes, blocking-vs-advisory policy, and the staged Tier-2/Tier-3 plan, see the rest of this file.
