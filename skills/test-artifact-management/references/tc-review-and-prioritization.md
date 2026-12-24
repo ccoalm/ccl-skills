@@ -106,7 +106,7 @@ Score by the formula by default. In these cases raise the priority whatever the 
 | The same module has had a P0 incident | Raise every TC of that module one level above its formula score |
 | A regulation or compliance requirement mandates coverage | Always P0 |
 | `[回归]` TC (Source E) | Automatically P0 (already a rule in `SKILL.md`) |
-| `[soap-opera]` / `[charter]` | Rate by real business risk, **not automatically P0** (already a rule in classical-techniques.md) |
+| `[soap-opera]` / `[charter]` | Rate by real business risk, **not automatically P0** (already a rule in `classical-test-design-techniques.md`) |
 
 ### 2.4 Example
 
@@ -131,7 +131,7 @@ TC-DOC-020 footer layout on the document preview page
 | Writing TCs | Author | Score each TC P0 / P1 / P2 by §2 and record the score in the Bitable `信息流转`: `[author date] risk=4×4=16 → P0` |
 | Asking for a review | Author | Check your own TCs against the seven elements in §1.2; do not ask for a review until they pass |
 | During the review | Reviewer | Go through the seven elements in §1.2; when one fails, leave a note in `信息流转` |
-| Review passed | Reviewer | Leave `[reviewer date] review passed` in `信息流转`; the status may then change to `未测试` (not tested) |
+| Review passed | Reviewer | Leave `[reviewer date] review passed` in `信息流转`; `状态` stays `未测试` (not tested) until the case is executed |
 | Release decision | Release owner | Release only when every P0 passes; a P1 may be waived only with an owner and a reason; P2 may follow after release |
 
 ---
@@ -143,5 +143,5 @@ TC-DOC-020 footer layout on the document preview page
 | The full ISO 29119 risk catalog (~20 dimensions, including resources, schedule and compliance) | Too heavy; three product-risk dimensions are enough |
 | FMEA RPN (Severity × Occurrence × Detection) | It comes from manufacturing, and detection is hard to quantify in software; use the two dimensions Prob × Impact |
 | Test prioritization regression algorithms (such as history-based ML ranking) | That is a question for CI automation; it belongs to `testing-strategy` and the CI tools |
-| A TestRail-style approval state machine | The Bitable's append-only `信息流转` plus the `状态` field already do the same |
+| A TestRail-style approval state machine | The Bitable's `信息流转` log, which is only ever appended to, plus the `状态` field already do the same |
 | Heuristic-only review (passing by feel) | Nobody can carry it out; use the seven elements in §1.2 as the checklist |

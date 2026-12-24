@@ -49,7 +49,7 @@ when more than one is present.
 ### Source A: Feishu Requirements Doc
 
 ```bash
-lark-cli docs +fetch "<feishu_url>"
+lark-cli docs +fetch --doc "<feishu_url>"
 ```
 
 Read the output, extract: feature list, acceptance criteria, edge cases,
@@ -249,10 +249,11 @@ corresponding TC entry. The report surfaces their count under "未链接 TC 的�
 
 `gen_report.py` exits non-zero when tests or suites failed (so CI can gate):
 
-- Default (`--fail-on=any`): non-zero if ANY suite command returned non-zero
-  OR any TC ended up `失败`/`阻塞` OR any untracked test failed
-- `--fail-on=tc-failures`: non-zero only on TC failures/blocks
-- `--fail-on=suite-only`: non-zero only on suite command failure
+- Default (`--fail-on=any`): non-zero if ANY suite command returned non-zero,
+  its JUnit XML is missing or damaged, or any test ended up `失败`/`阻塞`,
+  linked to a TC or not
+- `--fail-on=tc-failures`: non-zero only on failed or blocked tests, linked or not
+- `--fail-on=suite-only`: non-zero only on suite command failure or missing XML
 - `--fail-on=never`: always exit 0 (use only for testing the report itself)
 
 Without this, a red `make test` plus a successful Feishu publish would exit 0
@@ -298,7 +299,7 @@ Classify each doc-mentioned feature against the inventory:
 Workflow:
 
 1. **Pull inventory** — `--inventory` to get current TC list grouped by 模块
-2. **Read the doc** — `lark-cli docs +fetch <url>` (or Figma / code if applicable)
+2. **Read the doc** — `lark-cli docs +fetch --doc "<url>"` (or Figma / code if applicable)
 3. **Extract doc-derived features** — list them as `(模块, 功能点, change_type)` tuples
 4. **Classify each** against the inventory table above
 5. **For NEW**: write TC rows in md, get next ID, batch-create in Bitable
@@ -320,7 +321,7 @@ Use this **only when Bitable is empty for the project**. Otherwise see Iteration
    - **E: Bug report** — for regression TC; route to `defect-diagnosis` first for RCA, then back here for the durable TC
    - Most real projects have 2-3 sources; apply Multi-source fusion table when sources disagree
 2. **Fetch/read source**:
-   - A: `lark-cli docs +fetch "<url>"`
+   - A: `lark-cli docs +fetch --doc "<url>"`
    - B: Figma MCP tools
    - C: Read tool on repo paths
    - D: Read tool on contract file (or fetch from artifact registry)
@@ -356,7 +357,7 @@ Use this **only when Bitable is empty for the project**. Otherwise see Iteration
        - No-Bitable mode (skip TC management; report only): `python test/scripts/gen_report.py --config test/.report-config.json --init` (leaves `base_token`/`table_id` empty)
        - See `references/report-config-schema.md`.
     4. **Install TC helper** — copy `references/tc_helpers/tc.{py,go,ts,dart}` for the project's stack; follow `references/tc-marker-conventions.md`.
-    5. **Makefile check** — inspect the project root and apply the smallest change. See `references/makefile-template.md` for the 5-state matrix (no Makefile / missing report section / missing TC_SIDECAR var / outdated report-init form / up to date) — never rewrite an existing Makefile, only append or surgically edit a single line.
+    5. **Makefile check** — inspect the project root and apply the smallest change. See `references/makefile-template.md` for the 6-state matrix (no Makefile / missing report section / missing TC_SIDECAR var / outdated report-init form / `report-run` with `test` as a prerequisite / up to date) — never rewrite an existing Makefile, only append or surgically edit a single line.
     6. First `make report` (Bitable mode) creates the Feishu doc and writes its URL into `test/.report-config.json`; subsequent runs replace the doc in place. In no-Bitable mode, the report prints to stdout unless `report_doc_url` is set.
 
 ### Test Report

@@ -203,7 +203,7 @@ def append_info_log(base_token, table_id, record_id, entry):
 updates = [
     {"用例ID": "TC-SY-001", "状态": "通过",  "信息流转追加": "[Alex 2026-05-28] test passed"},
     {"用例ID": "TC-SY-003", "状态": "失败",  "信息流转追加": "[Alex 2026-05-28] step 2 does not match the expected result"},
-    {"用例ID": "TC-SY-007", "状态": "跳过",  "信息流转追加": "[Sam 2026-05-28] feature retired"},
+    {"用例ID": "TC-SY-007", "状态": "跳过",  "信息流转追加": "[Sam 2026-05-28] not run in this iteration"},
 ]
 
 # Precondition: single serialized writer for TABLE_ID. Reject direct 信息流转 overwrites,

@@ -93,7 +93,7 @@ TC-AUTH-001..005 [decision table]: access to a resource
 
 ## 4. Pairwise / Combinatorial Testing
 
-**Definition** (Kuhn / Wallace / Gallo 2004 NIST study): with N parameters of K values each, the full Cartesian product K^N explodes. Pairwise covers every pair of values of (param_i, param_j). **Across the systems Kuhn et al. studied, 2-way combinations caught 50–90% of the defects, with wide variation**: it depends on the kind of product, and a few systems need 3-way before most defects are covered.
+**Definition** (Kuhn / Wallace / Gallo 2004 NIST study): with N parameters of K values each, the full Cartesian product K^N explodes. Pairwise covers every pair of values of (param_i, param_j). **How much 2-way coverage catches varies widely**, from 53% to 97% of failures across the domains in the NIST data cited above. It depends on the kind of product, and a few systems need 3-way before most defects are covered.
 
 Tools: Microsoft PICT (open source), NIST ACTS, Hexawise.
 
@@ -126,7 +126,7 @@ The full Cartesian product has 81 combinations; pairwise usually needs only 9–
 - Put the charter ID in the `manual` column of the test matrix (`TC-ORD-EXP-001 [charter]`).
 - `操作步骤` holds the charter, for example "explore the ordering flow, focusing on recovery from partial failure, 90 minutes".
 - `预期结果` holds the success criteria or invariants, for example "there is one final state, nothing is created twice, and every error has a way to recover".
-- `信息流转` holds a summary of the session report or a link to it, appended under the append-only rule.
+- `信息流转` holds a summary of the session report or a link to it. Append it; never overwrite the log.
 - The time box is 90 minutes per session by default, not "until we find a bug".
 - A real bug found in a session goes through the Source E flow (regression TC for a bug) separately.
 
@@ -160,7 +160,7 @@ The full Cartesian product has 81 combinations; pairwise usually needs only 9–
 
 **Do not use it for** behavior-driven or event-driven systems. State transition testing fits those better.
 
-**How to apply it here**: start from this default checklist and waive what the endpoint does not support (skip Update / Delete for a read-only table; skip Update / Delete for an append-only table):
+**How to apply it here**: start from this default checklist and waive what the endpoint does not support (skip Create / Update / Delete for a read-only table; skip Update / Delete for an append-only table):
 ```
 {Create-OK, Create-validation-fail,
  Read-by-id-OK, Read-not-found,
@@ -202,7 +202,7 @@ After the review, mark test-matrix.md `[crud-checked]`. In each waived cell of t
 **Common places to look for guesses**:
 - The most frequent and most severe causes in the organization's own bug database
 - Past incidents on the same stack, for example the transient during a database primary/replica switch, rate limiting or degradation triggered by mistake, time zone changes, daylight saving time
-- The security top 10: SQLi, XSS, CSRF, IDOR, SSRF, open redirect
+- Common web vulnerabilities: SQLi, XSS, CSRF, IDOR, SSRF, open redirect
 
 ---
 
@@ -253,7 +253,7 @@ Before you write TCs for a new feature, spend 30 seconds on this table:
 | Numeric range, size limit, date boundary | EP + BVA |
 | Permission, eligibility or billing rules | Decision Table |
 | Orders, lifecycles, states | State Transition |
-| More than 3 parameters that can combine | Pairwise (PICT) |
+| 3 or more parameters that can combine | Pairwise (PICT) |
 | Brand new, high-risk or not well understood | Exploratory + SBTM charter |
 | Multi-step user journey | Soap Opera |
 | REST / gRPC resource | CRUD heuristic |

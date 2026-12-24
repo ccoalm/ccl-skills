@@ -214,7 +214,7 @@ python test/scripts/gen_report.py --run-tests
 ```
 
 Defaults: `--config test/.report-config.json` (falls back to `.report-config.json`), author from `git config user.name`,
-source auto-detected as `本地` (local), version from `git describe --tags --always`.
+source auto-detected as `本地` (local), version from `git describe --tags --always --dirty`.
 First run creates the Feishu doc and saves its URL into config. Subsequent runs replace in place.
 
 ### CI (GitHub Actions example)
@@ -234,8 +234,8 @@ First run creates the Feishu doc and saves its URL into config. Subsequent runs 
       --run-tests --as bot
 ```
 
-`--as bot` is the only required flag in CI. Source (`CI`), version (`git describe`),
-and author (`CI`) are all auto-detected. `report_doc_url` in the committed config
+`--as bot` is the only required flag in CI. Source (`CI`), version (`git describe`)
+and author (`git config user.name`, then `$USER`, then `CI`) are all auto-detected. `report_doc_url` in the committed config
 acts as the stable doc pointer — set once after the first local run, then commit.
 
 ### Dry run (preview Markdown without writing to Feishu)
@@ -268,7 +268,7 @@ The report is written in Chinese, so its section titles appear here as the scrip
 4. **按测试层级统计** (by test layer) — per-layer (unit / contract / integration / e2e / manual) breakdown
 5. **按测试类型统计** (by test type) — per-type breakdown
 6. **P0 未通过明细** (P0 cases not passed) — P0 failures and blocks with last 信息流转 entry
-7. **失败/阻塞明细（P1/P2）** (failed or blocked) — non-P0 failures
+7. **失败 / 阻塞明细（P1/P2）** (failed or blocked) — non-P0 failures
 8. **发布建议** (release advice) — ❌ / ⚠️ / ✅ based on P0 pass status
 
-This is the core ordered set emitted by `gen_report.py`. `gen_report.py` also emits **mode-/condition-specific** sections when applicable — e.g. `手动测试说明` (notes on manual tests), `未链接 TC 的测试` (tests not linked to a TC), `孤儿 TC ID` (orphaned TC IDs), `📋 覆盖与残余风险` (coverage and residual risk), `废弃记录` (deprecated records), `vs 上次跑` (vs last run), and (minimal mode) `按套件统计` (by suite) — see `gen_report.py` for the full conditional set.
+This is the core ordered set emitted by `gen_report.py`. `gen_report.py` also emits **mode-/condition-specific** sections when applicable — e.g. `手动测试说明` (notes on manual tests), `未链接 TC 的测试` (tests not linked to a TC), `孤儿 TC ID` (orphaned TC IDs), `📋 覆盖与残余风险` (coverage and residual risk), `vs 上次跑` (vs last run), and (minimal mode) `按套件统计` (by suite) — see `gen_report.py` for the full conditional set.

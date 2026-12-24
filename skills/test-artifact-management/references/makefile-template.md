@@ -118,7 +118,7 @@ target conflicts with the template's name or recipe.
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-# Default to vendored copy in the project (Step 0 of the manual copies it here).
+# Defaults to the copy of the script committed in this project.
 # Override with GEN_REPORT=... if you keep the script elsewhere.
 GEN_REPORT    ?= test/scripts/gen_report.py
 REPORT_CONFIG ?= test/.report-config.json
@@ -185,7 +185,7 @@ pr-summary: ## Print a short PR comment (for CI)
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --pr-summary
 ```
 
-**Why the test target must run `rm -f $(TC_SIDECAR)`**: the sidecar is append-only JSONL. A deleted test stops adding entries, but its old entry stays there forever, so gen_report.py reports that the test still exists. Clearing the file before every test run keeps the sidecar true to the current state.
+**Why the test target must run `rm -f $(TC_SIDECAR)`**: the sidecar is append-only JSONL. Old entries stay there forever, and gen_report.py merges all entries for one test, so a TC ID you removed from a test would stay linked to it, and a sidecar search would still list tests you deleted. Clearing the file before every test run keeps the sidecar true to the current state.
 
 ## .gitignore
 

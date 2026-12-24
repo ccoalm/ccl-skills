@@ -224,7 +224,10 @@ lark-cli base +field-create --base-token "<base_token>" --table-id "<table_id>" 
 | `跳过` | Someone excluded it for now, and it can be restored | Every other JUnit `<skipped>`; write a reason that states the business decision, for example `manually disabled for this iteration` / `excluded pending product confirmation` |
 | `废弃` | The feature is permanently offline | JUnit **never** produces it. It can only be set by hand in the Bitable, and automation must not change it (`gen_report.py --unfreeze` is the only way back) |
 
-The difference directly affects the release advice: `阻塞` goes into the P0/P1 release-blocking set and `跳过` does not. So write the reason clearly and do not mix the two.
+The difference directly affects the release advice and the CI exit code, so write the reason clearly and do not mix the two:
+
+- `阻塞` counts as not passed. A blocked P0 makes the report advise against the release, a blocked P1/P2 lowers the advice to "release with caution", and either fails CI under the default `--fail-on=any`.
+- `跳过` does not count as a failure. A skipped P0 still makes the report advise against the release, because nobody has tested it.
 
 ### Add 跟进人 (user field)
 
@@ -370,7 +373,7 @@ lark-cli base +view-create --base-token "<base_token>" --table-id "<table_id>" \
 
 # Configure grouping by 模块 field
 lark-cli base +view-set-group --base-token "<base_token>" --table-id "<table_id>" \
-  --view-id "按模块分组" --json '{"field_name":"模块","desc":false}'
+  --view-id "按模块分组" --json '{"group_config":[{"field":"模块","desc":false}]}'
 ```
 
 Recommended baseline views:

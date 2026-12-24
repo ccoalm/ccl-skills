@@ -2570,7 +2570,7 @@ def main() -> None:
     parser.add_argument("--init", action="store_true",
                         help="First-time setup: parse Bitable URL → write config")
     parser.add_argument("--bitable-url", default="",
-                        help="Feishu Bitable URL (required with --init)")
+                        help="Feishu Bitable URL for --init (omit it for a report without a Bitable)")
     parser.add_argument("--run-tests", action="store_true",
                         help="Run test_suites commands before syncing results")
     parser.add_argument("--as", dest="identity", default=None,
@@ -2581,7 +2581,7 @@ def main() -> None:
     parser.add_argument("--source", default=None,
                         help="CI or 本地 (default: auto-detected from env vars)")
     parser.add_argument("--version", default=None,
-                        help="Build/version label (default: git describe --tags --always)")
+                        help="Build/version label (default: git describe --tags --always --dirty)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Print Markdown only, skip Bitable update and Feishu write")
     parser.add_argument("--detect-orphans", action="store_true",
@@ -2589,7 +2589,7 @@ def main() -> None:
     parser.add_argument("--unfreeze", default="",
                         help="Comma-separated TC IDs to recover from 废弃 → 未测试 (mis-mark recovery)")
     parser.add_argument("--unfreeze-reason", default="",
-                        help="Optional reason recorded in 信息流转 when --unfreeze runs")
+                        help="Reason recorded in 信息流转; required with --unfreeze")
     parser.add_argument("--next-id", action="store_true",
                         help="Print next available TC sequence number per module (collision prevention)")
     parser.add_argument("--diff-md", default="",

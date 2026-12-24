@@ -85,10 +85,9 @@ Safe to paste verbatim into a PR comment.
 ## Last-run snapshot persistence
 
 The `test/results/last-run.json` snapshot drives the vs-last-run diff. Without
-CI caching, it would reset on every fresh runner. Cache keys include the unique
-run/pipeline id so each run produces a NEW cache entry (otherwise an exact-key
-hit prevents the cache from being re-saved). Fallback keys pull the most recent
-prior snapshot.
+CI caching, it would reset on every fresh runner. Fallback keys pull the most
+recent prior snapshot. On GitHub Actions the key includes the unique run id, so
+that each run saves a NEW cache entry; an exact-key hit would prevent the save.
 
 - **GitHub Actions**: `actions/cache@v4` with `key: tc-last-run-<unit>-<branch>-<run_id>`
   and `restore-keys` falling back to branch then main
