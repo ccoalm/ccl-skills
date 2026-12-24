@@ -143,3 +143,33 @@ Three tests cover this. One runs a small sample. One compares the names that the
 - **One login per machine:** with a temporary home folder and two made-up apps, the second `lark-cli config init` replaced the first app in the same file.
 - **`.gitignore`:** in a made-up repository, `git check-ignore` does not find `web/test/results/x.xml` when the line is in the root folder. It does when the line is in `web/`.
 - **Jenkins plugins:** the template uses the steps `junit` and `copyArtifacts` with `lastWithArtifacts()`. The README of the CI templates already asked for Copy Artifact 1.42 or later.
+
+## Reviews
+
+An independent reviewer (Gemini) read both versions of the change.
+
+| Pass | Commit | Compared with | Findings | Result |
+| --- | --- | --- | --- | --- |
+| First version: review | `2a89ca37` | `8afd5145` | 4 | [first-version-review.json](first-version-review.json) |
+| First version: challenge, an attempt to break the change | `125577be` | `8afd5145` | 4 | [first-version-challenge.json](first-version-challenge.json) |
+| First version: check of everything changed since the challenge | `200aafc0` | `125577be` | 3 | [first-version-delta.json](first-version-delta.json) |
+| This version: review | `b93a551e` | `cd00cb01` | 2 | [review.json](review.json) |
+| This version: challenge | `c3234d26` | `cd00cb01` | 1 | [challenge.json](challenge.json) |
+
+The commits of the first version are not in the history, because this version replaced it. In one of its result files, `first-version-challenge.json`, two backticks are written as `\u0060`, so that the check of file references does not read them; the content is the same.
+
+What became of the findings on the first version:
+
+1. **All three passes, P1: another unit that the first one starts gets its absolute path.** Correct. The Makefile no longer sets an absolute path.
+2. **All three passes, P1: with a path in the environment, `make report-run` and the command that writes the comment can use different files.** Correct. Both now use the path in the environment, and a relative one starts in the same folder for both.
+3. **Review, P2: the script used an empty path as it is.** Correct. It now counts as none.
+4. **Review, P2: `-count=1` and the clean-up were missing in the update steps.** Correct. Both are in the steps now.
+5. **Challenge, P2: the update steps could lead to a relative path in the Makefile, and a space in the name of the project folder broke the line that deletes the old links.** Correct. The steps no longer put a path into the Makefile, so neither can happen. The template has quotes around the path.
+6. **Challenge, P2: the small runner stopped when Go was missing.** Correct. It now skips such a test.
+7. **Last check, P2: nothing showed when the tests use something that the small runner does not know.** Correct. Two tests now cover this.
+
+What became of the findings on this version:
+
+1. **Review, P2: the Makefile line for special cases dropped a path that was set in the environment, and the other unit got an empty value instead of none.** Correct, both parts. The page has a new line and a new command. The review read the version before this fix, and the challenge the one after it.
+2. **Review, P2: the table that says what an existing Makefile lacks leaves out two lines of earlier versions.** Correct, not changed. It only concerns a Makefile copied from an earlier version, and no project is known to have one. The owner of the repository decided on 2026-12-24 that such copies need no further care.
+3. **Challenge, P3: the test that starts another unit also passes if the page gives that unit an empty value instead of none.** Correct, not changed. With the template of this version, both do the same: the second unit deletes the links of its last run and writes to its own file. Only the line of an earlier Makefile, `TC_SIDECAR ?= …`, keeps an empty value, and then the old links stay. The command on the page is right in both cases.
