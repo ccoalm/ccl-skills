@@ -1,43 +1,43 @@
-# 自评基准：同体裁实测怎么做
+# A baseline for judging your own draft: measuring the same genre
 
-`SKILL.md`「外部基线 / 标准值入文档」条的「评自己的稿」那一半的展开。触发与硬判据在那条，这里只放执行细节；两处冲突以 `SKILL.md` 为准。
+This page expands the "judging your own draft" half of the external-baseline rule in `SKILL.md`. The trigger and the hard criteria are in that rule; only the details of how to do it are here. If the two conflict, `SKILL.md` wins.
 
-## 什么时候建
+## When to build it
 
-- **长文或系列交付物在初稿前建。** 写完被纠正后再补测，是实测过的**返工形态**——不是没做，但成本已经付了。
-- 可发现性词汇（`description`、`keywords`、tags / topics、搜索面标题词、产品定位名词）的基准同样**在落笔前**建：选词本身就是那个判断，事后补测只能推翻已发出去的词。
+- **For a long document or a series, build it before the first draft.** Measuring only after you were corrected on a finished text is a **form of rework** that has been observed: the measuring gets done, but the cost has already been paid.
+- For words that help people find something (`description`, `keywords`, tags / topics, title words on search surfaces, product positioning nouns), also build it **before you write**. Choosing the word is itself the judgment; measuring afterwards can only overturn a word that is already out.
 
-## 抽样框：先冻结，再看自己的数
+## The sampling frame: freeze it before you look at your own numbers
 
-- 按**预先声明的抽样框与纳排规则**取样，并在**实测待评稿自身指标之前**冻结——顺序反过来，就会看完自己的数再挑对自己有利的参照系。
-- 记录**样本量、口径与局限**。
-- **不得挑对自己有利的样本充数**；「若干份」本身不构成充分门槛。
-- **中英文样本分开统计**：体裁不可比的两批数据合并没有意义。
-- 把待评稿放进分布里**定位**。
-- 找不到可靠公开样本、体裁不可比、或因成本 / 限流决定不测：在用这个词、下这个判断**之前**如实记「未对标 + 原因」。采集成本不是豁免，只是把结论降级。
-- **流行排版阈值逐条核到一手出处再用，核不到不用**（"每屏最多 N 个加粗"这类数字大量以二手转述流传）。
+- Sample by a **sampling frame and inclusion rules declared in advance**, and freeze them **before you measure the draft under review**. In the reverse order you see your own numbers first and then pick the reference that flatters you.
+- Record the **sample size, how things were counted, and the limitations**.
+- **Never pick samples that favor you to fill the quota.** "Several documents" is not a sufficient bar in itself.
+- **Count Chinese and English samples separately**: merging two sets whose genres are not comparable means nothing.
+- **Place** the draft under review in the distribution.
+- If you find no reliable public samples, the genre is not comparable, or you decide not to measure because of cost or rate limits, honestly record "not benchmarked + reason" **before** you use the word or make the judgment. The cost of collecting is not an exemption; it only lowers the grade of the conclusion.
+- **Trace every popular typography threshold to its first-hand source before you use it; if you cannot, do not use it** (numbers like "at most N bold phrases per screen" mostly circulate as second-hand retellings).
 
-## 分布定位的合法输出
+## What a position in the distribution allows you to say
 
-- 合法输出是**描述**（"高于 / 低于所选样本分布"），**不是裁决**。
-- 「合适」要再结合**读者任务与可用性**判断；「优于同类」**不得由密度类粗指标推出**。
-- 无基准时该属性只能报「未对标」（无基准时的自评守则在 `SKILL.md` 那条，不在这里重述）。
-- 密度居中更推不出「稿子写得好」：整体质量仍按文档目的、读者任务、事实核验与本 rubric 分轴判断，**呈现分布不背书内容正确性**。
+- It allows a **description** ("above / below the distribution of the chosen samples"), **not a verdict**.
+- "Suitable" also needs a judgment on **the reader's task and usability**. "Better than others of its kind" **can never be derived from coarse density metrics**.
+- Without a baseline, all you may report for that property is "not benchmarked" (the rule for judging yourself without a baseline is in the `SKILL.md` rule and is not repeated here).
+- Least of all does an average density show that the draft is well written. Overall quality is still judged on separate axes: the purpose of the document, the reader's task, checked facts and this rubric. **A distribution of presentation does not vouch for correct content.**
 
-## 可发现性词汇：语料是什么，读法是什么
+## Words for discoverability: what the corpus is, and how to read it
 
-- **语料** = 同类产品在**同一检索面**上的用词分布：registry / 仓库搜索里同类结果的 `keywords`、tags、标题词频。
-- **高频词未必该选**——可能过泛、不区分待评稿。
-- **零频只证明所选同类样本没用这个词**。那是**发布方的用词分布**，不是读者的检索日志：要断言「读者不这么搜」，得另有检索侧证据（搜索量、查询日志、下载归因）。按 `SKILL.md`「断言写到证据等级为止」条，这两者不能混写成同一种口气。
-- 「我觉得这个词更准」连样本都没有，不构成选词理由；未测过的自造词按「未对标」记。
+- **The corpus** is how similar products use words on **the same search surface**: the `keywords`, tags and title words of similar results in a registry or repository search.
+- **A frequent word is not necessarily the one to choose**: it may be too broad to set your draft apart.
+- **Zero occurrences only prove that the chosen samples did not use the word.** That is how **publishers use words**, not a search log of readers. To claim "readers do not search for this" you need evidence from the search side (search volume, query logs, download attribution). By the rule in `SKILL.md` that a claim is only as strong as its evidence, do not write the two in the same tone.
+- "I think this word is more accurate" does not even have a sample and is no reason to choose a word. Record an invented word that has not been measured as "not benchmarked".
 
-## 两条边界
+## Two limits
 
-- **待发布 / 未公开的名字与定位词不拿去外部检索。** 查询本身就是把未公开信息送出去，按 `product-rd-workflow` 的 artifact-egress 门处理；改测同类**已公开**产品的词频。
-- **技能 frontmatter 的 `description` 不在本条管辖内。** 那是 agent 路由面，归 `skill-extraction-workflow` 的 description-authoring 参考（4 段结构、80% 精度门槛、真实说法），它不要求语料实测。包 / 仓库的 `description` 才是本条的可发现性词汇。
+- **Do not search externally for a name or positioning word that is unreleased or not public.** The query itself sends out non-public information; treat it under the artifact-egress gate of `product-rd-workflow`. Measure how often words occur for similar products that are **already public** instead.
+- **The `description` in a skill's frontmatter is outside this rule.** It is a routing surface for agents and belongs to the description-authoring reference of `skill-extraction-workflow` (a 4-part structure, an 80% precision bar, phrases people really say), which requires no corpus measurement. The `description` of a package or repository is the kind of discoverability word meant here.
 
-## 外部基线与内部验收门的呈现规则
+## How to present external baselines next to internal acceptance gates
 
-- 引用外部 benchmark、行业阈值、标准默认值（评测目标、性能预算、参考 SLO 等）时，放成独立的列 / 行 / 标注并配命名来源超链，别和本系统自己的验收门 / 阈值混写成同一个数。
-- **当本系统有自己的验收门时**显式声明本系统门为准、外部值只作对标参考（反模式：把外部基线直接当验收标准，读者误以为外部数就是上线门）；**若文档本身即标准 / 评测报告 / 无内部门**，则标清来源 / 范围 / 权威，别杜撰一个内部门。
-- 没测就在用它**之前**记「未对标 + 原因」，**成本 / 限流不是豁免，只是把结论降级**；**待发布 / 未公开的名字与定位词不拿去外部检索**（查询即送出，按 `product-rd-workflow` artifact-egress 门处理）。**分布定位只是描述、不是裁决**，自己的审美不是分布。
+- When you cite an external benchmark, an industry threshold or a standard's default (an evaluation target, a performance budget, a reference SLO and so on), give it a column, row or label of its own with a named link to the source. Do not merge it with this system's own acceptance gate or threshold into one number.
+- **When this system has its own acceptance gate**, state explicitly that the system's gate decides and the external value is only a reference. (The anti-pattern: using an external baseline directly as the acceptance standard, so that readers take the external number for the launch gate.) **If the document is itself a standard or an evaluation report, or there is no internal gate**, state the source, scope and authority clearly; do not invent an internal gate.
+- If you have not measured, record "not benchmarked + reason" **before** using the value. **Cost or rate limits are not an exemption; they only lower the grade of the conclusion.** **Do not search externally for a name or positioning word that is unreleased or not public** (a query sends it out; treat it under the artifact-egress gate of `product-rd-workflow`). **A position in a distribution is only a description, not a verdict**, and your own taste is not a distribution.

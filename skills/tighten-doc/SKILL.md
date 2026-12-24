@@ -3,105 +3,105 @@ name: tighten-doc
 description: "Polish a finished doc or diagram without changing facts. Triggers: 更新 wiki, 整理 wiki, 图不对劲, 要不要配图, 写份给同事的分享, 该画时序图还是状态机, 润色文档, 精简文档, 文档定稿, AI 味太重, 废话太多, polish, make shorter. Wrong content → its owner skill."
 ---
 
-# tighten-doc — 文档写作与优化
+# tighten-doc — writing and polishing documents
 
-**目的只有一个：让读者花最少的力气，准确明白作者的意思，并能照着用。** 下面的规则是认出问题的例子，不是打勾清单；没列到但让读者费力或误解的，也要改。措辞和格式规则与目的冲突时，以目的为准；内容归属、事实核验、协作评论、Git 固定要求和交付面回读照做不变。
+**There is one purpose: let the reader understand exactly what the author means with the least effort, and be able to act on it.** The rules below are examples that help you recognize problems, not a checklist to tick off. If something costs the reader effort or misleads them, fix it even when no rule here names it. When a rule about wording or format conflicts with the purpose, the purpose wins. That changes nothing about who owns the content, checking facts, collaborative comments, the fixed Git requirements or reading delivery surfaces back.
 
-## 五问
+## Five questions
 
-### 1. 读者是谁，他最想问什么？
+### 1. Who is the reader, and what do they most want to know?
 
-**动笔前先写下这句话（留在工作记录，不进成文）：给谁看；他已经知道什么；看完要决定或做什么；所以他最想问的是哪个问题。** 请求没说就从发送对象推断；推不出，按“没参与、没看过代码的同事”写，不停下来问。
+**Before you write, put this down (in your work notes, not in the document): who it is for; what they already know; what they will decide or do after reading; and so which question they most want answered.** If the request does not say, infer it from whom the text goes to. If you cannot, write for "a colleague who was not involved and has not read the code"; do not stop to ask.
 
-**进展回复和请他决定的消息：** 他同时忙几件事，不记得上一条，不认识这次才出现的编号、分支、账号。只看这一条就要能懂、能决定，还没定的选项重新写清。
+**Progress replies and messages that ask for a decision:** the reader is busy with several things, does not remember your last message, and does not know the numbers, branches and accounts that first appeared in this round. This one message must be enough to understand and to decide. Restate every option that is still open.
 
-**先判文档类型，再定形态**：读者是在**用一件已存在的东西**（tutorial / how-to / reference / explanation 四模式），还是要**据此决定或执行一件尚未做完的事**（方案·架构 / 调研 / 现状梳理 / 评审 / 计划）。每类的判据、必答节、正文与证据分册、图形态，以及「只标记拆分候选、不自行拆分」的边界，见 `references/deliverable-doc-genre-skeletons.md`。
+**Decide the type of document before its shape**: is the reader **using something that already exists** (the four modes tutorial / how-to / reference / explanation), or **deciding on or carrying out something not finished yet** (proposal or architecture / research / current state / review / plan)? For the test for each type, the sections it must have, how to split text and evidence, which figures fit, and the limit "only mark candidates for splitting, never split on your own", see `references/deliverable-doc-genre-skeletons.md`.
 
-### 2. 逻辑立得住吗？（先搭好再写句子）
+### 2. Does the logic hold? (Build it before you write sentences)
 
-**不要照自己做事的顺序写。** 读者要的顺序正好相反：
+**Do not write in the order you did the work.** The reader needs the opposite order:
 
-1. **一句话回答他的问题。** 要是判断，不是“关于某某的说明”。
-2. **用 2–5 条撑住它。** 每条也是一句完整的判断，回答他接着会问的“为什么、怎么做到、所以呢”。同一层的几条要同类、不重叠、不漏，按重要性、时间或组成部分排，只用一种顺序。
-3. **每条下面放依据**：事实、数字、条件、例子。
-4. **倒过来查**：只看这几条，推得出那句回答吗？没依据的去查，查不到就写明；挂不到任何一条下面的，新稿不写，改旧稿时把 KEEP 的内容另找位置放。
+1. **Answer their question in one sentence.** Make it a judgment, not "a note about X".
+2. **Support it with 2–5 points.** Each point is a complete judgment too, and answers what they would ask next: why, how, or so what. Points on one level are of the same kind, do not overlap and leave nothing out. Order them by importance, by time or by component, and use only one order.
+3. **Put the basis under each point**: facts, numbers, conditions, examples.
+4. **Check it backwards**: do these points alone lead to the answer? If a point has no basis, look for one; if you find none, say so. Content that fits under no point stays out of a new draft; when you revise an old one, find another place for any KEEP content.
 
-平铺的指标、事项，按结果、可能的原因、明细分组；没证实的不写成因果。只读标题和每段第一句，就应读懂大意。短文同理，不必分层。教程按步骤排；参考资料按查找项列全；坏消息可以先讲原因。例子见 `references/writing-judgments.md`（`## 从作者视角改成读者视角`）。
+Group a flat list of metrics or items into results, possible causes and details, and do not write something unproven as cause and effect. The headings and the first sentence of each paragraph must be enough to get the gist. A short text follows the same rules but needs no levels. Order a tutorial by its steps; list reference material completely, by what people look up; bad news may start with the reasons. For an example see `references/writing-judgments.md` (`## From the author's view to the reader's view`).
 
-- 结论前置（BLUF / 倒金字塔）：供扫读的 bullet、段落默认以**结论 / 动作 / 主题信息**开头，例子和非结论性背景后置；首句须准确预告本段内容，叙事或推导可按阅读目的组织。**改变结论、适用范围、红线 / NO-GO / 阈值 / 例外 / 责任边界的条件必须与结论同句同屏**，不得后置或塞括号弱化。只重排 bullet/段落内部，不得删除或降级 KEEP 项，执行卡仍按固定骨架排序。
-- how-to / reference 默认写成一页纸；标题少而短，不堆括号，不留模板空架子。
-- 短句，一条说一件事，枚举用表格；已做完、没解决、等他定的分开写，有期限或会出事的放最前。
-- No inline `｜` / pipe-delimited lists (RACI / 分工) — break into bullets or a table.
-- **表达形式匹配内容**：一两个数写句子；查数、查规则、比选项用表，限定词照留；差距、走势用图，图题写结论；**图种由主张形态定**（有事件触发→状态机 / 消息序→时序 / 随完成流转→流程）；**画了必须有标题与图例、连线单向且标签具体**；图的画法、加粗和颜色见 `references/figure-and-table-craft.md`。
-- Named hyperlinks, never bare URLs: `[真实文档名](url)`. Verify the real title before naming a reference; don't fabricate version prefixes.
-- 飞书、Confluence 这类富文本平台要用真实的标题、表格和链接节点，不贴 Markdown 源文；文档引用规则见 `references/writing-judgments.md`。
+- Conclusion first (BLUF, the inverted pyramid): a bullet or paragraph meant for scanning starts by default with the **conclusion, action or topic**; examples and background that is not part of the conclusion come later. The first sentence must say accurately what the paragraph contains; narrative or reasoning may follow the purpose of reading. **A condition that changes the conclusion, its scope, a hard rule, a NO-GO, a threshold, an exception or who is responsible must be in the same sentence and on the same screen as the conclusion**; never move it later or weaken it by putting it in brackets. Reorder only inside a bullet or paragraph, never delete or downgrade a KEEP item, and keep execution cards in the order of their fixed skeleton.
+- A how-to or reference is one page by default, with few, short headings, no piled-up brackets and no empty template scaffolding.
+- Write short sentences, one thing per bullet, and use a table for enumerations. Keep what is done, what is unsolved and what waits for the reader's decision apart. Put anything with a deadline, or that will cause trouble, first.
+- No inline `｜` / pipe-delimited lists (RACI / division of work) — break into bullets or a table.
+- **Match the form to the content**: put one or two numbers in a sentence; use a table to look up numbers or rules and to compare options, and keep the qualifiers; use a figure for gaps and trends, with a title that states the conclusion. **The shape of the claim decides the type of figure** (triggered by events → state diagram / order of messages → sequence diagram / moves on as each step completes → flowchart). **A figure must have a title and a legend, and every line must have one direction and a specific label.** For how to draw figures and use bold and color, see `references/figure-and-table-craft.md`.
+- Named hyperlinks, never bare URLs: `[real document name](url)`. Verify the real title before naming a reference; don't fabricate version prefixes.
+- On rich-text platforms such as Feishu and Confluence, use real heading, table and link nodes; do not paste Markdown source. The rules for citing documents are in `references/writing-judgments.md`.
 
-### 3. 他需要的都在吗，不需要的都去掉了吗？
+### 3. Is everything they need there, and everything they do not need gone?
 
-逐句问：删掉它，读者会少知道什么、做错什么？都不会就删。他还得回头问什么？有就补。进展和结果类文字，他常问：成了没有、能不能用；对我有什么影响；要我决定或做什么、各有什么后果；还有什么没测、没解决、没定。补的事实从素材、代码或来源里找，找不到就写“还不知道”，不猜。
+Ask of every sentence: without it, what would the reader not know, or do wrong? If nothing, delete it. What would they still have to come back and ask? If there is something, add it. About progress and results they usually ask: did it work, and can I use it; how does it affect me; what do you want me to decide or do, and what follows from each choice; what is still untested, unsolved or undecided. Find the facts you add in the material, the code or the sources. If they are not there, write "not known yet"; do not guess.
 
-教人做事的，当自己什么都没装、没有权限，从头走一遍：每步要用的备好了吗，怎样算成了，不成怎么办、找谁。
+If the text teaches people to do something, walk through it from the start as if you had nothing installed and no permissions: is everything each step uses ready, how do you know it worked, and what do you do, or whom do you ask, if it did not?
 
-没用的删掉，看不懂的短句写长。他本来就懂或用不上的不解释，同一件事只说一次。
+Delete what is useless, and make a short sentence longer when nobody understands it. Do not explain what the reader already knows or has no use for, and say each thing only once.
 
-**KEEP（实质，删了就丢掉决定）：** owner · 目标 · 硬规则 · 完成标准/DoD · 最小交付 · 里程碑 · 数值阈值 · the real build-vs-buy decision · severity/consequence rationale ("=资损法律风险 / =假安全 / =刑责风险 / 损失大"). **Word it as severity, never as "死".** "死" (资损法律死/刑责死/信任死/组织死) is rejected — reword to 风险高 / 损失大 / 刑责风险 / 信任崩 / 组织级风险.
+**KEEP (substance; delete it and a decision is lost):** owner · goal · hard rule · completion criteria/DoD · smallest deliverable · milestone · numeric threshold · the real build-vs-buy decision · severity/consequence rationale ("=资损法律风险" legal risk from lost money / "=假安全" false safety / "=刑责风险" criminal liability / "损失大" heavy loss). **In Chinese, word it as severity, never as "死" (dead).** "死" (资损法律死/刑责死/信任死/组织死) is rejected — reword to 风险高 (high risk) / 损失大 (heavy loss) / 刑责风险 (criminal liability) / 信任崩 (trust collapses) / 组织级风险 (risk to the whole organization).
 
-**DELETE（废话）：**
+**DELETE (filler, in any language; the Chinese phrases are examples):**
 
-1. 元语自证 / doc-about-itself: "这是X不是Y文档", "本文档/本卡…", "读者是…", "别写空话". **最高频的 agent 自插入形态**：给自己新写的段落加的向导式 opener/closer —— "本节只做X", "本页/这里不维护Y", "这张表只是…", "执行时不要只按本页…", 以及自述用途的引用开场（"用于配套《X》…放引用链接"）。都删。发布任何**你自己写的**段落前，先扫它的开场/收尾句是否是这一类。（承载真实决策/边界/受众约束/例外/后果的开场不算，删的是只描述"本节存在/本节是什么"的句子。）
-2. 翻旧账 / blame: "没人跟全空", "证据：…当初也写过".
-3. 修辞尾巴 / 口号 used as a closer: "…= 没解决", "做得再全也…", "上线≠X" as a rallying shout.
-4. 无动作语气词: "周会点名" (doesn't say who / when / what) — replace with the real mechanism.
-5. 无谓条件前缀 / 连接: "…时", "节奏跑不动时", "总之", "换句话说", "值得一提的是".
-6. 重复: a heading restating the table's column names; a clause duplicated in another section. **Index docs especially**: define each term/role exactly once — later sections reference, never re-explain. When a line is challenged, first check if its content already appears in another section; keep only the delta. Aggregation / cross-cut / "references" sections are the prime filler suspect — collapse to a plain short gate list or delete. 斜杠堆、子集并列、跨节正反复述、图文双写、表行粒度按 `references/writing-judgments.md`（`## 隐蔽重复与表格行粒度`）判留删。
-7. 病句 / bulk-replace artifacts: e.g. "一键回退排障手册" (missing separator).
-8. 自造版本号或前缀: never invent "v7 战略文档" — verify the real title first; a `_v1` filename ≠ the doc title.
-9. 编辑性括号副标题: "（按对的赌注不折中）", "（诚实校准）", "（怎么算通过）", "（含…前置底座）".
-10. 画蛇添足的解释尾: "中途不换手", "（DoD）" tacked onto an already-clear line.
-11. 假目标: a 目标/DoD cell that is a bare verb with no object or threshold ("V1 修完 + V2 决议", "止血/打通/完善", "韧性补齐"). Not filler-to-delete but filler-to-fix → rewrite as a falsifiable DoD traced to the owning card (never invent a threshold); if the real DoD lives in that card, replace with the pointer "见〔X 域卡〕". If the cell references an undefined term (e.g. "V2"), trace it to its definition point and either inline-gloss it once so the cell is self-explanatory, or point to the card.
-12. 会话视角泄漏：句子立足于写作会话而非文档；**必须先读 `references/session-vantage-leakage.md`，逐项走完 8 类：死会话 / PR-stack / 变更史与无锚点 / 评审编排 / 辩护 / 推导账 / hedge / 工作语言**；HEAD-reader 可解？存事实、删过程；勿删稳定版本、issue、抑制理由、反事实钉、实测。
+1. The document talking about itself: "这是X不是Y文档" (this is an X document, not a Y one), "本文档/本卡…" (this document/card …), "读者是…" (the reader is …), "别写空话" (no empty talk). **The form agents insert most often** is a guiding opener or closer on a paragraph they just wrote: "本节只做X" (this section only does X), "本页/这里不维护Y" (Y is not maintained here), "这张表只是…" (this table is only …), "执行时不要只按本页…" (do not go by this page alone …), and a quoted opening that explains its own use ("用于配套《X》…放引用链接", goes with "X" … holds the links). Delete them all. Before publishing any paragraph **you wrote yourself**, first check whether its opening or closing sentence is one of these. (An opening that carries a real decision, boundary, limit on the audience, exception or consequence does not count; delete only sentences that say no more than "this section exists" or "this is what this section is".)
+2. Raking up the past / blame: "没人跟全空" (nobody followed up, all empty), "证据：…当初也写过" (evidence: … it was written down back then too).
+3. A rhetorical tail or slogan used as a closer: "…= 没解决" (… = not solved), "做得再全也…" (however complete it is, …), "上线≠X" (shipped ≠ X) as a rallying shout.
+4. Talk without an action: "周会点名" (call it out in the weekly meeting; doesn't say who / when / what) — replace with the real mechanism.
+5. Needless conditions and connectives in front: "…时" (when …), "节奏跑不动时" (when the rhythm stalls), "总之" (in short), "换句话说" (in other words), "值得一提的是" (it is worth mentioning that).
+6. Repetition: a heading restating the table's column names; a clause duplicated in another section. **Index docs especially**: define each term/role exactly once — later sections reference, never re-explain. When a line is challenged, first check if its content already appears in another section; keep only the delta. Aggregation / cross-cut / "references" sections are the prime filler suspect — collapse to a plain short gate list or delete. For piles of slashes, an item that contains another, a rule stated positively in one section and negatively in another, text that repeats a figure, and how much one table row covers, decide by `references/writing-judgments.md` (`## Hidden repetition and table rows`).
+7. Broken sentences / bulk-replace artifacts: e.g. "一键回退排障手册" (one-click rollback troubleshooting guide; missing separator).
+8. Invented version numbers or prefixes: never invent "v7 战略文档" (v7 strategy document) — verify the real title first; a `_v1` filename ≠ the doc title.
+9. Editorial subtitles in brackets: "（按对的赌注不折中）" (on the right bet, no compromise), "（诚实校准）" (honestly calibrated), "（怎么算通过）" (what counts as passing), "（含…前置底座）" (including … as the base).
+10. A superfluous explanation at the end: "中途不换手" (no change of hands midway), "（DoD）" tacked onto an already-clear line.
+11. Fake goals: a goal/DoD cell that is a bare verb with no object or threshold ("V1 修完 + V2 决议", V1 fixed + V2 decided; "止血/打通/完善", stop the bleeding / connect / improve; "韧性补齐", fill the resilience gaps). Not filler-to-delete but filler-to-fix → rewrite as a falsifiable DoD traced to the owning card (never invent a threshold); if the real DoD lives in that card, replace with the pointer "见〔X 域卡〕" (see the X domain card). If the cell references an undefined term (e.g. "V2"), trace it to its definition point and either inline-gloss it once so the cell is self-explanatory, or point to the card.
+12. Session-vantage leakage: the sentence takes the standpoint of the writing session, not of the document. **You must read `references/session-vantage-leakage.md` first and go through all 8 classes: dead session / PR stack / change history and unanchored references / review orchestration / self-defense / derivation log / hedge / working language.** Can a reader at HEAD resolve it? Keep the fact and delete the process. Do not delete stable versions, issues, reasons for suppressions, counterfactual pins or measured values.
 - If one sentence says it, don't pile modifiers.
 - Process self-justification stays in chat, never in the file.
 
-### 4. 每句话他读一遍就懂吗？
+### 4. Does the reader understand each sentence the first time?
 
-| 读者卡在哪 | 怎么改 | 例子（事实取自素材） |
+| Where the reader gets stuck | How to fix it | Example (facts come from the source material) |
 | --- | --- | --- |
-| 内部叫法、临时名字、缩写、编号 | 换成说明它做什么的白话，不再带原词；他要用、要查的名称和编号（字段、协议、服务、单号）保留，第一次出现时说明它是什么、干什么用 | “冷启走兜底桶”（素材：无个人记录者看热门）→“没有记录的人会看到热门内容” |
-| 省掉了主语、动词、对象或原因，只剩一串名词 | 补全谁对什么做了什么 | “撤回不再带走草稿”→“撤回文章时，作者没发布的修改会保留，以前会被删掉” |
-| 只报动作或状态 | 写明结果，以及能不能用 | “导出测试没跑”→“导出还没测，不能确定可用” |
-| 只有数字或指标名 | 写明量的是什么、和什么比 | “查询 P95 4s→1s”→“95% 的查询在 1 秒内返回，以前是 4 秒内” |
+| Internal names, temporary names, abbreviations, numbers | Replace them with plain words for what the thing does, and drop the original term. Keep names and numbers the reader will use or look up (fields, protocols, services, ticket numbers), and say what each is and what it is for the first time it appears | "冷启走兜底桶" (cold start goes to the fallback bucket; the material says that people without a personal record see popular items) → "没有记录的人会看到热门内容" (people without a record see popular content) |
+| The subject, verb, object or reason is missing and only a string of nouns is left | Say in full who does what to what | "撤回不再带走草稿" (withdrawing no longer takes the draft along) → "撤回文章时，作者没发布的修改会保留，以前会被删掉" (when an article is withdrawn, the author's unpublished changes are kept; they used to be deleted) |
+| Only an action or a status is reported | Give the result, and say whether it can be used | "导出测试没跑" (the export test was not run) → "导出还没测，不能确定可用" (export has not been tested, so we cannot be sure it works) |
+| Only a number or the name of a metric | Say what is measured and what it is compared with | "查询 P95 4s→1s" (query P95 4s→1s) → "95% 的查询在 1 秒内返回，以前是 4 秒内" (95% of queries return within 1 second; it used to be 4) |
 
-- One name per concept throughout，含里程碑里的单位；must-keep 名称多而分散时才另设术语表。改写时新句用词不得高出原文水位、抬高读者门槛。查漂移的方法见 `references/writing-judgments.md`。
-- 歧义代词消歧：它 / 它们 / 其 必须先有名词、后有代词，指代名词离得远或中间插入另一名词就直接重复名词；指示词 这 / 那 / 该 / 此 要么换成名词，要么后接名词（「这会拖慢构建」→「这次全量扫描会拖慢构建」）。
-- 句子要接得上：说得出每句、每段怎么从上一句、上一段来的，说不出就补联系或挪位置；要强调的放句尾。
-- 改写句子层（主动语态、肯定式、具体化、删冗词、从句、强调位、分词歧义）时，必须加载 `references/writing-judgments.md`（`## 句子层精简细则`）。
-- 清除 AI 腔、广告腔、宏大意义词、动词堆砌、模糊归因或套路结尾时，必须加载 `references/writing-judgments.md`（`## 中文自然表达细则`），保留用户认可的紧凑表达且不引入创作向技巧。
+- One name per concept throughout, including the units in milestones; set up a separate glossary only when many must-keep names are scattered through the text. When you rewrite, a new sentence must not use words more specialized than the original text does, or raise the bar for the reader. For how to check for drift, see `references/writing-judgments.md`.
+- Make every reference clear. A pronoun (它 / 它们 / 其; it, they, its) needs its noun before it; if the noun is far away or another noun comes between, repeat the noun. Replace a bare 这 / 那 / 该 / 此 (this, that) with a noun or put a noun after it ("这会拖慢构建", this slows the build → "这次全量扫描会拖慢构建", this full scan slows the build).
+- Sentences must connect: be able to say how each sentence and paragraph follows from the one before. If you cannot, add the link or move the sentence. Put what you want to stress at the end.
+- When you rework sentences (active voice, positive statements, specifics, redundant words, clauses, emphasis, ambiguous word breaks), you must load `references/writing-judgments.md` (`## Sentence rules`).
+- When you remove AI tone, advertising tone, grand words, piled-up verbs, vague attribution or stock endings, you must load `references/writing-judgments.md` (`## Natural Chinese`). Keep compact wording that the user has approved, and bring in no creative-writing techniques.
 
-### 5. 意思变了没有，东西丢了没有？
+### 5. Did the meaning change, or did anything get lost?
 
-- **改写旧文档、wiki 或压缩文字，必须先列清单**（只列要改的部分，只改错字不列）：动笔前把原文每一项（指标、步骤、规则、例外、链接、目标）列下，写完逐条去成文里找。KEEP 各项都要在；其余不要，告诉用户删了什么、为什么。
-- **更新 wiki：** 每条新消息，必须把页里受影响的地方都改到：开头结论、数字、风险、待办、问答；没有新数的留旧数、注明日期；要读者做的事变了，写明现在怎么做。**整理多页，** 先定每件事以哪页为准，其他页链过去。先读 `references/wiki-upkeep.md`。
+- **Before you rewrite an old document or a wiki, or shorten a text, you must make a list** (only of the part you will change; none when you fix only typos). List every item of the original (metrics, steps, rules, exceptions, links, goals) before you write, and find each one in the result afterwards. Every KEEP item must be there. For anything else you leave out, tell the user what you deleted and why.
+- **Updating a wiki:** for each new fact, you must change every affected place on the page: the opening conclusion, numbers, risks, to-dos, and questions and answers. Where there is no new number, keep the old one with its date. When what the reader has to do has changed, write what to do now. **Tidying several pages:** first decide which page is authoritative for each thing, and link the other pages to it. Read `references/wiki-upkeep.md` first.
 
-拿成文和原文逐项对：数字和单位；条件、例外、适用范围；“大约、预计、可能、原则上”这类程度词；计划、正在做、已完成；测过还是没测；已定还是没定。原文没有的结论、承诺、日期和原因不加；换白话、加解释时也不编，素材没说清的叫法照用原词。用户只要求改错别字、病句或格式时，只改那几处，其他句子一字不动。
+Compare the result with the original item by item: numbers and units; conditions, exceptions and scope; words of degree such as "about", "expected", "may" and "in principle"; planned, in progress or done; tested or not; decided or not. Add no conclusion, promise, date or reason that the original does not have. Do not invent anything when you use plainer words or add an explanation either; if the material does not make a term clear, keep the term as it is. When the user asks only for typos, broken sentences or format, change only those places and leave every other sentence exactly as it was.
 
-- **断言写到证据等级为止。** 交付结论严格区分「来源明确陈述 / 有证据支持的推论 / 作者判断」三态。改写任何断言的口气、措辞或主张状态前，以及调整代码块、枚举、表格列、内部引用、标题与文档族结构前，必须读 `references/writing-judgments.md`（`## 交付形态与结构细则`）。
-- **外部基线 / 标准值入文档 = 独立标注 + 命名来源 + 内部门（若有）仍权威。评自己的稿是另一半：** 评自己文档的可实测呈现属性（加粗密度、句长、结构层级），为可发现性词汇（包 / 仓库的 `description`、`keywords`、tags / topics、搜索面标题词、产品定位名词）选词，以及其他“相对同类如何”的判断，有同体裁公开样本就先按事先冻结的抽样框建实测基准。内部验收门、硬限额与对错 / 安全的直接核验照门判、不记「未对标」；**门里若含「同类怎么做」的前提，它仍欠本条**。引用外部基线或评自己的稿，先按 `references/self-benchmark-baseline.md` 做。
+- **State a claim only as strongly as its evidence allows.** Keep three states of a conclusion strictly apart: stated explicitly by a source / inferred with evidence / the author's judgment. Before you change the tone, wording or status of any claim, and before you adjust code blocks, enumerations, table columns, internal references, headings or the structure of a document family, you must read `references/writing-judgments.md` (`## Delivery form and structure`).
+- **An external baseline or standard value in a document is marked separately and names its source, and the internal gate, if there is one, still decides. Judging your own draft is the other half:** when you judge how your own document measures up in presentation (bold density, sentence length, heading levels), choose words that help people find something (a package's or repository's `description` and `keywords`, tags / topics, title words on search surfaces, product positioning nouns), or make any other judgment "compared with others of its kind", first measure a baseline if public samples of the same genre exist, with a sampling frame frozen in advance. Internal acceptance gates, hard limits and direct checks of correctness or safety are judged by the gate and need no "not benchmarked" note; **a gate that itself assumes "how others of its kind do it" still owes this baseline**. Before you cite an external baseline or judge your own draft, follow `references/self-benchmark-baseline.md`.
 
 ## WORKFLOW
 
-- **每次调用都必须先读两份细则，不按场景挑**：动笔前读 `references/writing-judgments.md`（DELETE / FORM / 句子层 / 中文自然表达的细则与词表）；报完成、宣布「已优化 / 脏扫 0」、发布、同步、commit、push，或对已定稿交付物做后续修订、重生成同步、读者版/工作版拆分前，读 `references/closeout-reread.md`（7 项 closeout checklist 与全量清扫）。
+- **Every time this skill is used, you must read two detail pages; do not pick by situation.** Before you write, read `references/writing-judgments.md` (details and word lists for DELETE, FORM, sentences and natural Chinese). Before you report completion, claim "optimized" or "dirty scan 0", publish, sync, commit or push, and before you revise a settled deliverable, regenerate and sync it, or split it into a reader's and a working edition, read `references/closeout-reread.md` (the 7-item closeout checklist and the full sweep).
 
-0. 读者批注：判根因类、全文修同类（`references/annotation-driven-revision.md`）。
-1. 写下第 1 问的回答；从原文和素材列出 KEEP 各项；改旧文档按第 5 问列全。
-2. 先按第 2 问搭逻辑，再按第 3、4 问写，keep everything in KEEP.
-3. 按第 5 问逐项对照：每项都在，或已说明。
-4. 忘掉素材和会话，当自己是第 1 问写下的那位读者，只看成文读一遍：在哪个词、哪句话会停下来问或误解？逐处改掉，删过的再核第 5 问；只改错字时不动别处。Dirty-scan = 0 (no internal codes / agent names / meta / Day-Week tokens, no bare-URL refs, no AI腔/广告腔/假深度, no `｜`). A keyword grep is a **fixed-token prefilter, not sufficient** — 元语自证 / 修辞尾 / 废话-prefix / 跨节重复 aren't fixed tokens, so dirty-scan-0 needs the grep **plus** a human read against the DELETE/FORM rubric.
+0. Reader annotations: decide the class of the root cause, and fix the same class through the whole text (`references/annotation-driven-revision.md`).
+1. Write down the answer to question 1. List the KEEP items from the original and the material; for an old document, list everything, as question 5 says.
+2. Build the logic by question 2, then write by questions 3 and 4, keeping everything in KEEP.
+3. Compare item by item, as question 5 says: every item is there, or you have explained why not.
+4. Forget the material and the session. As the reader you wrote down for question 1, read only the finished text: at which word or sentence would you stop to ask, or misunderstand? Fix each one, and check question 5 again wherever you deleted something. If you are only fixing typos, leave everything else alone. Dirty-scan = 0 (no internal codes / agent names / meta / Day-Week tokens, no bare-URL refs, no AI tone / advertising tone / false depth, no `｜`). A keyword grep is a **fixed-token prefilter, not sufficient** — text about itself / rhetorical tails / filler prefixes / repetition across sections aren't fixed tokens, so dirty-scan-0 needs the grep **plus** a human read against the DELETE/FORM rubric.
 5. Push back, respecting the COMMENT-SAFE rule.
 
 - **Global boilerplate-strip + retitle = per-card guarded, never a blanket `replace` fallback.** When deleting a globally-duplicated line and retitling its section across N docs: (1) check the line isn't that doc's *substance*; (2) compute what remains in each doc and title the section for **all** remaining sub-blocks, not just the first; (3) exclude any doc the user flagged as do-not-touch.
 
-When the user probes sentence-by-sentence ("这是废话么 / 什么意思 / 能精简么"), answer per this rubric, give the tightened version, and apply it — don't ask permission unless the comment-safe red line is triggered.
+When the user probes sentence-by-sentence ("这是废话么" is this filler / "什么意思" what does this mean / "能精简么" can it be shorter), answer per this rubric, give the tightened version, and apply it — don't ask permission unless the comment-safe red line is triggered.
 
 ## COMMENT-SAFE EDITING (hard rule)
 
@@ -122,7 +122,7 @@ Use any time you rewrite, tighten, polish, or finalize a doc someone else must r
 
 Three modes:
 
-- Draft: after the owner skill has settled the substance, turn rough intent, notes, meeting output, or task context into a readable first version. Route to an owner when substance is unsettled and the type matches an installed owner skill: spec/standards/guideline -> `product-rd-workflow`, test cases -> `test-artifact-management`, release or test-handoff document -> `release-doc-writer`, architecture -> architecture skill, code/correctness -> stack/review skill. For new standards/spec authoring, `product-rd-workflow` is the single entry; the hand-back marker is product-rd `owner-ready` with authority statement, doc-family layer, and enumeration evidence — after that, finish wording here. If that marker is absent for a standards/spec artifact, polish only locally and mark `pre-owner blocked`. Standalone non-spec artifacts without family references skip it. If no owner skill is installed or reachable, draft from the charter plus user/session-supplied substance — never invent substantive decisions; they stay owner/user-provided. 多轮文档先锁 charter：`references/doc-charter-first.md`
+- Draft: after the owner skill has settled the substance, turn rough intent, notes, meeting output, or task context into a readable first version. Route to an owner when substance is unsettled and the type matches an installed owner skill: spec/standards/guideline -> `product-rd-workflow`, test cases -> `test-artifact-management`, release or test-handoff document -> `release-doc-writer`, architecture -> architecture skill, code/correctness -> stack/review skill. For new standards/spec authoring, `product-rd-workflow` is the single entry; the hand-back marker is product-rd `owner-ready` with authority statement, doc-family layer, and enumeration evidence — after that, finish wording here. If that marker is absent for a standards/spec artifact, polish only locally and mark `pre-owner blocked`. Standalone non-spec artifacts without family references skip it. If no owner skill is installed or reachable, draft from the charter plus user/session-supplied substance — never invent substantive decisions; they stay owner/user-provided. For a document that goes through several rounds, lock the charter first: `references/doc-charter-first.md`
 - Rewrite: restructure an existing doc so decisions, owners, gates, and next actions are easier to scan.
 - Tighten: remove filler, duplication, AI tone, meta narration, and over-long sentences without deleting decisions.
 
@@ -130,18 +130,18 @@ For spec/standard/guideline artifacts, `pre-owner blocked` applies to all three 
 
 Before sharing, syncing, committing, or publishing a concrete deliverable artifact, run Tighten mode by default. Do not ask the user whether to optimize unless the edit would change a substantive decision, remove required detail, or risk collaborative-comment loss. A request to write a template, SOP, report, checklist, Feishu/Lark doc, task card, or launch material already includes the optimization pass after the owner skill has settled the substance.
 
-- Git text: commit and merge messages, PR/MR titles, descriptions and comments are reader text too, written for someone who has seen neither the code nor the session. Before committing, opening or editing a PR/MR, or posting a comment, reread the exact text once against `agent-context/session-policy.md` "Write shared Git text for people" (the Git-only requirements), the DELETE list and the reader-blocker item in `references/writing-judgments.md` (`## 交付形态与结构细则`). The title says in plain words the one change and what behaves differently; independent changes become separate commits, or a summary title with the changes listed in the body. The body says what was wrong and what behaves differently now before any implementation detail, file or check name, and neither the title nor a sentence about the problem or change leads with an internal name. Replace every term that reader would not know with plain words: names coined during the work, function or field names, internal check or process labels, abbreviations, working-language fragments; a gloss beside the term does not count as a replacement. Keep the original only where the text must stay verbatim (what `session-policy.md` requires verbatim, fixed Git syntax, review ids) and explain it at first use. Explain every review id at its first use, whatever it looks like. For these texts this bullet replaces WORKFLOW: do not load the closeout reread; apply DELETE 12 except its classes 2–3, since a commit or PR is where the change story belongs, and apply its class 4 everywhere except the review record: first move the review list to the end of a PR/MR description, and leave a commit body that a handoff flow names as its record intact, never deleting either; keep the ids the delivery flow requires (each review with the commit it covered, verification commands verbatim) through the dirty-scan.
+- Git text: commit and merge messages, PR/MR titles, descriptions and comments are reader text too, written for someone who has seen neither the code nor the session. Before committing, opening or editing a PR/MR, or posting a comment, reread the exact text once against `agent-context/session-policy.md` "Write shared Git text for people" (the Git-only requirements), the DELETE list and the reader-blocker item in `references/writing-judgments.md` (`## Delivery form and structure`). The title says in plain words the one change and what behaves differently; independent changes become separate commits, or a summary title with the changes listed in the body. The body says what was wrong and what behaves differently now before any implementation detail, file or check name, and neither the title nor a sentence about the problem or change leads with an internal name. Replace every term that reader would not know with plain words: names coined during the work, function or field names, internal check or process labels, abbreviations, working-language fragments; a gloss beside the term does not count as a replacement. Keep the original only where the text must stay verbatim (what `session-policy.md` requires verbatim, fixed Git syntax, review ids) and explain it at first use. Explain every review id at its first use, whatever it looks like. For these texts this bullet replaces WORKFLOW: do not load the closeout reread; apply DELETE 12 except its classes 2–3, since a commit or PR is where the change story belongs, and apply its class 4 everywhere except the review record: first move the review list to the end of a PR/MR description, and leave a commit body that a handoff flow names as its record intact, never deleting either; keep the ids the delivery flow requires (each review with the commit it covered, verification commands verbatim) through the dirty-scan.
 
-After multi-round edits that added, restructured, or changed reader-facing prose or meaning, always run the Tighten mode before sharing or publishing; rounds of only exempt trivial edits (typo/link/format) may record that exemption instead. **就地编辑线上文档没有「发布前」这一刻**，触发点顺延到最后一次写操作之后。查法见 `references/closeout-reread.md`。
+After multi-round edits that added, restructured, or changed reader-facing prose or meaning, always run the Tighten mode before sharing or publishing; rounds of only exempt trivial edits (typo/link/format) may record that exemption instead. **Editing a live document in place has no "before publishing" moment**, so the trigger moves to after your last write. For how to check, see `references/closeout-reread.md`.
 
-**技术 / 参考文档：form 优化 ≠ 内容已核。** 本轮**新增 / 改写 / 发布**了可对源码核验的承载性技术断言（API 签名、env 行为 / 优先级、字段 / label 名、默认值），**且一手源用户已给、在当前工作区可得、或用户明确授权查证**时，还要对一手源码（SDK / specs / fixtures / 可跑命令）核一遍。核出不符：**仅 source-literal 的 typo / 名称 / 默认值笔误**可直接照证据改；**会改动 substantive contract / decision 的**只标 discrepancy / pending 交 owner（stack / review skill）。源不可得、超出本轮范围、或只是轻量润色：只做 form 并声明「形式已优化、内容未核」，不得裸称「文档已优化 / 准确」。
+**Technical / reference documents: polished form ≠ checked content.** If this round **added, rewrote or published** load-bearing technical claims that source code can verify (API signatures, env behavior / precedence, field / label names, defaults), **and the user gave you the first-hand source, it is available in the current workspace, or the user explicitly authorized looking it up**, also check those claims against it (SDK / specs / fixtures / commands you can run). When one does not match: you may correct **only a slip in a source literal, such as a typo, a name or a default**, directly from the evidence; mark **anything that would change a substantive contract / decision** as discrepancy / pending and hand it to the owner (stack / review skill). If the source is not available or out of scope for this round, or you were only asked for a light polish, do form only and state "form optimized, content not checked"; never just say "document optimized / accurate".
 
-## 执行卡与交付面
+## Execution cards and delivery surfaces
 
-- 生成、修改或审阅执行卡／域卡前，必须先读[执行卡精简范式](references/execution-card-patterns.md)，按其中的骨架与前提被拒重推流程执行。
-- **Applicability guard — this 范式 is ONLY for 执行/域卡.** Do NOT apply it to a **spec**, **ops runbook/playbook**, **strategy doc**, or **index doc**. For those, stop and ask scope.
-- **交付面：改完 ≠ 交出去（投放 / 退役 / 导出保真）。** 远端副本、附件、导出件和历史上的同名产物都是要交付的面。逐面判定，未判定不得报「已更新 / 已同步」：**①投放与定位都要回读远端、不认本地动作**——核到本轮的可识别标志才算已投放，放进多级容器的另核落点；有机器校验器的，回读后跑，失败即返工，人读照跑。**推不上去是 blocked 不是「不投放」**，有 blocked 面或待安全处置面即不得报已同步。**②当前版给稳定入口，旧版退役只用可逆做法，本条不授权删除**；**被要求删除**的面单标 `待安全处置` 转出给安全 / 法务 / 内容 owner，与 blocked 分开列。**③交互源导成静态图前全部展开再导**，导出后对照交互源清点承载性实体。细则见 `references/delivery-face-closeout.md`。
+- Before you create, change or review an execution card or domain card (执行卡／域卡), you must read [the tightening pattern for execution cards](references/execution-card-patterns.md) and follow its skeleton and its flow for a rejected premise.
+- **Applicability guard — this pattern is ONLY for execution/domain cards.** Do NOT apply it to a **spec**, **ops runbook/playbook**, **strategy doc**, or **index doc**. For those, stop and ask scope.
+- **Delivery surfaces: edited ≠ delivered (publishing / retiring / faithful exports).** Remote copies, attachments, exports and earlier artifacts with the same name are all surfaces to deliver. Decide the state of each one; until you have, do not report "updated" or "synced". **① Read the remote back to confirm both the content and the location; a local action proves neither.** A surface counts as published only when you have found this round's identifiable marker there; in nested containers, also check where it landed. If there is a machine validator, run it after reading back and rework on failure, and still do the human read. **A failed push is blocked, not "not published"**; while any surface is blocked or pending security disposition, do not report synced. **② Give the current version a stable entry point. Retire old versions only in reversible ways; this rule does not authorize deletion.** Mark a surface that **someone requires you to delete** separately as `pending security disposition`, hand it to the security / legal / content owner, and list it apart from blocked. **③ Expand an interactive source completely before you export it to a static image**, then count the load-bearing entities against the source. Details are in `references/delivery-face-closeout.md`.
 
 ## CROSS-MODEL / CODEX CO-REVIEW CAVEAT
 
-Cross-model agreement is a recommendation, not a decision: take only rubric hits, reject every 口语化→书面 rewrite and any re-expansion of a deliberately terse line, present its output verbatim, state what you took/rejected and why — `references/cross-model-co-review.md`.
+Cross-model agreement is a recommendation, not a decision: take only rubric hits, reject every rewrite from plain to formal wording (口语化→书面) and any re-expansion of a deliberately terse line, present its output verbatim, state what you took/rejected and why — `references/cross-model-co-review.md`.
