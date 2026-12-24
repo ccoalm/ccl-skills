@@ -1,60 +1,69 @@
-# 033 — 借鉴轮计划：agent-native 产品仓的运行时架构面（phase 2）
+# 033: What to borrow from the runtime architecture of a product repository built by agents
 
-Status: 三档全部处置完毕——第一档已落地（05a5b65）、第二档已落地（b586b40）、第三档 route/defer 登记见下文处置表。本文件是落地轮的分档执行计划；候选台账与真实来源指针存 per-host 私有档（provenance 不入共享树，见 extraction-lifecycle-handoff）。
+Status: closed. Tier 1 landed in 05a5b65, tier 2 in b586b40, and every tier 3 item has a recorded outcome (table below). The full list of candidates and the pointers to the source are kept in a private archive on the maintainer's machine; no source name enters the shared tree.
 
-## 背景
+## Background
 
-- 023 轮对同一外部源（source-register label：agent-native product repository, evolving portfolio）完成了开发纪律面的借鉴并全部闭环（023 → 030/031/032）。
-- Phase 2 评估轮（2026-08-22）覆盖了 023 未登记的第二面：**源码运行时架构 + 其可组合性理论论文**。产出候选台账 16 条处置（11 keep / 5 route-discard），按 owner 分三档。
-- 证据等级：全部 observed（代码 doc-comment/契约层 + 论文 ch1/5/6/8 深读）；单源，落地一律按"一个行业形态"表述，不作 standard claim。
+Round 023 borrowed the development discipline of one external product repository, and its follow-ups (030, 031, 032) are closed. This second phase looked at what 023 had not covered: the runtime architecture of the source code, and the paper that explains the theory of how its parts compose.
 
-## 分档
+The evaluation on 2026-08-22 produced 16 candidates: 11 to keep and 5 to route elsewhere or discard, in three tiers by owner. All of it is observed evidence, from the code's contracts and doc comments and a close read of chapters 1, 5, 6 and 8 of the paper. It is still one source, so what landed is worded as one form that exists in the industry, never as a standard.
 
-### 第一档（先做）：llm-inference-integration，agent runtime 架构簇（8 条）
+## Tier 1: agent runtime architecture (8 candidates, A1–A8)
 
-内容（详见私有档台账 A1–A8）：能力分解三元结构（契约 seam / 可换 provider / 独立 model-facing tool 包）；注册配对逆操作、teardown=作用域回收；上下文管理三件套（超限工具结果外溢政策含 fail-open 与防循环、压缩的模型无关剪枝层先于摘要层与失败码分类、replay-aware token 压力信号）；model 请求与工具副作用前的持久化 checkpoint；沙箱 policy/enforcement 分离与 replay 可重建快照；护栏 wrapper（重复调用提醒、协作式超时）；subagent 多 provider seam 与 one-shot/continuable 分离；read-before-edit 观察态政策插件。
+Owner: `llm-inference-integration`.
 
-- Merge 锚点（merge-not-append，动手前全文读目标段复核 covered/gap）：
-  - `skills/skill-extraction-workflow/references/harness-patterns-and-eval.md` §7（现仅 doc 层形态记录）——A 簇主锚点归属评估后可能移至 llm-inference 侧文件；
-  - `skills/llm-inference-integration/references/agent-session-persistence.md`（checkpoint 时机 vs 030/D1 的记账分类，互补不重复）；
-  - `skills/llm-inference-integration/references/agent-command-sandbox.md`（policy/enforcement 分离 vs 031/E5 的升级政策，先做 delta）。
-- 预计一轮内完成；若 dual-track 发现簇过大，按"上下文管理三件套"独立拆轮。
+- Split a capability into three parts: the contract, a replaceable provider, and a separate package of tools that the model sees.
+- Pair every registration with its inverse, so that teardown means releasing a scope.
+- Manage context with three mechanisms: move oversized tool results out of the context, with fail-open behavior and loop protection; prune without a model before summarizing, with classified failure codes for compaction; and measure token pressure in a way that takes replay into account.
+- Persist a checkpoint before a model request and before a tool causes a side effect.
+- Separate sandbox policy from enforcement, and keep a snapshot from which a replay can rebuild it.
+- Wrap tools with guards: a reminder on repeated calls and a cooperative timeout.
+- Give subagents a contract that several providers can implement, and separate one-shot agents from ones that can continue.
+- Track what has been read, so that a policy plugin can require a read before an edit.
 
-### 第二档：testing-strategy，测试工程面（3 条）
+These were merged into, or compared with, existing text in:
 
-内容（台账 B1–B3）：LLM 恢复路径的故障注入 fixture 分层（可编程兼容 fault server / 录制回放短路 / keyless 自跳+credentialed preflight 的既有政策承接）；覆盖门指名到 path:line:col 与分区执行、perf/stress 车道以配置清单隔离；查重与死码门、派生产物"再生成而非拒绝"。
+- `skills/skill-extraction-workflow/references/harness-patterns-and-eval.md` §7, which had only a record of the form at the documentation level;
+- `skills/llm-inference-integration/references/agent-session-persistence.md`, where checkpoint timing complements the accounting rule from spec 030 (D1);
+- `skills/llm-inference-integration/references/agent-command-sandbox.md`, checked against the escalation policy from spec 031 (E5).
 
-- Merge 锚点：`skills/testing-strategy/references/ci-fixtures-and-flake-control.md`、`e2e-real-flow-testing.md`、`test-code-authoring-patterns.md`（023 落点，先 delta 再 merge）。
+## Tier 2: testing (3 candidates, B1–B3)
 
-### 第三档：route / defer（不排轮）
+Owner: `testing-strategy`.
 
-- 应用层 rolling provider transition → `platform-release-engineering`：hypothesis-grade（单源、论文自认 observational），落地前需 ≥2 独立外部源佐证，暂 defer 并挂在该 owner 的下次设计轮。
-- 包自有 runtime invariants 注册表 → `*-architecture` 泛化评估，弱保留。
-- 其余：launch-env 分层溯源（discard-lean）；理论演算章（no-new-lesson，可执行含义已由第一档承载）；model-facing 文案细节（confirm-only，归 023 已落规则作佐证）。
+- Fixtures that inject faults into LLM recovery paths, in layers: a programmable compatible fault server, replay of recordings, and the existing policy of skipping without a key and running a preflight with credentials.
+- A coverage gate that names path:line:col and runs in partitions, with performance and stress lanes kept apart by a config list.
+- A gate for duplicate and dead code, and derived artifacts that are regenerated instead of refused.
 
-### 第三档处置登记（2026-08-22，本档闭环）
+The places to merge into were `skills/testing-strategy/references/ci-fixtures-and-flake-control.md`, `e2e-real-flow-testing.md` and `test-code-authoring-patterns.md`.
 
-| 项 | 处置 | owner 侧登记行 / 显式理由 |
+## Tier 3: routed or deferred
+
+*The source register cites this section by its original heading, "第三档处置登记" (tier 3 outcomes).*
+
+Recorded on 2026-08-22.
+
+| Item | Outcome | Where it is recorded, or why |
 | --- | --- | --- |
-| 应用层 rolling provider transition | defer（hypothesis-grade：单源且源自述 observational） | `skills/platform-release-engineering/references/canary-and-rollout-strategy.md` § Topic-extension backlog：采纳条件 ≥2 独立外部源；绑定该 owner 下次触及 provider transition / blue-green / 进程内流量切换的设计轮 |
-| 包自有 runtime invariants 注册表 | weak-keep，泛化评估延至架构轮 | Go：`skills/go-microservice-architecture/references/cross-cutting-concerns.md` § Topic-extension backlog；Python：`skills/python-service-architecture/references/packaging-runtime-readiness.md` § Topic-extension backlog（两栈各一条，登记候选而非采纳指南） |
-| launch-env 分层溯源快照 | discard（终态） | 过窄：单源单次观察，且现有 release/config owner 无配置溯源缺口佐证其必要性。裁决权威：本计划的分档决定（PR #17 用户合并批准）。若未来 owner 侧出现真实配置溯源缺口，按新证据另开候选，不复活本条 |
-| 理论演算章 | no-new-lesson（终态） | 可执行含义已由第一档 A 簇落地承载（05a5b65）；演算本体不转 agent 规则。裁决权威同上 |
-| model-facing 文案工程细节 | confirm-only（终态） | 登记为 023 已落「model-facing wording is behavior」规则的第二次独立观察（confirming evidence），不另立规则、不改 owner 文本。裁决权威同上 |
+| Rolling change of provider at the application layer | Deferred. It is only a hypothesis: one source, which calls itself observational | `skills/platform-release-engineering/references/canary-and-rollout-strategy.md` § Topic-extension backlog. Adopt it only with ≥2 independent external sources. It comes up at that owner's next design round on provider transition, blue-green or in-process traffic switching |
+| A registry of runtime invariants owned by a package | Weak keep. Whether it generalizes is left to an architecture round | Go: `skills/go-microservice-architecture/references/cross-cutting-concerns.md` § Topic-extension backlog. Python: `skills/python-service-architecture/references/packaging-runtime-readiness.md` § Topic-extension backlog. Both record a candidate, not guidance to adopt it |
+| A snapshot that traces each layer of the launch environment | Discarded, final | Too narrow: one observation from one source, and no release or config owner has a gap that needs it. If a real gap in tracing configuration appears, open a new candidate on the new evidence instead of reviving this one |
+| The chapters on the theoretical calculus | No new lesson, final | What can be acted on is already in tier 1 (05a5b65). The calculus itself does not become an agent rule |
+| Details of writing text for a model to read | Confirmation only, final | A second independent observation of the rule from round 023 that wording a model sees is behavior. No new rule and no change to the owner's text |
 
-第三档闭环判定：本表齐备 + 前两项的 owner 侧登记行已落，满足验收「每条在 owner 侧有 route/defer 的登记行或显式 discard 理由」。至此 033 三档全部处置完毕，per-host 程序记忆随本轮更新为 phase-2 closed。
+The three final outcomes rest on the tiering in this plan, which the user approved by merging PR #17.
 
-## 每轮硬性 gate（不因分档减免）
+## Rules every tier followed
 
-1. 新会话、每轮重新 invoke `skill-extraction-workflow`（per-round re-invocation 规则），round 自建 charter。
-2. worktree 先行，绝不在 main/dev 检出上编辑。
-3. R0 零命中：真实来源名不入可执行文本与仓库历史；新 label 先入 alias YAML（fail-closed）；example 若成套需 pre-draft 域选择。
-4. dual-track：独立评审 + 对抗 challenge；非 wording 变更配 behavioral-evidence 行（RED-baseline / semantic-control）。
-5. source-register 行按 Round-consolidation 规则单次追加；upstream owner 变更走 impact-chain 行与 `check-ccl-skills.sh` 机械闸。
-6. 源为 evolving portfolio：落地前按台账中的源指针重取当前快照做 delta 确认，不以本评估快照为确认基线。
+1. A new session, a fresh load of `skill-extraction-workflow`, and a charter for each round.
+2. A worktree first; no edits in a `main` or `dev` checkout.
+3. No source name in executable text or repository history. A new label goes into the private alias file first, or the check fails. A set of examples needs its domain chosen before drafting.
+4. An independent review and an adversarial challenge. A change beyond wording also needs a behavioral-evidence row (`RED-baseline` or `semantic-control`).
+5. Register rows are added once per round. A change to an upstream owner goes through the impact-chain row and `check-ccl-skills.sh`.
+6. The source keeps changing, so fetch its current state before landing and confirm the difference. The evaluation snapshot is not the baseline.
 
-## 验收
+## Acceptance
 
-- 第一/二档各自：owner 目标段 diff 与 target-output map 一致；merge 锚点无 append 型重复；R0 `r0_status=private-ok`；dual-track 收敛（无未处置 P0/P1）。
-- 第三档：每条在 owner 侧有 route/defer 的登记行或显式 discard 理由。
-- 全部完成后：per-host 程序记忆更新为 phase-2 closed。
+- Tiers 1 and 2: the diff matches the map of targets, nothing was merely appended beside an existing rule, `r0_status=private-ok`, and no P0 or P1 finding is open.
+- Tier 3: every item has a row at its owner or an explicit reason for discarding it.
+- At the end, the program record on the maintainer's machine is set to phase-2 closed.
