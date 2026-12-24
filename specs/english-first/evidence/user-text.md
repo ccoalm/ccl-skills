@@ -46,3 +46,11 @@ Gemini reviewed the change; the Codex attempt stopped with an error after 4 seco
 Both losses came from fitting the English text into the 700-character limit of the reminder. After the fix, every changed hook message was compared with its Chinese version once more, sentence by sentence. No other condition was missing.
 
 After the fix, `test_proposed_next.py`, `test_hook_remaining_field_reads.py` and `opencode-hooks.test.mjs` ended with rc 0. The affected-test run, `make test-affected`, ended with rc 0 on `111c2ac5`.
+
+## First CI run
+
+On `8c28b9b3`, eight of nine CI jobs passed and `code-review-regressions-1` failed. `test_review_reliability.py` still looked for a Chinese word in the output of `hooks/remind-review-covers-head.sh`. The search for tests to update had covered `hooks/`, and the local test selection did not list this suite for that hook.
+
+The test now looks for the English sentence: rc 1 before the change, rc 0 after. `scripts/select-affected-tests.py` now selects the suite when the hook changes, and `test_select_affected_tests.py` checks that: rc 1 before, rc 0 after. Every other suite that runs a hook passed in the same CI run.
+
+Gemini reviewed this fix on `14838bc9` and found nothing; see `user-text-ci-fix-review.json`.
