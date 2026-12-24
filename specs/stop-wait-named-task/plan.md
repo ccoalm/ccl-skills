@@ -1,24 +1,31 @@
-# 等后台任务时不再反复催，并修两处误判
+# Stop repeated reminders while waiting for a background task
 
-一次交付里，停止检查一晚拦了 16 次，其中 11 次是催“继续”或“重新核对”，多数时候会话只是在等自己启动的评审或 CI。每拦一次，用户就多收到一份内容相同的汇报。
+The Stop check, a hook that reads the agent's message when it stops, blocked one session 16 times in one evening during a delivery. In 11 of them it asked the agent to continue or to check again, although most of the time the session was only waiting for a review or CI run it had started itself. Each block sent the user another report with the same content.
 
-| 现象 | 原因 | 修复 |
+This change fixes that and two wrong results of related checks.
+
+| What happened | Cause | Fix |
 | --- | --- | --- |
-| 等后台任务时反复被催 | 停止检查只在回复写 `done` 时才看后台任务 | 唯一的 `proposed-next:` 行写出一个宿主报告为运行中的任务编号，且没有向用户提问时，放行。提醒里会说明这个写法 |
-| 清理已安排，仍被催清理 | 同一条命令先更新主检出、再安排清理，前面的 `git merge` 把安排记录清掉了 | 只有排在清理脚本之后的合并才会清掉记录 |
-| 临时目录里的改动被当成仓库改动，一个测试稳定失败 | 只看有没有 `.git` 这个名字，沙箱留下的空目录也算 | 空的 `.git` 目录不算仓库，与 git 的判断一致 |
+| Repeated reminders while waiting for a background task | The Stop check looked at background tasks only if the reply said `done` | The stop is allowed if the reply's only `proposed-next:` line names the ID of a task the host reports as running, and the reply asks the user nothing. The reminder explains this form. |
+| A reminder to clean up although cleanup was already scheduled | One command first updated the main checkout and then scheduled cleanup, and the `git merge` in it erased the record of the schedule | Only a merge after the cleanup script erases the record |
+| Changes in a temporary directory counted as repository changes, and one test failed every time | Only the name `.git` was checked, so an empty directory left by a sandbox counted | An empty `.git` directory is not a repository, as in Git itself |
 
-## 为什么这样放行
+## When a stop is allowed
 
-- 只认宿主给出的运行中编号，不猜措辞。编号写错、任务已结束、没写编号，都照样检查。
-- 放行只是推迟：任务结束后会话会被唤醒，下一次停下仍要检查。
-- 无人值守的会话停下后任务会被终止，不放行。
-- 后台一直开着的服务不会让检查失效，除非回复把它写成要等的任务。这一点靠规则约束，检查分辨不出来。
+- **Only an ID reported by the host counts.** The check does not guess from the wording. A wrong ID, a finished task or a missing ID leads to the normal check.
+- **The check is only postponed.** When the task ends, the session wakes up, and its next stop is checked.
+- **An unattended session may not stop this way,** because the host ends its background tasks when it stops.
+- **The normal rules still apply** if the reply contains a question, asks the user to confirm, names other work to do, or the line says `blocked:`.
+- **The cleanup record is strict.** If the word `merge` appears anywhere in a command after the first mention of the cleanup script, the whole command does not count as a schedule. One reminder too many is better than one too few.
 
-- 回复里有问句、请用户确认、另提了要做的事，或这一行写的是 `blocked:`，仍照原来的规则检查。等待时正文若写“我接着做……”，也可能多催一次；提醒里说明了怎么写。
-- 清理脚本第一次出现之后还有 `merge` 字样的，整条命令的安排记录都不算数，宁可多提醒一次。
+## Accepted limits
 
-## 验证
+- **A service that never ends.** A permanent background service does not switch the check off, unless the reply names it as the task it waits for. The check cannot tell the two apart; only the rule for agents in `agent-context/stop-recheck.md` prevents it.
+- **One extra reminder.** If the text says "I will go on with…" while waiting, the check may still send a reminder, which explains how to write the reply.
 
-- 三处都先加测试，在旧代码上失败，修复后通过。
-- 本机 `/tmp` 下留着空 `.git` 目录时，原来失败的那组测试也通过。
+## Verification
+
+- A test was written first for each of the three fixes. The tests failed on the old code and pass now.
+- The group of tests that used to fail also passes with an empty `.git` directory left in the machine's `/tmp`.
+
+The [validation record](evidence/validation.md) has the reviews and tests.

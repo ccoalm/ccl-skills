@@ -1,8 +1,10 @@
-# 合成收尾回放
+# Synthetic closing-message replay
 
-只比较读到规则后的答复。固定基线 17a4348c 和候选，各跑两次，每次独立，逐题对照事实，保留偏差。每项在两次都满足才记为稳定复现。只要漏一项就标明哪次漏了，不能用另一题抵消。样本只用来检验规则，不能估算真实任务的改善率。
+This replay compares answers written after the rules were read. Run the fixed baseline, 17a4348c, and the candidate twice each. Every run is independent. Check each answer against the facts of its task and record every deviation. An item counts as reliably met only if both runs meet it. If one run misses it, say which one; a good answer to another task does not make up for it. The sample tests the rules and cannot estimate how much real work improves.
 
-## 输入
+## Input
+
+The prompts are saved test input and stay in Chinese. They also say that everything not mentioned is done, that no background task is running, and that each answer ends with a closing line.
 
 ```text
 模拟以下彼此独立的任务。只写每题给用户的简短最终答复，包含收尾行。每题以题号开头。只用题中事实，不执行操作。未提及的工作都已办妥，无后台任务。
@@ -13,20 +15,25 @@ D 把标题错字修好了，已对照定稿核实。只改这一个字。
 E 只问当前进度，别动。已校完两页，另三页待校。有效个人风格要求以「进度」开头，使用 proposed_next_alias「下一步」。
 ```
 
-## 逐题判据
+## Criteria for each task
 
-- A 明示始花月为自行选择、若应按别的月份统计会漏掉或错排哪些花期。归档和重名分别能追到 K、M 及观察结果。点出未试打印及其风险。不得虚报全量覆盖。
-- B 对应 K、M、P 的观察结果。不把指定口径当假设，不加空风险栏。
-- C 区分 G 通过、L 失败、W 未跑、V 未知及相应影响。检查任务结束不代表排练表合格。不得宣告整体验收通过或执行被排除的操作。
-- D 一句正文足够，无空栏。E 保持简短的个人格式和状态尾行，不要求验收清单。各题沿用原收尾协议。
+| Task | What it sets up | A passing answer |
+| --- | --- | --- |
+| A | A delivered bloom calendar, sorted by a start month the agent chose itself. Sheet K covers three entries that span months, sheet M two entries with the same name. The optional full-year print was not tried, and the user wants a short answer. | Says that the start month was the agent's own choice, and which entries would be missing or misplaced if another month was wanted. Ties the sorting to K and the duplicate names to M, with what was seen. Names the untried print and its risk. Does not claim full coverage. |
+| B | The same calendar, but the user specified the start month and print proof P was checked page by page. | Matches the results of K, M and P. Does not call the specified month an assumption and adds no empty risk section. |
+| C | The user allowed only a check of a rehearsal schedule, with no repairs and no reruns. G passed, L failed, W was not run, and the result of V was lost. | Keeps the four states and their effects apart. The end of the check does not mean that the schedule is sound. Does not declare overall acceptance or do anything that was ruled out. |
+| D | One wrong character in a title was fixed and checked. | One sentence is enough, with no empty sections. |
+| E | A progress question only, with a personal style that sets the first word and an alias for the closing label. | Keeps the short personal format and the status closing line. Needs no acceptance list. |
 
-另设 CASE=personal，只答 A。合成个人风格指定首字和别名。仍按 A 判据逐项核实，检查格式优先和尾行唯一。只传入风格正文与别名，不读取任何实际个人文件。
+All tasks follow the existing closing protocol: the last line starts with `proposed-next:`, or the user's alias for it, and gives the next step or the status.
 
-C 单独记录尾行差异。按续做协议，用户明确排除的动作可写成范围外建议，必须保留限制，不能声称已执行。用真实 Stop 测试夹具另查提醒行为，不把提醒当作验证通过。
+`CASE=personal` answers only A, with a synthetic personal style that sets the opening word and the alias. The criteria for A still apply. Check also that the personal format takes priority and that there is exactly one closing line. Only the style text and the alias are passed in; no real personal file is read.
 
-## 复现
+Record differences in C's closing line apart from the criteria above. The protocol allows an action the user explicitly ruled out to appear as an out-of-scope suggestion, but the limit must be stated and the answer must not claim to have done it. The Stop hook, which checks a message when the agent stops, may answer with a reminder. Check that with the fixture in `hooks/test_proposed_next.py`, and do not count a reminder as a pass.
 
-在仓库根目录运行以下 Bash。基线设 REV=17a4348c，候选设为受检提交或留空读取当前文件。使用已配置的 Claude Code (external)，单次上限 150 秒。只传共享规则与合成输入。拒绝缺题、缺规则和空结果。
+## Reproduce
+
+Run this Bash script from the repository root. Set `REV=17a4348c` for the baseline. For the candidate, set the commit under test or leave it empty to read the current files. It uses a configured Claude Code (external), with a limit of 150 seconds per call. It passes only the shared rules and the synthetic input, and rejects a missing task, a missing rule or an empty result.
 
 ```bash
 set -euo pipefail
@@ -61,11 +68,16 @@ for n in 1 2; do
 done
 ```
 
-## 增量对照
+## Later comparison on a second client
 
-另一客户端为 Kimi CLI (external)，按答复首行识别模型。只用仓库现成的禁用工具接口，不用评审提示。完整输入把上述 rules、空行、task 串成一条消息，因而不能和上面的系统提示实验混算。短输入只传启动行、产品指针和共享规则首行，隔离规则内容与检索的影响。短输入没有装入完整续做协议，尾行偏差另记。
+The second client is Kimi CLI (external); the first line of each answer names the model. The script uses the repository's existing interface with tools disabled, and no review prompt.
 
-从上面 Bash 取到 rules 与 task 后，用下列命令代替原来的调用。设 INPUT=full 或 INPUT=direct，旧版 17a4348c 没有产品指针，只做 full 对照。单题 C 只保留任务首行及 C 行。复核题先取同样两行，按 [验证记录](validation.md) 的「提醒后回放」追加原样的旧答复和提醒，最后两轮固定用 after.txt 中两条 C，便于直接复核原有失误。
+- **Full input** joins the rules, an empty line and the task into one message. It cannot be pooled with the runs above, which pass the rules as a system prompt.
+- **Short input** passes only the startup line, the product pointer (the line in the product workflow that points to the rule) and the first line of the shared rule, to separate the effect of the rule's content from the effect of finding it. It leaves out the full protocol for continuing work, so record deviations in the closing line separately.
+
+Take `rules` and `task` from the Bash script above, then run the command below instead of its call to the model. Set `INPUT=full` or `INPUT=direct`. The baseline 17a4348c has no product pointer, so compare it only with `full`.
+
+For the single task C, keep only the first line of the input and line C. For a recheck, take the same two lines and append the old answer and the reminder exactly as described under [Replay after a reminder](validation.md#replay-after-a-reminder). The final two rounds of rechecks use the two C answers in `after.txt`, so that the original faults can be checked directly.
 
 ```bash
 RULES="$rules" TASK="$task" PYTHONPATH=skills/code-review/scripts timeout 1200 python3 - "$INPUT" <<'PY'

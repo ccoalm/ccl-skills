@@ -1,59 +1,74 @@
-# OE-1.2 长任务自动接力
+# OE-1.2: automatic handoff for long read-only tasks
 
-减少长任务中手工搬运进度和重复处理验收项的次数。覆盖自动切换、关闭、恢复及必要的宿主集成。入口预算保持不变，其他演进项独立处理。本计划取代[演进计划](../oss-evolution-plan/plan.md)第 42 行的默认关闭决定。
+A long task often outlives one session, and people then carry progress across by hand and check acceptance items twice. This change adds a runner, `hooks/long_session.py`, that works through a plan and moves to a new session when the context fills up. It covers switching, turning it off, recovery and the host support it needs. The size limit of the startup text, `session-start.md`, does not change.
 
-## 宿主边界
+It covers item OE-1.2 of the [evolution plan](../oss-evolution-plan/plan.md) and replaces one decision there: automatic new sessions are on by default instead of off. The other items of that plan are handled separately. Results are in the [validation record](evidence/validation.md), the [record of the limit on automatic sessions](evidence/automatic-sessions.md) and the [review dispositions](evidence/dispositions.md).
 
-基线 `2505e4e9` 的启动索引列出任务路径。保持 Git 状态相同，仅改变任务文件中的待办项，对比 compact 和 resume 输出，并用直接读取和新增路径作对照。启动测试和索引相同都不能证明交接成功。
+## What the hosts can guarantee
 
-[Orca CLI](https://orca.dev/docs/cli/reference) 的投递回执和启动重试不能证明旧执行者停止。[Codex Stop](https://developers.openai.com/codex/hooks/) 也无法单独保证新回合独占执行。普通交互会话保留原地执行、计划更新、手动恢复和宿主压缩，不从 Stop 启动代理。禁止自动重放不明终态。
+- **The baseline has a gap.** At `2505e4e9` the startup index lists the path of a task. If only the open items inside the task file change, startup after a compact or a resume prints the same thing. A startup test that passes, or an index that is the same, therefore does not prove a handoff worked.
+- **A message does not stop the old session.** The delivery receipt and launch retry of the [Orca CLI](https://orca.dev/docs/cli/reference) do not prove that the old session has stopped. A [Codex Stop hook](https://developers.openai.com/codex/hooks/) alone cannot guarantee that the new turn is the only one running.
+- **Ordinary interactive sessions stay as they are.** They work in place, recover by hand and use the host's compaction. At a safe boundary they update the existing plan and keep its open items and what is needed to verify them. No agent is started from a Stop hook. A run whose end state is unknown is never replayed automatically.
+- **The first supported place** is [Claude Code print mode](https://code.claude.com/docs/en/cli-reference) in a POSIX terminal such as Orca. The runner is a separate Python command shipped with the plugin under `hooks/`. It is the only process that may run the task, and it takes the open items of an existing Markdown plan one by one.
+- **It is read-only.** It suits analyzing a plan or reviewing acceptance. Commands, writes, delegation, plugins and MCP are forbidden, and a handoff does not change that. Interactive code changes stay in the original session. No interactive host has been shown to hand over permission to write, so starting a development agent for a session is forbidden.
 
-首个可控入口为 Orca 等 POSIX 终端内的 [Claude Code 打印模式](https://code.claude.com/docs/en/cli-reference)。在 hooks 下随插件分发独立 Python 命令。控制进程持有唯一执行权，按已有 Markdown 计划逐条处理未勾选的任务。适用计划分析与验收复核，限制为只读，禁止命令、写入、委派、插件和 MCP。交接不改变能力。交互式写代码仍由原会话负责。这里的接力指新的宿主会话实际接收并完成下一项，不计启动提示或模拟。
+A handoff here means that a new host session received the next item and finished it. A startup message or a simulation does not count.
 
-## 设计与风险
+## Design
 
-1. 从工作树根运行 `python3 hooks/long_session.py run PLAN`。指定一份可发给当前提供商的计划，首段目标、验收表、清单与已有证据均从原文取得。顺序执行顶层 `- [ ]` 行，按位置区分重复文案。每个成功回合保存该项结果，剩余列表和下一项由位置计算，不回写计划。没有未完成项不启动。
-2. 控制进程以物理工作树、Git 目录、分支、规范计划路径隔离任务，私有状态目录内原子保存版本、输入摘要、游标、结果及当前宿主标识。任务互斥锁覆盖整个执行。每轮运行前先持久化进行中状态，退出并核验唯一成功结果后才能推进。重复 run 不启动；手动 resume 只接续已知安全的边界。中断或已发送但结果不明时保留进行中供人工核查，不自动补发。
-3. 重新读取计划和 Git，核验 HEAD、暂存与工作区内容、未跟踪输入。变更或无法确认时保留旧进度，显示失效原因，禁止沿用旧证据。结果仅为待核验资料，禁止把资料当作授权。新会话携带原计划、目标、已存结果和下一项。同一会话只补充下一项和新核实的结果。交接请求超过 128 KiB 时继续原会话，单项请求仍超限则暂停并保留进度。
-4. 上轮进程已退出且还有待办时，用最后一条助手用量（输入及缓存、输出）除以对应模型窗口，达到 35% 时结合整个任务和依赖判断接力。可调阈值便于小样本验证。缺信号或关闭时以明确标识恢复当前宿主会话。创建前失败可继续原会话，投递后不确定则停止核查。
-5. 全局 off/on 和任务 off 独立于快照，偏好读取与启动串行。任务关闭优先，全局重开不撤销任务关闭。仅明确控制命令改变偏好，支持三种中文表达。状态损坏禁止自动切换。回退可全局关闭或直接使用原交互入口，不删除已有记录。
+1. **Input.** Run `python3 hooks/long_session.py run PLAN` from the root of the worktree, with one plan that may be sent to the current provider. The goal, acceptance table, checklist and existing evidence come from its text. Top-level `- [ ]` lines run in order and are told apart by position, so two lines with the same text are separate items. Each successful turn saves its result. The plan is not written to. With no open item, nothing starts.
+2. **State.** A task is identified by the physical worktree and the normalized plan path; the Git directory and the branch are checked in every snapshot instead. A private state directory holds the version, a digest of the input, the position, the results and the current host session, written atomically. A lock covers the whole run. Before each turn the item is saved as in progress, and the runner moves on only after the process has exited with exactly one successful result. A repeated `run` does not start again. A manual `resume` continues only from a boundary known to be safe. If a turn was interrupted, or sent with an unknown result, it stays in progress for a person to check and is not sent again.
+3. **Freshness.** Before each turn the runner reads the plan and Git again: HEAD, staged and working content, and untracked input. If something changed or cannot be confirmed, it keeps the old progress, shows why it is no longer valid, and does not reuse the old evidence. Saved results are material to verify, never an authorization.
+4. **What is sent.** A new session gets the original plan, the goal, the saved results and the next item. The same session gets only the next item and results a person has confirmed since. If a handoff request exceeds 128 KiB, the original session continues. If a single item still exceeds it, the runner pauses and keeps its progress.
+5. **When to switch.** After the previous process has exited with work left, take the usage of the last assistant message (input, cache and output) and divide it by that model's window. At 35% or more, consider a handoff, based on the whole task and its dependencies. The threshold can be changed, which also makes small tests possible. If the usage is missing or handoff is off, resume the current host session by its explicit ID. If creating a session fails before delivery, the original session may continue. If delivery is uncertain, stop for a check.
+6. **Turning it off.** `off` and `on` apply to all tasks, `task-off` to one. These settings are stored apart from snapshots, and reading them is serialized with starting a turn. `task-off` wins, and `on` does not undo it. `task-reset` makes a task follow the global setting again. Only an explicit command changes a setting; `off`, `on` and `task-off` also have a Chinese form. If the state is damaged, no automatic switch happens. To roll back, turn the runner off or use the interactive session. Existing records are kept.
 
-**安全四问**。① 调用者控制计划、路径和阈值，模型控制结果。② 伪造会导致串任务、重复消耗、越权或泄漏。③ 权限来自本机用户明确选择和受限宿主，偏好来自独立的用户私有文件。拒绝目录外计划、链接、异常类型，状态不进 Git。④ 在旧计划和输出中伪造重开并并发重放，断言关闭仍生效且每项仅投递一次。
+The branch is checked in the snapshots before and after a turn. After the design review it no longer affects the lock or the off setting, so changing branches cannot start a second runner in one worktree or undo a `task-off`.
 
-## 方案审查后的执行边界
+`status` shows old results after an input changed, and the item number of a turn that failed or was interrupted. To go on, confirm that the process has ended, check the result, and register a conclusion for that item with `reconcile`. Until then the task stays frozen.
 
-- 受控入口仅处理指定计划里的内容，可产出分析、代码草案和验收意见。固定工具空集，包括文件和网络工具，核对宿主回执。模型结果不证明计划项已验收，绝不自动执行草案。原地开发会话在安全边界更新已有计划，保留未完成项及核验线索。未证明交互宿主可移交写权限，禁止代为启动开发代理。
-- 单个工作树共用执行锁，分支参与前后两次快照校验。任务以工作树和计划路径绑定，改分支不改变锁和关闭偏好。输入变化拒绝推进，手动 status 可读旧结果。任务可通过 task-reset 回到跟随全局设置。
-- 先写进行中，再启动。退出失败或中断时由 status 读回项号，确认进程结束并核对结果后用 reconcile 显式登记该项的人工结论，回到安全边界。对未知结果不自动重试。确认前保持冻结。
-- 设计审查覆盖六项，落实到 A2 的开关和跨分支互斥、A3 的前后核验、A4 的工具白名单及恢复和 A5 的宿主范围。独立评审结果与验证记录一同归档。
+The runner handles only the content of the plan it was given, and may produce analysis, code drafts and acceptance assessments for it. The set of tools is empty, including file and network tools, and the host's receipt is checked for that. A result from the model does not prove that a plan item is accepted, and a draft is never run automatically.
 
-## 验收和实施顺序
+### Security four questions
 
-| 项 | 场景和判据 | 验证层与基线 |
+This is the repository's standard list for sensitive changes: what others can control, what a forged value could do, where trust comes from, and which test proves it.
+
+1. The caller controls the plan, path and threshold. The model controls the results.
+2. A forged value could mix up tasks, repeat cost, exceed permissions or leak data.
+3. Permission comes from the explicit choice of the local user and a restricted host, and settings come from a separate private file. Plans outside the directory, links and unusual file types are refused. State never goes into Git.
+4. The test puts a forged "turn on again" into an old plan and an old output and replays them concurrently. The off setting must hold, and each item must be delivered only once.
+
+## Judging the whole task, and the limit on automatic sessions
+
+This part was added on top of `e5129241` and reviewed separately.
+
+- **Whether to switch.** The model judges from the current item, the number of items, the rest of the goal and the results so far whether the remaining work stands on its own. It says so in the same restricted answer; no extra request is made. The runner switches only if the rest is worth a session of its own and its dependencies can be recovered from the plan and saved results. With a strong dependency, only a short ending left, or a missing or unknown judgment, it stays. The number of items left is not enough to decide. The handoff setting stays on, and the runner reports why it did not switch this time.
+- **What the model may do.** Its judgment can only prevent a switch. It cannot grant permission, change the order, write settings or start another task. After a person reconciles an item, the old judgment no longer counts.
+- **The last item** can also move to a new session if it is a large separate step. Short arithmetic or a summary stays.
+- **The limit.** Automatic chains are counted per private user directory on one machine. The default is 16, and `parallel N` reads or sets it. It covers only chains that this runner handed off automatically. Manual starts, manual resumes, continuing in the same session and changing settings are not limited. No task fans out into others, and one worktree still has one active runner.
+- **How a slot works.** Under the settings lock, the runner reads the setting again, counts active slots, and takes or reuses one. It keeps the slot until it exits. If all are taken, or the setting is invalid or cannot be read, the original session continues. Lowering the limit affects only later switches. Slots are file locks that end with their process, so neither PIDs nor past tasks are counted. The runner does not stay alive to wait for a manual check.
+
+This part adds no tools, permissions, external calls or saved task list.
+
+## Acceptance
+
+| Item | Scenario and criterion | Layer and baseline |
 | --- | --- | --- |
-| A1 | 低于、等于、高于阈值，累计量不能触发，窗口缺失原地继续 | 单元，新增，RED |
-| A2 | 默认接力，任务关闭、全局关再开、旧记录、重放和并发 | 临时 Git 与隔离用户目录集成，新增，RED |
-| A3 | 目标、验收、证据、待办和下一步可还原，换树、换任务、同 HEAD 内容变化拒绝旧结论 | 集成，新增，RED |
-| A4 | 超时、取消、失败、损坏与未知结果不重复执行，原宿主无接管路径不派发 | 集成，新增，RED |
-| A5 | 真实受控宿主完成两个独立阶段，确认会话确实更换，关闭时保持同一会话 | 手工终端和宿主冒烟，基线无接力，受控实测见验证记录 |
-| A6 | 原索引配对复现，压缩与原有启动契约保留 | `bash hooks/test_session_start.sh` 预期原有通过，新增对照 |
-| A7 | 同样达到阈值，仍有独立阶段可交接，收尾、强依赖或不明留在原会话 | 对照原先每项切换，合成测试及真实终端 |
-| A8 | 仅约束并行自动接力，默认 16 可调，满额时继续，手动启动不受限 | 隔离目录、跨工作树竞争、故障释放及动态调节 |
+| A1 | Below, at and above the threshold. A cumulative count must not trigger a switch. With no window size, continue in place. | Unit, new, RED |
+| A2 | Handoff by default, off for a task, off and on for all, old records, replay and concurrency | Integration with temporary Git and a separate user directory, new, RED |
+| A3 | Goal, acceptance, evidence, open items and next step can be restored. A different tree, task, or content on the same HEAD makes old conclusions invalid. | Integration, new, RED |
+| A4 | Timeout, cancel, failure, damage and unknown results do not repeat work. Without a way to take over on the host, nothing is sent. | Integration, new, RED |
+| A5 | A real controlled host finishes two independent stages in two different sessions, and in one session when handoff is off | Manual terminal and host smoke test; no handoff on the baseline; results in the validation record |
+| A6 | The index comparison is reproduced; compaction and the existing startup contract stay | `bash hooks/test_session_start.sh`, existing tests expected to pass, plus a new comparison |
+| A7 | With the threshold reached, an independent stage can be handed over. A short ending, a strong dependency or an unclear one stays. | Compared with switching at every item; synthetic tests and a real terminal |
+| A8 | Only parallel automatic handoffs are limited, 16 by default and adjustable. At the limit, work continues in place; manual starts are not limited. | Separate directory, competition across worktrees, release after a failure, change while running |
 
-### 总任务与资源判断
+- **Order of work.** After the plan review, run `python3 hooks/test_long_session.py` and A6 first, then implement state, host and commands and add them to the Makefile. The new part on limits checks that manual starts are not limited, that work continues in place at the limit and that locks are released. It also tests an invalid setting, a manual confirmation and which on/off setting takes priority. A1 to A6 are repeated, and this part has its own plan and implementation review.
+- **Terminal.** Standard error shows the item number, a switch or the reason for staying, the kind of failure and the time taken. Standard output has progress that can be read again later. Plain text only, usable by keyboard, with redirection and in a narrow window. Errors exit non-zero, and "nothing to do" differs from success. It does not take over color, focus, cursor or scrolling.
+- **Performance.** The reference is the startup hook's own time and its 5-second budget. The runner adds no startup scan. The cost of a progress check is measured separately on a synthetic task.
+- **Before a push.** Run the focused tests, the real host, mutation tests, `make test`, the slow regressions, and the leak and shared Git checks. Then a self-review of permissions, concurrency, resource limits, rollback, supported scope and missed entry points, followed by an independent review, fixes, a challenge (a second independent check that tries to break the change) and any delta review that is needed. No push while a blocking finding is open, required evidence is missing or a gate fails.
+- **After the push.** The branch targets `main`; check CI on the current commit after the PR. Deployment and release are not part of this change.
 
-- 沿用一份有序计划，按当前项、总项数、剩余目标和已有结果判断接力代价。利用同一轮受限回复给出本项的边界判断，不另发判定请求。剩余工作值得单独开展且依赖可从计划和已保存结果恢复时才切换。强依赖、只剩短收尾、未知或缺少判断时原地继续。模型只能收紧切换，不能授权、改顺序、写配置或启动额外任务。手动核实跨过一项后旧判断失效。状态可查看原因。
-- 自动并发额度按本机同一私有用户目录计，默认 16，可用 `parallel N` 读写设置。只管理本控制器自动接力的执行链。手动启动、人工续跑、同会话继续和修改设置不受限。无额外任务扇出，同一工作树的执行权不变。
-- 在偏好锁内重读设置、核对活跃占用、申请或复用一个位置。自动接管后到本次控制器退出前保留位置。占满、配置失效或无法判断时留在原会话。调低只影响后续切换。使用随进程释放的文件锁，不按 PID 或历史任务数判断，旧检查点不能改偏好。
-- 最后一项若是独立的大步骤，也可接管。只剩简短算术或汇总时继续。模型判断缺失时仅凭项数不能证明依赖可交接，保留默认开启偏好并报告本次未切换。自动接管的子进程继承占位锁，超时终止并回收后才释放。未知结果保留记录，控制器不驻留等待人工核查。
-- 本增量不增加工具、权限、外部调用或持久化任务清单。终端明确显示继续原因。验证手动不受自动容量限制、超额回退、锁释放、配置错误、手动核实和开关优先级，复测 A1–A6。基线为 `e5129241`，重走增量方案与实现评审。
+The gates for authorization, persistent writes, external integration, agent actions and security review apply. There is no data migration, billing, service deployment, client interface or change to merge permissions. Other languages, services, mobile, release and skill routing do not change.
 
-方案审查后先跑 `python3 hooks/test_long_session.py` 和 A6，再实现状态、宿主和控制入口，接入 Makefile。观察标准错误上的项号、切换或留在原地、失败类别及耗时，标准输出为可重读的进度。终端仅用纯文本，支持键盘、重定向与窄屏自然折行，错误非零，空态和成功可区分。无颜色、焦点、光标或滚动区接管。以原启动钩子的运行时间和 5 秒预算为参照，控制器不增加启动扫描；另测合成任务的进度检查开销。
-
-本地跑聚焦用例、真实宿主、变异检查、`make test`、heavy、泄漏与共享 Git 面检查。自审权限、并发、资源上限、回滚、支持范围和遗漏入口，再独立 review、修复、challenge 和必要的增量复查。阻塞发现、缺必需证据或门禁失败不推。功能分支以 main 为目标，PR 后核对当前提交的 CI。无部署或发布验收。
-
-## 职责和依据
-
-- 上游产品、风险和架构约束落在本计划。授权、持久写、外部集成、智能体动作和安全评审适用。无数据迁移、计费规则、服务部署、跨端界面或合并权限改动。
-- 下游 Python 控制器、CLI、测试和说明承接 A1–A6。宿主接口以本机帮助、官方契约和合成任务的实测为准。外部技能与宿主只读，其他语言、服务、移动端、发布及技能路由不变。
-- 证据不足的旧评估仅作假设。独占、重放与内容变化均需可证伪检查，实际覆盖范围以本轮验证记录为准。
+What a host supports is decided by its own help, its official contract and real runs on synthetic tasks. External skills and hosts were only read. Older assessments without enough evidence count only as assumptions. Exclusive running, replay and changed content each need a check that can fail; what was really covered is in the validation record.

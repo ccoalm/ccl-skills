@@ -1,47 +1,63 @@
-# OE-1.2 在 Orca 终端接续 Codex 开发任务
+# OE-1.2: continuing a Codex development task in an Orca terminal
 
-## 交付边界与依据
+This change adds a development runner, `hooks/codex_session.py`. Its goal is that in a long task a person carries the context across less often, and that the next session edits code and runs tests itself. It delivers only this controlled command, its documentation and its validation. Ordinary interactive sessions still update the plan in place, use compaction and recover by hand. The [read-only runner](../oe-4-long-session-handoff/plan.md) keeps its permissions and records. The results are in the [validation record](evidence/progress.md).
 
-目标是减少长任务中人工搬运上下文的次数，让下一会话实际修改代码并运行测试。只交付受控开发入口、说明和验证。普通交互会话仍在原地更新计划、压缩和手动恢复。保留 [只读控制器](../oe-4-long-session-handoff/plan.md) 的权限与既有记录。没有并行开发、发布或合并。
+This is a high-risk tool change. `feature-risk-router`, the skill that sets the risk level, flags permissions, the state a write ends in, an outside dependency, agent actions, a first security check and a visible terminal. Agents do not work in parallel, and nothing is released or merged.
 
-本轮是高风险工具变更。章程和责任如下。
+## Starting point
 
-- 以 7c9fd4df 的计划、[实测](../oe-4-long-session-handoff/evidence/automatic-sessions.md)、控制器和测试为第一组来源。原轮无单独覆盖水位，新增范围仅为可写接力。原先限制作为假设，证据不足时禁止推断独占。当前 34 项对照通过，原控制器拒绝 develop。普通启动回执不能撤回写权限，进程退出也不能证明修改成功。
-- 上游 product-rd-workflow 和 software-architecture 管范围与独占。feature-risk-router 标记权限、写入终态、外部依赖、智能体动作、安全初查、可见终端。skill-extraction-workflow 管共享行为和双轨评审。下游 llm-inference-integration 管会话与隔离，python-service-dev 管状态，terminal-cli-dev 和 product-ui-ux-design 管终端，testing-strategy 管用例。使用 multi-agent-delegation 的本地主执行路径。未启用仓内自动分派。外部安装只核对，无需改动。没有业务迁移、计费、服务、客户端发布或其他平台适配。
-- 以本轮计划和 hooks 局部契约为执行依据。独立评审检查遗漏、错误授权、并发、资源和回退。终端说明覆盖无需读源码的使用者。只在合成任务验证，不推断日常任务成功率。下次宿主升级重验。
+The change starts from 7c9fd4df: its plan, [real runs](../oe-4-long-session-handoff/evidence/automatic-sessions.md), runner and tests. The only addition is a handoff that can write. At that commit the 34 existing tests pass and the read-only runner refuses `develop`. Two facts shape the design: an ordinary launch receipt cannot revoke a permission to write, and a process that exits does not prove that an edit succeeded. Limits from before this change count only as assumptions, and without enough evidence nobody may conclude that a session is the only one running.
 
-## 设计
+Only synthetic tasks were tested, so the results say nothing about the success rate of daily work. **Test again at the next host upgrade.** The runner starts in an Orca terminal on Linux, and nothing was adapted for other platforms. There is no business migration, billing, service or client release. Installations outside the repository were only checked and need no change.
 
-[Orca CLI](https://orca.dev/docs/cli/reference) 支持投递、查询和关闭，缺少原子交接写权的操作。禁止用 Stop、消息、终端空闲或关闭真实会话触发。受控入口为 Linux Orca 终端内直接运行的 Python 命令，串行调用 [Codex exec](https://developers.openai.com/codex/noninteractive/)。每项一个前台进程，旧进程及隔离的 PID 命名空间结束后才读回输出。新线程不用 resume，同线程只按准确 ID 恢复。用 [权限配置](https://developers.openai.com/codex/permissions/) 限制工具，失败即停。实测宿主版本 0.177.3，已观察到进程成功而命令失败。
+The main agent does the work locally; automatic dispatch in the repository is not enabled. `product-rd-workflow` and `software-architecture` own the scope and exclusive running, `skill-extraction-workflow` the shared behavior and the reviews, `llm-inference-integration` sessions and isolation, `python-service-dev` the state, `terminal-cli-dev` and `product-ui-ux-design` the terminal, and `testing-strategy` the tests.
 
-1. 从可信独立功能工作树根启动。显式指定可发往当前提供商的计划、一个可编辑普通源码文件、固定离线检查脚本和按需提供的只读输入。只支持已存在的文件，单文件原子替换避免半批提交。隔离副本从这些输入构造，不挂载原树、Git、控制器和偏好。工具不能访问宿主登录文件、网络或递归启动控制器。宿主只使用当前登录、模型和推理强度，不继承插件、项目配置、连接器或钩子。无法隔离时保留原地手动开发。
-2. 复用原控制器的工作树锁、任务偏好、自动额度与私有原子写入，开发状态单独保存。记录目标与验收原文、授权文件、Git 与内容摘要、已测结果、未完成位置、下一步和当前线程。每轮先持久化不确定项，再启动。重入必须重验分支、输入、脏文件和授权。工作副本内只采集指定文件。宿主完成、回执一致、源码有变化且命令成功后，从可信输入和候选重建干净副本，在断网隔离环境复跑检查。发布前校验原快照，替换后重新绑定证据。只承诺同用户同状态目录遵守锁的控制器间独占，禁止其他写者同时改树。
-3. 从本任务私有记录取本回合最后一次请求用量和窗口，不用累计值。默认 35%，可调。结合总目标、剩余规模和依赖，只有足够独立且交接材料完整才切换。无信号、短收尾、依赖不清、关闭或满额继续同线程。复用默认 16 的额度，一个自动链占一个位置，手动不占，禁止展开子任务。偏好命令和发起操作串行。
-4. 重复启动、错误结果、取消、超时、损坏和过期均不得自动重放。已知未投递允许手动续跑。终态不明保持冻结，核查退出和实际文件后显式处理。停用接力不改变授权。原树保留最后成功编辑。检查脚本须可重复、无外部副作用。单项和输出有上限，沿用 32 项、每轮 300 秒、8 MiB 宿主输出。无新启动钩子或常驻扫描。
-5. 安全四问。调用者控制计划、路径、开关和阈值，模型控制回复与候选。伪造可能越界改写、重复执行或泄漏。信任根是本机明确授权、独立工作树、私有状态、可信安装和操作系统隔离。伪造关闭重开、重定向候选到外部或把假测试放入副本均不得改变授权或实际验收。
+## Design
 
-## 验收与实施
+The [Orca CLI](https://orca.dev/docs/cli/reference) can send, query and close, but it cannot hand over the right to write in one atomic step. So a Stop hook, a message, an idle terminal or the closing of a real session must never trigger a run. The entry point is a Python command run directly in an Orca terminal on Linux, which calls [Codex exec](https://developers.openai.com/codex/noninteractive/) one item at a time. Each item is one foreground process. Its output is read only after the old process and its separate PID namespace have ended. A new thread does not use resume, and the same thread is resumed only by its exact ID. [Permission settings](https://developers.openai.com/codex/permissions/) restrict the tools, and the first failure stops the run. The tested host was version 0.177.3, where the process was seen to exit successfully although a command had failed.
 
-验收来源为本轮接力目标和上轮 A1 至 A8。先评审方案，再补失败用例、实现、验证、自审，最后独立 review、修复、challenge 和必要的增量复查。
+1. **Input and isolation.**
+   - Start from the root of a trusted, separate feature worktree. Name four things: a plan that may be sent to the current provider, one ordinary source file that may be edited, a fixed offline check script, and any read-only input that is needed.
+   - Only existing files are supported. Replacing one file atomically avoids a partly published batch.
+   - The isolated copy is built from these inputs. It does not mount the original tree, Git, the runner or its settings.
+   - Tools cannot reach the host's login file or the network, and cannot start the runner again.
+   - The host uses only the current login, model and reasoning effort. It inherits no plugins, project settings, connectors or hooks.
+   - If isolation is not possible, development stays manual and in place.
+2. **State and publishing.**
+   - The runner reuses the worktree lock, task settings, automatic limit and private atomic writes of the read-only runner, and stores development state separately.
+   - It records the goal and acceptance text, the authorized files, digests of Git and content, results of tests, unfinished places, the next step and the current thread.
+   - Each turn is saved as unconfirmed before it starts. A restart checks the branch, inputs, changed files and authorization again.
+   - Only the named file is collected from the working copy. When the host has finished, the receipt agrees, the source changed and the command succeeded, a clean copy is built from the trusted input and the candidate. The check runs again there without a network.
+   - Before publishing, the original snapshot is checked. After the replacement, the evidence is bound to the new content.
+   - Exclusive running is guaranteed only between runners of the same user that share a state directory and respect the lock. Nobody else may change the tree at the same time.
+3. **When to switch.** The runner reads the usage of the last request in this turn, and the window, from the task's private record. It does not use the cumulative value. The default is 35% and can be changed. With its answer the model also says whether the rest can stand alone, based on the goal, the work left and the dependencies. The runner switches only if it can and the handoff material is complete. The same thread continues if the signal is missing, little work is left, a dependency is unclear, handoff is off or all automatic slots are taken. The limit on automatic chains, 16 by default, is shared with the read-only runner: one chain takes one slot, a manual start takes none, and no task may start subtasks. Setting changes and launches are serialized.
+4. **No automatic replay.** A repeated start, wrong result, cancel, timeout, or damaged or expired state never causes an automatic replay. If it is known that nothing was delivered, a person may continue. If the end state is unknown, the task stays frozen. Someone must check the exit and the real file and then handle the item explicitly; the check alone does not release it. Turning handoff off does not change permissions. The original tree keeps the last successful edit. The check script must be repeatable and have no external side effects. The limits are 32 items, 300 seconds per turn and 8 MiB of host output. There is no new startup hook or background scan.
+5. **Security four questions.** These are the repository's standard questions for sensitive changes: what others control, what a forged value could do, where trust comes from, and which test proves it. The caller controls the plan, paths, switch and threshold; the model controls its answer and the candidate. A forged value could change something out of bounds, repeat work or leak data. Trust rests on the explicit local authorization, the separate worktree, private state, a trusted installation and the operating system's isolation. A test must show that a forged "turn on again", a candidate redirected outside the tree and a fake test placed in the copy change neither the authorization nor the real acceptance.
 
-| 编号 | 场景、验收和预期基线 | 层与命令 |
+### Constraints added by the design review
+
+The review raised three blocking findings and six others. These constraints followed:
+
+- **Usage** comes from `last_token_usage.total_tokens` and `model_context_window` in the `token_count` events between this turn's `task_started` and `task_complete`, in the private session record. The real `turn.completed` event of `codex exec` holds only cumulative values. If identity or permission does not match, the run stops. If usage is missing, it does not switch.
+- **Start only from an idle worktree that nobody else uses.** A nested start with a host agent's marker is refused, and an ordinary interactive task cannot be passed on. An atomic file exchange on Linux (`renameat2`) keeps the file that was replaced. The bytes are checked before and after the exchange, and the inputs must still match the snapshot taken at the start of the turn. If someone saved the file at the same moment, the run stops and keeps the conflicting file. Other editors are not assumed to respect the lock.
+- **Each task has its own host directory** in private state and a fixed path in the container. The native client locks and refreshes its login in its own login directory. History and database are separate, and tools have minimal read access and no network. Synthetic probes showed that a file kept from the tools could not be read (the record does not name it), that the same thread can be resumed and that permissions do not change. Model and reasoning effort are read from an allowlist of user settings. Sensitive or unsuitable input must not be sent. Every input must be chosen explicitly, under version control, plain text and of limited size.
+- **Not supported:** whole projects and build dependencies, because the isolated copy holds only the named files, and items that only verify something, because each turn must change the source file.
+
+## Acceptance
+
+The source is the handoff goal of this change and items A1 to A8 of the read-only runner.
+
+| Item | Scenario, criterion and expected baseline | Layer and command |
 | --- | --- | --- |
-| D1 | 阈值两侧和等值、缺用量、累计不触发、依赖和收尾不切，新增失败 | 单元，python3 hooks/test_codex_session.py |
-| D2 | 隔离两项确有写入和测试，后继拿到目标、验收、证据和下一步，旧会话已退出，新增失败 | 集成，同上 |
-| D3 | 任务和全局关闭重开、满额、手动、互斥和同线程回退，原额度用例已有，新增开发路径失败 | 临时 Git 和离线宿主，同上 |
-| D4 | 超时、中断、重试、错误回执、状态过期、链接、越权、测试失败和脱敏，新增失败 | 故障注入，同上 |
-| D5 | 合成两项，确认独立线程或关闭后原线程、文件和测试、耗时 | 实际 Orca 终端，python3 -I hooks/codex_session.py run，原无此入口 |
-| D6 | 状态、恢复、帮助和失败提示 | 手工与终端集成，status、resume、--help |
+| D1 | Both sides of the threshold and exactly on it; missing usage; cumulative usage does not trigger; dependencies and short endings do not switch. New, fails. | Unit, `python3 hooks/test_codex_session.py` |
+| D2 | Two isolated items really write and test; the next session gets the goal, acceptance, evidence and next step; the old session has exited; the rechecked bytes equal the final file. New, fails. | Integration, same command |
+| D3 | Off and on for a task and for all, a full limit, manual start, exclusion, and falling back to the same thread. The limit tests exist; the new development path fails. | Temporary Git and an offline host, same command |
+| D4 | Timeout, interruption, retry, wrong receipt, expired state, links, action beyond permissions, failed test, redaction, competing writes and an unknown end state. New, fails. | Fault injection, same command |
+| D5 | Two synthetic items: separate threads with handoff on, the original thread with it off; files, tests and time taken | A real Orca terminal, `python3 -I hooks/codex_session.py run`; no such command before |
+| D6 | Status, recovery, help and error messages | By hand and terminal integration: `status`, `resume`, `--help` |
 
-终端设计与 Phase 0。单一消费者为 POSIX 终端和重定向调用者。遵守 hooks 的独立命令规则。按任务显示序号、切换决策和耗时，诊断走标准错误，标准输出提供可解析的私有进度，失败非零。无剩余项不启动。键盘取消后能查状态，不输出原始工具日志。检查普通与窄终端、管道、空任务、失败和恢复。不控制焦点、颜色、滚动或选择。以原始两项任务为时延对照，单轮超时沿用原控制器。无部署验收。
-
-本地跑聚焦、变异、真实合成任务、make test、heavy、泄漏及 Git 面检查。阻塞发现或缺证据不推。功能分支到 main，远端 CI 另核。不得合并、发布。
-
-## 设计评审处置与实施入口
-
-独立方案评审提出三项阻塞及六项补充。采用以下约束。
-
-- D1 从私有 rollout 中本次 task_started 和 task_complete 之间的 token_count 取 last_token_usage.total_tokens 和 model_context_window。真实 exec 的 turn.completed 只有累计值。身份或权限不符停止，缺用量不切。
-- D2、D4 仅从独占的空闲工作树启动，拒绝带宿主代理标志的嵌套启动。普通交互任务不转交。用 Linux 文件交换保留被换出的原件，核对交换前后字节与输入身份。意外并发保存时停止并保留冲突文件。不得假设其他编辑器遵守锁。
-- 每个任务的宿主目录保存在私有状态下，固定容器工作路径。原生客户端使用自己的登录目录完成加锁和刷新，历史与数据库隔离，工具另受最小读权限和断网限制。合成探测已分别验证文件不可读、恢复同线程及权限不变。从用户配置白名单读取模型和推理强度。敏感或不适用输入不得发送，所有输入须显式选定、受版本控制、普通文本且有限长。
-- 无完整项目、构建依赖或纯验证项支持。D2 比对复核字节和最终文件，D4 覆盖竞写与不明终态。用现有工作树授权和本轮测试表执行，未改变其他宿主的工作流。
+- **Terminal.** The command serves a POSIX terminal and callers that redirect output, and follows the rules for separate commands in `hooks/AGENTS.md`. Its documentation must be enough for users who do not read the source code. It shows the item number, the decision to switch and the time taken. Diagnostics go to standard error; standard output holds progress that a program can read and that should be kept private; failures exit non-zero. With no open item, nothing starts. After a keyboard cancel, the state can still be read. Raw tool logs are not printed. Check a normal and a narrow terminal, a pipe, an empty task, failure and recovery. The runner does not control focus, color, scrolling or selection.
+- **Performance.** The two original items are the reference for time taken. The limit per turn is that of the read-only runner.
+- **Order of work.** Review the plan, add failing tests, implement, verify and self-review, then an independent review, fixes, a challenge (a second independent check that tries to break the change) and any delta review that is needed. The independent review checks for omissions, wrong authorization, concurrency, resources and rollback.
+- **Before a push.** Run the focused and mutation tests, a real synthetic task, `make test`, the slow regressions, and the leak and shared Git checks. No push with a blocking finding or missing evidence.
+- **After the push.** The branch targets `main`, and remote CI is checked separately. Do not merge or release; there is no deployment to accept.
