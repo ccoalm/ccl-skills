@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# 回归测试：把 references/public-data-acquisition.md 里的可运行片段**原样抽出来**跑。
+# Regression test: extract the runnable snippets of references/public-data-acquisition.md **as they are** and run them.
 #
-# 为什么按原样抽而不是照着意思重写：这份 reference 的价值在于读者会照抄它。
-# 如果测试跑的是另一份等价实现，文档退化了测试也不会红。
+# Why extract instead of rewriting them here: readers copy from that page. If the test ran an
+# equivalent implementation of its own, the page could degrade and the test would stay green.
 #
-# 不联网：curl 被替换成本地 stub，所以可以在 CI 里跑。
+# No network: a local stub replaces curl, so this can run in CI.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 DOC="$HERE/../references/public-data-acquisition.md"
-[ -r "$DOC" ] || { echo "找不到 $DOC" >&2; exit 1; }
+[ -r "$DOC" ] || { echo "cannot find $DOC" >&2; exit 1; }
 
-WORK=$(mktemp -d) || { echo "无法创建测试临时目录" >&2; exit 1; }
+WORK=$(mktemp -d) || { echo "cannot create the test's temporary directory" >&2; exit 1; }
 trap 'rm -rf -- "$WORK"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -19,44 +19,47 @@ trap 'exit 143' TERM
 pass=0; fail=0
 ok()   { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
 bad()  { fail=$((fail+1)); printf '  FAIL %s — %s\n' "$1" "${2:-}"; }
-check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "期望 $3，实得 $2"; fi; }
+check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected $3, got $2"; fi; }
 
-# ---- 块清单：每个可运行片段必须**显式**声明是被执行还是被豁免 ----
-# 硬编码 sh[0]/py[0] 的老做法会让新加的可运行块悄悄不被覆盖（评审 P2）。
-# 这里按内容指纹认块；出现未登记的块就红，逼作者要么覆盖它、要么写明为何不可执行。
+# ---- Block manifest: every runnable snippet must **explicitly** be marked executed or exempt ----
+# Hard-coding sh[0]/py[0] would let a newly added runnable block go uncovered without notice.
+# Blocks are recognized by content here. An unregistered block fails the check, so the author must
+# either cover it or say why it cannot be executed.
 EXPECTED_MANIFEST_IDS="fetch/accept,curl-size-log,curl-fail-log,cdx,catalog,paging,pdf-probe,pdf-render,alias-parse,col-attrib,ocr,tag-fallback"
 cat > "$WORK/check-block-manifest.py" <<'PY'
 import os,re,sys
 doc,work=sys.argv[1],sys.argv[2]
 expected_ids=[s for s in os.environ.get("EXPECTED_MANIFEST_IDS","").split(",") if s]
-# utf-8-sig：CommonMark 渲染器会跳过开头的 BOM，保留它会让首行 fence 逃过开头判断。
+# utf-8-sig: a CommonMark renderer skips a leading BOM; keeping it would hide a fence on the first line.
 t=open(doc,encoding='utf-8-sig').read()
-# 承载文档格式收窄，而不是解析 CommonMark 容器：可运行块只能是第 0 列开头的根级 fence。
-# 其它任何位置的类 fence 行（引用块、列表、缩进、fence 体内的嵌套开头）或未闭合 fence 都让检查失败。
-# 每个真实 fence 都有一行开头，它要么进入块清单，要么触发失败，所以不存在静默漏登记；
-# 代价是作者不能在这份文档里嵌套或缩进 fence（当前文档没有）。
+# Restrict the format of the page instead of parsing CommonMark containers: a runnable block must be a
+# root-level fence that starts in column 0. A fence-like line anywhere else (block quote, list,
+# indentation, an opener nested inside a fence) or an unclosed fence fails the check. Every real fence
+# has an opening line, which either enters the manifest or triggers a failure, so nothing is missed
+# silently. The cost is that this page cannot nest or indent fences (it has none today).
 blocks=[]
 layout_errors=[]
 _prefix=re.compile(r'^(?:[ \t]*(?:>|[-*+](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$)))*[ \t]*')
 _run=re.compile(r'(`{3,}|~{3,})(.*)$')
 def _opener(s):
     m=_run.match(s)
-    # 反引号 fence 的 info 不能含反引号，否则是行内代码（CommonMark §4.5）。
+    # The info string of a backtick fence cannot contain a backtick; that would be inline code (CommonMark §4.5).
     if m and not (m.group(1)[0]=='`' and '`' in m.group(2)):
         return m
     return None
 def _fence_like(s):
     return _opener(s[_prefix.match(s).end():]) is not None
 _open=None
-# 只按 LF 切行：open() 已把 CR/CRLF 归一成 LF，而 str.splitlines() 还会在 U+2028 等字符处断行，
-# CommonMark 不把它们当行尾，会让扫描器与渲染器对行边界的判断分叉。
+# Split on LF only. open() has already turned CR/CRLF into LF, while str.splitlines() also breaks at
+# U+2028 and similar characters. CommonMark does not treat those as line endings, so the scanner and the
+# renderer would disagree about where lines end.
 for _no,_ln in enumerate(t.split('\n'),1):
     if _open is not None:
         _ch,_n,_lang,_buf,_start=_open
         if re.fullmatch(' {0,3}'+re.escape(_ch)+'{'+str(_n)+',}[ \\t]*',_ln):
             blocks.append((_lang,''.join(_buf))); _open=None
         elif _fence_like(_ln):
-            layout_errors.append(f"第 {_no} 行（第 {_start} 行起的 fence 体内）: {_ln[:70]}")
+            layout_errors.append(f"line {_no} (fence opened at line {_start}, this line is inside it): {_ln[:70]}")
         else:
             _buf.append(_ln+'\n')
         continue
@@ -64,59 +67,60 @@ for _no,_ln in enumerate(t.split('\n'),1):
     if _m:
         _open=(_m.group(1)[0],len(_m.group(1)),_m.group(2).strip(),[],_no)
     elif _fence_like(_ln):
-        layout_errors.append(f"第 {_no} 行: {_ln[:70]}")
+        layout_errors.append(f"line {_no}: {_ln[:70]}")
 if _open is not None:
-    layout_errors.append(f"第 {_open[4]} 行起的 fence 未闭合")
+    layout_errors.append(f"the fence opened at line {_open[4]} is not closed")
 if layout_errors:
-    print("承载文档格式不合规：可运行块只能是第 0 列的根级 fence，不得缩进、嵌套或放进引用块/列表：")
+    print("invalid page format: a runnable block must be a root-level fence in column 0, not indented, nested, or inside a block quote or list:")
     for e in layout_errors: print(f"   {e}")
     sys.exit(1)
 
-# 每项：(标识, 判据, 处置)。exec=本测试真的执行它；exempt=写明为何不执行。
+# Each entry: (id, predicate, handling). exec = this test really runs it; exempt = says why it does not.
 MANIFEST=[
  ("fetch/accept",  lambda l,b: l=='bash'   and 'fetch()' in b,                 "exec"),
- ("curl-size-log", lambda l,b: l=='' and 'Exceeded the maximum allowed file size' in b, "exempt: 实测命令输出，不是可执行片段"),
- ("curl-fail-log", lambda l,b: l=='' and '<当时返回 504 的接口>' in b,          "exempt: 实测命令输出，不是可执行片段"),
- ("cdx",           lambda l,b: l=='bash'   and 'cdx/search/cdx' in b,          "exempt: 需要真实归档站，属联网集成"),
- ("catalog",       lambda l,b: l=='bash'   and 'api/catalog/v1' in b and 'while' not in b, "exempt: 需要真实目录接口，属联网集成"),
+ ("curl-size-log", lambda l,b: l=='' and 'Exceeded the maximum allowed file size' in b, "exempt: recorded command output, not a runnable snippet"),
+ ("curl-fail-log", lambda l,b: l=='' and '<endpoint returning 504 at the time>' in b, "exempt: recorded command output, not a runnable snippet"),
+ ("cdx",           lambda l,b: l=='bash'   and 'cdx/search/cdx' in b,          "exempt: needs a real web archive (network integration)"),
+ ("catalog",       lambda l,b: l=='bash'   and 'api/catalog/v1' in b and 'while' not in b, "exempt: needs a real catalog interface (network integration)"),
  ("paging",        lambda l,b: l=='bash'   and 'OFF=' in b and 'while' in b,   "exec"),
- ("pdf-probe",     lambda l,b: l=='bash'   and 'pdftotext' in b,               "exempt: 依赖 poppler，非本机保证"),
- ("pdf-render",    lambda l,b: l=='bash'   and 'pdftoppm' in b,                "exempt: 依赖 poppler，非本机保证"),
+ ("pdf-probe",     lambda l,b: l=='bash'   and 'pdftotext' in b,               "exempt: needs poppler, which the machine may not have"),
+ ("pdf-render",    lambda l,b: l=='bash'   and 'pdftoppm' in b,                "exempt: needs poppler, which the machine may not have"),
  ("alias-parse",   lambda l,b: l=='python' and 'ALIAS' in b,                   "exec"),
- ("col-attrib",    lambda l,b: l=='python' and 'totA' in b,                    "exempt: 三行示意式恒等式，无控制流"),
- ("ocr",           lambda l,b: l=='swift' and 'VNRecognizeTextRequest' in b,    "exempt: 需 macOS Vision + swiftc，另行手测"),
- ("tag-fallback",  lambda l,b: l=='javascript' and 'concept(t)' in b,           "exempt: 需真实结构化接口"),
+ ("col-attrib",    lambda l,b: l=='python' and 'totA' in b,                    "exempt: a three-line illustration of an identity, without control flow"),
+ ("ocr",           lambda l,b: l=='swift' and 'VNRecognizeTextRequest' in b,    "exempt: needs macOS Vision + swiftc; tested by hand"),
+ ("tag-fallback",  lambda l,b: l=='javascript' and 'concept(t)' in b,           "exempt: needs a real structured interface"),
 ]
 manifest_ids=[name for name,_,_ in MANIFEST]
 if not expected_ids or manifest_ids != expected_ids:
-    print(f"MANIFEST 登记集缺失或与独立基线不一致: {manifest_ids} != {expected_ids}"); sys.exit(1)
+    print(f"the MANIFEST ids are missing or differ from the independent baseline: {manifest_ids} != {expected_ids}"); sys.exit(1)
 unmatched=[]
 for lang,body in blocks:
     if not any(pred(lang,body) for _,pred,_ in MANIFEST):
         unmatched.append((lang,body.strip().split('\n')[0][:70]))
 if unmatched:
-    print("未登记的可运行块（要么覆盖它，要么在 MANIFEST 里写明豁免理由）：")
+    print("unregistered runnable block (cover it, or give the reason for the exemption in MANIFEST):")
     for lang,head in unmatched: print(f"   [{lang}] {head}")
     sys.exit(1)
-# 核验全部已登记块（含 exempt 块）与文档代码块的一一对应关系，防止静默同删或多重命中
+# Every registered block, exempt ones included, must match exactly one code block of the page. This catches
+# a block and its entry deleted together, and one entry that matches several blocks.
 claimed={}
 for name,pred,how in MANIFEST:
     hit_idxs=[idx for idx,(l,b) in enumerate(blocks) if pred(l,b)]
     if len(hit_idxs)!=1:
-        print(f"块 {name} 命中 {len(hit_idxs)} 个，判据需更新"); sys.exit(1)
+        print(f"block {name} matched {len(hit_idxs)} time(s); update its predicate"); sys.exit(1)
     b_idx=hit_idxs[0]
     if b_idx in claimed:
-        print(f"块 #{b_idx} 同时被 {claimed[b_idx]} 与 {name} 认领"); sys.exit(1)
+        print(f"block #{b_idx} is claimed by both {claimed[b_idx]} and {name}"); sys.exit(1)
     claimed[b_idx]=name
     if how!="exec": continue
     ext="py" if name=="alias-parse" else "sh"
     open(f"{work}/{name.replace('/','_')}.{ext}","w").write(blocks[b_idx][1])
 if len(claimed)!=len(blocks):
-    print(f"块计数不一致: claimed={len(claimed)} blocks={len(blocks)}"); sys.exit(1)
-print(f"块清单：共 {len(blocks)} 个，执行 {sum(1 for _,_,h in MANIFEST if h=='exec')} 类，其余已登记豁免")
+    print(f"block counts differ: claimed={len(claimed)} blocks={len(blocks)}"); sys.exit(1)
+print(f"block manifest: {len(blocks)} blocks, {sum(1 for _,_,h in MANIFEST if h=='exec')} kinds executed, the rest registered as exempt")
 PY
 EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/check-block-manifest.py" "$DOC" "$WORK"
-[ $? -eq 0 ] || { echo "块清单校验失败" >&2; exit 1; }
+[ $? -eq 0 ] || { echo "block manifest check failed" >&2; exit 1; }
 mkdir -p "$WORK/negative-extract"
 cp "$DOC" "$WORK/unregistered-block.md"
 cat >> "$WORK/unregistered-block.md" <<'BAD'
@@ -127,10 +131,10 @@ echo "unregistered tilde block"
 BAD
 unreg_out=$(EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/check-block-manifest.py" "$WORK/unregistered-block.md" "$WORK/negative-extract" 2>&1)
 unreg_rc=$?
-if [ "$unreg_rc" -eq 1 ] && grep -qF "未登记的可运行块" <<<"$unreg_out"; then
-  ok "块清单能报未登记代码块"
+if [ "$unreg_rc" -eq 1 ] && grep -qF "unregistered runnable block" <<<"$unreg_out"; then
+  ok "the manifest reports an unregistered code block"
 else
-  bad "块清单能报未登记代码块" "rc=$unreg_rc out=$unreg_out"
+  bad "the manifest reports an unregistered code block" "rc=$unreg_rc out=$unreg_out"
 fi
 cp "$DOC" "$WORK/unknown-fence.md"
 cat >> "$WORK/unknown-fence.md" <<'BAD'
@@ -142,47 +146,48 @@ BAD
 unk_out=$(EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/check-block-manifest.py" "$WORK/unknown-fence.md" "$WORK/negative-extract" 2>&1)
 unk_rc=$?
 if [ "$unk_rc" -eq 1 ] && grep -qF '[sh] echo "root unknown language tag"' <<<"$unk_out"; then
-  ok "块清单能报未知 fence 标签"
+  ok "the manifest reports an unknown fence tag"
 else
-  bad "块清单能报未知 fence 标签" "rc=$unk_rc out=$unk_out"
+  bad "the manifest reports an unknown fence tag" "rc=$unk_rc out=$unk_out"
 fi
-# 格式收窄负例：非根级、嵌套或未闭合的类 fence 行都必须以格式诊断失败，并点名触发行。
-# 这里不区分 CommonMark 是否真把它当 fence（缩进代码、HTML 注释后续行等），一律拒绝。
-layout_case(){ # $1=夹具名 $2=断言名 $3=诊断中必须出现的片段；追加正文从 stdin 读
+# Negative cases for the restricted format: a fence-like line that is not at the root, is nested or is
+# unclosed must fail with the format diagnostic and name the line. It is rejected whether or not
+# CommonMark would really treat it as a fence (indented code, a line after an HTML comment and so on).
+layout_case(){ # $1=fixture name $2=assertion name $3=text the diagnostic must contain; the appended body comes from stdin
   cp "$DOC" "$WORK/$1.md"; cat >> "$WORK/$1.md"
   local out rc
   out=$(EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/check-block-manifest.py" "$WORK/$1.md" "$WORK/negative-extract" 2>&1); rc=$?
-  if [ "$rc" -eq 1 ] && grep -qF "承载文档格式不合规" <<<"$out" && grep -qF -- "$3" <<<"$out"; then
+  if [ "$rc" -eq 1 ] && grep -qF "invalid page format" <<<"$out" && grep -qF -- "$3" <<<"$out"; then
     ok "$2"
   else
     bad "$2" "rc=$rc out=$out"
   fi
 }
-layout_case indented-fence "块清单拒绝 1-3 空格缩进的 fence" ':   ```sh' <<'BAD'
+layout_case indented-fence "the manifest rejects a fence indented by 1-3 spaces" ':   ```sh' <<'BAD'
 
   ```sh
   echo "indented unknown language tag"
   ```
 BAD
-layout_case quoted-fence "块清单拒绝引用块内 fence" ': > ```bash' <<'BAD'
+layout_case quoted-fence "the manifest rejects a fence in a block quote" ': > ```bash' <<'BAD'
 
 > ```bash
 > echo "unregistered quoted fence"
 > ```
 BAD
-layout_case list-marker-fence "块清单拒绝列表标记行 fence" ': - ```bash' <<'BAD'
+layout_case list-marker-fence "the manifest rejects a fence on a list marker line" ': - ```bash' <<'BAD'
 
 - ```bash
   echo "unregistered marker-line fence"
   ```
 BAD
-layout_case ordered-marker-fence "块清单拒绝有序列表标记行 fence" ': 100. ```bash' <<'BAD'
+layout_case ordered-marker-fence "the manifest rejects a fence on an ordered list marker line" ': 100. ```bash' <<'BAD'
 
 100. ```bash
      echo "unregistered ordered-marker-line fence"
      ```
 BAD
-layout_case list-continuation-fence "块清单拒绝有序列表续行 fence" ':      ```bash' <<'BAD'
+layout_case list-continuation-fence "the manifest rejects a fence on an ordered list continuation line" ':      ```bash' <<'BAD'
 
 100. Instructions
 
@@ -190,7 +195,7 @@ layout_case list-continuation-fence "块清单拒绝有序列表续行 fence" ':
      echo "unregistered ordered-list continuation fence"
      ```
 BAD
-layout_case list-dedent-fence "块清单拒绝缩进回退才闭合的列表 fence" ':      ```bash' <<'BAD'
+layout_case list-dedent-fence "the manifest rejects a list fence closed only by a dedent" ':      ```bash' <<'BAD'
 
 100. Instructions
 
@@ -198,13 +203,13 @@ layout_case list-dedent-fence "块清单拒绝缩进回退才闭合的列表 fen
      echo "unclosed continuation fence closed by dedent"
 Outside paragraph closes the list-nested fence.
 BAD
-layout_case root-indented-fence "块清单拒绝 4 空格根级缩进的类 fence 行" ':     ```bash' <<'BAD'
+layout_case root-indented-fence "the manifest rejects a fence-like line indented by 4 spaces at the root" ':     ```bash' <<'BAD'
 
     ```bash
     echo "4-space root indented fence lookalike"
     ```
 BAD
-layout_case html-comment-list-fence "块清单拒绝 HTML 注释后列表续行 fence" ':      ```bash' <<'BAD'
+layout_case html-comment-list-fence "the manifest rejects a list continuation fence after an HTML comment" ':      ```bash' <<'BAD'
 
 <!-- note -->
 100. Instructions
@@ -213,32 +218,33 @@ layout_case html-comment-list-fence "块清单拒绝 HTML 注释后列表续行 
      echo "fence after html comment"
      ```
 BAD
-# 用进程替换喂输入而不是管道：管道会把 layout_case 放进子 shell，ok/bad 计数随之丢失。
-layout_case tab-heading-fence "块清单拒绝制表符标题近似后的缩进 fence" ':      ```bash' \
+# Feed the input by process substitution, not a pipe: a pipe would run layout_case in a subshell and lose the ok/bad counts.
+layout_case tab-heading-fence "the manifest rejects an indented fence after a tab-indented heading lookalike" ':      ```bash' \
   < <(printf '\nOrdinary text\n\t# heading-like text\n100.\n\n     ```bash\n     echo "tab heading near miss"\n     ```\n')
-# U+2028 不是 CommonMark 行尾：整行是段落，下面的 ``` 才是真开头，体内的 ```bash 必须报嵌套。
-layout_case u2028-line-separator "块清单不在 U+2028 处断行" 'fence 体内）: ```bash' \
+# U+2028 is not a CommonMark line ending: the whole line is a paragraph, the ``` below it is the real opener,
+# and the ```bash inside must be reported as nested.
+layout_case u2028-line-separator "the manifest does not break lines at U+2028" 'this line is inside it): ```bash' \
   < <(printf '\nOrdinary prose\342\200\250```bash\necho phantom\n```\n```bash\necho "real fence after u2028 phantom"\n```\n')
-# 开头 BOM 后紧跟的 fence 会被渲染器当成真开头并吞到 EOF，必须报错而不是沿用原清单。
-# 自包含夹具，不依赖真实文档里有没有更长的 ~ 闭合行。
+# A renderer treats a fence right after a leading BOM as a real opener that swallows everything to EOF, so it
+# must be an error. The fixture is self-contained and does not depend on a longer ~ closing line in the real page.
 printf '\357\273\277~~~bash\necho "bom unclosed fence"\n' > "$WORK/bom-fence.md"
 bom_out=$(EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/check-block-manifest.py" "$WORK/bom-fence.md" "$WORK/negative-extract" 2>&1)
 bom_rc=$?
-if [ "$bom_rc" -eq 1 ] && grep -qF "承载文档格式不合规" <<<"$bom_out" && grep -qF "第 1 行起的 fence 未闭合" <<<"$bom_out"; then
-  ok "块清单识别 BOM 后的首行 fence"
+if [ "$bom_rc" -eq 1 ] && grep -qF "invalid page format" <<<"$bom_out" && grep -qF "the fence opened at line 1 is not closed" <<<"$bom_out"; then
+  ok "the manifest recognizes a first-line fence after a BOM"
 else
-  bad "块清单识别 BOM 后的首行 fence" "rc=$bom_rc out=$bom_out"
+  bad "the manifest recognizes a first-line fence after a BOM" "rc=$bom_rc out=$bom_out"
 fi
-# 闭合但未登记的 BOM 首行 fence 走块清单校验，必须按未登记块失败。
+# A closed but unregistered first-line fence after a BOM must fail as an unregistered block.
 { printf '\357\273\277~~~bash\necho "bom closed unregistered fence"\n~~~\n'; cat "$DOC"; } > "$WORK/bom-closed-fence.md"
 bomc_out=$(EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/check-block-manifest.py" "$WORK/bom-closed-fence.md" "$WORK/negative-extract" 2>&1)
 bomc_rc=$?
 if [ "$bomc_rc" -eq 1 ] && grep -qF '[bash] echo "bom closed unregistered fence"' <<<"$bomc_out"; then
-  ok "块清单报 BOM 后已闭合的未登记 fence"
+  ok "the manifest reports a closed, unregistered fence after a BOM"
 else
-  bad "块清单报 BOM 后已闭合的未登记 fence" "rc=$bomc_rc out=$bomc_out"
+  bad "the manifest reports a closed, unregistered fence after a BOM" "rc=$bomc_rc out=$bomc_out"
 fi
-layout_case comment-swallow-fence "块清单拒绝根级 fence 体内的嵌套开头行" 'fence 体内）: ```bash' <<'BAD'
+layout_case comment-swallow-fence "the manifest rejects a nested opener inside a root-level fence" 'this line is inside it): ```bash' <<'BAD'
 
 <!--
 ```
@@ -247,7 +253,7 @@ layout_case comment-swallow-fence "块清单拒绝根级 fence 体内的嵌套�
 echo "fence hidden behind a comment-swallowed phantom block"
 ```
 BAD
-layout_case tilde-in-backtick-fence "块清单拒绝反引号 fence 体内的波浪线 fence" 'fence 体内）: ~~~' <<'BAD'
+layout_case tilde-in-backtick-fence "the manifest rejects a tilde fence inside a backtick fence" 'this line is inside it): ~~~' <<'BAD'
 
 ```bash
 ~~~
@@ -255,7 +261,7 @@ echo "nested tilde fence"
 ~~~
 ```
 BAD
-layout_case unclosed-root-fence "块清单拒绝未闭合的根级 fence" 'fence 未闭合' <<'BAD'
+layout_case unclosed-root-fence "the manifest rejects an unclosed root-level fence" 'is not closed' <<'BAD'
 
 ```bash
 echo "unclosed root fence reaches EOF"
@@ -270,17 +276,17 @@ GOOD
 mkdir -p "$WORK/inline-extract"
 is_out=$(EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/check-block-manifest.py" "$WORK/inline-span-control.md" "$WORK/inline-extract" 2>&1)
 is_rc=$?
-if [ "$is_rc" -eq 0 ] && grep -qF "块清单：共 12 个" <<<"$is_out"; then
-  ok "块清单不把行首行内代码当 fence"
+if [ "$is_rc" -eq 0 ] && grep -qF "block manifest: 12 blocks" <<<"$is_out"; then
+  ok "the manifest does not take inline code at the start of a line for a fence"
 else
-  bad "块清单不把行首行内代码当 fence" "rc=$is_rc out=$is_out"
+  bad "the manifest does not take inline code at the start of a line for a fence" "rc=$is_rc out=$is_out"
 fi
 empty_inv_out=$(EXPECTED_MANIFEST_IDS="" python3 "$WORK/check-block-manifest.py" "$DOC" "$WORK/negative-extract" 2>&1)
 empty_inv_rc=$?
-if [ "$empty_inv_rc" -eq 1 ] && grep -qF "MANIFEST 登记集缺失或与独立基线不一致" <<<"$empty_inv_out"; then
-  ok "块清单缺少独立基线时必须失败"
+if [ "$empty_inv_rc" -eq 1 ] && grep -qF "the MANIFEST ids are missing or differ from the independent baseline" <<<"$empty_inv_out"; then
+  ok "the manifest fails when the independent baseline is missing"
 else
-  bad "块清单缺少独立基线时必须失败" "rc=$empty_inv_rc out=$empty_inv_out"
+  bad "the manifest fails when the independent baseline is missing" "rc=$empty_inv_rc out=$empty_inv_out"
 fi
 python3 - "$DOC" "$WORK/missing-exempt.md" <<'PY'
 import re, sys
@@ -292,16 +298,16 @@ open(dst, "w", encoding="utf-8").write(stripped)
 PY
 mkdir -p "$WORK/positive-extract"
 if EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/check-block-manifest.py" "$DOC" "$WORK/positive-extract" >/dev/null 2>&1; then
-  ok "块清单正例抽取目录对照通过"
+  ok "positive control: the manifest passes on the real page"
 else
-  bad "块清单正例抽取目录对照通过" "正例失败"
+  bad "positive control: the manifest passes on the real page" "the positive control failed"
 fi
 miss_out=$(EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/check-block-manifest.py" "$WORK/missing-exempt.md" "$WORK/negative-extract" 2>&1)
 miss_rc=$?
-if [ "$miss_rc" -eq 1 ] && grep -qF "块 col-attrib 命中 0 个" <<<"$miss_out"; then
-  ok "块清单能报缺失的已登记豁免块"
+if [ "$miss_rc" -eq 1 ] && grep -qF "block col-attrib matched 0 time(s)" <<<"$miss_out"; then
+  ok "the manifest reports a missing registered exempt block"
 else
-  bad "块清单能报缺失的已登记豁免块" "rc=$miss_rc out=$miss_out"
+  bad "the manifest reports a missing registered exempt block" "rc=$miss_rc out=$miss_out"
 fi
 python3 - "$DOC" "$WORK/check-block-manifest.py" "$WORK/codeleted-doc.md" "$WORK/codeleted-checker.py" <<'PY'
 import re, sys
@@ -324,28 +330,29 @@ open(chk_dst, "w", encoding="utf-8").write(stripped_chk)
 PY
 codel_out=$(EXPECTED_MANIFEST_IDS="$EXPECTED_MANIFEST_IDS" python3 "$WORK/codeleted-checker.py" "$WORK/codeleted-doc.md" "$WORK/negative-extract" 2>&1)
 codel_rc=$?
-if [ "$codel_rc" -eq 1 ] && grep -qF "MANIFEST 登记集缺失或与独立基线不一致" <<<"$codel_out"; then
-  ok "块清单能报代码块与登记项同时被删"
+if [ "$codel_rc" -eq 1 ] && grep -qF "the MANIFEST ids are missing or differ from the independent baseline" <<<"$codel_out"; then
+  ok "the manifest reports a code block deleted together with its entry"
 else
-  bad "块清单能报代码块与登记项同时被删" "rc=$codel_rc out=$codel_out"
+  bad "the manifest reports a code block deleted together with its entry" "rc=$codel_rc out=$codel_out"
 fi
-cp "$WORK/fetch_accept.sh" "$WORK/fetch.sh" 2>/dev/null || { echo "抽取 fetch 块失败" >&2; exit 1; }
-cp "$WORK/alias-parse.py" "$WORK/parse.py" 2>/dev/null || { echo "抽取 ALIAS 块失败" >&2; exit 1; }
-cp "$WORK/paging.sh" "$WORK/page.sh" 2>/dev/null || { echo "抽取分页块失败" >&2; exit 1; }
+cp "$WORK/fetch_accept.sh" "$WORK/fetch.sh" 2>/dev/null || { echo "could not extract the fetch block" >&2; exit 1; }
+cp "$WORK/alias-parse.py" "$WORK/parse.py" 2>/dev/null || { echo "could not extract the ALIAS block" >&2; exit 1; }
+cp "$WORK/paging.sh" "$WORK/page.sh" 2>/dev/null || { echo "could not extract the paging block" >&2; exit 1; }
 
-echo "== 语法 =="
+echo "== syntax =="
 if bash -n "$WORK/fetch.sh"; then ok "bash -n"; else bad "bash -n"; fi
 
-# 变量名紧跟全角标点会被 shell 吃进名字（set -u 下 unbound variable）。
-# 这类错误几乎只出现在错误分支的提示语里，手测极难碰到 → 全文静态扫。
+# Full-width punctuation right after a variable name is read by the shell as part of the name (an unbound
+# variable under set -u). This happens almost only in the messages of error branches, which testing by hand
+# rarely reaches, so scan the whole page statically.
 cat > "$WORK/check-fullwidth-var.py" <<'PY'
 import re,sys
 t=open(sys.argv[1],encoding='utf-8').read()
 hits=[]
 for blk in re.findall(r'```bash\n(.*?)```',t,re.S):
     for line in blk.split('\n'):
-        # Bash 的 ${v#prefix} 自带 #，不能用 split('#') 粗暴截断，否则会吞掉
-        # 同一行后面的真问题。只略过整行注释；行内误报宁可要求显式 ${var}。
+        # Bash's ${v#prefix} contains a #, so splitting at '#' would drop a real problem later on the same
+        # line. Skip only whole-line comments; for an inline false positive, require an explicit ${var}.
         if line.lstrip().startswith('#'):
             continue
         if re.search(r'\$[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])[^\x00-\x7f]',line):
@@ -354,23 +361,23 @@ for h in hits: print("   "+h)
 sys.exit(1 if hits else 0)
 PY
 if python3 "$WORK/check-fullwidth-var.py" "$DOC"
-then ok "代码块里没有 \$var 紧跟全角标点"; else bad "代码块里有 \$var 紧跟全角标点（改用 \${var}）"; fi
+then ok "no \$var in the code blocks is followed directly by full-width punctuation"; else bad "a \$var in the code blocks is followed directly by full-width punctuation (write \${var})"; fi
 cat > "$WORK/fullwidth-var-bad.md" <<'BAD'
 ```bash
 echo "${name#prefix}" "$mime，"
 ```
 BAD
 if python3 "$WORK/check-fullwidth-var.py" "$WORK/fullwidth-var-bad.md" >/dev/null 2>&1; then
-  bad "全角标点检查器能报坏输入" "坏输入被放行"
+  bad "the full-width punctuation checker reports bad input" "bad input was let through"
 else
-  ok "全角标点检查器能报坏输入"
+  ok "the full-width punctuation checker reports bad input"
 fi
 
-# ---- curl stub：按 URL 决定行为，不出网 ----
+# ---- curl stub: the URL decides the behavior; no network access ----
 mkdir -p "$WORK/bin"
 cat > "$WORK/bin/curl" <<'STUB'
 #!/usr/bin/env bash
-# 只实现测试需要的部分：--version、-o <file>、URL 里的关键字决定产物
+# Implements only what the tests need: --version, -o <file>, and a keyword in the URL that decides the output
 if [ "${1:-}" = "--version" ]; then
   echo "curl ${CURL_STUB_VERSION:-8.7.1} (test-stub)"
   exit 0
@@ -412,7 +419,7 @@ exit 0
 STUB
 chmod +x "$WORK/bin/curl"
 
-run_fetch() {  # 在受控 PATH 下 source 文档片段并调用 fetch
+run_fetch() {  # source the snippet from the page under a controlled PATH and call fetch
   local log=${FETCH_LOG:-/dev/null}
   ( export PATH="$WORK/bin:$PATH" UA="regression-test test@example.invalid"
     [ -z "${CURL_BARRIER_DIR:-}" ] || export CURL_BARRIER_DIR
@@ -426,51 +433,51 @@ run_fetch() {  # 在受控 PATH 下 source 文档片段并调用 fetch
   echo "$rc"
 }
 
-echo "== fetch 行为 =="
+echo "== fetch behavior =="
 rm -rf "$WORK/run"; mkdir -p "$WORK/run"
-check "正常下载返回 0"        "$(run_fetch "$WORK/run/a.json" 'https://x/data')"     0
-check "已存在则 SKIP 返回 0"  "$(run_fetch "$WORK/run/a.json" 'https://x/data')"     0
-check "curl 失败返回 1"       "$(FETCH_LOG="$WORK/curl-fail.log" run_fetch "$WORK/run/b.json" 'https://x/fail500')" 1
-check "curl 失败原因匹配"     "$(grep -Fq 'curl: (22)' "$WORK/curl-fail.log" && echo matched || echo missing)" matched
-check "curl 失败不留成品"     "$([ -e "$WORK/run/b.json" ] && echo present || echo absent)" absent
-check "curl < 8.4.0 被拒绝"   "$(FETCH_LOG="$WORK/oldcurl.log" CURL_STUB_VERSION=8.3.0 run_fetch "$WORK/run/oldcurl.json" 'https://x/data')" 1
-check "旧 curl 失败原因匹配"  "$(grep -Fq '< 8.4.0' "$WORK/oldcurl.log" && echo matched || echo missing)" matched
-check "旧 curl 不留成品"      "$([ -e "$WORK/run/oldcurl.json" ] && echo present || echo absent)" absent
-check "类型不符返回 1"        "$(FETCH_LOG="$WORK/type.log" run_fetch "$WORK/run/c.json" 'https://x/html')" 1
-check "类型不符原因匹配"      "$(grep -Fq '类型不符' "$WORK/type.log" && echo matched || echo missing)" matched
-check "类型不符不留成品"      "$([ -e "$WORK/run/c.json" ] && echo present || echo absent)" absent
-check "空响应返回 1"          "$(FETCH_LOG="$WORK/empty.log" run_fetch "$WORK/run/d.json" 'https://x/empty')" 1
-check "空响应原因匹配"        "$(grep -Fq '空响应' "$WORK/empty.log" && echo matched || echo missing)" matched
+check "a normal download returns 0" "$(run_fetch "$WORK/run/a.json" 'https://x/data')"     0
+check "an existing file is SKIPped and returns 0" "$(run_fetch "$WORK/run/a.json" 'https://x/data')"     0
+check "a curl failure returns 1" "$(FETCH_LOG="$WORK/curl-fail.log" run_fetch "$WORK/run/b.json" 'https://x/fail500')" 1
+check "the curl failure reason matches" "$(grep -Fq 'curl: (22)' "$WORK/curl-fail.log" && echo matched || echo missing)" matched
+check "a curl failure leaves no output file" "$([ -e "$WORK/run/b.json" ] && echo present || echo absent)" absent
+check "curl < 8.4.0 is refused" "$(FETCH_LOG="$WORK/oldcurl.log" CURL_STUB_VERSION=8.3.0 run_fetch "$WORK/run/oldcurl.json" 'https://x/data')" 1
+check "the old curl failure reason matches" "$(grep -Fq '< 8.4.0' "$WORK/oldcurl.log" && echo matched || echo missing)" matched
+check "an old curl leaves no output file" "$([ -e "$WORK/run/oldcurl.json" ] && echo present || echo absent)" absent
+check "a wrong type returns 1" "$(FETCH_LOG="$WORK/type.log" run_fetch "$WORK/run/c.json" 'https://x/html')" 1
+check "the wrong type reason matches" "$(grep -Fq 'wrong type' "$WORK/type.log" && echo matched || echo missing)" matched
+check "a wrong type leaves no output file" "$([ -e "$WORK/run/c.json" ] && echo present || echo absent)" absent
+check "an empty response returns 1" "$(FETCH_LOG="$WORK/empty.log" run_fetch "$WORK/run/d.json" 'https://x/empty')" 1
+check "the empty response reason matches" "$(grep -Fq 'empty response' "$WORK/empty.log" && echo matched || echo missing)" matched
 mkdir -p "$WORK/run/adir" && : > "$WORK/run/adir/keep"
-check "目标是目录返回 2"      "$(run_fetch "$WORK/run/adir" 'https://x/data')"       2
-check "目录内容未被动"        "$([ -e "$WORK/run/adir/keep" ] && echo kept || echo GONE)" kept
+check "a directory as target returns 2" "$(run_fetch "$WORK/run/adir" 'https://x/data')"       2
+check "the directory content is untouched" "$([ -e "$WORK/run/adir/keep" ] && echo kept || echo GONE)" kept
 printf '{"external":true}' > "$WORK/ext-target.json"
 ln -s "$WORK/ext-target.json" "$WORK/run/live-link.json"
-check "目标是有效符号链接返回 2" "$(FETCH_LOG="$WORK/live-link.log" run_fetch "$WORK/run/live-link.json" 'https://x/data')" 2
-check "有效符号链接目标未被动" "$(cat "$WORK/ext-target.json")" '{"external":true}'
+check "a live symlink as target returns 2" "$(FETCH_LOG="$WORK/live-link.log" run_fetch "$WORK/run/live-link.json" 'https://x/data')" 2
+check "the target of the live symlink is untouched" "$(cat "$WORK/ext-target.json")" '{"external":true}'
 ln -s "$WORK/no-such-target.json" "$WORK/run/dangling-link.json"
-check "目标是悬空符号链接返回 2" "$(FETCH_LOG="$WORK/dangling-link.log" run_fetch "$WORK/run/dangling-link.json" 'https://x/data')" 2
-check "悬空符号链接未创建目标" "$([ -e "$WORK/no-such-target.json" ] && echo created || echo absent)" absent
+check "a dangling symlink as target returns 2" "$(FETCH_LOG="$WORK/dangling-link.log" run_fetch "$WORK/run/dangling-link.json" 'https://x/data')" 2
+check "the dangling symlink did not create its target" "$([ -e "$WORK/no-such-target.json" ] && echo created || echo absent)" absent
 mkdir -p "$WORK/ext-parent-dir"
 printf '{"cached_outside":true}\n' > "$WORK/ext-parent-dir/cached.json"
 ln -s "$WORK/ext-parent-dir" "$WORK/run/parent-link"
-check "中间父目录符号链接(既有文件)返回 2" "$(FETCH_LOG="$WORK/parent-link-cached.log" run_fetch "$WORK/run/parent-link/cached.json" 'https://x/data')" 2
-check "中间父目录符号链接(新文件)返回 2" "$(FETCH_LOG="$WORK/parent-link-new.log" run_fetch "$WORK/run/parent-link/new.json" 'https://x/data')" 2
-check "中间父目录符号链接未向外部目录写文件" "$([ -e "$WORK/ext-parent-dir/new.json" ] && echo created || echo untouched)" untouched
+check "a symlinked parent directory (existing file) returns 2" "$(FETCH_LOG="$WORK/parent-link-cached.log" run_fetch "$WORK/run/parent-link/cached.json" 'https://x/data')" 2
+check "a symlinked parent directory (new file) returns 2" "$(FETCH_LOG="$WORK/parent-link-new.log" run_fetch "$WORK/run/parent-link/new.json" 'https://x/data')" 2
+check "a symlinked parent directory wrote nothing outside" "$([ -e "$WORK/ext-parent-dir/new.json" ] && echo created || echo untouched)" untouched
 mkdir -p "$WORK/run/a" "$WORK/run/real_sub/sub"
 ln -s "$WORK/run/real_sub" "$WORK/run/a/in_link"
-check "OUT 内深层目录符号链接返回 2" "$(FETCH_LOG="$WORK/in-link.log" run_fetch "$WORK/run/a/in_link/sub/f.json" 'https://x/data')" 2
-check "OUT 内深层目录符号链接未写文件" "$([ -e "$WORK/run/real_sub/sub/f.json" ] && echo created || echo untouched)" untouched
+check "a deep directory symlink inside OUT returns 2" "$(FETCH_LOG="$WORK/in-link.log" run_fetch "$WORK/run/a/in_link/sub/f.json" 'https://x/data')" 2
+check "a deep directory symlink inside OUT wrote no file" "$([ -e "$WORK/run/real_sub/sub/f.json" ] && echo created || echo untouched)" untouched
 mkdir -p "$WORK/ext-outer/nested"
 ln -s "$WORK/ext-outer/nested" "$WORK/run/deep-link"
-check "link/.. 跨越符号链接返回 2" "$(FETCH_LOG="$WORK/link-dotdot.log" run_fetch "$WORK/run/deep-link/../escape.json" 'https://x/data')" 2
-check "link/.. 未向外部父目录写文件" "$([ -e "$WORK/ext-outer/escape.json" ] && echo created || echo untouched)" untouched
+check "link/.. across a symlink returns 2" "$(FETCH_LOG="$WORK/link-dotdot.log" run_fetch "$WORK/run/deep-link/../escape.json" 'https://x/data')" 2
+check "link/.. wrote nothing to the outside parent" "$([ -e "$WORK/ext-outer/escape.json" ] && echo created || echo untouched)" untouched
 nl_sib="$WORK/run"$'\n'
 mkdir -p "$nl_sib"
-check "含换行符的目标路径返回 2" "$(FETCH_LOG="$WORK/nl-path.log" run_fetch "$nl_sib/evil.json" 'https://x/data')" 2
-check "含换行符兄弟目录未写文件" "$([ -e "$nl_sib/evil.json" ] && echo created || echo untouched)" untouched
-check "越出 OUT 的路径返回 2" "$(FETCH_LOG="$WORK/outside-out.log" run_fetch "$WORK/outside.json" 'https://x/data')" 2
-check "越出 OUT 的路径未写文件" "$([ -e "$WORK/outside.json" ] && echo created || echo absent)" absent
+check "a target path with a newline returns 2" "$(FETCH_LOG="$WORK/nl-path.log" run_fetch "$nl_sib/evil.json" 'https://x/data')" 2
+check "nothing was written to the sibling directory with a newline" "$([ -e "$nl_sib/evil.json" ] && echo created || echo untouched)" untouched
+check "a path outside OUT returns 2" "$(FETCH_LOG="$WORK/outside-out.log" run_fetch "$WORK/outside.json" 'https://x/data')" 2
+check "nothing was written to a path outside OUT" "$([ -e "$WORK/outside.json" ] && echo created || echo absent)" absent
 mkdir -p "$WORK/cdpath-decoy/data/sub" "$WORK/cdpath-work/data/sub"
 rc_cdpath=$( export PATH="$WORK/bin:$PATH" UA="t t@example.invalid" CDPATH="$WORK/cdpath-decoy"
              cd "$WORK/cdpath-work" || exit 9
@@ -482,9 +489,9 @@ rc_cdpath=$( export PATH="$WORK/bin:$PATH" UA="t t@example.invalid" CDPATH="$WOR
              fetch "data/sub/rel.json" 'https://x/data' >/dev/null 2>&1 &&
              fetch "./data/sub/rel2.json" 'https://x/data' >/dev/null 2>&1
              echo $? )
-check "CDPATH 下 OUT=data 与 OUT=./data 均返回 0" "$rc_cdpath" 0
-check "CDPATH 工作目录写入 bare.json" "$([ -f "$WORK/cdpath-work/data/sub/bare.json" ] && echo present || echo missing)" present
-check "CDPATH 诱饵目录未被写入" "$([ -e "$WORK/cdpath-decoy/data/sub/bare.json" ] || [ -e "$WORK/cdpath-decoy/data/sub/rel.json" ] && echo leaked || echo clean)" clean
+check "OUT=data and OUT=./data both return 0 with CDPATH set" "$rc_cdpath" 0
+check "bare.json is written in the working directory with CDPATH set" "$([ -f "$WORK/cdpath-work/data/sub/bare.json" ] && echo present || echo missing)" present
+check "the CDPATH decoy directory was not written to" "$([ -e "$WORK/cdpath-decoy/data/sub/bare.json" ] || [ -e "$WORK/cdpath-decoy/data/sub/rel.json" ] && echo leaked || echo clean)" clean
 rc_unset=$( set -u
             export PATH="$WORK/bin:$PATH" UA="t t@example.invalid"
             cd "$WORK/cdpath-work/data" || exit 9
@@ -495,7 +502,7 @@ rc_unset=$( set -u
             fetch "$WORK/outside-unset.json" 'https://x/data' >/dev/null 2>&1 && exit 92
             OUT="" fetch "$WORK/outside-empty.json" 'https://x/data' >/dev/null 2>&1 && exit 93
             echo 0 )
-check "set -u 下 unset/空 OUT 默认当前目录且拦外部路径" "$rc_unset" 0
+check "under set -u, an unset or empty OUT means the current directory and outside paths are refused" "$rc_unset" 0
 REAL_PY_BIN=$(command -v python3)
 REAL_LN_BIN=$(command -v ln)
 mkdir -p "$WORK/race-bin"
@@ -533,9 +540,9 @@ rc_dirrace=$( export PATH="$WORK/race-bin:$WORK/bin:$PATH" UA="t t@example.inval
               fetch "$WORK/run/became-dir" 'https://x/data' >/dev/null 2>&1
               rc=$?
               printf '%s:%s\n' "$rc" "$FETCHED" )
-check "发布入口目录竞态注入已触发" "$([ -e "$WORK/race-dir.injected" ] && echo injected || echo missed)" injected
-check "链接边界目标变为目录时返回 2 且 FETCHED=0" "$rc_dirrace" "2:0"
-check "链接边界新建目录内未被链入 .part" "$(find "$WORK/run/became-dir" -mindepth 1 | wc -l | tr -d ' ')" 0
+check "the directory race at the publishing step was injected" "$([ -e "$WORK/race-dir.injected" ] && echo injected || echo missed)" injected
+check "a target that becomes a directory at the link step returns 2 with FETCHED=0" "$rc_dirrace" "2:0"
+check "no .part was linked into the directory created at the link step" "$(find "$WORK/run/became-dir" -mindepth 1 | wc -l | tr -d ' ')" 0
 mkdir -p "$WORK/ext-linkdir"
 rc_dirlink=$( export PATH="$WORK/race-bin:$WORK/bin:$PATH" UA="t t@example.invalid"
               export REAL_PY_BIN REAL_LN_BIN RACE_KIND="dirlink" RACE_TARGET="$WORK/run/became-dirlink" RACE_LINK_DST="$WORK/ext-linkdir" RACE_MARKER="$WORK/race-link.injected"
@@ -546,19 +553,19 @@ rc_dirlink=$( export PATH="$WORK/race-bin:$WORK/bin:$PATH" UA="t t@example.inval
               fetch "$WORK/run/became-dirlink" 'https://x/data' >/dev/null 2>&1
               rc=$?
               printf '%s:%s\n' "$rc" "$FETCHED" )
-check "发布入口目录符号链接竞态注入已触发" "$([ -e "$WORK/race-link.injected" ] && echo injected || echo missed)" injected
-check "链接边界目标变为目录符号链接时返回 2 且 FETCHED=0" "$rc_dirlink" "2:0"
-check "链接边界目录符号链接目标未被链入 .part" "$(find "$WORK/ext-linkdir" -mindepth 1 | wc -l | tr -d ' ')" 0
-check "无 .part 残留"         "$(find "$WORK/run" "$WORK/ext-parent-dir" -name '*.part.*' | wc -l | tr -d ' ')" 0
+check "the directory symlink race at the publishing step was injected" "$([ -e "$WORK/race-link.injected" ] && echo injected || echo missed)" injected
+check "a target that becomes a directory symlink at the link step returns 2 with FETCHED=0" "$rc_dirlink" "2:0"
+check "no .part was linked into the target of the directory symlink" "$(find "$WORK/ext-linkdir" -mindepth 1 | wc -l | tr -d ' ')" 0
+check "no .part is left behind" "$(find "$WORK/run" "$WORK/ext-parent-dir" -name '*.part.*' | wc -l | tr -d ' ')" 0
 
-run_fetch_smallcap() {  # 把 MAX_BYTES 压到很小，用来触发体积上限分支
+run_fetch_smallcap() {  # set MAX_BYTES very low to trigger the size limit branch
   local log=${FETCH_LOG:-/dev/null}
   ( export PATH="$WORK/bin:$PATH" UA="regression-test test@example.invalid"
     [ -z "${CURL_ARGS_LOG:-}" ] || export CURL_ARGS_LOG
     cd "$WORK/run" || exit 9
     # shellcheck disable=SC1090
     . "$WORK/fetch.sh" >/dev/null 2>&1
-    # MAX_BYTES 被文档里的 accept() 读取，shellcheck 看不到跨 source 的使用
+    # accept() from the page reads MAX_BYTES; shellcheck cannot see the use across source
     # shellcheck disable=SC2034
     MAX_BYTES=${MAXOVERRIDE:-32}; OUT=$PWD; export OUT
     fetch "$@"
@@ -567,61 +574,61 @@ run_fetch_smallcap() {  # 把 MAX_BYTES 压到很小，用来触发体积上限�
   echo "$rc"
 }
 
-echo "== 已存在的文件也要过验收，不能因 SKIP 绕过（评审 P1）=="
+echo "== an existing file must pass acceptance too; SKIP must not bypass it =="
 rm -rf "$WORK/run"; mkdir -p "$WORK/run"
-printf '<html>上一轮/别的工具留下的非空垃圾</html>' > "$WORK/run/stale.json"
-check "残留 HTML 被拒收(1)" "$(run_fetch "$WORK/run/stale.json" 'https://x/data')" 1
+printf '<html>non-empty junk left by an earlier run or another tool</html>' > "$WORK/run/stale.json"
+check "leftover HTML is refused (1)" "$(run_fetch "$WORK/run/stale.json" 'https://x/data')" 1
 printf '{"ok":true}' > "$WORK/run/good.json"
-check "残留合法 JSON 走 SKIP(0)" "$(run_fetch "$WORK/run/good.json" 'https://x/data')" 0
-# 已存在文件从没经过 curl --max-filesize，所以体积必须由 accept 自己查（评审 P1）
+check "leftover valid JSON is SKIPped (0)" "$(run_fetch "$WORK/run/good.json" 'https://x/data')" 0
+# An existing file never went through curl --max-filesize, so accept must check the size itself
 python3 -c "open('$WORK/run/huge.json','w').write('['+'0,'*60+'0]')"
-check "超上限的残留文件被拒收(1)" "$(FETCH_LOG="$WORK/stale-size.log" MAXOVERRIDE=32 run_fetch_smallcap "$WORK/run/huge.json" 'https://x/data')" 1
-check "残留超限原因匹配" "$(grep -Fq '超过体积上限' "$WORK/stale-size.log" && echo matched || echo missing)" matched
-check "超上限的新下载被拒收(1)" "$(FETCH_LOG="$WORK/new-size.log" MAXOVERRIDE=32 run_fetch_smallcap "$WORK/run/oversize.json" 'https://x/oversize')" 1
-check "新下载超限原因匹配" "$(grep -Fq '超过体积上限' "$WORK/new-size.log" && echo matched || echo missing)" matched
-check "小上限下载返回 0" "$(CURL_ARGS_LOG="$WORK/max-bytes.log" MAXOVERRIDE=32 run_fetch_smallcap "$WORK/run/capped.json" 'https://x/data')" 0
-check "curl 与 accept 使用同一上限" "$(cat "$WORK/max-bytes.log")" 32
+check "an oversized leftover file is refused (1)" "$(FETCH_LOG="$WORK/stale-size.log" MAXOVERRIDE=32 run_fetch_smallcap "$WORK/run/huge.json" 'https://x/data')" 1
+check "the oversized leftover reason matches" "$(grep -Fq 'over the size limit' "$WORK/stale-size.log" && echo matched || echo missing)" matched
+check "an oversized new download is refused (1)" "$(FETCH_LOG="$WORK/new-size.log" MAXOVERRIDE=32 run_fetch_smallcap "$WORK/run/oversize.json" 'https://x/oversize')" 1
+check "the oversized new download reason matches" "$(grep -Fq 'over the size limit' "$WORK/new-size.log" && echo matched || echo missing)" matched
+check "a download within a small limit returns 0" "$(CURL_ARGS_LOG="$WORK/max-bytes.log" MAXOVERRIDE=32 run_fetch_smallcap "$WORK/run/capped.json" 'https://x/data')" 0
+check "curl and accept use the same limit" "$(cat "$WORK/max-bytes.log")" 32
 
 cat > "$WORK/bin/ln" <<'S'
 #!/usr/bin/env bash
 exit 1
 S
 chmod +x "$WORK/bin/ln"
-check "硬链接不受支持时下载前失败" "$(FETCH_LOG="$WORK/no-hardlink.log" run_fetch "$WORK/run/no-hardlink.json" 'https://x/data')" 1
-check "硬链接探针失败原因匹配" "$(grep -Fq '成品目录不支持硬链接' "$WORK/no-hardlink.log" && echo matched || echo missing)" matched
+check "without hard link support it fails before the download" "$(FETCH_LOG="$WORK/no-hardlink.log" run_fetch "$WORK/run/no-hardlink.json" 'https://x/data')" 1
+check "the hard-link probe failure reason matches" "$(grep -Fq 'the output directory does not support hard links' "$WORK/no-hardlink.log" && echo matched || echo missing)" matched
 rm -f "$WORK/bin/ln"
 
-echo "== accept 的外部命令失败必须 fail-closed（评审 P1）=="
+echo "== accept must fail closed when an external command fails =="
 rm -rf "$WORK/run"; mkdir -p "$WORK/run" "$WORK/nofile"
 cat > "$WORK/nofile/file" <<'S'
 #!/usr/bin/env bash
-exit 127          # 冒充 file 不可用/执行失败
+exit 127          # pose as a `file` that is unavailable or fails
 S
 chmod +x "$WORK/nofile/file"; cp "$WORK/bin/curl" "$WORK/nofile/curl"
 rc=$( export PATH="$WORK/nofile:/usr/bin:/bin" UA="t t@example.invalid"
       cd "$WORK/run" || exit 9; . "$WORK/fetch.sh" >/dev/null 2>&1; OUT=$PWD; export OUT
       fetch "$WORK/run/e.json" 'https://x/data' >/dev/null 2>&1; echo $? )
-check "file 失败时返回非 0" "$([ "$rc" != 0 ] && echo nonzero || echo zero)" nonzero
-check "file 失败时不发布"   "$([ -e "$WORK/run/e.json" ] && echo present || echo absent)" absent
+check "a failing file returns non-zero" "$([ "$rc" != 0 ] && echo nonzero || echo zero)" nonzero
+check "a failing file publishes nothing" "$([ -e "$WORK/run/e.json" ] && echo present || echo absent)" absent
 
-echo "== 并发写同一目标、内容不同，不得静默覆盖（评审 P1）=="
+echo "== concurrent writes to one target with different content must not overwrite silently =="
 rm -rf "$WORK/run" "$WORK/barrier"; mkdir -p "$WORK/run" "$WORK/barrier"
 ( CURL_BARRIER_DIR="$WORK/barrier" run_fetch "$WORK/run/race.json" 'https://x/slowA' > "$WORK/rcA" ) &
 ( CURL_BARRIER_DIR="$WORK/barrier" run_fetch "$WORK/run/race.json" 'https://x/slowB' > "$WORK/rcB" ) &
 wait
 rcA=$(cat "$WORK/rcA"); rcB=$(cat "$WORK/rcB")
 winners=0; [ "$rcA" = 0 ] && winners=$((winners+1)); [ "$rcB" = 0 ] && winners=$((winners+1))
-check "恰好一个调用发布成功" "$winners" 1
+check "exactly one call publishes" "$winners" 1
 losers=0; for r in "$rcA" "$rcB"; do [ "$r" = 3 ] && losers=$((losers+1)); done
-check "另一个报并发冲突(3)"  "$losers" 1
-check "成品是完整的单方内容" "$(python3 -c "
+check "the other reports a concurrent conflict (3)" "$losers" 1
+check "the output is the complete content of one side" "$(python3 -c "
 import json,sys
 d=json.load(open('$WORK/run/race.json'))
 print('single' if d.get('who') in ('A','B') and len(d)==1 else 'MIXED')" 2>/dev/null || echo BROKEN)" single
-check "并发后无 .part 残留"  "$(find "$WORK/run" -name '*.part.*' | wc -l | tr -d ' ')" 0
+check "no .part is left after the concurrent run" "$(find "$WORK/run" -name '*.part.*' | wc -l | tr -d ' ')" 0
 
-echo "== 分页循环：解析失败必须非零终止，不得空转（评审 P1/P2）=="
-# 只跑 sh[0] 会漏掉这一块——分页块里 N=$(...) 失败时 OFF 不前进，会反复读同一页。
+echo "== paging loop: a parse failure must end with non-zero, never spin =="
+# In the paging block, when N=$(...) fails OFF does not advance, and the loop would read the same page forever.
 cat > "$WORK/pagerun.sh" <<'SH'
 set -euo pipefail
 export PATH="$WORKDIR/bin:$PATH"
@@ -640,7 +647,7 @@ fetch() {
     return 3
   fi
   return 0
-}   # 绕开网络，直接给受控分页内容
+}   # skip the network and supply controlled page content
 # shellcheck disable=SC1090
 . "$WORKDIR/page.sh"
 SH
@@ -659,37 +666,38 @@ rm -rf "$WORK/pg"; mkdir -p "$WORK/pg"
 rc=$( cd "$WORK/pg" || exit 9
       export WORKDIR="$WORK" BADBODY='{ this is not json'
       run_pager )
-check "JSON 损坏时非零终止" "$([ "$rc" != 0 ] && [ "$rc" != 124 ] && echo nonzero || echo "bad:$rc")" nonzero
+check "broken JSON ends with non-zero" "$([ "$rc" != 0 ] && [ "$rc" != 124 ] && echo nonzero || echo "bad:$rc")" nonzero
 rm -rf "$WORK/pg2"; mkdir -p "$WORK/pg2"
 rc2=$( cd "$WORK/pg2" || exit 9
        export WORKDIR="$WORK" BADBODY='[]'
        run_pager )
-check "空页正常收尾(0)" "$rc2" 0
+check "an empty page ends normally (0)" "$rc2" 0
 rm -rf "$WORK/pg-full"; mkdir -p "$WORK/pg-full"
 rc_full=$( cd "$WORK/pg-full" || exit 9
            export WORKDIR="$WORK" BADBODY='[1,2]' NEXTBODY='[]'
            run_pager )
-check "set -e 下满页后继续到空页" "$rc_full" 0
+check "under set -e a full page continues to the empty page" "$rc_full" 0
 rm -f "$WORK/conflict-returned"
 rm -rf "$WORK/pg-conflict"; mkdir -p "$WORK/pg-conflict"
 rc_conflict=$( cd "$WORK/pg-conflict" || exit 9
                export WORKDIR="$WORK" BADBODY='[]' CONFLICT_ONCE=1
                run_pager )
-check "并发已发布返回 3 时继续处理该页" "$rc_conflict" 0
+check "a page already published concurrently (3) is still processed" "$rc_conflict" 0
 rm -rf "$WORK/pg3"; mkdir -p "$WORK/pg3"
 rc3=$( cd "$WORK/pg3" || exit 9
        export WORKDIR="$WORK" BADBODY='{"error":"not an array page"}'
        run_pager )
-check "JSON 对象不能冒充数组页" "$([ "$rc3" != 0 ] && [ "$rc3" != 124 ] && echo nonzero || echo "bad:$rc3")" nonzero
+check "a JSON object cannot pass as an array page" "$([ "$rc3" != 0 ] && [ "$rc3" != 124 ] && echo nonzero || echo "bad:$rc3")" nonzero
 
-echo "== ALIAS 解析必须 fail-closed =="
-# 直接判命令，不用 $?——间接读退出码正是本 reference §3.6 点名的坑
+echo "== ALIAS parsing must fail closed =="
+# Test the command directly instead of $?: reading an exit code indirectly is a trap that
+# evidence-controls-and-program-mode.md §2 names ("Your checker can lie to you")
 if python3 - "$WORK/parse.py" "$WORK" <<'PY'
 import re,sys,openpyxl,os
 code=open(sys.argv[1],encoding='utf-8').read()
 def variant(alias_literal):
     c=re.sub(r'ALIAS = \{.*?\n\}', alias_literal, code, count=1, flags=re.S)
-    assert c!=code, "ALIAS 字面量替换失败——文档结构变了，请更新本测试"
+    assert c!=code, "could not replace the ALIAS literal: the page structure changed, update this test"
     return c.replace('SHEET_NAME','"DATA"').replace('...','pass')
 two   = variant('ALIAS = {"A":["New Name","Old Name"],"B":["BEE","B_OLD"]}')
 share = variant('ALIAS = {"person":["NAME"],"organization":["NAME"]}')
@@ -701,13 +709,13 @@ def wb(name,hdr,rows=((1,2),)):
     for r in rows: s.append(list(r))
     p=os.path.join(tmp,name+".xlsx"); w.save(p); return p
 cases=[
- ("新名(大小写/空白不同)命中", two,   wb("c1",["New   name","BEE"]),      "ok"),
- ("旧名走别名命中",           two,   wb("c2",["Old Name","B_OLD"]),      "ok"),
- ("新旧候选同时命中",         two,   wb("c3",["New Name","Old Name","BEE"]), "closed"),
- ("候选全不在表头",           two,   wb("c4",["ZZZ","BEE"]),             "closed"),
- ("表头重复",                 two,   wb("c5",["New Name","New Name","BEE"]), "closed"),
- ("空表无表头行",             two,   wb("c6",None,rows=()),              "closed"),
- ("两语义绑同一物理列",       share, wb("c7",["NAME","OTHER"]),          "closed"),
+ ("new name (different case/spacing) matches", two, wb("c1",["New   name","BEE"]),      "ok"),
+ ("old name matches through the alias", two, wb("c2",["Old Name","B_OLD"]),      "ok"),
+ ("old and new candidates both match", two, wb("c3",["New Name","Old Name","BEE"]), "closed"),
+ ("no candidate is in the header", two, wb("c4",["ZZZ","BEE"]),             "closed"),
+ ("duplicate headers", two, wb("c5",["New Name","New Name","BEE"]), "closed"),
+ ("empty table without a header row", two, wb("c6",None,rows=()),              "closed"),
+ ("two meanings bound to one physical column", share, wb("c7",["NAME","OTHER"]),          "closed"),
 ]
 bad=0
 for tag,src,path,want in cases:
@@ -717,11 +725,11 @@ for tag,src,path,want in cases:
     except SystemExit: got="closed"
     except Exception as e: got=f"UNEXPECTED {type(e).__name__}: {e}"
     if got==want: print(f"  ok   {tag}")
-    else: print(f"  FAIL {tag} — 期望 {want}，实得 {got}"); bad+=1
+    else: print(f"  FAIL {tag} — expected {want}, got {got}"); bad+=1
 sys.exit(1 if bad else 0)
 PY
-then ok "ALIAS 七种输入"; else bad "ALIAS 七种输入"; fi
+then ok "ALIAS with seven inputs"; else bad "ALIAS with seven inputs"; fi
 
-printf '\n通过 %d，失败 %d\n' "$pass" "$fail"
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1
 echo "public_data_acquisition_recipes_ok"

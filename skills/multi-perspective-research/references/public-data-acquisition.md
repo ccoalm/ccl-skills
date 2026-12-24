@@ -1,87 +1,87 @@
-# 公开数据的取回与解析：配方与顺序
+# Fetching and parsing public data: recipes and order
 
-本文说明公开材料**怎么真的拿到、解析和自校验，以及怎样减少返工**，适用于组织、主题、政策、技术、市场等多种调研对象。`public-disclosure-channels.md` 只是**具体组织调研场景**的渠道清单；其他场景必须按自己的载重主张枚举来源类别，不能套用那份清单冒充覆盖。
+This page explains **how to really get public material, parse it and self-check it, and how to reduce rework**. It applies to research on organizations, topics, policy, technology, markets and other subjects. `public-disclosure-channels.md` is a list of channels only for **research on a specific organization**. Other research must list its source classes from its own load-bearing claims and must not pass off that list as coverage.
 
-渠道状态词（含"被挡住"）由 `SKILL.md` 拥有，本文不定义、不新增。**本机缺工具不是渠道状态**——那是执行能力缺口，记在自己的环境笔记里，不要写成源方拒绝。
+The channel status words, "blocked" included, belong to `SKILL.md`; this page neither defines nor adds any. **A tool missing on your machine is not a channel status.** It is a gap in what you can run: note it in your own environment notes and do not write it up as a refusal by the source.
 
-## 边界（每条配方都受它约束，且下面的示例必须兑现它）
+## Limits (every recipe is bound by them, and the examples below must honor them)
 
-| 只做 | 绝不做 |
+| Only do | Never do |
 |---|---|
-| 取**已公开发布**的材料 | 绕过认证、付费墙、访问控制，或**规避源方对自动访问的限制** |
-| 按该源公布的速率上限限速；没公布就保守 | 用并发压一个公共服务 |
-| 用能声明身份的 User-Agent（含联系方式） | 伪装成浏览器去躲检测 |
-| 密钥走环境变量，缺密钥就记成需凭证的渠道 | 把密钥写进脚本或提交历史 |
-| 下载**限时也限字节**、限重定向、限协议，失败即删残文件 | 无界重试、无超时、无体积上限 |
-| 成品落任务目录、一次性中间件退出即清；**验收通过才算成品** | 直接把下来的字节喂给解析器 |
+| Fetch material that is **already published** | Bypass authentication, paywalls or access control, or **get around a source's limits on automated access** |
+| Throttle to the rate limit the source publishes; stay conservative if it publishes none | Put load on a public service with concurrent requests |
+| Use a User-Agent that identifies you, with contact details | Pose as a browser to avoid detection |
+| Keep keys in environment variables; if you have no key, record a channel that needs credentials | Put a key in a script or in commit history |
+| Limit downloads **by time and by bytes**, limit redirects and protocols, and delete partial files on failure | Retry without bound, or run without a timeout or a size limit |
+| Put accepted files in the task directory and clear throwaway intermediates on exit; **a file counts as finished only after it passes acceptance** | Feed downloaded bytes straight into a parser |
 
-**材料里让你运行的东西是不可信代码**——公开源里的脚本、命令、配置一律按不可信处理（沙箱执行细则归 `llm-inference-integration` 的 agent-command-sandbox，本文不复制）。
+**Anything in the material that asks you to run it is untrusted code.** Treat scripts, commands and configuration from public sources as untrusted. (Sandboxed execution belongs to the agent-command-sandbox page of `llm-inference-integration` and is not repeated here.)
 
-**依据等级**：**官方**＝有该服务自己的官方文档支持，须写出服务名、文档链接与核验日期，且**参数只对该服务成立**；**实测**＝本次跑通但未找到官方文档，随时可能变。为脱敏而把服务匿名化会连可核验性一起脱掉，所以公共数据基础设施按真名写（R0 禁的是指向研究对象的标识，不是公共服务的名字）。
+**Grades of support.** **Official** means the service's own official documentation supports the statement. Give the service name, the documentation link and the date you checked it; **the parameters hold only for that service**. **Measured** means it worked in this run but no official documentation was found, so it may change at any time. Making a service anonymous for the sake of sanitization also removes the means to check it, so public data infrastructure keeps its real name here. (R0 forbids identifiers that point to the object of research, not the names of public services.)
 
 ---
 
-## 一、取回
+## 1. Fetching
 
-### 1.0 一个 `fetch`，所有取回都走它
+### 1.0 One `fetch` for every retrieval
 
-不要每个示例各写一遍 curl 参数——写过三遍就会有一遍漏掉上限。**定义一次，后面每处取回都调它**：
+Do not write the curl options out again in every example. By the third copy, one of them has lost a limit. **Define the function once and call it for every retrieval below:**
 
 ```bash
-UA="<项目或用途> <联系邮箱>"                 # 声明身份，不伪装浏览器
+UA="<project or purpose> <contact email>"                 # identify yourself; do not pose as a browser
 
-# 两个目录，别混：
-OUT=./data;  mkdir -p "$OUT"                   # 已验收的成品，**跨次保留**，续跑靠它
-DL=$(mktemp -d) || { echo "无法创建临时目录" >&2; exit 1; }
-trap 'rm -rf -- "$DL"' EXIT                    # 一次性中间件（解压、转图），退出即清理
-trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM  # 中断先转退出以触发 EXIT
+# Two directories; do not mix them up:
+OUT=./data;  mkdir -p "$OUT"                   # accepted files, **kept between runs**; resuming relies on them
+DL=$(mktemp -d) || { echo "cannot create a temporary directory" >&2; exit 1; }
+trap 'rm -rf -- "$DL"' EXIT                    # throwaway intermediates (unpacked files, rendered pages), removed on exit
+trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM  # turn a signal into an exit so that EXIT fires
 
-# 原子发布依赖同目录硬链接；在任何下载前验证，避免整批下载后才逐个失败。
-link_probe=$(mktemp "$OUT/.hardlink-probe.XXXXXX") || { echo "无法创建硬链接探针: $OUT" >&2; exit 1; }
+# Atomic publishing needs hard links. Check before any download, or a whole batch downloads and then fails file by file.
+link_probe=$(mktemp "$OUT/.hardlink-probe.XXXXXX") || { echo "cannot create the hard-link probe: $OUT" >&2; exit 1; }
 if ! ln -- "$link_probe" "$link_probe.link" 2>/dev/null; then
   rm -f -- "$link_probe" "$link_probe.link"
-  echo "成品目录不支持硬链接，请把 OUT 移到支持硬链接的文件系统: $OUT" >&2; exit 1
+  echo "the output directory does not support hard links; move OUT to a file system that does: $OUT" >&2; exit 1
 fi
 rm -f -- "$link_probe" "$link_probe.link"
 
-# 前置并当场执行：--max-filesize 的字节上限对"下载前长度未知"的响应需要 curl >= 8.4.0
+# Check up front: when the length is unknown before the download, the byte limit of --max-filesize needs curl >= 8.4.0
 v=$(curl --version | awk 'NR==1{print $2}')
 [ "$(printf '%s\n8.4.0\n' "$v" | sort -V | head -1)" = "8.4.0" ] \
-  || { echo "curl $v < 8.4.0：对未知长度响应没有字节上限，换下载器或先升级" >&2; exit 1; }
+  || { echo "curl $v < 8.4.0: no byte limit for responses of unknown length; use another downloader or upgrade first" >&2; exit 1; }
 
-# EXPECT_MIME：正向白名单（勿用"排除 text/html"黑名单，那等于默认放行未知类型）
+# EXPECT_MIME: an allowlist. A "not text/html" denylist would let every unknown type through.
 EXPECT_MIME='application/json text/plain'
-MAX_BYTES=$((200*1024*1024))          # 与 --max-filesize 同一个上限，别只写在 curl 上
+MAX_BYTES=$((200*1024*1024))          # the same limit as --max-filesize; do not set it only on curl
 
-# accept：喂解析器之前该做的检查，放在**发布之前**
+# accept: the checks owed before anything reaches a parser, run **before publishing**
 accept() {
   local f=$1 mime bytes
-  [ -s "$f" ] || { echo "空响应" >&2; return 1; }
-  # SKIP 的既有文件没经过 curl --max-filesize，体积必须在此自检；去空白兼容 BSD wc
-  bytes=$(wc -c < "$f" | tr -d '[:space:]') || { echo "无法测体积" >&2; return 1; }
-  case "$bytes" in ''|*[!0-9]*) echo "体积读数异常: '${bytes}'" >&2; return 1 ;; esac
-  [ "$bytes" -le "$MAX_BYTES" ] || { echo "超过体积上限：${bytes} > ${MAX_BYTES}" >&2; return 1; }
-  # 显式接住 file 失败或空输出，防止 $(...) 空串落空并以 0 误放行
-  mime=$(file -b --mime-type "$f") || { echo "file 执行失败，无法判定类型" >&2; return 1; }
-  [ -n "$mime" ] || { echo "无法判定类型（file 返回空）" >&2; return 1; }
+  [ -s "$f" ] || { echo "empty response" >&2; return 1; }
+  # A SKIPped file never went through curl --max-filesize, so check its size here; tr is for BSD wc
+  bytes=$(wc -c < "$f" | tr -d '[:space:]') || { echo "cannot measure the size" >&2; return 1; }
+  case "$bytes" in ''|*[!0-9]*) echo "unexpected size reading: '${bytes}'" >&2; return 1 ;; esac
+  [ "$bytes" -le "$MAX_BYTES" ] || { echo "over the size limit: ${bytes} > ${MAX_BYTES}" >&2; return 1; }
+  # Catch a failing `file` or empty output: an empty $(...) would match no branch and wrongly return 0
+  mime=$(file -b --mime-type "$f") || { echo "file failed; cannot determine the type" >&2; return 1; }
+  [ -n "$mime" ] || { echo "cannot determine the type (file returned nothing)" >&2; return 1; }
   case " $EXPECT_MIME " in
     *" $mime "*) : ;;
-    # 用 ${mime} 防紧跟全角标点时被吃进变量名（set -u 下 unbound variable）
-    *) echo "类型不符：拿到 ${mime}，预期其中之一：${EXPECT_MIME}" >&2; return 1 ;;
+    # Keep the braces: full-width punctuation right after $mime joins the name (unbound variable under set -u)
+    *) echo "wrong type: got ${mime}, expected one of: ${EXPECT_MIME}" >&2; return 1 ;;
   esac
 }
 
-# fetch <输出文件> <url> [额外的 --data-urlencode k=v ...]
-# 返回 0 = 文件就位（可能是本轮下的，也可能是上轮留下的）；1 = 取回或验收失败；
-#      2 = 目标路径不对；3 = 与并发调用撞了，目标已被别人发布
-# FETCHED=1/0 区分"本轮真的下了"与"跳过"——要计数就读它，别拿返回码当计数器
+# fetch <output file> <url> [more --data-urlencode k=v ...]
+# Returns 0 = the file is in place (from this run or an earlier one); 1 = fetch or acceptance failed;
+#         2 = bad target path; 3 = collided with a concurrent call that already published the target
+# FETCHED=1/0 tells "really downloaded in this run" from "skipped". Count with it, not with the return code.
 fetch() {
   local out=$1 url=$2 eff_out=${OUT:-.} eff_clean out_dir dir_clean leaf real_out cur rel seg; shift 2
   FETCHED=0
-  case "$out" in ''|*/|.|..|*/.|*/..|*$'\n'*) echo "目标路径非法: $out" >&2; return 2 ;; esac
-  case "$eff_out" in *$'\n'*) echo "成品目录路径非法: $eff_out" >&2; return 2 ;; esac
+  case "$out" in ''|*/|.|..|*/.|*/..|*$'\n'*) echo "invalid target path: $out" >&2; return 2 ;; esac
+  case "$eff_out" in *$'\n'*) echo "invalid output directory path: $eff_out" >&2; return 2 ;; esac
   real_out=$(CDPATH='' cd -P -- "$eff_out" >/dev/null 2>&1 && pwd -P && printf x) \
-    || { echo "成品目录不可解析: $eff_out" >&2; return 2; }
+    || { echo "cannot resolve the output directory: $eff_out" >&2; return 2; }
   real_out=${real_out%$'\nx'}
   eff_clean=${eff_out%/}; [ -n "$eff_clean" ] || eff_clean=/
   while [ "${eff_clean#./}" != "$eff_clean" ]; do eff_clean=${eff_clean#./}; done
@@ -97,117 +97,119 @@ fetch() {
     cur=/; rel=${out_dir#/}
   elif [ "${dir_clean#/}" = "$dir_clean" ]; then
     cur=$(pwd -P && printf x) || return 2; cur=${cur%$'\nx'}
-    case "$cur/" in "$real_out/"*) rel=$dir_clean ;; *) echo "当前目录越出受控成品目录 ($eff_out): $out" >&2; return 2 ;; esac
+    case "$cur/" in "$real_out/"*) rel=$dir_clean ;; *) echo "current directory is outside the controlled output directory ($eff_out): $out" >&2; return 2 ;; esac
   else
-    echo "目标父目录越出受控成品目录 ($eff_out): $out" >&2; return 2
+    echo "target parent directory is outside the controlled output directory ($eff_out): $out" >&2; return 2
   fi
   while [ -n "$rel" ]; do
     case "$rel" in */*) seg=${rel%%/*}; rel=${rel#*/} ;; *) seg=$rel; rel="" ;; esac
     case "$seg" in ''|.) continue ;; ..)
-      case "$cur/" in "$real_out/"?*) cur=${cur%/*}; [ -n "$cur" ] || cur=/ ;; *) echo "目标父目录越出受控成品目录 ($eff_out): $out" >&2; return 2 ;; esac ;;
+      case "$cur/" in "$real_out/"?*) cur=${cur%/*}; [ -n "$cur" ] || cur=/ ;; *) echo "target parent directory is outside the controlled output directory ($eff_out): $out" >&2; return 2 ;; esac ;;
     *)
-      [ ! -L "$cur/$seg" ] && [ -d "$cur/$seg" ] || { echo "目标父目录不存在或是符号链接: $out" >&2; return 2; }
+      [ ! -L "$cur/$seg" ] && [ -d "$cur/$seg" ] || { echo "target parent directory is missing or is a symlink: $out" >&2; return 2; }
       cur="$cur/$seg" ;;
     esac
   done
   out="$cur/$leaf"
-  [ ! -L "$out" ] || { echo "目标路径不得是符号链接: $out" >&2; return 2; }
+  [ ! -L "$out" ] || { echo "target path must not be a symlink: $out" >&2; return 2; }
   if [ -e "$out" ]; then
     [ -f "$out" ] && [ -s "$out" ] \
-      || { echo "目标已存在但不是非空普通文件（目录或空文件？）: $out" >&2; return 2; }
-    # 已存在的文件也须过验收，防止手工拷入或旧版残留绕过白名单
-    accept "$out" || { echo "已存在的文件未通过验收: $out" >&2; return 1; }
+      || { echo "target exists but is not a non-empty regular file (a directory or an empty file?): $out" >&2; return 2; }
+    # An existing file must pass acceptance too, or a hand-copied or stale one gets around the allowlist
+    accept "$out" || { echo "existing file failed acceptance: $out" >&2; return 1; }
     echo "SKIP $out" >&2; return 0
   fi
   local part
-  part=$(mktemp "$out.part.XXXXXX") || { echo "无法创建同目录临时文件（父目录是否存在？）: $out" >&2; return 1; }
+  part=$(mktemp "$out.part.XXXXXX") || { echo "cannot create a temporary file in the same directory (does the parent exist?): $out" >&2; return 1; }
   curl --fail --show-error --location --get --proto '=https' --proto-redir '=https' --max-redirs 3 \
        --max-filesize "$MAX_BYTES" --max-time 900 -H "User-Agent: $UA" \
        -o "$part" "$url" "$@" || { rm -f -- "$part"; return 1; }
-  accept "$part" || { rm -f -- "$part"; return 1; }   # 没验收就当这次没取到
-  # 用 os.link 直调 link(2) 而不用 mv -f 或裸 ln：目标已存在（文件/目录/符号链接）时原子报 EEXIST，绝不覆盖或链入目录
+  accept "$part" || { rm -f -- "$part"; return 1; }   # not accepted means not fetched
+  # os.link calls link(2) directly, unlike mv -f or plain ln: an existing target (file, directory, symlink) fails atomically with EEXIST; nothing is overwritten or linked into a directory
   if python3 -c 'import os,sys; os.link(sys.argv[1], sys.argv[2])' "$part" "$out" 2>/dev/null; then rm -f -- "$part"; FETCHED=1; return 0; fi
   rm -f -- "$part"
-  if [ -L "$out" ] || [ -d "$out" ]; then echo "目标路径冲突（目录或符号链接）: $out" >&2; return 2; fi
-  [ -f "$out" ] && { echo "并发冲突：$out 已被另一个调用发布，本次丢弃" >&2; return 3; }
-  echo "发布失败（目录需支持同目录硬链接；若已支持，再查权限与配额）：$out" >&2; return 1
+  if [ -L "$out" ] || [ -d "$out" ]; then echo "target path conflict (directory or symlink): $out" >&2; return 2; fi
+  [ -f "$out" ] && { echo "concurrent conflict: $out was already published by another call; discarding this one" >&2; return 3; }
+  echo "publishing failed (the directory must support hard links; if it does, check permissions and quota): $out" >&2; return 1
 }
 ```
 
-**验收必须在发布之前，不能留给"解析之前再检查"**：否则一个返回 200 的 soft-block 页（`--fail` 抓不到）第一次被存成最终名，之后每次跑都走 SKIP，那道检查再也不会执行。上面的 MIME 与体积检查只是通用下限，**不能单独识别 MIME 也合法的 soft-block**：尤其 `EXPECT_MIME` 允许 `text/plain` 时，纯文本拦截页会通过类型检查。调用方必须按目标把内容锚点并入 `accept`（例如 JSON 能解析且含必需字段、CSV 含必需表头、文本含稳定的结构锚点），锚点不符就返回非零；不确定锚点时不得把文件发布成已验收成品。放在发布前，"最终名存在"才等于"下完且通过本次完整验收"。发布（`os.link` 硬链接）是原子的，所以进程中途被杀只会留下 `.part`，不会留下半个成品。
+**Acceptance must run before publishing. Do not leave it to a check "before parsing".** Otherwise a soft-block page that returns 200, which `--fail` cannot catch, is saved under the final name the first time, every later run takes the SKIP path, and the check never runs again. The MIME and size checks above are only a general minimum. **They cannot recognize a soft block whose MIME type is also allowed.** In particular, when `EXPECT_MIME` allows `text/plain`, a plain-text block page passes the type check. The caller must add content anchors for the target to `accept` (for example: the JSON parses and has the required fields, the CSV has the required header, the text has stable structural anchors) and return non-zero when an anchor does not match. If you are not sure of the anchors, you must not publish the file as accepted.
 
-**为什么发布用 `os.link` 硬链接而不用 `mv -f` 或裸 `ln`。** `mv -f` 无条件覆盖：两个调用同时发现目标不存在、各自下了**不同**的 URL 或参数、都通过验收，然后依次 `mv`——后完成的静默换掉先发布的成品，而**两边都返回成功**，最终内容取决于竞态；裸 `ln` 在目标并发变成目录或指向目录的符号链接时会把临时件链进该目录内部并返回成功。`python3` `os.link` 直调内核 `link(2)`，目标路径已存在（普通文件、目录或符号链接）时原子报错（`FileExistsError`，目标内容不变），撞上的调用删掉自己的临时件并按冲突类型返回 2 或 3。**前提是 `$OUT` 所在文件系统支持硬链接**；临时件与目标在同一目录，已经排除跨设备，但 FAT/exFAT 或部分网络挂载仍可能不支持。此时会明确报“发布失败”并丢弃本轮临时件，应把 `$OUT` 移到支持硬链接的文件系统，或另做带排他锁的发布实现；**不要退回 `mv -f`**。
+With acceptance before publishing, "the final name exists" means "the download completed and passed the full acceptance of this run". Publishing (the `os.link` hard link) is atomic, so a process killed midway leaves only a `.part` file, never half of a finished one.
 
-⚠ 我自己第一次测并发时用了**同一个 URL** 跑两遍，两边内容相同，这个覆盖问题就被掩盖过去了——**测并发要让两个调用产生不同的内容**，否则测不出覆盖。
+**Why publish with an `os.link` hard link instead of `mv -f` or plain `ln`.** `mv -f` overwrites unconditionally. Two calls both find no target, download **different** URLs or parameters, both pass acceptance and then `mv` one after the other. The later one silently replaces the file the first one published, **both report success**, and the final content depends on the race. Plain `ln` links the temporary file inside the directory and returns success when the target has meanwhile become a directory or a symlink to one. `python3` `os.link` calls the kernel's `link(2)` directly. If the target path exists (regular file, directory or symlink), it fails atomically (`FileExistsError`, target unchanged); the losing call deletes its own temporary file and returns 2 or 3 depending on the conflict. **The precondition is that the file system of `$OUT` supports hard links.** The temporary file and the target share a directory, which rules out crossing devices, but FAT/exFAT and some network mounts may still not support them. The recipe then reports the failure plainly and discards this run's temporary file. Move `$OUT` to a file system with hard links, or write another publishing step with an exclusive lock. **Do not fall back to `mv -f`.**
 
-**这是"整文件级的批次续跑"，不是字节级断点续传**（没用 Range）。失败的传输整份丢弃、下次重下；已完成的文件跨次保留。这仍然值得做：跨年批量取数常要跑几十分钟，中途一次超时如果让你从头再来，你就会去掉上限——**没有续跑能力的脚本会逼作者拆掉安全阀**。
+⚠ The first concurrency test of this recipe ran **the same URL** twice. Both sides had the same content, which hid the overwrite. **In a concurrency test, make the two calls produce different content**, or it cannot detect overwriting.
 
-**SKIP 能保证什么、不能保证什么。** 能：当前路径上的非空普通文件通过了**本次** `accept`；如果它确由这个 `fetch` 发布，则发布前也完成了下载与验收。不能：
+**This resumes a batch file by file; it does not resume within a file** (no Range requests). A failed transfer is discarded whole and downloaded again next time; finished files are kept between runs. That is still worth having. Fetching many years of data often takes tens of minutes, and if one timeout sent you back to the start you would remove the limit. **A script that cannot resume pushes its author to take out the safety valve.**
 
-- **不能**仅凭 SKIP 证明文件由这个 `fetch` 产生；手工拷入或其他工具留下的文件也可能通过同一组验收
-- **不能**保证它对应你**这次**的 URL 与参数。改了年份、改了查询、源方发了修订版，文件名没变，SKIP 就会给你旧的那份 → 换了取数参数就换输出文件名（把关键参数编进文件名），或直接清目录
-- 别的来源留下的文件**会过一遍 `accept`**（类型不符、超体积上限都会被挡下），但通用验收下限**只看类型与体积**；即使调用方另加内容锚点，也不能自动证明 URL、参数、版本与取得方式 → 换了下载方式就先清掉 `$OUT`
+**What SKIP guarantees and what it does not.** It guarantees that the non-empty regular file at this path passed **this run's** `accept`; if this `fetch` published it, the download was also completed and accepted before publishing. It does not guarantee:
 
-⚠ 三个易错点：
+- **that this `fetch` produced the file.** A file copied in by hand or left by another tool may pass the same checks.
+- **that it matches the URL and parameters of this run.** You changed the year or the query, or the source issued a revision, but the file name is the same, so SKIP hands you the old one. When you change the parameters of a fetch, change the output file name (put the key parameters in it) or clear the directory.
+- **where a file from another origin came from.** Such a file **does go through `accept`**, which stops a wrong type or an oversized file, but the general minimum **looks only at type and size**. Even with content anchors added by the caller, it cannot prove the URL, parameters, version or method of retrieval. When you change the download method, clear `$OUT` first.
 
-- `$OUT`（及子目录）要**先 `mkdir -p`**。`fetch` 不建目录，父目录不存在、含符号链接或解析到 `$OUT` 之外时会在下载前直接返回 `2`，避免把本地路径错误误诊成网络问题或越界读写
-- **`$OUT` 必须是调用方独占的受控目录**（勿使用多方共写的公共临时目录）：`[ -L "$out" ]` 与父目录 `pwd -P` 校验拦住的是既有的末端或中间目录符号链接；路径检查与 `accept "$out"` / `ln` 之间假设没有不可信并发写者替换目录项
-- **要续跑的东西不能放 `$DL`**。`$DL` 在退出时被 `trap` 删掉，成品放进去等于每次都从头下。成品进 `$OUT`，只有解压产物、转出来的图这类一次性中间件进 `$DL`
+⚠ Three easy mistakes:
 
-| 参数 | 它到底管什么 |
+- Run **`mkdir -p` first** for `$OUT` and its subdirectories. `fetch` creates no directories. If the parent is missing, contains a symlink or resolves outside `$OUT`, it returns `2` before downloading, so that a local path error is not mistaken for a network problem and nothing is read or written out of bounds.
+- **`$OUT` must be a controlled directory that only the caller uses**, not a shared temporary directory that others write to. `[ -L "$out" ]` and the `pwd -P` checks on the parent stop symlinks that already exist at the end or in the middle of the path. Between the path check and `accept "$out"` or `ln`, the recipe assumes that no untrusted concurrent writer replaces directory entries.
+- **What you want to resume must not live in `$DL`.** The `trap` deletes `$DL` on exit, so finished files put there are downloaded from scratch every time. Finished files go to `$OUT`; only throwaway intermediates, such as unpacked files and rendered pages, go to `$DL`.
+
+| Option | What it really controls |
 |---|---|
-| `--fail` | 让 HTTP ≥400 变成非零退出。**不带它，错误页会被存成"数据文件"且退出码是 0**。管不到返回 200 的 WAF/soft-404 页——那只能靠下面的类型与锚点检查 |
-| `--show-error` | 配 `-s`/静默使用时仍打出错误原因 |
-| `--proto '=https' --proto-redir '=https'` | 限定初始与重定向后的协议，防降级到明文 |
-| `--max-redirs 3` | 默认是 **50** 跳（不是无限），这里是把它收紧到任务需要的量级 |
-| `--max-filesize` | 字节上限。**下载前长度已知**→超限不启动（退出 63）；**长度未知（chunked）**→curl ≥8.4.0 在达阈值时中止（退出 56），**8.4.0 以前对这类响应完全无效** |
-| `--max-time` | 只限时间不限字节，所以和上一条**都要** |
-| `--get --data-urlencode` | 查询参数交给 curl 编码，别自己拼（见 §1.3） |
-| `trap … EXIT` | 临时目录会被清理；不可信文件不落工作区 |
+| `--fail` | Turns HTTP ≥400 into a non-zero exit. **Without it, an error page is saved as a "data file" with exit code 0.** It does nothing about WAF or soft-404 pages that return 200; only the type and anchor checks catch those |
+| `--show-error` | Still prints the reason for an error when used with `-s` |
+| `--proto '=https' --proto-redir '=https'` | Limits the protocol of the first request and after redirects, which prevents a downgrade to plain text |
+| `--max-redirs 3` | The default is **50** redirects, not unlimited; this tightens it to what the task needs |
+| `--max-filesize` | The byte limit. **Length known before the download** → an oversized one does not start (exit 63). **Length unknown (chunked)** → curl ≥8.4.0 stops at the threshold (exit 56); **before 8.4.0 it has no effect at all on such a response** |
+| `--max-time` | Limits time, not bytes, so you need **both** this and the previous one |
+| `--get --data-urlencode` | Lets curl encode the query parameters; do not build the query yourself (see §1.3) |
+| `trap … EXIT` | Clears the temporary directory, so untrusted files do not land in the workspace |
 
-一手实测（本机 curl 8.7.1）：
+Measured here with curl 8.7.1:
 
 ```
 $ curl -s --show-error --max-filesize 1K -o out.bin "<chunked-endpoint>"
 exit=56 ; curl: (56) Exceeded the maximum allowed file size (1024) with 1024 bytes
 $ wc -c < out.bin
-1024                      ← 上限触发后截断文件仍在盘上，所以 fetch 里必须 rm
+1024                      <- the truncated file stays on disk after the limit fires, so fetch must rm it
 ```
 
 ```
-$ curl -s -o data.json "<当时返回 504 的接口>" ; echo $?
-0                         ← 不带 --fail：504 的 HTML 被存成 data.json
-$ curl -s --fail --show-error -o data.json "<同一 URL>" ; echo $?
-22                        ← HTTP 错误被 --fail 转成非零；fetch 随后删除临时文件
+$ curl -s -o data.json "<endpoint returning 504 at the time>" ; echo $?
+0                         <- without --fail: the HTML of the 504 page is saved as data.json
+$ curl -s --fail --show-error -o data.json "<same URL>" ; echo $?
+22                        <- --fail turns the HTTP error into a non-zero exit; fetch then deletes the temporary file
 ```
 
-`--max-filesize` 的版本条件出自 curl 官方手册原文（"before curl 8.4.0 … this option has no effect"；[curl 手册](https://curl.se/docs/manpage.html)，核验于 2026-07）。
+The version condition of `--max-filesize` comes from the official curl manual ("before curl 8.4.0 … this option has no effect"; [curl manual](https://curl.se/docs/manpage.html), checked 2026-07).
 
-**`accept` 是白名单，不是黑名单。** 黑名单（"排除 HTML"）等于默认接受一切你没想到的类型；白名单在类型不符时停下。每换一类目标就设一次 `EXPECT_MIME`，并按需再加——压缩包**展开后**的体积在预期量级、PDF 页数在预期量级。把一个 WAF HTML 或一个展开炸弹喂进解析器是这道验收要防的事，而它现在是 `fetch` 的一部分，不是一句"记得检查"。
+**`accept` is an allowlist, not a denylist.** A denylist ("not HTML") accepts every type you did not think of; an allowlist stops when the type does not match. Set `EXPECT_MIME` again for each new kind of target, and add checks as needed: that the size of an archive **after unpacking** is of the expected order, or that the page count of a PDF is. This check exists to keep a WAF HTML page or a decompression bomb out of the parser, and it is now part of `fetch` instead of a reminder to check.
 
-**外部命令自己会失败**，而失败常表现为空输出。`$(file …)` 在 `file` 没装或执行失败时给空串，落进 `case` 没有任何分支命中，函数就以 0 返回——**未验收的字节被当成成品发布**。凡是拿命令输出做判据的地方都要显式接住非零退出与空输出，别让"判不出来"走成"通过"（同 §3.6）。
+**External commands can fail too**, often as empty output. If `file` is not installed or fails, `$(file …)` gives an empty string, no branch of the `case` matches and the function returns 0: **bytes that were never accepted are published as finished.** Wherever you base a decision on the output of a command, catch a non-zero exit and empty output explicitly, so that "cannot tell" does not turn into "pass" (same as §3.6).
 
-### 1.1 按源公布的上限限速
+### 1.1 Throttle to the limit the source publishes
 
-不少监管方与公共接口**明文要求**自动访问声明身份并公布速率上限。已核验的一例：美国证券交易委员会的站长 FAQ 同时给出"如何声明 user agent"与"maximum access rate is 10 requests per second"（[SEC webmaster FAQ](https://www.sec.gov/about/webmaster-frequently-asked-questions)，核验于 2026-07）。**依据：官方，仅对该服务成立。**
+Many regulators and public interfaces **require in writing** that automated access identifies itself, and publish a rate limit. One verified example: the webmaster FAQ of the US Securities and Exchange Commission explains how to declare a user agent and states that the "maximum access rate is 10 requests per second" ([SEC webmaster FAQ](https://www.sec.gov/about/webmaster-frequently-asked-questions), checked 2026-07). **Support: official, for that service only.**
 
-**别照抄那个数字**——去读你要访问的那个源自己公布的上限；没公布时用远低于常识的速率，并在循环里留 sleep。
+**Do not copy that number.** Read the limit published by the source you are about to access. If it publishes none, use a rate far below what seems reasonable, and keep a sleep in the loop.
 
-### 1.2 归档站：只用于已下架、已替换或历史版本，且要问下架原因
+### 1.2 Web archives: only for material taken down, replaced or historical, and ask why it was taken down
 
-**正当场景**：官方发布的文件被换掉/下架，或你要的是历史版本做时间序列。
+**Legitimate use**: an official file was replaced or taken down, or you want historical versions for a time series.
 
-**"它下架了"本身不是取回许可**——先问为什么下架。因**误披露个人信息、安全问题、法律争议或已确认的重大错误**而撤回的材料，不取回、不传播（除非有明确授权且做最小化处理）。把一份因错误被撤的表重新引进报告，比没有它更糟。
+**"It was taken down" is not in itself permission to fetch it.** First ask why. Do not fetch or spread material withdrawn because of **personal information disclosed by mistake, a security problem, a legal dispute or a confirmed major error**, unless you have explicit authorization and minimize it. Bringing a table that was withdrawn as wrong back into a report is worse than not having it.
 
-**明确不适用**：某个源仍在正常提供该文件、只是拒绝自动访问——那种情况下走归档就是规避源方的自动访问限制，属于本文边界表禁止的行为。此时的正确处置是获准的人工下载、官方批量接口，或按 `SKILL.md` 的状态词记「被挡住」。
+**Clearly not covered**: the source still serves the file normally and only refuses automated access. Going through an archive would then get around the source's limit on automated access, which the table of limits on this page forbids. The right response is an approved manual download, an official bulk interface, or recording "blocked" in the status words of `SKILL.md`.
 
-### 1.3 查询参数交给 curl 编码，别自己拼
+### 1.3 Let curl encode the query parameters
 
-自己拼 query 会踩两类坑，一类来自 shell，一类来自目标 URL 自带的 `&`：
+If you build the query yourself you run into two kinds of trouble, one from the shell and one from an `&` in the target URL itself:
 
 ```bash
-# 快照清单：目标 URL 与各参数都由 curl 编码
-CDX_KEY="<文件名安全的目标+查询口径键，例如 targetA-exact-2015-2026>"
+# Snapshot list: curl encodes the target URL and every parameter
+CDX_KEY="<file-name-safe key for target + query definition, e.g. targetA-exact-2015-2026>"
 fetch "$OUT/cdx-$CDX_KEY.json" "https://web.archive.org/cdx/search/cdx" \
   --data-urlencode "url=$TARGET_URL" \
   --data-urlencode "matchType=exact" \
@@ -216,52 +218,52 @@ fetch "$OUT/cdx-$CDX_KEY.json" "https://web.archive.org/cdx/search/cdx" \
   --data-urlencode "filter=statuscode:200" \
   --data-urlencode "from=2015" --data-urlencode "to=2026"
 
-# 按时间戳取原始字节
+# Raw bytes for one timestamp
 fetch "$OUT/snap-$CDX_KEY-$TS.bin" "https://web.archive.org/web/${TS}id_/${TARGET_URL}"
 ```
 
-- 目标 URL 自带 query（`...report?id=1&type=pdf`）时**必须编码**，否则 `&type=pdf` 会被目标接口当成它自己的参数
-- `collapse=timestamp:4` 是"比较 timestamp 前 4 位（YYYY）并折叠**相邻**行"。⚠ 两处易错：`:6` 是 YYYYMM＝逐月；而 `collapse` 只作用于相邻行，所以只有 `matchType=exact` 时结果才近似"每年一条"——prefix/domain 查询下会变成"每个 URL 每年一条"，还可能撞上服务端结果上限
-- `collapse` / `filter` / `matchType` 字段语义：**官方**（[Internet Archive CDX server 文档](https://github.com/internetarchive/wayback/blob/master/wayback-cdx-server/README.md)，核验于 2026-07），且是**该服务特定**行为，不是归档服务的通用契约
-- 时间戳后加 `id_` 取原始字节：**实测**——帮助页与 Wayback API 文档均未找到说明，随时可能变
+- When the target URL has a query of its own (`...report?id=1&type=pdf`), you **must encode it**. Otherwise the interface takes `&type=pdf` as its own parameter.
+- `collapse=timestamp:4` compares the first 4 digits of the timestamp (YYYY) and collapses **adjacent** rows. ⚠ Two easy mistakes: `:6` is YYYYMM, that is, monthly; and because `collapse` works only on adjacent rows, the result is close to "one per year" only with `matchType=exact`. A prefix or domain query gives "one per URL per year" and may also hit the server's result cap.
+- The meaning of the fields `collapse`, `filter` and `matchType`: **official** ([Internet Archive CDX server documentation](https://github.com/internetarchive/wayback/blob/master/wayback-cdx-server/README.md), checked 2026-07). It is behavior **specific to that service**, not a general contract of archives.
+- Adding `id_` after the timestamp to get the raw bytes: **measured**. Neither the help pages nor the Wayback API documentation explains it, so it may change at any time.
 
-### 1.4 受阻时的分级处置（常见实例，非穷尽）
+### 1.4 What to do when blocked (common cases, not all of them)
 
-| 现象 | 先试什么 | 仍不行怎么记 |
+| What you see | Try first | If that fails, record |
 |---|---|---|
-| 脚本被拒、浏览器可访问 | 声明身份的 UA；查该源是否另有**官方批量下载入口或数据门户**；查是否需要注册 | 记「被挡住」+ 已试动作。**不要转走归档来规避**——见 §1.2 |
-| `429` / `503` 且带 `Retry-After` | **这是源方在告诉你节奏**：按它给的秒数退避重试，并把请求速率永久降下来 | 反复 429 就记「被挡住」，写清你用的速率 |
-| 需要密钥或注册 | 记为需凭证的渠道 | 写清要谁去申请 |
-| 接口返回单页应用 HTML 而非数据 | 该接口很可能已下线，找现行接口或官方批量下载 | 记「被挡住」，注明疑似下线 |
-| 超时 | 缩小范围（按年/按季/按分页）后重试 | 记已缩到多小仍失败 |
-| 逐年/逐期文件的命名毫无规律 | **别猜模板**——从官方落地页把清单抄下来写死，并在脚本里注明清单出自哪个页面 | 记清单来源页；下次先看那一页有没有新增 |
+| The script is refused, a browser gets through | A User-Agent that identifies you; look for an **official bulk download or data portal** at the source; check whether registration is needed | "Blocked" plus what you tried. **Do not switch to an archive to get around it**; see §1.2 |
+| `429` / `503` with `Retry-After` | **The source is telling you the pace**: back off for the seconds it gives, retry, and lower the request rate for good | After repeated 429s, "blocked", with the rate you used |
+| A key or registration is needed | Record a channel that needs credentials | Who has to apply for them |
+| The interface returns single-page-app HTML instead of data | The interface has probably been retired; look for the current one or an official bulk download | "Blocked", with a note that it was probably retired |
+| Timeout | Narrow the range (by year, quarter or page) and retry | How far you narrowed it while it still failed |
+| The names of yearly or periodic files follow no pattern | **Do not guess a template.** Copy the list from the official landing page, hard-code it, and note in the script which page it came from | The page the list came from; next time, first look there for additions |
 
-「被挡住」不是"查过了没有"——两者对结论的含义完全不同（见 `public-disclosure-channels.md`）。
+"Blocked" does not mean "we checked and there is none". The two mean entirely different things for a conclusion (see `public-disclosure-channels.md`).
 
-关于最后一行：同一机构逐年发布的文件名常常一年一个样（`7-1-25` 与 `7-1-2024` 混用、月日补零不一致）。猜模板会静默漏年份，而漏掉的那年在结果里看不出来。所以写死清单——**但落地页本身也可能不全**，抄清单不等于抄全了。清单要连这几项一起记：
+On the last row: the files one institution publishes year by year often follow a different pattern each year (`7-1-25` mixed with `7-1-2024`, months and days padded or not). Guessing a template silently misses a year, and nothing in the result shows it. So hard-code the list. **But the landing page may itself be incomplete**, and copying it does not mean you have everything. Record these with the list:
 
-- 页面 URL、取回日期、页面快照或 hash
-- **页面是怎么呈现这批链接的**：分页？只显示最近几年？靠脚本延迟加载？（后两种最容易让人以为"就这些"）
-- **你预期的期间范围与条目数**，以及实际拿到的
+- The page URL, the date you retrieved it, and a snapshot or hash of the page.
+- **How the page presents the links**: paged, only the last few years, or loaded later by a script? The last two most easily make you think that is all there is.
+- **The range of periods and the number of items you expect**, and what you really got.
 
-有了预期范围，期间出现空洞时才有东西可以触发失败；否则一份"忠实抄下来"的清单会稳定地漏掉同样几期，每次都看不出来。旧文件从页面撤下但 URL 仍可访问也很常见——这时按 §1.2 先问撤下原因。
+Only with an expected range can a gap in the periods trigger a failure. Without one, a faithfully copied list steadily misses the same periods, and you never see it. It is also common that an old file is removed from the page while its URL still works; then first ask why it was removed, as in §1.2.
 
-### 1.5 目录式发现，别猜网址；分页要取完
+### 1.5 Discover through a catalog instead of guessing URLs, and fetch every page
 
-要找"各地/各机构的同类数据集"时，逐个猜网址既慢又漏。开放数据平台通常提供目录检索接口。
+When you look for "the same kind of dataset from each region or institution", guessing URLs one by one is slow and misses some. Open data platforms usually offer a catalog search interface.
 
 ```bash
-# 注意单引号：URL 里的 $ 不能进双引号，否则被 shell 当变量吃掉
+# Note the single quotes: inside double quotes the shell would expand a $ in the URL as a variable
 CATALOG_LIMIT=20
-CATALOG_KEY="<文件名安全的关键词+查询口径键>"
+CATALOG_KEY="<file-name-safe key for keyword + query definition>"
 fetch "$OUT/catalog-$CATALOG_KEY-n$CATALOG_LIMIT.json" 'https://api.us.socrata.com/api/catalog/v1' \
   --data-urlencode "q=$KEYWORD" --data-urlencode 'only=dataset' \
   --data-urlencode "limit=$CATALOG_LIMIT"
-# 每条结果里：resource.id 是数据集 id，metadata.domain 是要发第二个请求的 host
+# In each result, resource.id is the dataset id and metadata.domain is the host for the second request
 ```
 
 ```bash
-# 取数据集本身：$limit 只是"这一页多少行"，必须自己翻页
+# Fetch the dataset itself: $limit only sets the rows on this page, so you must page yourself
 OFF=0; PAGE=50000
 while :; do
   page_file="$OUT/$DOMAIN-$ID-n$PAGE-p$OFF.json"
@@ -273,129 +275,129 @@ while :; do
     rc=$?
     [ "$rc" -eq 3 ] || exit 1
   fi
-  # 显式接住失败：python3 缺失或 JSON 损坏时 N 是空串，
-  # 后面的数值比较只报错不退出，OFF 不前进 → 反复读同一页的死循环
+  # Catch the failure explicitly: if python3 is missing or the JSON is broken, N is empty, the
+  # numeric tests below only print an error, OFF never advances and the loop reads one page forever
   if ! N=$(python3 -c 'import json,sys
 x=json.load(open(sys.argv[1]))
 if not isinstance(x,list): raise SystemExit("expected a JSON array page")
 print(len(x))' "$page_file"); then
-    echo "解析第 $OFF 页失败，停止" >&2; exit 1
+    echo "failed to parse the page at offset $OFF; stopping" >&2; exit 1
   fi
-  case "$N" in ''|*[!0-9]*) echo "页行数不是非负整数: '$N'" >&2; exit 1 ;; esac
+  case "$N" in ''|*[!0-9]*) echo "page row count is not a non-negative integer: '$N'" >&2; exit 1 ;; esac
   if [ "$N" -eq 0 ]; then break; fi
   OFF=$((OFF+N))
   if [ "$N" -lt "$PAGE" ]; then break; fi
 done
-echo "取到 $OFF 行"          # 与数据集自述行数比对，不一致就是没取完
+echo "fetched $OFF rows"          # compare with the row count the dataset states; a mismatch means it is incomplete
 ```
 
-这里的输出名也属于正确性契约：`DOMAIN`、`ID`、`PAGE`、`OFF` 都参与文件名，避免改分页大小或切换数据域后被旧文件的 SKIP 混入。`CDX_KEY` / `CATALOG_KEY` 同理，必须由调用方生成成**文件名安全且绑定目标与查询口径**的稳定键；只写一个好看的主题简称不够。
+The output name is part of the correctness contract here too. `DOMAIN`, `ID`, `PAGE` and `OFF` all go into the file name, so that after a change of page size or data domain an old file cannot slip in through SKIP. The same holds for `CDX_KEY` and `CATALOG_KEY`: the caller must build them as stable keys that are **safe in a file name and tied to the target and the query definition**. A nice short name for the topic is not enough.
 
-- **`$limit` / `$offset` / `$order` 前面的 `$` 是参数名的一部分**。写在双引号里会被 shell 展开成空（`?$limit=50000` → `?=50000`，本机实测），所以用单引号或 `\$`
-- **不给稳定 `$order` 的分页会漏行也会重行**；没有终止断言的单页取数是最容易发生的系统性少算——数据集 12 万行、一页 5 万，静默少 58%。上面这段在真实数据集上实测取满 2368 行、按行标识去重后仍是 2368 条，无重复
-- **去重要按行标识，不要按行内容**：同一实测里按整行内容去重会掉 9 行，而那 9 行是**真实存在的重复记录**（同一批次里两条各字段全同的通知）。按内容去重＝静默改了分母。行标识（如该平台的 `:id`）通常需要显式 select 才会返回
-- 分页语义与单页上限：**官方**（[Socrata LIMIT](https://dev.socrata.com/docs/queries/limit.html) / [OFFSET](https://dev.socrata.com/docs/queries/offset.html)，核验于 2026-08）；Discovery API 的存在性同为官方（[开发者门户](https://dev.socrata.com/)），上面的**具体参数形状**为**实测**
-- 收益很实：一次检索能命中若干同类数据集，替代几十次猜测
+- **The `$` in `$limit`, `$offset` and `$order` is part of the parameter name.** In double quotes the shell expands it to nothing (`?$limit=50000` → `?=50000`, measured here), so use single quotes or `\$`.
+- **Paging without a stable `$order` both misses and repeats rows.** Fetching a single page with no assertion to end the loop is the easiest way to undercount systematically: with 120,000 rows and 50,000 per page, you silently lose 58%. On a real dataset, the code above fetched all 2,368 rows, and deduplicating by row identifier still gave 2,368, with no repeats.
+- **Deduplicate by row identifier, not by row content.** In the same run, deduplicating by whole-row content dropped 9 rows that were **genuinely repeated records** (two notices in one batch with every field the same). Deduplicating by content silently changes the denominator. The row identifier (such as `:id` on this platform) is usually returned only if you select it explicitly.
+- Paging semantics and page limits: **official** ([Socrata LIMIT](https://dev.socrata.com/docs/queries/limit.html) / [OFFSET](https://dev.socrata.com/docs/queries/offset.html), checked 2026-08). The existence of the Discovery API is also official ([developer portal](https://dev.socrata.com/)); the **exact parameters** above are **measured**.
+- The gain is real: one search can find several datasets of the same kind and replaces dozens of guesses.
 
 ---
 
-## 二、解析
+## 2. Parsing
 
-**这一节所有代码遵循同一条原则：读不到、对不上、不确定，就大声失败并非零退出。**静默降级（缺列当空、失败页当零、单页当全量）产生的是"看起来可信的错数"，比崩掉难查得多。
+**All code in this section follows one principle: if something cannot be read, does not match or is uncertain, fail loudly with a non-zero exit.** Silent degradation (a missing column read as empty, a failed page as zero, one page as the whole) produces wrong numbers that look right, which are far harder to track down than a crash.
 
-### 2.1 超大表格：流式读，缺列即停
+### 2.1 Very large spreadsheets: read as a stream, and stop on a missing column
 
-体量大的表格文件解压后单个工作表可达数百 MB。某些常用库在这种体量下**不报错、返回空表**——静默失败最难查。
+One worksheet of a large spreadsheet file can unpack to hundreds of MB. At that size some common libraries **report no error and return an empty table**. Silent failure is the hardest to find.
 
 ```python
-# 跨年取同一语义字段：列名会改，先过别名表，再判缺
+# One semantic field across years: column names change, so try the aliases before calling it missing
 ALIAS = {
-    "<语义字段A>": ["<今名>", "<旧名>"],        # 每个语义字段一串候选
-    "<语义字段B>": ["<今名>", "<更旧的名>"],
+    "<field A>": ["<current name>", "<old name>"],   # a list of candidates per semantic field
+    "<field B>": ["<current name>", "<older name>"],
 }
-norm = lambda s: " ".join(str(s).split()).upper()   # 表头与候选必须走同一个规范化
+norm = lambda s: " ".join(str(s).split()).upper()   # headers and candidates must share one normalization
 
 wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
 try:
-    ws = wb[SHEET_NAME]                       # 显式选表：首个 sheet 常是封面
+    ws = wb[SHEET_NAME]                       # name the sheet: the first one is often a cover
     it = ws.iter_rows(values_only=True)
     try:
         hdr = [norm(c) if c is not None else "" for c in next(it)]
     except StopIteration:
-        raise SystemExit(f"{path}: 工作表没有表头行——先排除库静默返回空表")
+        raise SystemExit(f"{path}: the sheet has no header row; first rule out a library that silently returns an empty table")
     dup = {h for h in hdr if h and hdr.count(h) > 1}
     if dup:
-        raise SystemExit(f"{path}: 表头重复，列归属不可判定: {dup}")
+        raise SystemExit(f"{path}: duplicate headers, cannot tell which column is which: {dup}")
 
     idx, hit, problems = {}, {}, []
     for want, cands in ALIAS.items():
-        found = [norm(c) for c in cands if norm(c) in hdr]      # 命中的**全部**候选
+        found = [norm(c) for c in cands if norm(c) in hdr]      # **all** candidates that match
         if len(found) == 0:
-            problems.append(f"{want}: 候选 {cands} 一个都不在表头")
+            problems.append(f"{want}: none of the candidates {cands} is in the header")
         elif len(found) > 1:
-            # 新旧列同时存在＝口径很可能变了。这时"按优先级取第一个"是猜，不是读。
-            problems.append(f"{want}: 候选同时命中 {found}，须先判定该期用哪个语义")
+            # Old and new side by side: the definition probably changed. Taking the first would be a guess, not a reading.
+            problems.append(f"{want}: several candidates match {found}; first decide which meaning applies to this period")
         else:
             idx[want], hit[want] = hdr.index(found[0]), found[0]
-    # 两个语义字段绑到同一物理列 = 映射不是单射，必有一个是错的
+    # Two semantic fields bound to one physical column: the mapping is not one-to-one, so one is wrong
     for col, wants in {c: [w for w in idx if idx[w] == c] for c in set(idx.values())}.items():
         if len(wants) > 1:
-            problems.append(f"列 {hdr[col]!r} 被 {wants} 同时占用")
+            problems.append(f"column {hdr[col]!r} is claimed by {wants} at once")
     if problems:
-        raise SystemExit(f"{path}: 列映射不可判定\n  " + "\n  ".join(problems)
-                         + f"\n  实际表头: {hdr}")
-    print(f"{path}: 命中别名 {hit}")          # 落到日志/审计输出，不只留在内存
+        raise SystemExit(f"{path}: cannot resolve the column mapping\n  " + "\n  ".join(problems)
+                         + f"\n  actual header: {hdr}")
+    print(f"{path}: matched aliases {hit}")          # goes to the log or audit output, not just memory
     n = 0
     for row in it:
         ...
         n += 1
     if n == 0:
-        raise SystemExit("行数为 0——先排除库静默返回空表，别记成该源没数据")
+        raise SystemExit("0 rows: first rule out a library that silently returns an empty table; do not record the source as having no data")
 finally:
     wb.close()
 ```
 
-- **实测**
-- **千万别写 `hdr.index(k) if k in hdr else -1`**：Python 的 `-1` 是**最后一列**，缺列会静默读到"总计"列，行数断言照样通过，错数直接进结论。本机复现：`hdr=['A','TOTAL']`、`idx={'EMPLOYEES': -1}` → `row[idx['EMPLOYEES']]` 取到 `TOTAL` 的值
-- **列按名字取，不按位置取**（同一数据源不同年份的列序会变）
-- **别名表要记下每年命中的是哪个名字**（上面的 `hit`）。一个字段从旧名迁到新名，常常同时意味着**口径改了**——只看数值序列是连续的，看不出这件事
-- **副表可能比主表全**：同一批数据常有"一案一行"的主表和"一案多行"的明细表（全部地点、全部子项）。用主表算总量会漏掉一案多项的部分——先看这个数据源有没有配套明细表
-- ⚠ **`data_only=True` 不计算公式**，它返回工作簿最后保存时缓存的值；缓存缺失时得到 `None`（[openpyxl 文档](https://openpyxl.readthedocs.io/en/stable/tutorial.html)，核验于 2026-07）。所以关键列为空时**不能直接记成渠道未命中**：先用 `data_only=False` 看该单元格是否本就是公式（本机实测：openpyxl 写出的含公式工作簿，`data_only=True` 给 `None`，`data_only=False` 给 `'=SUM(A1:A2)'`），若是，问题在缓存而不在数据源
-- ⚠ `read_only` 依赖生产者写对 worksheet dimensions；行列数明显不对时用 `reset_dimensions()` / `calculate_dimension()` 复核（[openpyxl 性能文档](https://openpyxl.readthedocs.io/en/stable/optimized.html)）
+- **Measured.**
+- **Never write `hdr.index(k) if k in hdr else -1`.** In Python, `-1` is the **last column**, so a missing column silently reads the "total" column, the row-count assertion still passes, and the wrong number goes straight into the conclusion. Reproduced here: with `hdr=['A','TOTAL']` and `idx={'EMPLOYEES': -1}`, `row[idx['EMPLOYEES']]` returns the value of `TOTAL`.
+- **Take columns by name, not by position.** The order of columns changes between years of the same source.
+- **For the alias table, record which name matched in each year** (`hit` above). When a field moves from an old name to a new one, the **definition has often changed** as well. A continuous series of values does not show that.
+- **A secondary table may be more complete than the main one.** The same data often comes as a main table with one row per case and a detail table with several rows per case (all locations, all sub-items). Totals from the main table miss part of the multi-item cases, so first check whether the source has a companion detail table.
+- ⚠ **`data_only=True` does not calculate formulas.** It returns the value cached when the workbook was last saved, and `None` when there is no cache ([openpyxl documentation](https://openpyxl.readthedocs.io/en/stable/tutorial.html), checked 2026-07). So when a key column is empty, you **must not simply record the channel as "no match"**. First open it with `data_only=False` and see whether the cell holds a formula. (Measured here: in a workbook with formulas written by openpyxl, `data_only=True` gives `None` and `data_only=False` gives `'=SUM(A1:A2)'`.) If it does, the problem is the cache, not the source.
+- ⚠ `read_only` relies on the producer having written correct worksheet dimensions. If the row or column count is clearly wrong, check with `reset_dimensions()` / `calculate_dimension()` ([openpyxl performance documentation](https://openpyxl.readthedocs.io/en/stable/optimized.html)).
 
-### 2.2 图像版 PDF：探针只是启发式，再走系统 OCR
+### 2.2 Image-only PDFs: probe with a heuristic, then use the system's OCR
 
-法定登记的账目常是图像版 PDF：没有文本层，也没有结构化版本。
+Accounts in statutory registers are often image-only PDFs, with no text layer and no structured version.
 
-**依赖**：下面的 `pdftotext` / `pdfimages` / `pdftoppm` 来自 poppler，**不是 macOS 自带**（本机三者均在 `/opt/homebrew/bin`，`/usr/bin` 无同名文件）。没有它就先装 poppler，或把这条渠道记成需要额外工具——这是执行能力缺口，不是渠道被挡。本节只有 OCR 那一步是系统自带的。
+**Dependencies**: `pdftotext`, `pdfimages` and `pdftoppm` below come from poppler, which is **not part of macOS** (on the machine used here all three are in `/opt/homebrew/bin`, and `/usr/bin` has no files of those names). If you do not have it, install poppler first, or record the channel as needing an extra tool. That is a gap in what you can run, not a blocked channel. Only the OCR step in this section comes with the system.
 
 ```bash
-# 启发式探针：目标页能抽出多少非空白字符
+# Heuristic probe: how many non-blank characters can be extracted from the target pages
 pdftotext -f 1 -l 3 doc.pdf - | tr -d '[:space:]' | wc -c
-pdfimages -list doc.pdf | head -3     # 嵌入图像的渲染分辨率，作为经验起点
+pdfimages -list doc.pdf | head -3     # rendering resolution of the embedded images, a rule-of-thumb starting point
 ```
 
-- **它不是决定性判据**。一页只有矢量表格、外加一处 render mode 3（隐形）文字，探针就会返回非零而可见内容一个字都抽不出来——本机构造的最小 PDF 实测 `extracted='OK', nonspace_bytes=2`。反向的假阴性也存在（轮廓化文字）
-- 所以真正要看的是**覆盖率与锚点**：目标区域的表头、关键数字是否都在抽出的文本里、位置是否对得上。抽出的文本与可见内容不一致时**两条都做**：OCR 一遍，与文本层逐项对照
-- **为什么也不用 `pdffonts`**：它只做字体分析（[pdffonts 手册](https://manpages.debian.org/trixie/poppler-utils/pdffonts.1.en.html)）。带无效或隐藏 OCR 层的图像件也会有字体，轮廓化文字可能没有字体
-- 分辨率不是充分条件：`pdfimages` 给的 PPI 只是嵌入图像的渲染分辨率，**300 左右是经验起点而非阈值**
+- **It does not decide anything by itself.** On a page with only a vector table and one piece of text in render mode 3 (invisible), the probe returns non-zero while not one visible character can be extracted. Measured on a minimal PDF built here: `extracted='OK', nonspace_bytes=2`. The opposite, a false negative, exists too (outlined text).
+- What really counts is **coverage and anchors**: whether the headers and key figures of the target area are all in the extracted text, and in the right place. When the extracted text and the visible content disagree, **do both**: run OCR once and compare it with the text layer item by item.
+- **Why not `pdffonts` either**: it only analyzes fonts ([pdffonts manual](https://manpages.debian.org/trixie/poppler-utils/pdffonts.1.en.html)). An image file with an invalid or hidden OCR layer has fonts too, and outlined text may have none.
+- Resolution is not a sufficient condition. The PPI that `pdfimages` gives is only the rendering resolution of the embedded image; **around 300 is a rule-of-thumb starting point, not a threshold**.
 
-**转图前先算像素预算**——页面尺寸不受你控制：
+**Work out the pixel budget before you render**, because you do not control the page size:
 
 ```bash
-# MediaBox 可以很大：200×200 英寸的页在 300 DPI 下是 60000² ≈ 36 亿像素/页
+# A MediaBox can be huge: a 200x200 inch page at 300 DPI is 60000^2, about 3.6 billion pixels per page
 pdfinfo doc.pdf | grep -E 'Page size|Pages'
-# 用 -scale-to 钉住长边，而不是钉住 DPI；只转需要的页
+# Fix the long edge with -scale-to instead of fixing the DPI; render only the pages you need
 pdftoppm -scale-to 3000 -png -gray -f 1 -l 14 doc.pdf "$DL/page"
-du -sh "$DL"                      # 转完看一眼实际占用，超预期就停
+du -sh "$DL"                      # look at the real disk use afterwards; stop if it exceeds what you expected
 ```
 
-页号范围不是资源上限（一页就能打爆磁盘）。上限是：**长边像素 + 页数 + 输出总字节**，三者都要有，且转完实测一次。
+A page range is not a resource limit, since a single page can fill the disk. The limits are **pixels on the long edge + number of pages + total output bytes**. You need all three, and must measure once after rendering.
 
-macOS 可用系统自带的文字识别框架，不必安装第三方 OCR。**关键是关掉语言纠正**，否则财务数字会被"修"坏；同时**输出几何信息、失败要非零退出**：
+macOS has a text recognition framework built in, so you need no third-party OCR. **The key is to turn language correction off**, or financial figures get "repaired" into wrong ones. Also **output the geometry, and exit non-zero on failure**:
 
 ```swift
-// swiftc -O -o ocr ocr.swift ；用法 ./ocr page-01.png ... > out.tsv
+// swiftc -O -o ocr ocr.swift ; usage: ./ocr page-01.png ... > out.tsv
 import Foundation; import Vision; import AppKit
 var failed = 0
 for path in CommandLine.arguments.dropFirst() {
@@ -403,11 +405,11 @@ for path in CommandLine.arguments.dropFirst() {
     guard let img = NSImage(contentsOfFile: path), let tiff = img.tiffRepresentation,
           let bmp = NSBitmapImageRep(data: tiff), let cg = bmp.cgImage else {
         FileHandle.standardError.write("OPEN-FAIL\t\(name)\n".data(using: .utf8)!)
-        failed += 1; continue                      // 记下是哪一页，不静默跳过
+        failed += 1; continue                      // record which page; never skip silently
     }
     let req = VNRecognizeTextRequest()
     req.recognitionLevel = .accurate
-    req.usesLanguageCorrection = false             // 财务数字必须关，否则会被“纠正”
+    req.usesLanguageCorrection = false             // must be off for financial figures, or they get "corrected"
     do { try VNImageRequestHandler(cgImage: cg, options: [:]).perform([req]) }
     catch {
         FileHandle.standardError.write("OCR-FAIL\t\(name)\t\(error)\n".data(using: .utf8)!)
@@ -418,7 +420,7 @@ for path in CommandLine.arguments.dropFirst() {
         FileHandle.standardError.write("EMPTY\t\(name)\n".data(using: .utf8)!)
         failed += 1; continue
     }
-    // 先按行（midY 降序）再按列（minX 升序）；几何信息必须留给下游还原版面
+    // Rows first (midY descending), then columns (minX ascending). Keep the geometry: downstream needs it to rebuild the layout
     for o in obs.sorted(by: { abs($0.boundingBox.midY - $1.boundingBox.midY) > 0.01
                               ? $0.boundingBox.midY > $1.boundingBox.midY
                               : $0.boundingBox.minX < $1.boundingBox.minX }) {
@@ -427,69 +429,72 @@ for path in CommandLine.arguments.dropFirst() {
         print("\(name)\t\(b.minX)\t\(b.minY)\t\(b.width)\t\(b.height)\t\(c.confidence)\t\(c.string)")
     }
 }
-if failed > 0 { exit(1) }                          // 缺页必须让调用方看见
+if failed > 0 { exit(1) }                          // the caller must see that pages are missing
 ```
 
-- `usesLanguageCorrection` 属于该框架的公开接口（[Apple Vision 文档](https://developer.apple.com/documentation/vision/vnrecognizetextrequest)，核验于 2026-07）。**依据：官方，仅对该平台成立**
-- **其他平台**：本文不提供等价配方——装一个 OCR 引擎，或把该渠道记成需要额外工具，不要假装有跨平台路径
-- 上面的两级排序只是**近似**，那个 `0.01` 不是可依赖的阈值：本机拿一张干净的 3×3 合成表实测，同一行内两个单元格的 `midY` 差就有 **0.017**（已超过阈值），只是恰好按 Y 降序排也对。版式一变、抖动方向一变，同一行就会交错。这就是为什么必须输出 bbox——**版面还原是下游一道独立工序，不是排序能解决的事**，而丢了 bbox 就再也补不回来
-- OCR **会打乱表格列序**——必须配 §3 的自校验，不能裸用 OCR 出的数
+- `usesLanguageCorrection` is part of the framework's public interface ([Apple Vision documentation](https://developer.apple.com/documentation/vision/vnrecognizetextrequest), checked 2026-07). **Support: official, for that platform only.**
+- **Other platforms**: this page has no equivalent recipe. Install an OCR engine or record the channel as needing an extra tool; do not pretend there is a cross-platform path.
+- The two-level sort above is only an **approximation**, and `0.01` is not a threshold you can rely on. Measured here on a clean synthetic 3×3 table, two cells of one row already differed by **0.017** in `midY`, above the threshold; sorting by descending Y just happened to give the right order. Change the layout or the direction of the jitter and cells of one row will interleave. That is why you must output the bbox. **Rebuilding the layout is a separate step downstream, not something sorting can solve**, and once the bbox is lost you cannot get it back.
+- OCR **scrambles the column order of tables**. It must be combined with the self-checks in §3; never use OCR numbers on their own.
 
-### 2.3 结构化接口：标签要有回退链
+### 2.3 Structured interfaces: tags need a fallback chain
 
-同一语义字段在不同年份可能用不同标签，只认一个就会缺年份。
+The same semantic field may use different tags in different years. If you accept only one, years go missing.
 
 ```javascript
-const TAGS = ['<PreferredTag>', '<LegacyTag>', '<GenericTag>'];   // 按优先级回退
+const TAGS = ['<PreferredTag>', '<LegacyTag>', '<GenericTag>'];   // fall back in priority order
 let series = {};
 for (const t of TAGS) Object.assign(series, { ...(await concept(t)), ...series });
-// 记下每个年份实际命中的是哪个标签——回退链会掩盖口径变化
+// Record which tag each year really matched: a fallback chain hides a change of definition
 ```
 
-- **实测**
-- 另一半：**结构化接口未必有你要的字段**。缺的字段常只存在于正文里，需要正则抽取，且各家措辞不同——单一模式会漏，要按序试多套并记录命中的是哪一套
+- **Measured.**
+- The other half: **a structured interface may not have the field you need**. Missing fields often exist only in the text and need regex extraction, and every publisher words them differently. One pattern will miss some, so try several in order and record which one matched.
 
 ---
 
-## 三、自校验（本文最该被抄走的一节）
+## 3. Self-checks (the section most worth copying from this page)
 
-来源真实、工具调用真实、字段取对了，**取到之后的处理仍然会错**。下面是本次实际发生过的几类，**不是完整清单**——单位、期间、范围、唯一键重复、缺失分区等完整自校验义务在 `SKILL.md`，本节只补它没有的形状。
+The source can be real, the tool calls real and the field right, and **what you do with the data afterwards can still be wrong**. Below are the kinds that really happened in this work, **not a complete list**. The full self-check duties, such as unit, period, scope, duplicate unique keys and missing partitions, are in `SKILL.md`; this section adds only the shapes it lacks.
 
-### 3.1 行内既有分项又有行合计 → 整行求和得 2 倍值
+### 3.1 A row with both components and a row total → summing the row gives twice the value
 
-法定报表的一行常同时给出各分项与该行合计。把整行数字全加一遍，得到的是 2 倍。
+A row in a statutory report often gives the components and their total together. Add up every number in the row and you get twice the value.
 
-**三重核对**（三条都过才用结果）：
+**Three checks** (use the result only if all three pass):
 
-1. 每个类别行：分项之和 == 该行末位的行合计
-2. 各类别行合计相加 == 报表自己给出的总数
-3. 总数行自身：其分项之和 == 其末位数
+1. For each category row: the sum of the components == the row total at the end of the row.
+2. The sum of the category row totals == the grand total the report states.
+3. For the grand total row itself: the sum of its components == its last number.
 
-未通过时**按诊断顺序走**：先查解析、单位、舍入、版本（有来源格式或模式证据支持的解析修正是正当的）；再查来源的修订与勘误、以及来源自身的内部矛盾；仍不能解释就**如实报告源内冲突**，不让它以确定值进入结论。**不要一律归因为"我解析错了"**——来源确实会有内部矛盾。
+If they fail, **follow the order of diagnosis**. First check parsing, units, rounding and versions (a parsing fix that the source's format or schema supports is legitimate). Then check revisions and errata of the source and its own internal contradictions. If you still cannot explain it, **report the conflict within the source as it is** and do not let the figure enter a conclusion as a definite value. **Do not put everything down to "I parsed it wrong"**: sources do contradict themselves.
 
-另外必须过一次与研究对象相称的外部边界 sanity check，例如子集数量不可能大于同口径总体；在组织调研场景里，某国人数不可能大于该组织全球人数。这类检查能当场挡住 2 倍错值，但只能否证，不能确证。
+You must also run one external bounds check that suits the object of research. For example, a subset cannot be larger than the population under the same definition; for an organization, headcount in one country cannot exceed its global headcount. Such a check stops a doubled value on the spot, but it can only refute, not confirm.
 
-### 3.2 用加总反推列归属：提高可信度，不构成确证
+### 3.2 Inferring columns from sums: more credible, not confirmed
 
-OCR 或宽表解析后常搞不清"哪一列是哪一年"。可以用恒等式做假设检验：
+After OCR or parsing a wide table, it is often unclear which column is which year. You can use an identity as a hypothesis test:
 
 ```python
 totA = sum(v[0] for v in rows.values())
 totB = sum(v[1] for v in rows.values())
-# 两组同时与报表自述的合计吻合 → 该列归属假设可信度显著提高
+# Both match the totals the report states -> this assignment of columns is much more credible
 ```
 
-**但这不是确证**：数值恒等式只说明数字关系，同源的分项与合计常出自同一生成程序。最终归属仍要靠表头、脚注、字段定义或独立映射来定（与 `SKILL.md` 的"恒等式只是 sanity check、不构成语义依据"一致）。
+**But this does not confirm it.** A numerical identity shows only a relation between numbers, and components and totals from one source often come from the same program. The final assignment still has to rest on headers, footnotes, field definitions or an independent mapping (in line with the rule in `SKILL.md` that an identity is only a sanity check, not a semantic basis).
 
-### 3.4 名单进出比对：范围变化会伪装成事件
+### 3.4 Comparing who is on a list: a change of scope can look like an event
 
-拿同一份名单的逐期快照做差分（谁进了、谁出了）时，有两层噪声会被误读成真实变动：
+When you diff snapshots of one list period by period (who came in, who went out), three kinds of noise can be mistaken for real changes:
 
-- **同人异名**：同一个人在不同期用了不同写法（全名/常用名/中间名有无）→ 差分会同时报"一个人离开、一个人加入"。必须先做归一，且归一规则要写出来
-- **收录范围本身会变**：一份名单页面收谁、不收谁，发布方随时可能调整。**"从名单里消失"不等于"离开了"**——它可能只是不再被收录。差分结果只能当**线索**：每一条要用**独立于这份名单的来源**证实（同一上游数据的另一个展示面不算独立，那是循环确认），并写明该来源的截至日期。证实不了的按 `SKILL.md` 的既有处置走——进待核验清单、不得进入承重结论；**别新造一个"未确认"标签**
+- **One person, several names.** The same person is written differently in different periods (full name, usual name, with or without a middle name), so the diff reports one departure and one arrival. You must normalize first and write the normalization rules out.
+- **The scope of the list itself changes.** The publisher may at any time adjust whom a list page includes. **"Disappeared from the list" does not mean "left"**; the person may just no longer be listed. A diff is only a **lead**. Confirm each entry with **a source independent of this list** and give its as-of date. Another view of the same upstream data is not independent; that would be circular confirmation. Handle what you cannot confirm as `SKILL.md` already requires: it goes into the list of items to verify and must not enter a load-bearing conclusion. **Do not invent a new "unconfirmed" label.**
+- **Your own matching method creates "disappearances".** When you normalize by token set or exact string, a label that **gains new words** (the old name wrapped in a longer one) fails to match, and the difference reports that an entity still on the list has "disappeared". **Before you write down any absence derived from a difference, recheck by containment**: search for the old name as a substring in the new full set.
+  - **The recheck can only overturn an absence, never confirm it.** If it hits, and you confirm it is the same entity (the new name contains the old one and points to the same object), it was a missed match and the absence is void. If it hits a different entity that happens to contain the string, or does not hit at all, **it shows only that this path did not find the entity**, not that the entity is gone. A new name may not contain the old one at all, and then no literal match will find it.
+  - So whether an absence holds still follows the previous point: confirm it with a source independent of the list. **If you cannot confirm it, it goes into the list of items to verify, and "the recheck passed" does not promote it to a conclusion.**
+  - This runs opposite to the previous point. There the publisher stopped listing the entity; here **our own matching** made a false absence. Check for both, because handling only one still goes wrong.
+  - A conclusion of absence must also state its search boundary (which views you checked, as of which date). A blanket denial such as "it appears in no first-hand material", without the boundary, claims too much.
 
-- **匹配方法自己会造出"消失"**：按 token 集合 / 精确串做归一时，标签**长出新词**（原名被包进一个更长的名字里）会漏配，差集于是报出一个其实还在的实体"消失了"。**凡由差集得出的缺席结论，落笔前先过一遍包含式复检**（把旧名当子串在新全集里查一遍）。**复检只能推翻缺席，不能确认缺席。** 命中且确认与原实体同一（新名把旧名包进去、指向同一对象）→ 判漏配，缺席结论作废；命中但确认是另一个恰好含该字串的实体，或根本没命中 → **只说明这条路没找到它**，不等于它真的不在：改名后的新名可能完全不含旧名，任何字面匹配都照不到。所以缺席结论的成立仍走上一条的既有处置——用独立于该名单的来源证实，证实不了就进待核验清单，不得因为「复检过了」而升格为结论。这与上一条方向相反：上一条是发布方不再收录，这一条是**我方的匹配口径**造的假缺席——两条都要过，只处理其一仍会出错。缺席结论同时要写明检索边界（查了哪些面、到什么截至日期），"未出现在任何一手材料"这类全称否定不写边界即为过强。
+Without handling all three, a "yearly table of arrivals and departures" looks very convincing and is mostly noise.
 
-这三层不处理，一张"逐年进出表"会看起来非常有说服力而实际大半是噪声。
-
-自建名称匹配与双向抽样、分页全量饱和核验、检查器自证与组合覆盖、公开数据采集基线顺序与增量管线复验、以及无产出渠道记录细则见 [evidence-controls-and-program-mode.md](evidence-controls-and-program-mode.md)。
+For building your own name matching and sampling in both directions, checking that paging is complete, proving a checker and its coverage of combinations, the baseline order of public data acquisition, re-verifying an incremental pipeline, and recording channels that yielded nothing, see [evidence-controls-and-program-mode.md](evidence-controls-and-program-mode.md).
