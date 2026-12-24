@@ -313,7 +313,7 @@ q4_line = body_section && body_section.each_line.find { |l| l.match?(/\A\s*4\./)
 region_items = {}
 region_items["trigger"] = trigger_section && (tm = trigger_section.match(/touches: ([^.\n]+)/)) && tm[1].split(",")
 region_items["q2"] = q2_line && (qm = q2_line.match(/if these inputs are (.+?)\?/)) && split_prose.call(qm[1], canon["q2"])
-region_items["q4"] = q4_line && (qm4 = q4_line.match(/at least one negative case for (.+?)\.\s*\z/)) && split_prose.call(qm4[1], canon["q4"])
+region_items["q4"] = q4_line && (qm4 = q4_line.match(/\A\s*4\.\s*Write at least one negative case for (.+?)\.\s*\z/)) && split_prose.call(qm4[1], canon["q4"])
 region_items.each do |group, items|
   if items.nil?
     failures << "canonical #{group} region unextractable (section structure changed) — co-update the extraction anchors in check-sync-pointers.sh"
@@ -323,6 +323,10 @@ region_items.each do |group, items|
   canon[group].each do |token|
     failures << "canonical #{group} token \`#{token}\` absent from its list region of security-four-questions.md (registry/prose mismatch)" unless items.include?(token)
   end
+  # The q4 list is complete, so anything else in it is a condition or a case
+  # nobody registered ("..., if time permits").
+  extra = group == "q4" ? items - canon[group] : []
+  failures << "canonical q4 list has unregistered text: " + extra.join(", ") unless extra.empty?
 end
 
 # Bootstrap side: EXTRACT the compressed tables from the live text through
@@ -334,7 +338,7 @@ if bootstrap_present
   extractions = {
     "trigger" => btext.scan(/a design or plan touches ([^:\n]+), route it/),
     "q2" => btext.scan(/blast radius if a value is (.+?)\?/),
-    "q4" => btext.scan(/negative case for (.+?)\./),
+    "q4" => btext.scan(/\(4\) Put in the plan a negative case for (.+?)\./),
   }
   boot = {}
   extractions.each do |group, hits|

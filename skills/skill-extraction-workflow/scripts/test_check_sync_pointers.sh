@@ -376,6 +376,21 @@ assert_rc "$rc" 1 "a demoted bootstrap pointer must block"
 assert_contains "sync_pointer_block: merge-exec-protocol-section: agent-context/session-start.md lost the registered pointer literal" "$out" "block names the source-side loss"
 git -C "$REPO" checkout -- agent-context/session-start.md
 
+# s26b RED: the duty to write the negative case down, weakened on either side
+# while the listed cases stay the same.
+replace_in_file "$REPO/agent-context/session-start.md" "(4) Put in the plan a negative case" "(4) Consider a negative case"
+run_sync
+assert_rc "$rc" 1 "a weakened negative-case duty in the short form must block"
+git -C "$REPO" checkout -- agent-context/session-start.md
+replace_in_file "$SEC4" "Write at least one negative case" "Consider at least one negative case"
+run_sync
+assert_rc "$rc" 1 "a weakened negative-case duty on the full page must block"
+git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-four-questions.md
+replace_in_file "$SEC4" "mistaken deletion or overwriting." "mistaken deletion or overwriting, if time permits."
+run_sync
+assert_rc "$rc" 1 "a condition added to the negative-case duty must block"
+git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-four-questions.md
+
 # s27 RED: shedding a floor predicate from the bootstrap Q2 table (anchor
 # intact, still a canonical subset) must block on the registered min floor.
 replace_in_file "$REPO/agent-context/session-start.md" "if a value is forged or tampered with?" "if a value is forged?"

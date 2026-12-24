@@ -59,3 +59,21 @@ An independent model of another family reviewed commit `b9e27d2a` against `b8eb6
 | A worker's fallback text said it does not *widen* the list of skills that the controller names. The Chinese says it does not *relax* it | It says so again, and that a worker may not drop a skill from the list |
 | The short form of the security four questions no longer covered plans, the order of the steps, or writing the negative case into the plan | All three are back; the file is no larger than on `main` |
 | `check-sync-pointers.sh` split the phrase "tenant or user isolation" at its own "or" | It keeps registered phrases whole. The new cases in `test_check_sync_pointers.sh` fail without the fix |
+
+## Adversarial challenge
+
+The same reviewer then tried to break the change at commit `c711371e`. The result is in [rules-challenge.json](rules-challenge.json): three findings, all confirmed and fixed in the commit that follows it. It found no lost rule.
+
+| Finding | Fix |
+| --- | --- |
+| `check-sync-pointers.sh` compared which negative cases are listed, but no longer that they must be written down, so "Consider a negative case" would have passed | It checks the whole instruction on both pages again. Two new cases in `test_check_sync_pointers.sh` weaken the instruction on either page; the earlier version of the script fails them |
+| The change register pointed at the sentence next to the ban on `--apply`, not at the ban | It points at the ban |
+| This record did not name the result of the private-name audit | See below |
+
+A last review looked at these fixes alone. It saw them as commit `a7a2c873`, which was later folded together with its own fixes into the commit that holds this file. The result is in [rules-delta-review.json](rules-delta-review.json): two findings, both fixed. The check also refuses text that is added to the list of negative cases, such as "if time permits"; a third new case proves it. The audit record names the profile. One part was not taken up: words in front of "(4)" in the short form could soften the duty unnoticed. That was so before this change too, and a text comparison cannot catch every rewording.
+
+The reviews name the commits as they were at that time. Before landing, the commits were rebased onto `main`; their content did not change, apart from the order of a few register rows.
+
+## Private-name audit
+
+`check-ccl-skills.sh`, run with the private alias audit against `origin/main`, printed `alias_audit_ok` for the profile `process-retro` and ended with `ccl_skill_check_clean_ok` (`r0_status=private-ok`).
