@@ -43,7 +43,7 @@ It was the second defect of its kind. The first definition ("zero hits") could n
    | A | Check whether an old snapshot in a global install location shadows this repository's skills | The rule of slots 2 and 9. Row 58 credits it with 3/10 → 10/10 |
    | B | Govern the OpenCode project configuration and commands of this repository | Another round (`route-opencode-project-config`, 2/10 → 10/10). It was not on the surface where the 3/10 baseline was measured |
 
-   B contains all the literal words of the task and might catch it alone. So 5/5 without A does not show that A carries no weight. The missing evidence was two more arms with 5 runs each: **10 calls instead of 150.**
+   B contains the words `OpenCode`, `本仓` (this repository) and `技能仓` (skill repository) and might catch the task alone. So 5/5 without A does not show that A carries no weight. The missing evidence was two more arms with 5 runs each: **10 calls instead of 150.**
 
 ## Batch 1: make `dormant` mechanical
 

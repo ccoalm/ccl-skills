@@ -9,7 +9,7 @@ It was committed before any independent review of the round, which the branch hi
 | Candidate | `worktree-042-criteria-terminal-set`, base `origin/dev` at `9c11837` |
 | Files | Only `specs/042-skill-corpus-optimization/`. No skill and no slot was changed |
 | Checks | Every cell of the decision table had a planned input row, and `ccl_skill_check_clean_ok` passed. The two review rounds had not run yet, since this page comes before them |
-| Failure paths | `run_control_legs.sh` returns 1 on a wrong count and 3 when a mutation's precondition fails. `d1_escape_repro.sh` returns 1 when the control does not behave. `anchor_zero_hit_probe.py` checks that made-up anchors return 0. All three only read the repository and mutate copies outside it |
+| Failure paths | `run_control_legs.sh` returns 1 on a wrong count and 3 when a mutation's precondition fails. `d1_escape_repro.sh` first adds a runner that names the file literally and requires the scan to exit 1, which shows that the scan can detect one; if any of its cases ends differently from what is expected, it returns 1 itself. `anchor_zero_hit_probe.py` checks that made-up anchors return 0. All three only read the repository and mutate copies outside it |
 | Fixed during this review | A quotation that was really another page's paraphrase; two counts (122 and 113) on one page without saying they count differently; a non-terminal step inside a "first match wins" table, now marked as an exception; and control `m1`, which did not drop as expected and so exposed what 041's wide D2 probe really tests |
 
 ## Weak points left to the independent review

@@ -77,7 +77,7 @@ The placebo did not differ from the control (0 < 3), so the probe is valid. The 
 
 ### Slot 3
 
-The rule: loosening a gate removes evidence, so check it in both directions, before offering it to anyone as an option. It is one list item at `skills/skill-extraction-workflow/SKILL.md:194`, and the register row points at that same file.
+The rule: loosening a gate's verdict removes evidence; it does not merely turn a red check green. So the check whether a design can work applies to loosening as well as tightening, and before the options are offered to anyone, not only before landing. Marking an option `recommended` states that this comparison was made for each option. It is one list item at `skills/skill-extraction-workflow/SKILL.md:194`, and the register row points at that same file.
 
 Seven places in the repository cite it: its own pointer to a detail page, one citation in `references/rule-consolidation.md`, and five register rows that narrate its use. Of two scripts with matching keywords, one asserts a different rule and one only has a comment. Deleting the rule left both test suites green and turned one check red: `check-ccl-skills.sh` reported that the anchor text was missing. That is an existence check, which the rules exclude. The author saw no evidence that the rule had fired, but that verdict belongs to the independent reviewer.
 
@@ -116,7 +116,7 @@ The rule: the "would it have happened without this cause" test has a limit where
 | 1 | Four P1 findings. The first said that summaries of the searches do not allow a positive finding. The other three independently confirmed what the author had recorded: the uncovered branch in slot 8, the unclear test fixture in slot 23 and the invalid one-run comparison in slots 2 and 9 |
 | 2 | With every command, raw output and exit code for the six candidates (3, 18–21, 30): `status=passed`, no findings |
 
-**An empty list of findings means "no blocking objection". It does not mean "I find that the rule never fired".** The author therefore ruled that all slots stay `insufficient evidence` and that the round ends with nothing deleted. The positive finding is required precisely to keep a weak signal from becoming a deletion. A rule like that proves itself only when it stops its author.
+**An empty list of findings means "no blocking objection". It does not mean "I find that the rule never fired".** The author therefore ruled that all ten open slots stay `insufficient evidence` and that the round ends with nothing deleted. The positive finding is required precisely to keep a weak signal from becoming a deletion. A rule like that proves itself only when it stops its author.
 
 ### The defect this exposed in the judgment rules
 

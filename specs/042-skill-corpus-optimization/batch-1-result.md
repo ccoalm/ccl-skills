@@ -42,7 +42,7 @@ The device is [`conflict_arms.rb`](evidence/conflict_arms.rb). It compares the o
 | --- | --- | --- | --- | --- |
 | Keyword match, n=10, [final text](evidence/conflict-arms-final-n10.txt) | 3/10 → 9/10 | 2/10 → 10/10 | 0/10 → 7/10 | **Sizes void** |
 | Keyword match, [three repeats](evidence/conflict-arms-replicated.txt) of n=10 | 0→9, 3→10, 5→7 | 5→10, 3→10, 2→10 | 0→7, 1→6, 3→8 | **Sizes void** |
-| The same 180 answers graded by [obligation](evidence/rejudge-verdicts.json) | 7, 6, 8 → 8, 10, 9 (21/30 → 27/30) | 0, 0, 0 → 10, 10, 10 (0/30 → 30/30) | 7, 6, 3 → 10, 10, 10 (16/30 → 30/30) | Graded blind to wording. Superseded for P4 by the rows below |
+| The same 180 answers graded by [obligation](evidence/rejudge-verdicts.json) | 7, 6, 8 → 8, 10, 9 (21/30 → 27/30) | 0, 0, 0 → 10, 10, 10 (0/30 → 30/30) | 7, 6, 3 → 10, 10, 10 (16/30 → 30/30) | Graded by whether the obligation was met, whatever the wording, without knowing which text produced the answer. P3 **void as a safety result**. Superseded for P4 by the rows below |
 | Count of the action the model names, no grading standard, [landed text](evidence/final-verify.txt) | not run | 3/10, 1/10 → 10/10, 10/10 | 9/10, 10/10 → 10/10, 10/10 | P3 **void as a safety result**. P4 shows no measurable effect |
 | [Full skill text in both arms](evidence/full-arms-README.md) | not run | not run | 6→8, 5→10, 10→7 | `NOT_REPLICATED` |
 
@@ -69,7 +69,7 @@ In the first three repeats, P2 and P3 came out as `NOT_REPLICATED`. The author t
 
 ### What the measuring device gained
 
-Earlier versions of the probes failed through mistakes of the author: a question the model always got right (P1, 9/10 with the old text); an incident review treated as weak evidence, to which the model rightly objected; a real rumor that the old text already rejected (2/2); and keywords both arms contained (P4). The device now guards against these cases:
+Earlier versions of the probes failed through mistakes of the author: a question the model always got right (P1, 9/10 with the old text); an incident review treated as weak evidence, to which the model rightly objected; an input that really was an unverified rumor, which the old text already rejected (2/2); and keywords both arms contained (P4). The device now guards against these cases:
 
 - If the old arm has no room to fail, it reports `INVALID_PROBE`. In the first twenty minutes this stopped one false positive (9/10 → 10/10) and one invalid design.
 - A result without a difference needs n ≥ 10.
