@@ -1,88 +1,88 @@
-# S1 验证记录
+# S1: validation of the shorter descriptions
 
-## 路由与展示
+S1 shortened the descriptions of all skills, capped their total length, and updated the checks to read the new form.
 
-最终措辞在题库上与改前同分：516/519。宿主列表里最短的说明从 9 个字符升到 86 个。做法和逐题结果见 `routing-bank.md`。
+## Routing and display
 
-## 先失败、后通过
+The final wording scores the same on the task bank as before the change: 516/519. The host cuts descriptions when the list is too long; now that they are shorter it cuts less, and the shortest one it shows grew from 9 to 86 characters. Method and results per task are in [`routing-bank.md`](routing-bank.md). The source register, the log of rule changes, points here by the original Chinese sentence, and a check fails if it is missing: "最终措辞在题库上与改前同分：516/519".
 
-- 总量检查：新增用例在改脚本前失败，报缺少 `skill_listing_chars_head`；实现后 `test_check_ccl_size_budget.sh` 通过。
-- 撞词检查：新增用例在改脚本前失败，两个技能用同一句开头却没有报出；实现后 `test_eval_routing_prose_target.sh` 通过。
-- 故意改坏总量检查，下面五种都让用例失败，未改动的对照通过：
-  - 按字节计数
-  - 上限放宽 1
-  - 总量没变也拦
-  - 缺少基线时放行
-  - 只读说明的第一行
+## Tests that failed before and pass now
 
-原有用例 f1 用 6,000 个词的说明来证明元数据不占正文字数，会触发新的总量检查。这些词改放到另一个元数据字段；把元数据算进正文后，该用例仍会失败。
+- **Total length check:** the new cases failed before the script changed, because `skill_listing_chars_head` was missing. `test_check_ccl_size_budget.sh` passes with the implementation.
+- **Trigger collision check:** the new case failed before the change, because two skills that open with the same phrase were not reported. `test_eval_routing_prose_target.sh` passes with the implementation.
+- **Breaking the length check on purpose:** each of these five changes made a case fail, and the unchanged control passed:
+  - count bytes
+  - raise the limit by 1
+  - refuse a total that is over the limit but did not grow
+  - let a missing baseline through
+  - read only the first line of a description
 
-## 移出说明的规则
+The existing case f1 used a description of 6,000 words to show that metadata does not count toward the words of the body, which now triggers the length check. Its words moved to another metadata field. The case still fails if metadata is counted as body.
 
-说明改短后，五条分工在技能文件里完全搜不到，已补进正文：
+## Rules moved out of the descriptions
 
-- `multi-perspective-research`：另装的深度调研技能只能当检索工具
-- `multi-perspective-research`：查根因转 `defect-diagnosis`，复盘转 `skill-extraction-workflow`
-- `agents-file-coverage-gate`：智能体的工具调用格式转 `llm-inference-integration`
-- `tighten-doc`：发布文档的内容转 `release-doc-writer`
-- `terminal-cli-dev`：只有内部实现、且不改变用户可见行为时，才能只交给语言技能。缺这条时 `test_uiux_delivery_contract.sh` 和 `test_obligation_ledger_repo_audit.sh` 失败，补上并更新 `specs/065-uiux-evidence-delivery/` 的对照表后通过
+After shortening, five routing rules could no longer be found anywhere in the skill files. They were added to the bodies:
 
-## 评审发现的处理
+- `multi-perspective-research`: a separately installed deep-research skill may serve only as a search tool.
+- `multi-perspective-research`: finding a root cause goes to `defect-diagnosis`, and a retrospective to `skill-extraction-workflow`.
+- `agents-file-coverage-gate`: the format of an agent's tool calls goes to `llm-inference-integration`.
+- `tighten-doc`: the content of release documents goes to `release-doc-writer`.
+- `terminal-cli-dev`: only an internal implementation that changes nothing the user sees may go to a language skill alone. Without this rule, `test_uiux_delivery_contract.sh` and `test_obligation_ledger_repo_audit.sh` failed; they pass after it was added and the comparison table in `specs/065-uiux-evidence-delivery/` was updated.
 
-四次评审的原始结果在同目录：`plan-review.json`、`review.json`、`challenge.json`、`delta.json`。
+## Reviews
 
-方案评审的 10 条都已采纳，处理结果写在 `plan.md`。
+The raw results of the four reviews are in this directory: `plan-review.json`, `review.json`, `challenge.json`, `delta.json`. The challenge is a second independent review that tries to break the change; the incremental review covers only the fixes made after it. All 10 findings of the plan review were accepted; `plan.md` says how each was handled.
 
-实现评审由 Codex 完成，共 11 条 P2、3 条 P3：
+**Implementation review** by Codex, 11 P2 and 3 P3:
 
-| 发现 | 处理 |
+| Finding | What was done |
 | --- | --- |
-| 没有对应语言技能时的服务边界、重新开发类触发词、单独咨询 Claude、pentest review 丢失 | 已恢复到说明 |
-| 三个技能的去向丢失 | 已补进正文，见上一节 |
-| 撞词检查：Skip 段以外指向不存在的技能时不报；Skip 段的列举被当成触发词；没有引号的 Use when 会关掉检查 | 先补失败用例，再修复 |
-| 前 100 字一组的目录指纹对不上 | 原因是截断处的末尾空格，已写进 `routing-bank.md` |
-| 方案里有三处说法超出证据 | 已改正 |
+| Lost: the service boundary when no language skill fits, trigger phrases about redoing work, consulting Claude alone, "pentest review" | Restored in the descriptions |
+| Three skills lost a redirect | Added to the bodies, see the previous section |
+| Collision check: a redirect to a missing skill outside the Skip part was not reported; items listed in the Skip part counted as triggers; "Use when" without quotes turned the check off | Failing cases first, then fixed |
+| In the task bank run with only the first 100 characters of each description, the recorded hash of the descriptions does not match a recomputed one | A trailing space at the cut is the reason; `routing-bank.md` now says so |
+| Three statements in the plan went beyond the evidence | Corrected |
 
-对抗评审同样由 Codex 完成，共 6 条 P2、2 条 P3：
+**Challenge** by Codex, 6 P2 and 2 P3:
 
-| 发现 | 处理 |
+| Finding | What was done |
 | --- | --- |
-| `requirement-doc-writer` 缩短后，“先写需求文档再生成用例”会选错 | 不采纳：用改前的完整说明测，这一题同样是 0/3，不是这次造成的。留给后续切片 |
-| 说明首尾空格被计入总量；隐藏目录只算进基线 | 先补失败用例，再修复 |
-| Skip 段以外，括号里的去向漏报；反引号里的命令被误当成技能 | 先补失败用例，再修复：这里只认已安装或带连字符的名字 |
-| 英文句子里的斜杠被当成触发词 | 先补失败用例，再修复：第一个标点是英文冒号或句号时不算列表 |
-| 两处说法超出证据 | 已改正 |
+| With the shorter `requirement-doc-writer`, "write the requirement document first, then generate test cases" picks the wrong skill | Rejected: with the full old description this task is also 0/3, so the change did not cause it. Left for a later slice |
+| Leading and trailing spaces counted toward the total; hidden directories counted only in the baseline | Failing cases first, then fixed |
+| Outside the Skip part, redirects in brackets were missed, and commands in backticks were taken for skills | Failing cases first, then fixed: here only installed names or names with a hyphen count |
+| Slashes in English sentences counted as triggers | Failing cases first, then fixed: if the first punctuation mark is an ASCII colon or period, the text is not a list |
+| Two statements went beyond the evidence | Corrected |
 
-以上修复逐个撤掉，对应用例都会失败。中文句子里的斜杠仍可能被当成触发词；要两个技能写出同一个词才会拦，换个写法即可。
+Undoing any one of these fixes makes its case fail. A slash in a Chinese sentence can still be taken for a list of triggers. That blocks a change only when two skills use the same word, and rewording solves it.
 
-增量复查只看上面这些修复，由 Codex 完成，共 3 条 P2、1 条 P3，都已采纳：
+**Incremental review** of these fixes only, by Codex, 3 P2 and 1 P3, all accepted:
 
-| 发现 | 处理 |
+| Finding | What was done |
 | --- | --- |
-| `code-review.md` 这类文件名被当成指向 `code-review`，放过真实撞词 | 名称后面紧跟扩展名或路径时不算去向 |
-| Skip 段以外，带连字符的命令（如 `pre-commit`）被当成不存在的技能而拦截 | Skip 段以外的未知名称只提示，不拦截 |
-| 英文冒号后没有空格时，斜杠列举仍被当成触发词 | 冒号后有没有空格都算句子 |
-| 英文句号、冒号后仍有箭头的情况没有用例 | 已补。每条英文说明都和一条真正的触发词列表配对，单独读错一条就会失败 |
+| A file name such as `code-review.md` was read as a redirect to `code-review`, which let a real collision through | A name directly followed by an extension or a path is not a redirect |
+| Outside the Skip part, a command with a hyphen such as `pre-commit` was refused as a missing skill | Outside the Skip part, an unknown name gives a warning and does not block |
+| Without a space after an ASCII colon, a list with slashes still counted as triggers | A colon marks a sentence with or without the space |
+| No case covered an arrow after an ASCII period or colon | Added. In the cases, each English description is paired with a real trigger list, so misreading either one fails |
 
-在副本里逐个撤掉这些修复，共 7 种改法，`test_eval_routing_prose_target.sh` 每次都失败，未改动的对照通过。第一次验证时有 4 种改法没被发现，据此补强了用例。
+These fixes were undone one at a time in a copy, 7 variants in all. `test_eval_routing_prose_target.sh` failed every time, and the unchanged control passed. The first attempt had missed 4 variants, so the cases were strengthened.
 
-增量复查是最后一次外部评审。之后的改动有两处：上表的修复，由这些用例证明；`terminal-cli-dev` 的规则移动，由上一节的两个套件证明。
+This was the last external review before the PR. Two things changed after it: the fixes in the last table, proven by these cases, and the move of the `terminal-cli-dev` rule, proven by the two suites named above.
 
-## 本地测试
+## Local tests
 
-- `test_check_ccl_regressions.sh --heavy-only` 第一次有一个套件失败：`test_check_ccl_impact_chain_refscripts.sh`。它在 `product-rd-workflow` 的说明行末尾直接接文字，说明改成带引号后，接出来的不是合法 YAML。技能本身没有问题。现在测试先把说明还原成不带引号的写法，单独重跑通过；其余套件第一次就通过。
-- 仓库检查、快速回归和评审脚本的回归测试都已跑完，没有失败。
-- 评审中断后是否残留进程的测试没有在本地跑完：机器负载高，搭建场景超过 420 秒，随后主动停止。这次没有改评审脚本，这一项由 CI 验证。
+- `test_check_ccl_regressions.sh --heavy-only` had one failing suite in its first run, `test_check_ccl_impact_chain_refscripts.sh`. The test appends text to the description line of `product-rd-workflow`; once that description was quoted, the result was not valid YAML. The skill itself was fine. The test now turns the description back into the unquoted form first, and it passed when rerun alone. All other suites passed the first time.
+- The repository checks, the fast regressions and the regression tests of the review scripts all finished without a failure.
+- The test for processes left behind by an interrupted review did not finish locally. The machine was busy, setting up the scenario took more than 420 seconds, and the test was stopped on purpose. The review scripts did not change in this slice, and CI verifies this item.
 
-## PR 上的评审意见
+## Review comments on the PR
 
-#358 上的自动评审提出一条 P1：说明里指向已不存在的技能时，只提示、不拦截。
+The automatic review on #358 raised a P1: when a description redirects to a skill that no longer exists, the check warns and does not block.
 
-- **属实。** 在副本里给一条说明加上 `→ missing-skill`（该技能故意不存在），`check-ccl-skills.sh` 仍返回 0。新说明的去向都不带反引号，技能改名后没有检查能发现。
-- **已改。** 箭头后的整个词只要带连字符，就必须正好是已安装的技能名，否则拦截。文件名、路径和命令也不例外。这推翻了增量复查第 2 条的处理：误拦只需作者改一句话，漏拦会把请求指向不存在的技能。
-- **复查。** Codex 对这次改动先后查出 3 条（`delta-2.json`）、3 条（`delta-3.json`）、5 条（`delta-4.json`）、7 条（`delta-5.json`）、5 条（`delta-6.json`）和 4 条（`delta-7.json`），后五次都含 P1。会漏掉改名技能的写法都已修。误拦文件名的几条不再适用：现在的规则就是拦。
-- **为什么反复。** 前几版都想放过文件名和路径，每加一条豁免就多一处漏洞。33 个技能的说明里，箭头后面没有出现过文件名或路径，豁免没有用处，所以全部去掉；最后一次又去掉了残留的字符筛选。
-- **不采纳 1 条。** `delta-7.json` 的第 2 条指出 `C:\gone-skill` 和 `src[1]/gone-skill` 不会被拦。它们是文件路径，不是对技能的引用，不会把请求导向不存在的技能。
-- **没有再送外部评审的部分。** 最后一次复查后只改了三处：箭头后可以有全角空格或不换行空格，可以有尖括号或书名号，文件名用例的断言更严。前两处的用例在改之前失败，改之后通过。
-- **已知限制。** 只检查箭头后的第一个词；“→ 甲、乙”里的乙不检查，这与原来一致。
-- **验证。** 真实说明里的 26 处去向，新旧解析结果相同。`test_eval_routing_prose_target.sh` 列了 28 种必须拦、5 种必须放行的写法，全部通过；10 种改坏方式都会让它失败，其中包括改回只提示。
+- **Valid.** With `→ missing-skill` (a skill that does not exist) added to a description in a copy, `check-ccl-skills.sh` still returned 0. Redirects in the new descriptions have no backticks, so nothing would notice a renamed skill.
+- **Fixed.** If the whole word after an arrow contains a hyphen, it must be exactly the name of an installed skill, or the check blocks. File names, paths and commands are no exception. This reverses what was done for the second finding of the incremental review. A false refusal only costs the author one reworded sentence; a miss sends a request to a skill that does not exist.
+- **Reviewed again.** Codex reviewed this change six times and found 3 (`delta-2.json`), 3 (`delta-3.json`), 5 (`delta-4.json`), 7 (`delta-5.json`), 5 (`delta-6.json`) and 4 (`delta-7.json`) problems; the last five rounds each included a P1. Every form that would miss a renamed skill is fixed. The findings about refusing file names no longer apply, because refusing them is now the rule.
+- **Why it took so many rounds.** The first versions tried to let file names and paths through, and every exemption opened another gap. In the descriptions of all 33 skills, no arrow is followed by a file name or path, so the exemptions were useless and were all removed. The last change also removed a leftover character filter.
+- **One finding rejected.** The second in `delta-7.json` notes that `C:\gone-skill` and `src[1]/gone-skill` are not refused. They are file paths and do not refer to a skill, so they cannot send a request to a missing one.
+- **Not reviewed externally again.** Only three things changed after the last review: the check now also finds a name that follows the arrow after a full-width or non-breaking space; it also finds one in angle brackets or Chinese title marks (《》); the assertion of the file-name case is stricter. The cases for the first two failed before the change and pass now.
+- **Known limit.** Only the first word after an arrow is checked. In "→ A, B", B is not, as before.
+- **Verified.** The old and new parsers agree on all 26 redirects in the real descriptions. `test_eval_routing_prose_target.sh` lists 28 forms that must be refused and 5 that must pass, and all behave as expected. It also fails for each of 10 ways of breaking the check, including turning the refusal back into a warning.
