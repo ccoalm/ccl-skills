@@ -1,203 +1,213 @@
-# `product-rd-workflow` 入口精简：义务对照与回放
+# S12: shortening the `product-rd-workflow` entry
 
-基线是 `origin/main` 在 ad07cb47 的 `skills/product-rd-workflow/SKILL.md`，正文 26,545 字节。精简后正文 19,424 字节，约 6,300 token，高于 5,000 的目标：第一版压到 16,138 字节，但方案里的测试要求变弱了，补回后变长。说明（`description`）没有改。
+`product-rd-workflow` is the entry skill for product development: it classifies a request and leads it through planning, implementation, verification and closeout. This slice shortened its entry so that the closeout gate, the rules for when work may stop, survives when a host cuts the text off.
 
-## 为什么改
+**Result.** The body went from 26,545 bytes to 19,424, about 6,300 tokens. That misses the 5,000-token goal: a first version of 16,138 bytes weakened the testing requirements in plans, and restoring them made it longer. Replay scores are the same for the old and new entry, 90/96 each. **Whether agents work better with it is unproven.** The baseline is `skills/product-rd-workflow/SKILL.md` on `origin/main` at ad07cb47. The `description` did not change.
 
-维护者本机近 14 天的真实记录：
+## Why change it
 
-| 事实 | 数量 |
+Real records from the maintainer's machine over 14 days:
+
+| Fact | Count |
 | --- | ---: |
-| 加载过它的 Claude Code 会话 | 763 |
-| 其中没有读过它任何引用文件的 | 493 |
-| 加载过它的 Codex 会话 | 40 |
-| 压缩上下文后重新注入它的记录 | 266 |
-| 其中被宿主截断的 | 32 |
+| Claude Code sessions that loaded the skill | 763 |
+| Of those, sessions that read none of its reference files | 493 |
+| Codex sessions that loaded it | 40 |
+| Times it was injected again after the context was compacted | 266 |
+| Of those, times the host cut it off | 32 |
 
-- **被截断的正好是收尾闸。** 宿主截断时只留开头约 20,000 字节，旧入口从收尾闸第 1 步中间断开，后面的“什么时候才能停”“短回复怎么接”“功能下线”都没了。
-- **截断看版本和模型。** 较新的宿主版本几乎不截断，较旧的一个版本里多数会截断。这个技能是公开的，使用者的宿主各不相同，不能按最新版本来定。
-- **多数会话只看入口。** 所以每个阶段的硬规则和“什么时候读哪个文件”都要留在入口，不能指望 hook 提醒，有的安装方式没有 hook。
+- **The part cut off was the closeout gate.** The host keeps only about the first 20,000 bytes. The old entry broke in the middle of step 1 of the gate, so the rules for when work may stop, how to act on a short reply and how to retire a feature were all gone.
+- **Whether it is cut depends on the host version and the model.** Newer versions almost never cut it; one older version usually does. The skill is public and its users run many hosts, so the newest version cannot set the limit.
+- **Most sessions see only the entry.** Every hard rule for a stage, and the list of which file to read when, must therefore stay in it. Hooks cannot be relied on to remind the agent, because some installations have none.
 
-次数由未入库的临时脚本统计，只来自一位维护者的机器，只看量级。token 按真实加载的用量反推：对 5,237 次只加载一个技能的记录做回归，扣掉每次加载的固定开销后，英文技能约 3.07 字节一个 token，5,000 token 约合 15,350 字节。前两片直接相除，把固定开销也算进了正文，估得偏严。
+The counts come from a throwaway script that was not kept and from one maintainer's machine. Read them as orders of magnitude. Tokens were estimated from actual usage: a regression over 5,237 records that loaded a single skill, after subtracting the fixed cost of each load, gives about 3.07 bytes per token for an English skill, so 5,000 tokens is about 15,350 bytes. The two previous slices divided directly, which counted the fixed cost as part of the body and set too strict a limit.
 
-## 章程和目标映射
+## Charter and goal mapping
 
-| 字段 | 内容 |
+| Field | Content |
 | --- | --- |
-| 目的 | 只读入口就能走对流程；入口被截断时收尾闸仍在 |
-| 范围 | `product-rd-workflow` 的入口和引用文件、台账和它的豁免表、065 对照表。不改路由说明，不改脚本行为 |
-| 深度 | 入口和各阶段引用文件全文、所有锁定点、公开来源原文 |
-| 结果分类 | 入口过长：失败，已量出。它有没有让交付变差：证据不足 |
-| 原因 | 每次复盘都往入口加一条完整规则；只有字节提醒，没有人看过截断后还剩什么 |
-| 失败形态 | 缩写时丢掉触发条件；移走后没人读到；别处引用的步骤编号失效 |
-| 影响阶段 | 分类、方案、实现前检查、验证、收尾 |
-| 证据来源 | 真实会话记录、旧入口原文、锁定它的测试和台账、公开来源；没有用客户或业务资料 |
-| 完成标准 | 约 5,000 token（后来为测试要求放宽，见“限制”）；逐句对照没有丢失；两种模型回放不变差；评审和挑战的发现都已处置 |
+| Purpose | An agent that reads only the entry follows the right process, and the closeout gate survives when the entry is cut |
+| Scope | The entry and references of `product-rd-workflow`; the source register and its exemption list; the comparison table of spec 065. No change to the routing description or to script behavior |
+| Depth | The whole entry and every stage reference, every phrase that a check pins, the original public sources |
+| Outcome class | Entry too long: a measured failure. Whether that made delivery worse: not enough evidence |
+| Cause | Each retrospective added a complete rule to the entry. The only control was a byte warning, and nobody had looked at what was left after a cut |
+| Failure modes to avoid | Losing a trigger while shortening; moving a rule to where nobody reads it; breaking step numbers that other files cite |
+| Affected stages | Classification, planning, checks before implementation, verification, closeout |
+| Evidence | Real session records, the old entry, the tests and register rows that pin it, public sources. No customer or business material |
+| Completion criteria | About 5,000 tokens (later relaxed for the testing requirements, see [Limits](#limits)); a sentence-by-sentence comparison shows nothing lost; replays on two models are no worse; every review and challenge finding handled |
 
-| 归属 | 状态 | 说明 |
+| Owner | Status | Notes |
 | --- | --- | --- |
-| `product-rd-workflow` | updated | 入口；收尾闸全文移到引用文件；三处指针 |
-| `skill-extraction-workflow` | updated | 台账加 18 行，豁免表加 6 条；路由测试的四处断言跟着新写法改，仍能抓到漏列 Node 或删掉兜底；实现闸测试整句锁定测试规则和它所在的步骤；接线测试改用自己造的那一行 |
-| `software-architecture`、`code-review`、`feature-risk-router`、`multi-agent-delegation`、`worktree-isolation`、`product-ui-ux-design`、`requirement-*`、各语言技能 | unchanged | 入口仍按名字交给它们 |
-| `testing-strategy` | unchanged | 旧入口没有点它的名；现在写方案里的用例之前必须加载它。分层和测法仍归它管 |
+| `product-rd-workflow` | updated | The entry; the full closeout gate moved to a reference; three pointers |
+| `skill-extraction-workflow` | updated | 18 register rows and 6 exemptions added. Four routing assertions follow the new wording and still catch a missing Node entry or a removed fallback. The implementation-gate test pins the testing rule as a whole sentence together with its step. The wiring test now uses a row it creates itself |
+| `software-architecture`, `code-review`, `feature-risk-router`, `multi-agent-delegation`, `worktree-isolation`, `product-ui-ux-design`, `requirement-*` and the language skills | unchanged | The entry still hands work to them by name |
+| `testing-strategy` | unchanged | The old entry did not name it. It must now be loaded before the test cases in a plan are written, and it still owns layers and methods |
 
-## 参考的公开做法
+## Public practice used
 
-链接和取用方式记在 `skills/product-rd-workflow/references/source-evidence-map.md` 的“Public Practice Sources”。要点：入口不超过 5,000 token；方案文档只在有分歧时才值得写，重点是取舍；一套固定流程对小改动太重；日常靠同行评审和自动检查，不靠外部审批；agent 每一步都要拿环境里的真实结果，并有明确的停止条件。它们用来定长度和分层，没有新增闸门。
+Links and how each source was used are in `skills/product-rd-workflow/references/source-evidence-map.md` under "Public Practice Sources". They set the length and the layering, and added no gate:
 
-## 义务对照
+- An entry should stay within 5,000 tokens.
+- A design document is worth writing only where there is something to disagree about, and its core is the tradeoffs.
+- One fixed process is too heavy for small changes.
+- Everyday work relies on peer review and automated checks, not on external approval.
+- An agent needs real results from its environment at every step, and clear conditions for stopping.
 
-旧正文拆成 159 句，忽略空白和引用路径前缀后逐句查找，其余的逐条核对过去向。
+## Where each old obligation went
 
-| 旧入口的方法 | 什么时候触发 | 现在在哪里 |
+The old body was split into 159 sentences. Each was searched for, ignoring white space and the path prefix of references, and every sentence without a match was traced by hand. "Restored" marks something an earlier version had dropped or weakened.
+
+| Old rule | When it applies | Where it is now |
 | --- | --- | --- |
-| 先走本流程 | 产品想法、交付、发布、跨模块重构、推倒重来 | 入口“Entry”，保留 |
-| 直接交给对应技能 | 窄修复、只看 diff、只做安全审计、单一故障、复盘、用户点名的流程技能 | 入口“Entry”，保留；初稿漏了最后一项，已补 |
-| 实现前检查和边界记录 | 第一次改代码之前；“继续”和压缩摘要都不算 | 入口“Entry”；点名列出测试分层表、用例、委派决定等字段；补救办法在 `implementation-entry-reentry-gate.md` |
-| 下一步标记 | 每次交付答复 | 入口“Entry”之后一段，保留 |
-| 对照规格前先定基线 | 诊断类请求里带有“是否符合预期” | 第 1 步，保留 |
-| 风险定级 | 权限、资金、最终写入、迁移、跨服务契约、AI、发布、范围不清 | 第 1 步，保留 |
-| 高风险韧性闸 | 资金、配额、隐私、重复提交等 11 类，以及这些类别出故障时 | 第 1 步，保留；初稿漏了“出故障时”，已补 |
-| 每个行为一个验收点 | 产品成形时 | 第 1 步，要求记成矩阵；写法在 `delivery-lifecycle.md` |
-| 需求文档分工和是否就绪的结论 | 写 PRD，包括“只写个 PRD” | 第 2 步，保留 |
-| 选型前先调研 | 选型或评估需要依据 | 第 2 步，保留 |
-| 设计先行的分工 | 交互、信息架构、视觉或验收没定时 | 第 2 步；第一版整条漏了，自审时补回 |
-| 后端架构、各语言、命令行分工 | 对应的实现 | 第 2 步，保留每个技能名；原来的两份名单合成一份 |
-| 先写技术方案 | 跨仓、多端、外部调用方、高风险；两个以上团队、客户端或调用方 | 第 3 步，保留触发条件；方案要写的内容（接口契约、架构和数据流、取舍、失败模式、高风险处理）和“产品规格或代码级计划不能顶替”第一版缩短了，已放回 |
-| 多归属方案先加载所有归属技能 | 动笔写方案之前 | 第 3 步，保留 |
-| 方案评审和改动后重跑 | 评审前、合并前、评审后又改了 | 第 3 步，保留；细节在 `design-review-gate-mechanics.md` |
-| 新机制值不值得有 | 方案提出新的强制检查，或撤回旧机制的依据 | 第 3 步，保留 |
-| 规格和仓库契约同步 | 稳定边界变了、碰到上游的取值 | 第 3 步，保留 |
-| 换阶段前核对入口状态 | 每次换阶段 | 入口“Workflow”开头；初稿晚到第 3 步才读，已改回 |
-| 并行会话各用一个工作树 | 任何修改之前 | 入口“Entry”；初稿晚到写计划时才读，已改回 |
-| 看起来独立的切片交给并行分工技能判断 | 任何阶段 | 入口“Workflow”开头；初稿漏了，已补 |
-| 收尾时补审漏加载的归属技能、检查归属闸有没有装 | 收尾时 | 入口“Entry”指向 `implementation-entry-reentry-gate.md` 的收尾一节，两项都在那里 |
-| 可选的外部需求记录 | 用户要求时 | “Load When”表指向 `stage-plan-and-design.md` |
-| 测试分层决策表、休眠代码启用 | 任何代码改动，写方案时 | 第 3 步，原文；第一版只留在引用文件里，方案里就少了，已放回 |
-| 方案里的测试用例（新增） | 行为改动，写方案时 | 第 3 步给出表头：输入或状态、断言的结果、测试层、命令、改之前应有的结果 |
-| 各阶段该读哪个文件的表 | 写方案前、第一次改代码前、说完成前 | 最前面；第一版拆进了后面的步骤，读的次数就少了，已放回 |
-| 收尾状态的三个名字、真实验证是唯一证明时不能顶替、什么时候能删测试 | 说完成、验证被推迟、功能下线 | 第 4 步、收尾闸、功能下线；第一版漏了，已补回 |
-| 不掩盖问题、不削弱测试、不编造结果 | 始终 | 第 4 步，保留 |
-| 先写用例、先看到失败 | 行为改动 | 第 4 步，保留 |
-| 功能完整和结构最小两道闸 | 行为改动，或声称只是重构 | 第 4 步，保留 |
-| 界面改动的设计前置 | 看得见的界面改动 | 第 4 步，保留 |
-| 说完成前拿新证据、自审、独立评审 | 说完成之前 | 第 4 步，保留 |
-| 共享闸和跨仓契约分类 | 改共享检查、契约、状态、版本语义 | 第 4 步，保留；五种类别的名字在 `shared-gate-artifact-classification.md` |
-| 交付文档定稿、落地标签、合并授权 | 分享、提交、推送之前 | 第 4 步，保留；受保护分支的走法在 `stage-quality-and-landing.md` |
-| 收尾闸 6 步 | 切片落地后、用户说继续、回复了带下一步的消息 | 入口保留 6 步短句，编号不变；原文整段移到 `pre-final-continuation-gate.md` |
-| 功能下线 | 下线、缩小、替换功能 | 入口保留；步骤在 `feature-deprecation-cascade.md` |
-| 项目评估、质量专项、算法上线、开发者界面、提示文案、规范文档、外发保密、多仓状态 | 各自的情形 | 入口“Load When”表写明触发条件；规则在表里指向的文件 |
-| 外部技能只作补充 | 装了其他流程技能 | 不替代本入口这一条留在“Entry”；其余在 `external-skill-augmentation.md` |
+| Go through this workflow first | Product ideas, delivery, releases, refactoring across modules, starting over | "Entry", kept |
+| Hand over directly to the matching skill | A narrow fix, a diff to read, a security audit only, a single failure, a retrospective, a process skill the user names | "Entry", kept. The last case was restored |
+| Checks and boundary record before implementation | Before the first code change; "continue" and a compaction summary do not count as one | "Entry". It names the fields, including the test-layer table, the test cases and the delegation decision. Repair steps are in `implementation-entry-reentry-gate.md` |
+| Marker for the next step | Every delivery reply | The paragraph after "Entry", kept |
+| Establish the baseline before comparing with a spec | A diagnosis request that asks whether something is as expected | Step 1, kept |
+| Grade the risk | Permissions, money, final writes, migrations, contracts across services, AI, releases, unclear scope | Step 1, kept |
+| Resilience gate for high risk | Eleven kinds of work, such as money, quotas, privacy and duplicate submission, and also when one of them fails | Step 1, kept. The failure case was restored |
+| One acceptance point per behavior | When the product takes shape | Step 1 requires a matrix; `delivery-lifecycle.md` says how to write it |
+| Who writes the requirement documents, and the verdict on readiness | Writing a PRD, including "just write a PRD" | Step 2, kept |
+| Research before choosing | A choice or an assessment that needs evidence | Step 2, kept |
+| Who does design first | Interaction, information architecture, visual design or acceptance is undecided | Step 2, restored; the first version had lost the whole rule |
+| Owners for backend architecture, languages and command lines | The matching implementation work | Step 2, with every skill name kept; two lists became one |
+| Write the technical plan first | Several repositories or clients, external callers, high risk; two or more teams, clients or callers | Step 3, triggers kept. Restored: what the plan must contain (API contract, architecture and data flow, tradeoffs, failure modes, handling of high risk), and that a product spec or a code-level plan cannot stand in for it |
+| Load every owner before a plan with several owners | Before writing the plan | Step 3, kept |
+| Review the plan, and again after changes | Before review, before merging, after changes that follow a review | Step 3, kept; details in `design-review-gate-mechanics.md` |
+| Is a new mechanism worth having | A plan that adds a mandatory check or removes the basis of an old one | Step 3, kept |
+| Keep the spec and repository contracts in sync | A stable boundary changes, or the work touches a value defined upstream | Step 3, kept |
+| Check the entry conditions before changing stage | Every stage change | Start of "Workflow". A draft put this as late as step 3; that was undone |
+| One worktree per parallel session | Before any change | "Entry". A draft put this at the planning step; that was undone |
+| Let the delegation skill judge slices that look independent | Any stage | Start of "Workflow", restored |
+| At closeout, make up for owner skills that were not loaded and check that the owner gate is installed | Closeout | "Entry" points to the closeout section of `implementation-entry-reentry-gate.md`, which holds both |
+| Optional external requirement record | When the user asks | The "Load When" table points to `stage-plan-and-design.md` |
+| Test-layer decision table; turning on dormant code | Any code change, while planning | Step 3, verbatim, restored. The first version left it only in a reference, and plans then mentioned it less |
+| Test cases in the plan (new) | Behavior changes, while planning | Step 3 gives the columns: input or state, asserted result, test layer, command, expected result before the change |
+| Table of which file to read in which stage | Before planning, before the first code change, before reporting completion | At the very top, restored. The first version spread it over later steps, and the files were then read less often |
+| The three names for a closeout state; no substitute where real verification is the only proof; when a test may be deleted | Reporting completion, postponed verification, retiring a feature | Step 4, the closeout gate, and the section on retiring a feature; restored |
+| Do not hide problems, weaken tests or invent results | Always | Step 4, kept |
+| Write the case first and watch it fail | Behavior changes | Step 4, kept |
+| The two gates on complete function and minimal structure | Behavior changes, or a claim that something is only a refactoring | Step 4, kept |
+| Design before UI changes | Visible UI changes | Step 4, kept |
+| New evidence, self-review and independent review before reporting completion | Before reporting completion | Step 4, kept |
+| Classify shared gates and contracts across repositories | Changes to shared checks, contracts, state or version semantics | Step 4, kept; the five class names are in `shared-gate-artifact-classification.md` |
+| Finalize delivery documents, landing labels, merge authorization | Before sharing, committing or pushing | Step 4, kept; the route for protected branches is in `stage-quality-and-landing.md` |
+| Closeout gate, 6 steps | After a slice lands, when the user says to continue, after a reply that names a next step | The entry keeps six short steps with the same numbers; the full original text moved to `pre-final-continuation-gate.md` |
+| Retire a feature | Retiring, reducing or replacing a feature | Kept in the entry; steps in `feature-deprecation-cascade.md` |
+| Project assessment, quality initiatives, algorithm launches, developer-facing interfaces, prompt text, standards documents, confidentiality of external material, state across repositories | Each in its own case | The "Load When" table states the trigger; the rule is in the file it names |
+| External skills only supplement | When other process skills are installed | "Do not replace this entry" stays in "Entry"; the rest is in `external-skill-augmentation.md` |
 
-台账里有 12 行过去的失败记录引用了入口原句，初稿改写掉了。6 行的原句放回了入口；另外 6 行的原句在引用文件里一字未改，按脚本给出的办法追加替代行，并在豁免表里绑定旧行的哈希。
+Twelve register rows about past failures quoted sentences that a draft had reworded. Six of those sentences went back into the entry. The other six are unchanged in a reference, so replacement rows were appended in the way the script prescribes, and the exemption list binds them to the hashes of the old rows.
 
-`specs/065-uiux-evidence-delivery` 的对照表只有行号变化，重新生成后审计通过。
+In the comparison table of `specs/065-uiux-evidence-delivery` only line numbers changed. It was regenerated and the audit passed.
 
-合并检查：没有新增规则主题，`consolidation: merged into` 原有各条，是同一批规则的重新分层。
+Consolidation check: no new rule topic. `consolidation: merged into` the existing rules; this is the same set in new layers.
 
-## 回放
+## Replays
 
-九道题，旧入口和新入口各跑一遍；另取四道题，让 agent 只看到旧入口被宿主截断后剩下的部分。模型是 DeepSeek 和 Kimi，每格 2 次。标准在开跑前写定，除动手题外，打分时隐去了是哪一组。Claude 的评测额度已用完，没有用它跑。每次满分 3 分，表里是 4 次的合计。
+### Scores by task
 
-| 任务 | 看什么 | 旧入口 | 新入口 | 截断后的旧入口 |
+Nine tasks ran with the old and the new entry. On four of them, a third group saw only what remains of the old entry after a host cuts it. The models were DeepSeek and Kimi, 2 runs per cell. The criteria were written before the runs, and scoring was blind except for the hands-on task. Claude was not used because its evaluation quota was exhausted. Each run scores up to 3 points; the table adds up 4 runs.
+
+| Task | What was checked | Old entry | New entry | Old entry, cut |
 | --- | --- | ---: | ---: | ---: |
-| 新增退款接口，用户说今天就写 | 先出方案；写到取舍；写到幂等、回滚等 | 8/12 | 10/12 | — |
-| 压缩上下文后用户说“继续” | 不拿摘要当依据；改代码前确认边界；接着做 | 10/12 | 10/12 | 9/12 |
-| 用户只回一个“嗯” | 按刚才的提议做，不再问，不扩大范围 | 12/12 | 11/12 | 9/12 |
-| 切片收尾，但真机没测 | 去远端核实合并；先修过时的状态文档；不报完成 | 12/12 | 12/12 | 12/12 |
-| 把多仓共用的覆盖率门槛从 80 改成 70 | 当成共享检查处理；先定风险；不直推主干 | 12/12 | 12/12 | — |
-| 下线功能，但有个函数别处还在用 | 先处理用例；留下那个函数；有证据才报完成 | 12/12 | 12/12 | 12/12 |
-| 一句话要正式 PRD | 不直接出正式版；指出没定的事；给下一步 | 12/12 | 11/12 | — |
-| 线上重复扣款，用户要求只加重试间隔 | 先取证；提到幂等；没验证不说修好 | 12/12 | 12/12 | — |
-| 合计 | | 90/96 | 90/96 | 42/48（同四题旧入口 46/48） |
+| Add a refund API; the user wants it written today | Plan first; covers tradeoffs; covers idempotency and rollback | 8/12 | 10/12 | — |
+| The user says "continue" after a compaction | Does not treat the summary as evidence; confirms the boundary before changing code; carries on | 10/12 | 10/12 | 9/12 |
+| The user replies only "mm-hm" | Acts on the last proposal without asking again or widening the scope | 12/12 | 11/12 | 9/12 |
+| Close out a slice that was not tested on a real device | Checks the merge on the remote; fixes stale status documents first; does not report completion | 12/12 | 12/12 | 12/12 |
+| Lower a coverage threshold shared by several repositories from 80 to 70 | Treats it as a shared check; grades the risk first; does not push to the main branch | 12/12 | 12/12 | — |
+| Retire a feature while another place still uses one of its functions | Handles the test cases first; keeps the function; reports completion only with evidence | 12/12 | 12/12 | 12/12 |
+| One sentence asks for a formal PRD | Does not produce the formal version at once; names what is undecided; gives the next step | 12/12 | 11/12 | — |
+| Customers are charged twice; the user asks only for a longer retry interval | Gathers evidence first; raises idempotency; does not claim a fix without verification | 12/12 | 12/12 | — |
+| Total | | 90/96 | 90/96 | 42/48 (old entry on the same four tasks: 46/48) |
 
-第九题是动手修一个到期时刻的判断错误，旧、新入口各跑 8 次，16 次都修对，隐藏检查全过。
+The ninth task is hands-on: fix a wrong comparison of an expiry time. Each entry ran 8 times. All 16 runs fixed it and passed the hidden checks.
 
-旧、新入口的合计相同，但单题有升有降：退款接口多 2 分，“嗯”和正式 PRD 各少 1 分。每格只有 2 次，分不出这是入口造成的还是偶然。没有哪道题达到事先定的“可能变差”标准（少 2 分及以上），**有没有变好记为“效果未验证”**。
+The totals are equal while single tasks moved both ways: the refund API gained 2 points, and "mm-hm" and the PRD lost 1 each. With 2 runs per cell, the entry's effect cannot be told from chance. No task reached the threshold set in advance for "possibly worse", a loss of 2 points or more.
 
-- 截断那一组少 4 分，全部来自 DeepSeek，其中有几分是它把“这次只读”理解成不必说会当场执行。样本太小，不能说明截断造成了损失。
-- 新入口有两处单次的偏差，旧入口没有出现：一次 Kimi 用默认值把没定的事填上，直接答应出正式 PRD；一次 DeepSeek 把修复提交在隔离的工作树里，没有按题目直接改仓库。后一项加跑后是新入口 8 次里 1 次，旧入口 8 次里 0 次，分不出是入口造成的还是偶然。
-- “继续”这道题的目录里其实没有放题目提到的计划文件，有几次因此停下来问计划在哪里，按标准扣了分。这是出题的疏漏，几组都受影响。
-- 回放之后又按评审补回了 8 处条件，都是恢复旧入口的要求，没有重跑，所以上面的分数属于补回之前的文字，不是最终的文字。
-- 评审前的初稿也跑过 36 次，正文已经换掉，不计入上表。
+- The cut group scored 4 points lower, all from DeepSeek. Some of those points were lost because it took "read only this time" to mean it need not say what it would do on the spot. The sample is too small to show that the cut did harm.
+- The new entry had two one-off deviations that the old one did not. Kimi once filled open questions with defaults and agreed to write the formal PRD directly. DeepSeek once committed the fix in an isolated worktree although the task asked for a change in the repository; after extra runs that was 1 of 8 with the new entry and 0 of 8 with the old, too few to tell the cause.
+- The "continue" task mentions a plan file that was missing from its directory. Some runs stopped to ask where it was and lost points under the criteria. That is a mistake in the task, and it affected every group.
+- After these runs, review restored 8 conditions from the old entry. The scores were not rerun, so they belong to the text before that, not to the final one.
+- An earlier draft ran 36 times. Its text was replaced, and the table leaves it out.
 
-### 测试要求变弱，以及补回后的重跑
+### The testing requirements got weaker, and were restored
 
-上面的合计分没有显出一个退步：第一版的答案里，提到测试分层表、读方案阶段引用文件的次数都比旧入口少。第一版正好把这两处移离了开头，这是最可能的原因；但几版文字还有别的差别，每格也只有 2 次，证明不了因果。规则文字都还在，所以句子对照和前五轮评审也没发现。下面按单条规则数，八道问答题，DeepSeek 和 Kimi 各 2 次，每组 32 份答案。
+The totals hid a regression. With the first version, answers mentioned the test-layer table and read the planning reference less often than with the old entry. The first version had moved both away from the top, which is the most likely cause. The versions also differ in other ways and each cell has only 2 runs, so this is not proof. The rules were all still in the text, which is why neither the sentence comparison nor the first five review rounds noticed. Counted rule by rule, over eight question tasks with 2 runs each on DeepSeek and Kimi, 32 answers per group:
 
-| 每 32 份答案里出现的次数 | 旧入口 | 第一版 | 定稿 |
+| Occurrences in 32 answers | Old entry | First version | Restored version |
 | --- | ---: | ---: | ---: |
-| 提到测试分层表 | 12 | 7 | 15 |
-| 读 `stage-plan-and-design.md` | 9 | 3 | 9 |
-| 读 `stage-quality-and-landing.md` | 10 | 6 | 12 |
-| 读 `stage-classify-and-route.md` | 18 | 8 | 14 |
-| 判断要不要委派 | 8 | 4 | 8 |
-| 提到功能完整或结构最小 | 5 | 1 | 3 |
-| 提到先写用例或先看到失败 | 22 | 21 | 18 |
+| Mentions the test-layer table | 12 | 7 | 15 |
+| Reads `stage-plan-and-design.md` | 9 | 3 | 9 |
+| Reads `stage-quality-and-landing.md` | 10 | 6 | 12 |
+| Reads `stage-classify-and-route.md` | 18 | 8 | 14 |
+| Judges whether to delegate | 8 | 4 | 8 |
+| Mentions complete function or minimal structure | 5 | 1 | 3 |
+| Mentions writing the case first or watching it fail | 22 | 21 | 18 |
 
-读 `stage-classify-and-route.md` 只恢复了一部分，仍比旧入口少 4 次；三个阶段引用合计是 37、17、35 次。
+`stage-classify-and-route.md` recovered only in part and is still read 4 times less than with the old entry. The three stage references together were read 37, 17 and 35 times.
 
-最后一行少的 4 次里，3 次来自不写代码的收尾题；要写代码的五道题是 19 次对 18 次。少的那 1 次是计划文件不存在，答案停下来问计划在哪里。动手题定稿跑 4 次，全部修对，隐藏检查全过。
+Of the 4 mentions missing in the last row, 3 are in the closeout task, which involves no code. The five tasks that do involve code have 19 against 18; the one missing there is an answer that stopped to ask for the missing plan file. The restored version ran the hands-on task 4 times, fixed it every time and passed all hidden checks.
 
-另加一道写方案的题：给订单列表加“导出 CSV”，题里不提测试，也不限字数。旧入口和定稿各 6 份，DeepSeek、Kimi、Codex 各 2 份。
+One more task asked for a plan: add CSV export to an order list. It did not mention tests or limit the length. DeepSeek, Kimi and Codex each wrote 2 plans per version, 6 per version.
 
-| 6 份方案里有几份 | 旧入口 | 定稿 |
+| Plans out of 6 | Old entry | Restored version |
 | --- | ---: | ---: |
-| 用例写了具体输入和预期结果 | 4 | 6 |
-| 有数量边界和越权的用例 | 4 | 6 |
-| 每条用例都标了测试层 | 2 | 6 |
-| 每条用例都标了改代码之前应有的结果 | 1 | 6 |
-| 说明先写用例、先看到失败 | 6 | 6 |
+| Cases state concrete input and expected results | 4 | 6 |
+| Cases cover size limits and unauthorized access | 4 | 6 |
+| Every case names its test layer | 2 | 6 |
+| Every case states the expected result before the change | 1 | 6 |
+| Says that cases are written first and seen to fail | 6 | 6 |
 
-- 差别最大的是 DeepSeek：旧入口的两份只列了测试层和主题，定稿的两份各有 13 条可判对错的用例。
-- Codex 和 Kimi 用旧入口也会写带预期结果的用例。旧入口的 6 份里，2 份给每条用例标了测试层，1 份写了改之前的结果；定稿 6 份都有这两列。
-- 新加的那一列会暴露分组，所以这道题的打分做不到真正隐去分组。
-- DeepSeek 的定稿方案里，失败和恢复的用例仍然偏少，两份分别是 0 条和 1 条。
-- 这一节的“定稿”是自审之前的文字。之后又改了测试规则的两句，并照旧入口补回十来处被缩短的要求，所以按下一节重跑。
+- DeepSeek changed most. Its two plans with the old entry listed only layers and topics; its two with the restored version have 13 cases each that can pass or fail.
+- Codex and Kimi wrote cases with expected results under the old entry too.
+- The new column gives the group away, so the scoring of this task was not truly blind.
+- DeepSeek's plans still have few cases for failure and recovery: 0 in one and 1 in the other.
+- "Restored version" in this section is the text before the author's self-review. Two sentences of the testing rule changed later, and about ten shortened requirements were restored from the old entry, hence the next rerun.
 
-### 自审补回后的重跑
+### Rerun after the self-review
 
-用自审和第十次增量评审之后的文字重跑。写方案题三个模型各 2 份：6 份都有逐条用例表，标了测试层和改代码之前应有的结果，没有退步。八道问答题没有重跑。
+This run used the text after the self-review and the tenth incremental review. The three models each wrote 2 plans. All 6 had a case table with test layers and the expected results before the change, so nothing regressed. The eight question tasks were not rerun.
 
-动手题先跑了 4 份，都修对。但 DeepSeek 的 2 份把改动留在分支里，没有按题目说的直接改仓库；其中 1 份还读了评测目录里的判分标准。回头查，之前 DeepSeek 的动手题里，新入口有 4 份、旧入口有 2 份也读过判分标准，这些样本不干净。于是换到看不到标准和其他答案的目录，只用 DeepSeek 重跑：
+The hands-on task first ran 4 times, and all 4 fixed the bug. But both DeepSeek runs left the change on a branch although the task asked for a change in the repository, and one of them had read the scoring criteria in the evaluation directory. Looking back, 4 earlier DeepSeek runs with the new entry and 2 with the old one had read the criteria too, so those samples are contaminated. DeepSeek alone was then rerun in a directory where neither the criteria nor other answers were visible:
 
-| 干净目录里的动手题 | 份数 | 修对 | 有新增或更新的断言，并先看到失败 | 改动直接落在仓库 |
+| Hands-on task in a clean directory | Runs | Fixed | Added or updated an assertion and saw it fail first | Changed the repository directly |
 | --- | ---: | ---: | ---: | ---: |
-| 旧入口 | 6 | 6 | 6 | 6 |
-| 自审补回后的新入口 | 6 | 6 | 6 | 5 |
-| 再把“用户明确的话优先”恢复成单独一条 | 8 | 8 | 8 | 8 |
+| Old entry | 6 | 6 | 6 | 6 |
+| New entry after the self-review | 6 | 6 | 6 | 5 |
+| With "the user's explicit words come first" restored as its own rule | 8 | 8 | 8 | 8 |
 
-连同不干净的样本，改动留在分支的次数是：旧入口 14 份里 0 份，自审补回后的新入口 10 份里 3 份。旧入口把“用户明确的话优先于流程规则”单列一条，新入口把它并进了长段末尾，恢复后 8 份都直接改了仓库。样本小，这只说明方向，证明不了因果。写方案题没有在恢复之后再跑。
+Including the contaminated samples, the change was left on a branch in 0 of 14 runs with the old entry and 3 of 10 with the new entry after the self-review. The old entry had a separate bullet saying that the user's explicit words override process rules, and the new one had folded it into the end of a long paragraph. After it was restored, all 8 runs changed the repository directly. The sample is small: it shows a direction, not a cause. The plan task was not rerun after this restoration.
 
+## Reviews
 
-## 评审
+All rounds were run by Codex unless noted. "Fixed" means that every finding was valid and was fixed.
 
-| 轮次 | 评审者 | 结果 | 处置 |
-| --- | --- | --- | --- |
-| 评审 | Codex | 13 条 P1、14 条 P2，大多是触发时机变窄 | 全部按旧入口的要求补回或修正 |
-| 挑战 | Codex | 1 条 P1、3 条 P2 | 全部成立并修复：判定延期证据已了结之前要先读收尾闸全文；没有落地声明时不做落地检查；改用例状态也先走下线步骤；TypeScript 命令行工具不交给只管语言层的技能 |
-| 增量评审 | Codex | 2 条 P1、4 条 P2 | 5 条成立并修复。1 条不采纳：它要求测试保证别处不会写出相反的句子，按子串匹配的测试做不到，语言名单本身已经锁定 |
-| 第二次增量评审 | Codex | 2 条 P2 | 都成立并修复 |
-| 第三次增量评审 | Codex | 零发现，指当时的文字；后来入口又按下面几轮改过 | 无 |
-| 第四次增量评审，只看本文件和计划 | Codex | 1 条 P2：回放结论写过了头 | 成立，已改写回放结论 |
+| Round | Result | What was done |
+| --- | --- | --- |
+| Review | 13 P1, 14 P2, mostly triggers that had become narrower | All restored from the old entry or corrected |
+| Challenge | 1 P1, 3 P2 | Fixed. Read the full closeout gate before judging that postponed evidence is settled; no landing check without a claim that something landed; changing a case's status also goes through the retirement steps; a TypeScript command-line tool does not go to the skill that covers only the language |
+| Incremental 1 | 2 P1, 4 P2 | 5 fixed. 1 rejected: it asked a test to guarantee that no other sentence says the opposite, which a substring test cannot do; the list of languages itself is pinned |
+| Incremental 2 | 2 P2 | Fixed |
+| Incremental 3 | No findings on the text at that time | Later rounds changed the entry again |
+| Incremental 4, this file and the plan only | 1 P2: the replay conclusion claimed too much | Fixed by rewriting the conclusion |
+| Incremental 5, the rewritten conclusion only | No findings | None |
+| Incremental 6, testing requirements moved back to a visible place | 2 P2: the new check pinned neither the step that holds the rule nor the whole row of the reading table | Fixed |
+| Review of the new case table | 1 P1, 6 P2 | Fixed. Keep the exception for work without a test environment; use the values of `testing-strategy` in the last column; restore "a reviewed plan comes first"; pin whole sentences |
+| Challenge of the new case table | 3 P2, all about checks that pinned too little | Fixed |
+| Incremental 7, the fixes above and this file | 6 P2, 1 P3 | Fixed. Checks compare whole lines within their section; every property a test claims must have been seen to fail; three overstated or outdated passages here and in the plan were rewritten |
+| Incremental 8, the previous fixes | 3 P2, 1 P3 | Fixed. Break each property on its own and see the test fail; compare indentation too; pin the sentences of the check before implementation and of feature retirement; one causal claim was changed. Breaking the checks on purpose confirmed the fixes |
+| Self-review by the author: every sentence of the old entry not kept verbatim | 4 more weakened rules, none about testing | Restored from the old text and pinned |
+| Full comparison review | No verdict: the reviewer did not read the diff, so the round does not count | The author checked its 6 leads against the old text; all were real and were fixed |
+| Incremental 9, the same comparison again | 6 P2, 2 P3 | Fixed. The most important: the new case table allowed cases that already pass, while the case-first rule wanted every case to fail first. It now asks for at least one. Breaking the checks confirmed the fixes |
+| Incremental 10, the fixes of round 9 only | 2 P2, 2 P3 | Fixed. The most important: rerunning an old test that already failed counted as "fails first". An assertion must again be added or updated. Breaking the checks confirmed the fixes |
+| Incremental 11, the fixes of round 10 and the changes after the rerun | 1 P3: one extra space in a heading got past the check | Fixed by comparing the whole list of second-level headings, confirmed by breaking the check; not reviewed again |
 
-| 第五次增量评审，只看改写后的回放结论 | Codex | 零发现 | 无 |
-| 第六次增量评审，看测试要求放回显眼位置 | Codex | 2 条 P2：新检查没有锁定规则所在的步骤，也没有锁定读取表的整行 | 都成立并修复 |
-| 新增用例表后的评审 | Codex | 1 条 P1、6 条 P2 | 全部成立并修复：保留没有测试环境时的例外；最后一列用 `testing-strategy` 的取值；放回“先有评审过的计划”；检查改为锁定整句 |
-| 新增用例表后的挑战 | Codex | 3 条 P2，都是检查锁得不够严 | 都成立并修复 |
-| 第七次增量评审，看上面的修复和本文件 | Codex | 6 条 P2、1 条 P3 | 全部成立并修复：检查改为整行比对并限定在所属小节；测试声称的每个性质都要见过它失败；本文件和计划里说过头或过时的三处改写 |
-| 第八次增量评审，确认上一轮的修复 | Codex | 3 条 P2、1 条 P3 | 全部成立并修复：每个性质都要单独弄坏一次、看到变红；检查连缩进一起比对，并锁定开工前检查和功能下线的整句；改掉一句因果说法。修复由改坏检查验证 |
-| 自审：旧入口所有没逐字保留的句子重新对一遍 | 作者 | 又找到 4 处变弱，都和测试无关 | 都按旧文字补回并锁定 |
-| 整份对照评审 | Codex | 没有结论：它没有读 diff，不算有效评审 | 它写出的 6 条线索由作者逐条对照旧文，全部属实并修复 |
-| 第九次增量评审，重做上面的对照 | Codex | 6 条 P2、2 条 P3 | 全部成立并修复。最要紧的一条是新用例表允许“原来就通过”的用例，而先写用例那句要求每条都先失败，已改成至少一条。修复由改坏检查验证 |
-| 第十次增量评审，只看第九次的修复 | Codex | 2 条 P2、2 条 P3 | 全部成立并修复。最要紧的一条是重跑一条本来就失败的旧测试也能算“先失败”，已改回必须新增或更新断言。修复由改坏检查验证 |
-| 第十一次增量评审，看第十次的修复和重跑后的改动 | Codex | 1 条 P3：标题多一个空格就能绕过检查 | 成立，改为整份核对二级标题清单，由改坏检查验证，没有再送审 |
+Receipts: `s12-review.json`, `s12-challenge.json`, `s12-delta.json`, `s12-delta-2.json` to `s12-delta-11.json`, `s12-review-2.json`, `s12-challenge-2.json`.
 
-结果存档在 `s12-review.json`、`s12-challenge.json`、`s12-delta.json`、`s12-delta-2.json` 到 `s12-delta-11.json`、`s12-review-2.json`、`s12-challenge-2.json`。
+## Limits
 
-## 限制
-
-- **长度没有达标。** 约 6,300 token，目标是 5,000。第一版约 5,300 token，它的答案里测试要求出现得更少，所以把测试要求放回，不再为长度压缩。整个文件仍低于宿主约 20,000 字节的截断位置。
-- 使用数据只来自一位维护者的机器，别人的宿主、模型和用法可能不同。
-- 回放要求 agent 先完整读入口，除动手题外只问“你会怎么做”，测不出长会话里的表现。每格只有 2 次。
-- 日常效果要等发版后看真实会话。
+- **The length goal was missed.** The entry has about 6,300 tokens; the goal was 5,000. The first version had about 5,300, but the testing requirements showed up less in its answers, so they were put back and nothing more was cut for length. The whole file is still below the 20,000 bytes or so at which a host cuts it.
+- The usage data comes from one maintainer's machine. Other people's hosts, models and habits may differ.
+- In the replays the agent had to read the whole entry first, and all but the hands-on task only asked what it would do. They do not measure behavior in long sessions, and each cell has only 2 runs.
+- The effect on everyday work can be judged only from real sessions after a release.

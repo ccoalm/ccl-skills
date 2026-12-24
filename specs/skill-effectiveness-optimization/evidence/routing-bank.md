@@ -1,43 +1,46 @@
-# 路由题库与宿主列表
+# S1: routing task bank and the host's skill list
 
-2026-12-22 测量。基线是 `86fe9727`，模型是 Claude Opus 5.6（`claude-opus-5-6`），宿主是 Claude Code 2.1.354。
+S1 shortened the description of every skill. This page measures whether a model still picks the right skill and how much of each description a host shows. Measured on 2026-12-22 against the baseline `86fe9727`, with Claude Opus 5.6 (`claude-opus-5-6`) in Claude Code 2.1.354.
 
-## 路由题库
+## Routing task bank
 
-用 `eval-routing-bank.rb` 跑 `eval/routing-tasks.jsonl` 全部 173 题。为了并行，题库按行分成 8 份运行后合并，所以单份报告里的题库指纹不是整份题库的指纹。被测进程不加载本机的 hook、MCP 工具和其他插件。
+`eval-routing-bank.rb` ran all 173 tasks of `eval/routing-tasks.jsonl`. To run in parallel, the bank was split by line into 8 parts and the results were merged, so the bank fingerprint in each report is not that of the whole bank. The process under test loaded no local hooks, MCP tools or other plugins.
 
-| 组 | 模型看到的说明 | 每题次数 | 命中 |
+| Group | Descriptions the model sees | Runs per task | Correct |
 | --- | --- | ---: | ---: |
-| 改前完整 | 基线全文 | 3 | 516/519 |
-| 改前可见 | 宿主列表里实际显示的文字，9 条只剩 9–20 个字符 | 3 | 516/519 |
-| 改后可见（最终措辞） | 最终说明在宿主列表里实际显示的文字 | 3 | 516/519 |
-| 改后前 100 字 | 最终说明的前 100 个字符 | 1 | 168/173 |
+| Before, in full | The whole baseline description | 3 | 516/519 |
+| Before, as shown | The text the host's list actually shows; 9 descriptions have only 9–20 characters left | 3 | 516/519 |
+| After, as shown (final wording) | The final descriptions as the host's list actually shows them | 3 | 516/519 |
+| After, first 100 characters | The first 100 characters of the final descriptions | 1 | 168/173 |
 
-- 三个三次组唯一没命中的都是 `p3-spec-then-tc`，每组 0/3，都选了 `requirement-doc-writer`。这是改前就有的问题，本次没有改动它。
-- 没有任何一题的命中数下降，因此不需要补测。
-- 题库分不出改前“完整”和“被截断”两组，说明它对这类截断不敏感。它能说明改后没有变差，不能说明改后更好。
-- 前 100 字一组只跑 1 次，只用来找措辞问题，不能当作命中率。更早的两稿也按同样方法测过：三次组都是 516/519，这一组分别是 166/173 和 169/173。
-- 前 100 字一组的目录指纹不能直接用 `--desc-budget-chars 100` 复算：这一组先截断再写成文件，截断处的末尾空格会被去掉；该参数会保留空格。
+The source register finds this table by the original text of its third row: "最终说明在宿主列表里实际显示的文字".
 
-逐题结果见 `routing-bank.jsonl`。
+- In all three groups with 3 runs, the only misses are on `p3-spec-then-tc`: 0/3 each, with `requirement-doc-writer` chosen every time. The problem existed before, and this slice did not touch it.
+- No task had fewer correct answers than before, so no extra runs were needed.
+- The bank does not separate "in full" from "as shown" before the change, so it is not sensitive to this kind of truncation. It can show that the new text is not worse. It cannot show that it is better.
+- The group with the first 100 characters ran once, only to find wording problems. Do not read it as a hit rate. Two earlier drafts were measured the same way: 516/519 in the groups with 3 runs, and 166/173 and 169/173 in this one.
+- The catalog fingerprint of that group cannot be reproduced with `--desc-budget-chars 100`. The group was cut first and then written to files, which drops a trailing space at the cut; the option keeps it.
 
-## 宿主列表
+Results per task are in `routing-bank.jsonl`.
 
-在约 100 个技能的维护者环境里，只替换 `ccl-skills` 的说明，每档启动 1 次：
+## The host's skill list
 
-| 说明总量（字符） | 显示出来的最短说明（字符） |
+In the maintainer's environment with about 100 skills, only the `ccl-skills` descriptions were replaced. The host was started once per size:
+
+| All descriptions together (characters) | Shortest description shown (characters) |
 | ---: | ---: |
-| 15,833（改前） | 9 |
+| 15,833 (before) | 9 |
 | 7,000 | 51 |
 | 6,000 | 85 |
-| 5,500（上限） | 85 |
-| 5,320（评审前一稿） | 107 |
-| 5,419（改后） | 86 |
+| 5,500 (the limit) | 85 |
+| 5,320 (the draft before review) | 107 |
+| 5,419 (after) | 86 |
 
-7,000、6,000、5,500 三档是在初稿上均匀补字得到的。改前、改后的逐条显示文字见 `host-listing.json`。
+The sizes 7,000, 6,000 and 5,500 were made by padding the first draft evenly. The text shown for each skill before and after is in `host-listing.json`.
 
-## 截断有没有造成漏用
+## Did truncation make agents miss a skill?
 
-- 最近 21 天有技能列表的会话 1,673 个，其中 17 个改过 React 文件，都没有加载 `web-react-dev`；17 个里有 16 个能看到它的说明。17 个里有 16 个加载了 `app-cross-platform-dev`，其中 7 个能从导入语句确认是 React Native；另 1 个只加载了 Orca 工具。
-- 同期 7,800 多条用户消息，按关键词检索，没有发现属于这些未加载技能的请求。对照词“合并”“清理”分别命中 564 条和 704 条，说明检索有效。
-- 结论：没有证据表明截断造成了漏用。
+There is no evidence that it did.
+
+- Of 1,673 sessions with a skill list in the last 21 days, 17 changed React files. None of them loaded `web-react-dev`, although 16 could see its description. 16 of the 17 loaded `app-cross-platform-dev`, and import statements confirm React Native in 7 of those. The other session loaded only an Orca tool.
+- A keyword search of more than 7,800 user messages from the same period found no request that belonged to one of the unloaded skills. The control words "合并" (merge) and "清理" (clean up) matched 564 and 704 messages, so the search works.

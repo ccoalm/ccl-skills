@@ -1,41 +1,41 @@
-# S2 验证记录
+# S2: validation of the content update
 
-内容核对和新旧文字对照见 `s2-content-refresh.md`。
+The checks against official sources, and the comparison of old and new wording, are in [`s2-content-refresh.md`](s2-content-refresh.md).
 
-## 评审
+## Reviews
 
-都由 Codex 完成，看的是只读快照。第一次评审因为期间改了工作树而作废，没有结论；它留下的 9 条线索照样逐条核实，8 条采纳，1 条不采纳：它认为计划里“一片合入后自动开下一片”没有授权，而这是用户的要求。
+Codex ran every round on a read-only snapshot. The commits were combined into one before the push, with the same content, so the commit ids below are not on the branch.
 
-实现评审覆盖整理前的 `c18fe50c`，3 条 P2、1 条 P3，全部采纳（`s2-review.json`）：
+The first review is void because the worktree changed while it ran, and it gave no verdict. Its 9 leads were checked anyway: 8 were accepted. The ninth said that starting the next slice automatically after a merge was not authorized; it was rejected because that is a requirement of the work.
 
-| 发现 | 处理 |
+**Implementation review** of `c18fe50c`: 3 P2, 1 P3, all accepted (`s2-review.json`).
+
+| Finding | What was done |
 | --- | --- |
-| Argo CD 从插件换到自带生成器时，只比输出不够 | 改为比较完整的输入输出约定 |
-| Vitest 4 以前要装的包不同 | 按主版本分别写清 |
-| 原生直方图还要单独打开远程写入 | 已补 |
-| 删掉了模型默认值的复查时机 | 已补回，并改成不绑定某个版本 |
+| Comparing only the output is not enough when Argo CD moves from a plugin to its built-in generator | Compare the whole contract of inputs and outputs |
+| Vitest before version 4 needs different packages | Stated separately per major version |
+| Native histograms also need remote write to be turned on | Added |
+| The time to recheck model defaults had been removed | Restored, and no longer tied to one version |
 
-挑战评审覆盖整理前的 `6def15e9`，2 条 P1、1 条 P2，全部采纳（`s2-challenge.json`）：
+**Challenge** of `6def15e9`: 2 P1, 1 P2, all accepted (`s2-challenge.json`).
 
-| 发现 | 处理 |
+| Finding | What was done |
 | --- | --- |
-| P1：打开原生直方图抓取后，经典的 `_bucket` 序列默认不再抓取，告警会静默失效 | fixed：先打开 `always_scrape_classic_histograms`，查询迁完再关；依据 [Prometheus 说明](https://prometheus.io/docs/specs/native_histograms/) |
-| P1：OpenAI 隐式缓存会自己加断点，租户内容放在自设断点之后仍会被缓存 | fixed：要求用只认显式断点的模式；没有该模式时按组织或账号隔离；依据 [OpenAI 缓存说明](https://developers.openai.com/api/docs/guides/prompt-caching) |
-| P2：Go 1.27 构建若设了 `GOEXPERIMENT=nojsonv2`，就没有 v2 包 | fixed：判断时同时看构建环境；依据 v2 源码的构建标签 |
+| P1: once native histograms are scraped, the classic `_bucket` series are no longer scraped by default, and alerts silently stop working | fixed: turn on `always_scrape_classic_histograms` first and turn it off after all queries have moved; source: [Prometheus documentation](https://prometheus.io/docs/specs/native_histograms/) |
+| P1: OpenAI's implicit cache adds breakpoints itself, so tenant content after a breakpoint you set can still be cached | fixed: require the mode that honors only explicit breakpoints, or isolate by organization or account where that mode is missing; source: [OpenAI prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) |
+| P2: a Go 1.27 build with `GOEXPERIMENT=nojsonv2` has no v2 package | fixed: check the build environment as well; source: the build tags in the v2 source |
 
-第一次增量复查只看挑战评审之后的改动，覆盖整理前的 `5fb03c86`，2 条 P1，全部采纳（`s2-delta.json`）：
+**Incremental review 1**, only the changes after the challenge, at `5fb03c86`: 2 P1, both accepted (`s2-delta.json`).
 
-| 发现 | 处理 |
+| Finding | What was done |
 | --- | --- |
-| P1：`_sum` 和 `_count` 也属于经典直方图，只迁完 `_bucket` 就关会丢 | fixed：三种序列的查询都迁完才能关 |
-| P1：测不到跨租户命中，不能证明已隔离 | fixed：改为依靠服务商写明的隔离边界 |
+| P1: `_sum` and `_count` are classic series too, so turning the option off after moving only `_bucket` loses them | fixed: turn it off only after the queries on all three series have moved |
+| P1: seeing no cache hit across tenants does not prove isolation | fixed: rely on the isolation boundary that the provider documents |
 
-第二次增量复查只看上面两处修复，覆盖整理前的 `c8690dcf`，没有发现（`s2-delta-2.json`）。之后只加了这份记录和复查结果。
+**Incremental review 2**, only those two fixes, at `c8690dcf`: no findings (`s2-delta-2.json`). Only this record and the review result were added afterwards.
 
-推送前把这些提交合成一个，内容不变，所以上面的提交号在分支上找不到。
+## Local checks
 
-## 本地检查
-
-- `make test-affected` 和带私有信息审计的 `check-ccl-skills.sh` 在最终提交上通过。
-- 途中失败过三次：台账引用路径不完整；两条台账锚点指向的不是规则行，改写成规则行；修复提交和台账行不在同一个提交里，合并提交后解决。
-- 没有在本地跑全量测试，由 CI 运行。
+- `make test-affected`, and `check-ccl-skills.sh` with the private-information audit, passed on the final commit.
+- They had failed three times on the way: a register row cited an incomplete path; two register anchors pointed to lines that were not rules, and those lines were rewritten as rules; a fix and its register row were in different commits, which ended when the commits were combined.
+- The full test suite was left to CI.

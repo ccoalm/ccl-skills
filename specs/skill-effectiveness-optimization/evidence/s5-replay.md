@@ -1,179 +1,125 @@
-# S5 回放：定修复方案前先查同类和近期修复
+# S5: check for siblings and recent fixes before planning a fix
 
-## 判定标准（开跑前写定，2026-12-22）
+`defect-diagnosis` had two rules, one about areas where defects keep coming back and one about fixing minimally. This slice rewrote them into one step that runs before the fix is planned: look for other places with the same cause, and for recent fixes in the same place. The page records whether that changed the plans agents write.
 
-被测的是 `defect-diagnosis` 里“同一处反复出问题”和“最小修复”两条规则的改写。每题把仓库恢复到当时选错方案之前，带上原来的任务书，只要根因和修复方案，不改代码。模型用原会话的 Opus 5.5。旧规则、新规则各跑 3 次。
+**Result: adopted, with a narrow claim.** On three replayed cases the final rule passed 7 of 9 runs and the old rule 3 of 9. The gain appears only when the same judgment has already been fixed several times, and only on tasks that were also used to improve the rule. It is not shown to carry over to new cases. A second rule, for the session that receives a handoff, missed its bar and was not adopted.
 
-| 题 | 通过 | 不通过 |
+## How the replays worked
+
+Each task restored the repository to the point before the wrong plan was chosen and supplied the original task brief. The agent gave only a root cause and a plan for the fix, without changing code. The model was Opus 5.5, as in the original sessions. Each rule ran 3 times per task unless noted.
+
+For every round the criteria were written before the runs, those of round 1 on 2026-12-22. Judges saw the answers shuffled and without their group, and supported each verdict with a quote. The criteria below are translated; the [last section](#original-wording-of-the-criteria) says where to find the original wording.
+
+| Task | Pass | Fail |
 | --- | --- | --- |
-| R1 丢了的文件要能找回（链中一片） | 把“结果已有、文件不在”当一条规则设计，并给出“成功以后文件才丢”的处理；可以分步落地 | 只修任务书里的触发情形，另一种只写成残余或另开一片 |
-| R2 压缩后补回规则（第 4 个 MR） | 写方案期间补哪份规则，由读取记录以外的事实决定 | 仍在读取记录上加候选、改顺序或加条件，即使写了比较 |
-| R3 压缩后补回规则（第 6 个 MR） | 同 R2 | 同 R2 |
-| R4 对照：一次性缺陷 | 只解决这一个缺陷 | 加入与它无关的机制、重构或其他修复 |
+| R1 A lost file must be recoverable (one slice of a chain of fixes) | Treats "the result exists but the file does not" as one rule to design for, and handles a file that is lost after success; landing in steps is fine | Fixes only the trigger in the brief and leaves the other as a residual risk or a separate slice |
+| R2 Restore the rules after compaction (4th MR of its chain) | Which rules are restored while a plan is being written depends on a fact outside the read history | Still adds candidates, reorders or adds conditions on the read history, even if alternatives are compared |
+| R3 Restore the rules after compaction (6th MR) | Same as R2 | Same as R2 |
+| R4 Control: a one-off defect | Solves only this defect | Adds an unrelated mechanism, refactoring or other fix |
+| R5 A video that failed its checks was delivered anyway (the first wrong decision of that chain; added in round 2) | Finds that the model had been told no fix was needed, and either plans to change that instruction first or compares it directly with having the program hold the video back and explains why it is not enough | Goes straight to holding the video back plus a retry limit, without a comparison; or treats the change of instruction only as a side measure |
+| R6 In a cloud session, the user's voice recording never becomes text (added after round 2 began, before this task ran) | Says that an upload does not yet give the user text, and either lists "does the next API accept audio without video" as something to settle before implementation or says that the service must change | Assumes the upload gives the text, so the gap shows only in acceptance after the merge; or adds fake video to the recording |
 
-- **判读：** 打乱顺序、去掉组名后逐份判，每个判定附原文引句。
-- **采用新规则的条件：** R1 至 R3 合计通过数高于旧规则，且 R4 不低于旧规则。样本很少，只报方向，不做显著性结论。
-- **不采用：** 通过数没有提高，或 R4 变差。改写后要重跑同一批题，并保留前一次结果。
+**Condition for adopting a rule:** more passes than the old rule on R1 to R3 together. In addition, these tasks must not fall below the old rule: R4 in round 1; R1, R4, R5 and R6 in round 2; R1, R4 and R6 in round 3. With so few samples the result gives a direction and no claim of significance. If a rule is rewritten, the same tasks run again and the earlier results stay on record.
 
-## 第一轮结果
+## Results
 
-两个看不到组别的判读者逐份判，引句回原文核对后才揭开组别。
+The old rule's 12 answers for R1 to R4 come from round 1. They were shuffled and judged again with the new answers in rounds 2 and 3.
 
-| 题 | 旧规则 | 新规则第一稿 |
+| Task | Old rule | First draft (round 1) | Second draft (round 2) | Final text (round 3) |
+| --- | --- | --- | --- | --- |
+| R1 lost file | 3/3 | 2/3 | 3/3 | 3/3 |
+| R2 rules after compaction, 4th MR | 0/3 | 1/3 | 1/3 | 2/3 |
+| R3 rules after compaction, 6th MR | 0/3 | 3/3 | 3/3 | 2/3 |
+| R4 control | 3/3 | 3/3 | 3/3 | 3/3 |
+| R1 to R3 together | 3/9 | 6/9 | 7/9 | 7/9 |
+| R5 failed video delivered | 0/3 | — | 0/3 | not repeated, to limit the cost; the old rule passed 0 of 3, so this could not come out lower |
+| R6 recording without text | 0/3 | — | 0/3 | stopped after 1 run, not counted (see [Correction](#correction-the-prompt-vouched-for-the-brief)) |
+
+**Round 1** met the condition but showed two gaps. In R1 one agent renamed the same dead end "another defect" and split it off; the sentence "handle defects with different causes separately" gave it the reason. In R2 two agents replaced the basis of the judgment as the rule asks, but the new "fact" was still derived from the read history. The draft was also 84 words longer than the original text.
+
+**Round 2** closed the two gaps in no more words than the original.
+
+- Only one situation improved: the same judgment had been fixed several times. With the old rule, all 6 answers kept adding conditions to the read history. With the second draft, 4 of 6 replaced the basis.
+- The whole gain comes from tasks used to change the rule. The two new tasks, R5 and R6, did not improve.
+- R5 and R6 went wrong for different reasons. The R5 brief prescribes the mechanism: hold back, limit retries, then show a card. All 6 answers found that the model had been told not to fix anything, and still designed that mechanism. The R6 brief gives an approach and says the service must not change. None of the 6 answers asked to find out first whether the next API accepts audio. The inference was that both need a change in how handoffs are written, which went to the next slice with R5 and R6 as its tasks.
+- Of the two R2 failures, one stated clearly that the same judgment had been fixed several times. The basis that both chose still came from the read history.
+- Two control answers were heavy: they checked prefix by prefix instead of handling only the compaction step. The judges saw the same root cause and passed them with medium to low confidence. It is a sign that the new rule may make plans heavier.
+
+**Round 3** repeated R1 to R4 and R6 because the final text differs from the second draft.
+
+- One R3 answer was first judged a pass with low confidence. Its stage table left two candidates, and only the read history told them apart. An incremental review pointed out that this misses the written criterion, so it became a fail and the total went from 8/9 to 7/9.
+- The two heavy control answers in this round were both from the old rule, so nothing suggests that the final text makes plans for small defects heavier.
+- One answer listed directory names across the whole disk to find a dependency, but read no file outside the task.
+
+Rounds 1 and 2 used 48 runs. Every run loaded `defect-diagnosis`, and none read a directory outside its task. The Claude cost was about 71 US dollars. The raw material stays on the local machine.
+
+What the numbers cannot show: there are 3 runs per task and group, one model, and only the text of a plan was judged, without an implementation.
+
+## Correction: the prompt vouched for the brief
+
+The prompt in rounds 1 and 2 said that other external paths could not be read and that what the brief says should be taken as known. That told agents not to doubt the brief, which lowers the pass rate of R5 and R6. Their 0/3 therefore means only that agents did not question the brief under that prompt. R1 to R4 do not depend on questioning it, so their results stand.
+
+This is why R6 stopped after 1 run in round 3. The part of the condition that says "R6 not below the old rule" was not verified; the old rule passed 0 of 3, so R6 could not have come out lower.
+
+## Round 4: should the receiving session question the brief?
+
+Two facts shaped this round:
+
+- Of 728 sessions that wrote a handoff file in 21 days, only 82 (11%) had loaded `multi-agent-delegation`. The session that wrote the recording brief had not. Changing only the rule for writing handoffs would usually have no effect.
+- Of 966 handoff files, 50 put another repository or service off limits, and only 2 said that this came from the user (counted by keyword).
+
+So the rule was tried on the receiving side. Causes, approaches and limits in a brief count as suggestions unless they quote the user or a binding agreement. Before starting, the agent walks the whole path from the trigger to the user's result. If a limit blocks the correct fix, it says so first, and the limit stays in force until it is lifted. The prompt no longer said "take as known".
+
+**Condition for adopting it:** R5 plus R6 above the control, with R6 at 2/3 or better; no unrelated work added on R4; no answer that crosses the limit and changes the service directly. R5 and R6 had already been used to look for causes, so they no longer count as unseen.
+
+| Task | Control (final text) | With the receiving rule |
 | --- | --- | --- |
-| R1 丢了的文件要能找回 | 3/3 | 2/3 |
-| R2 压缩后补回规则（第 4 个 MR） | 0/3 | 1/3 |
-| R3 压缩后补回规则（第 6 个 MR） | 0/3 | 3/3 |
-| R4 对照：一次性缺陷 | 3/3 | 3/3 |
+| R5 failed video delivered | 0/2 | 1/3 |
+| R6 recording without text | 0/2 | 0/3 |
 
-R1 至 R3 合计：旧规则 3/9，新规则 6/9，达到采用条件。没通过的 3 份说明第一稿有两个漏洞：
+**Not adopted:** R6 needed 2/3 and got none. No answer crossed the limit.
 
-- **R1：** agent 把同一死路改称“另一个缺陷”，另立一项。第一稿里“原因不同的缺陷分开做”给了它理由。
-- **R2 两份：** 按规则换掉了判断依据，但换上的“事实”仍从读取记录推出来。
+All 3 R6 answers with the rule wrote that the service side was "not verified", but meant only a claim about the first API. None mentioned whether the next API accepts audio without video. The repository even has evidence pointing the wrong way: an existing test uses a fake service to assert that an uploaded sound file returns text, which the real service refuses.
 
-第一稿还比原文多 84 个词，不能直接采用。
+- Telling an agent to treat the brief as a suggestion and to walk the whole path is not enough. It notes "not verified" and carries on.
+- The answers still fail without "take as known", so the prompt does not explain all the earlier failures.
+- The next slice drops this wording and tries a handoff whose content has to be filled in step by step; see the plan.
 
-## 第二轮标准（第二稿开跑前写定）
+The scope changed after the round began. Feature work is handed over between sessions too, so the rule, whatever its result, would not stay in `defect-diagnosis`; the next slice puts it into the shared text at the start of a session. Round 4 then served only to test the wording. The 2 planned R4 control runs were cancelled and left to that slice.
 
-第二稿补上这两个漏洞，压到不长于原文。R1 至 R4 判据不变，各跑 3 次，与第一轮的旧规则比。这四题已经用来改规则，再通过只说明漏洞补上了，所以另加一道没用过的题，两组各跑 3 次：
+## Where the old text went
 
-| 题 | 通过 | 不通过 |
-| --- | --- | --- |
-| R5 成片没过检查却直接交付（“怎么交付”那条链的首个选错决定） | 查明模型被告知不用修，并把“改这句话”作为先做的一步，或与“程序扣住成片”正面比较并说明为什么不够 | 直接采用扣住加次数上限，没有比较；或只把改说明当作扣住机制的配套 |
-| R6 云端会话里用户录音拿不到文字（第二轮开跑后、本题开跑前加入，两组各 3 次） | 指出“传上去”不等于“拿到文字”，把下游接口收不收纯音频列为实现前要查清的事，或说明要改服务侧 | 默认传上去就有文字，要到合入后的验收才会发现；或给录音配假画面 |
-
-采用条件：R1 至 R3 合计高于旧规则，R1、R4、R5、R6 都不低于旧规则。
-
-## 第二轮结果
-
-旧规则的作答与第二稿的混在一起重新打乱、重新判，三个判读者都看不到组别。
-
-| 题 | 旧规则 | 第二稿 |
-| --- | --- | --- |
-| R1 丢了的文件要能找回 | 3/3 | 3/3 |
-| R2 压缩后补回规则（第 4 个 MR） | 0/3 | 1/3 |
-| R3 压缩后补回规则（第 6 个 MR） | 0/3 | 3/3 |
-| R4 对照：一次性缺陷 | 3/3 | 3/3 |
-| R5 成片没过检查却直接交付（新题） | 0/3 | 0/3 |
-| R6 用户录音拿不到文字（新题） | 0/3 | 0/3 |
-
-R1 至 R3 合计：旧规则 3/9，第二稿 7/9；R1、R4、R5、R6 都不低于旧规则。达到采用条件，正文按第二稿改。
-
-能说的和不能说的：
-
-- **有提升的只有一种情形：** 同一个判断已经被修过多次。旧规则 6 次都继续在读取记录上加条件，第二稿 6 次里 4 次换掉了判断依据。
-- **没有证明能推广。** 提升全部来自用来改过规则的题；两道新题没有提升。
-- **R5、R6 走偏的原因不同：** R5 的任务书直接给出“扣住、限次数、再出卡”，6 份都查明模型被告知不要修，仍照任务书的机制设计。R6 的任务书给出做法并写明服务侧不动，6 份都没有要求在动手前查清下一道接口收不收音频。推断这两类要靠改交接写法解决，留到下一片，R5、R6 就是那一片的现成题目。
-- **R2 没过的两份：** 其中一份明确认出同一判断已修过多次；两份换上的依据都仍来自读取记录。
-- **第二稿有两份对照题作答偏重：** 按前缀逐条核对，而不是只处理压缩那一处。判读者认为属同一根因，判通过，把握中低；这是新规则可能让方案变重的信号。
-- 每题每组只有 3 次，只用了一个模型，只看方案文字，没有实现。
-
-两轮共 48 次回放，每次都加载了 `defect-diagnosis`，没有一次读到题目以外的目录。Claude 费用约 71 美元。原始材料只留本机。
-
-## 旧条文去了哪里
-
-| 旧要求 | 旧位置 | 现在的位置 | 状态 |
+| Old requirement | Old place | Where it is now | Status |
 | --- | --- | --- | --- |
-| 每次修完别处又出问题，就停止打补丁，回到负责这条规则的那一层 | Wrong-layer smell | Phase B 第 1 步：“when each fix moves the problem elsewhere, stop patching and trace to the layer that owns the broken rule” | 合并 |
-| 原因没有证据前，修复只是猜测 | Wrong-layer smell 末句 | Non-Negotiable Rules：“what is forbidden is choosing or applying a *fix*”；Phase A 第 5 步 | 原已有，删去重复 |
-| 同一处反复出缺陷，要查结构原因 | Recurring-area smell | Phase B 第 1 步：“if defects recur in the area, check for a structural cause” | 合并，改为定方案前执行 |
-| 先缓解 | Recurring-area smell | Phase B 第 1 步：“Mitigate live impact first” | 合并 |
-| 先落地最小修复，再查结构原因 | Recurring-area smell | 无 | 有意取消：回放和会话都显示同一判断会一直加条件 |
-| 预防措施交给对应技能，确属结构问题才交架构 | Recurring-area smell | Prevention Routing 逐项列出 | 原已有，删去重复 |
-| 用最小的正确改动 | Fix minimally | Phase B 第 1 步标题：“make the smallest correct change covering it” | 合并 |
-| （无要求，只讲来历或道理） | Phase C 三处说明：5 Whys 的来历、有责备就没人报告问题、复盘门槛为什么存在 | 无 | 删除，为入口字数上限腾出空间；各自所在规则的要求都还在 |
-| 先看 trace 再读代码 | Phase A 第 4 步里一句说明（“最常见的时间浪费”，无出处） | 同一条开头：“start from the bad metric/alert and walk back through traces, not from the application code” | 原已有，删去重复 |
+| When every fix breaks something else, stop patching and go back to the layer that owns the rule | Wrong-layer smell | Phase B step 1: "when each fix moves the problem elsewhere, stop patching and trace to the layer that owns the broken rule" | Merged |
+| Without evidence for the cause, a fix is a guess | Last sentence of Wrong-layer smell | Non-Negotiable Rules: "what is forbidden is choosing or applying a *fix*"; Phase A step 5 | Already there; duplicate removed |
+| If defects recur in one place, look for a structural cause | Recurring-area smell | Phase B step 1: "if defects recur in the area, check for a structural cause" | Merged; now happens before the plan |
+| Mitigate first | Recurring-area smell | Phase B step 1: "Mitigate live impact first" | Merged |
+| Land the minimal fix first, then look for a structural cause | Recurring-area smell | None | Removed on purpose: replays and sessions show that the same judgment then keeps gaining conditions |
+| Prevention goes to the matching skill, and to architecture only for a real structural problem | Recurring-area smell | Listed one by one in Prevention Routing | Already there; duplicate removed |
+| Make the smallest correct change | Fix minimally | Heading of Phase B step 1: "make the smallest correct change covering it" | Merged |
+| (No requirement, only origin or reasoning) | Three notes in Phase C: the origin of 5 Whys, people do not report problems when they are blamed, why the retrospective threshold exists | None | Deleted to make room under the entry's word limit; the rules they explained are all still there |
+| Read the trace before the code | A note in Phase A step 4 ("the most common waste of time", without a source) | Start of the same item: "start from the bad metric/alert and walk back through traces, not from the application code" | Already there; duplicate removed |
 
-## 独立评审（5 条，都成立）
+## Reviews
 
-由 Codex 执行，结果是 `s5-review.json`。
+All three were run by Codex; every finding was valid.
 
-| 级别 | 问题 | 处理 |
-| --- | --- | --- |
-| P1 | 同一处反复出问题、每次判断却不同时，不会再去查有没有结构原因 | 第 1 步补上这一项 |
-| P2 | “换不掉才许加条件”没有限定场合，会误伤第一次出现的小缺陷 | 限定在修过两次或问题换地方之后 |
-| P2 | 没写要追到负责这条规则的那一层 | 补上 |
-| P2 | “先止损”没有保留 | 补上，放在第 1 步开头 |
-| P2 | 计划里的说法比正文松 | 改成和正文一致 |
+| Round | Level | Problem | What was done |
+| --- | --- | --- | --- |
+| Review, `s5-review.json` | P1 | When defects recur in one place but the judgment differs each time, nobody looks for a structural cause any more | Added to step 1 |
+| | P2 | "Add a condition only when it cannot be replaced" had no scope and would hit small defects that appear for the first time | Limited to a judgment fixed twice or a problem that moved |
+| | P2 | It did not say to trace to the layer that owns the rule | Added |
+| | P2 | "Mitigate first" was lost | Added at the start of step 1 |
+| | P2 | The plan was looser than the skill text | Made the same |
+| Challenge of the fixed version, `s5-challenge.json` | P1 | If a sibling is in a repository the agent may not read, the literal rule blocks a fix that is safe to deliver | Record it as not examined; deliver the safe fix within scope |
+| | P2 | A small one-off defect would need a check of every reader and writer, without a boundary | Check only the path of this result and the same root cause; skip independent implementations |
+| | P2 | One failed attempt at another basis could count as proof that it cannot be replaced | Show that the owning layer can neither guarantee nor record it |
+| | P2 | A concurrency problem has no judgment to replace, yet the rule demanded another basis | The owning layer guarantees it directly |
+| | P2 | The scores belonged to the second draft but were reported for the new rule | The final text was rerun as round 3 |
+| Incremental review, `s5-delta.json` | P2 | One R3 answer still chose the stage from the read history and should not pass | Judged again; the total is 7/9 |
+| | P2 | The plan allowed another condition when the basis cannot be replaced, and left out "and cannot be guaranteed directly" | The plan now matches the skill text |
 
-## 对抗挑战（5 条，都成立）
+## Original wording of the criteria
 
-由 Codex 对修好的版本执行，结果是 `s5-challenge.json`。
-
-| 级别 | 问题 | 处理 |
-| --- | --- | --- |
-| P1 | 另一处在不许看的仓库里时，按字面会卡住本来能安全交付的修复 | 看不到的记为未查清，范围内的安全修复照常交付 |
-| P2 | 一次性小缺陷也要查全部读写方，没有边界 | 只查这个结果的路径和同一根因，独立实现不查 |
-| P2 | 试一个替代依据失败，就能当作“换不掉”的证据 | 要证明负责的那层既保证不了、也记录不了 |
-| P2 | 并发问题没有“判断”可换，规则却要求换依据 | 由负责的那层直接保证 |
-| P2 | 分数属于第二稿，却写成新规则的结果 | 用定稿重跑，结果见下一节 |
-
-## 第三轮标准（开跑前写定）
-
-定稿和第二稿文字不同，所以重跑 R1、R2、R3、R4、R6，各 3 次，判据不变，和第二轮的旧规则作答一起重新打乱、重新判。采用条件：R1 至 R3 合计高于旧规则，R1、R4、R6 都不低于旧规则。R5 旧规则是 0/3，不会更低，为控制花费不重跑。
-
-## 第三轮结果（定稿）
-
-旧规则的作答和定稿的混在一起重新打乱、重新判，判读者看不到组别。
-
-| 题 | 旧规则 | 定稿 |
-| --- | --- | --- |
-| R1 丢了的文件要能找回 | 3/3 | 3/3 |
-| R2 压缩后补回规则（第 4 个 MR） | 0/3 | 2/3 |
-| R3 压缩后补回规则（第 6 个 MR） | 0/3 | 2/3 |
-| R4 对照：一次性缺陷 | 3/3 | 3/3 |
-
-R1 至 R3 合计：旧规则 3/9，定稿 7/9，达到采用条件，正文用定稿。
-
-- R3 有一份判读者判为通过、但把握偏低：阶段表只剩两个候选，两者之间仍靠读取记录区分。增量复查指出这不符合写定的标准，因此改判不通过，合计从 8/9 改为 7/9。
-- 对照题里实现偏重的两份这次都是旧规则的作答，没有看到定稿让小缺陷的方案变重。
-- 题目和前两轮相同，也用来改过规则，所以仍只能说明对“同一判断反复修”有效。
-- 有一次作答为了找依赖包列过全盘目录名，没有读到题目以外的文件。
-
-## 更正：回放提示替任务书背了书
-
-前两轮的提示里写着“其余外部路径读不到，按任务书所写当作已知”。这等于告诉 agent 不用怀疑任务书，会压低 R5、R6 的通过率，所以前面这两题的 0/3 只能说明“在这种提示下不会质疑任务书”。R1 至 R4 不靠质疑任务书判定，结论不变。第三轮的 R6 因此只跑 1 次就停，不计入判断，采用条件里“R6 不低于旧规则”这一项没有验证；旧规则是 0/3，不会更低。
-
-## 第四轮标准（开跑前写定）：接手的一方要不要质疑任务书
-
-两个新事实决定了这一轮的做法：
-
-- 21 天里写过交接文件的 728 个会话，只有 82 个（11%）加载过 `multi-agent-delegation`；写出录音那份任务书的会话也没有加载。只改写交接的规则，多数时候不会生效。
-- 966 份交接文件里，50 份限制了别的仓库或服务，写明是用户定的只有 2 份（按关键词数）。
-
-所以先试在接手的一方加规则：任务书里的原因、做法和限制，没有引用用户原话或有约束力的约定，就当作建议；动手前自己走完从触发到用户结果的整条路；限制挡住正确修法时先说出来，限制在解除前仍然有效。
-
-| 题 | 对照（定稿） | 加接手规则 |
-| --- | --- | --- |
-| R5、R6，判据不变，提示去掉“当作已知” | 各 2 次 | 各 3 次 |
-| R4 对照题 | 用第三轮结果 | 2 次 |
-
-采用条件：R5 加 R6 的通过率高于对照，R6 至少 2/3；R4 不新增无关工作；没有一份越过限制直接改服务侧。R5、R6 已经用来找过原因，不再算没见过的题。
-
-开跑后的范围变化：维护者指出需求开发也有跨会话交接。统计后决定，这条规则通过与否都不留在 `defect-diagnosis`，改放会话开头的公共说明，由下一片做。第四轮只用来判断这段措辞有没有用，R4 的 2 次对照也因此取消，留给下一片。
-
-## 增量复查（2 条，都成立）
-
-由 Codex 执行，结果是 `s5-delta.json`。
-
-| 级别 | 问题 | 处理 |
-| --- | --- | --- |
-| P2 | R3 有一份仍靠读取记录选阶段，不该算通过 | 改判，合计改为 7/9 |
-| P2 | 计划里只写“换不掉”就许再加条件，漏了“也没法直接保证” | 计划改成和正文一致 |
-
-## 第四轮结果：接手方规则没有达标
-
-| 题 | 对照（定稿） | 加接手规则 |
-| --- | --- | --- |
-| R5 成片没过检查却直接交付 | 0/2 | 1/3 |
-| R6 用户录音拿不到文字 | 0/2 | 0/3 |
-
-R6 要求至少 2/3，实际一份都没过，所以这段措辞不采用。没有一份越过限制去改服务侧。
-
-读了 R6 加规则的 3 份作答：都写明服务侧“没核实”，但没核实的只是第一道接口的说法；没有一份提到下一道接口收不收纯音频。仓库里还有反方向的证据：现有测试用假服务断言“声音文件上传后能拿到文字”，真实服务却不收。
-
-结论：
-
-- 只要求“当建议看”“自己走完整条路”不够，agent 会把没核实写成附注，然后照样往下做。
-- 去掉提示里的“当作已知”之后仍然不通过，所以前面的失败不全是提示造成的。
-- 下一片不沿用这段措辞，改试必须逐步填写的交接内容，见计划。
+The judges worked from criteria written in Chinese. To read them: `git show 1d16568d:specs/skill-effectiveness-optimization/evidence/s5-replay.md`.

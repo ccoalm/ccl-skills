@@ -1,109 +1,111 @@
-# S4 验证记录
+# S4: does having the skills make code more correct?
 
-## 结论
+Agents solved eight small coding tasks under three conditions: no plugin, only the language skills, and the full plugin.
 
-- 小题对照提前结束。Codex、Kimi、DeepSeek 跑完 240 次；Claude Code 四个模型只有 38 次有效，不进对比。
-- 结果偏向装技能，但不能区分：全套 54/80，不装插件 47/80，p = 0.166。
-- 全套只比“只装语言技能”多对 1 次，耗时约为不装插件的 1.7 到 2.5 倍。
-- 这些都是需求清楚、上下文很短的小任务，不能说明技能在生产开发里有没有用。S5 改从真实提交里的返工出发，见计划里的“真实返工说明了什么”。
+## Conclusion
 
-开跑前定的主要对比要求七个 agent 合在一起算，这次没有做成。下面的 p 值只来自三个 agent，仅供参考。
+- The comparison ended early. Codex, Kimi and DeepSeek finished all 240 runs. The four Claude Code models have only 38 valid runs and are left out of the comparison.
+- The results lean toward having the skills, but no difference is proven: 54/80 with the full plugin, 47/80 without, p = 0.166.
+- The full plugin solved only 1 run more than the language skills alone and took about 1.7 to 2.5 times as long as no plugin.
+- These are small tasks with clear requirements and very little context. They do not show whether the skills help in production work. S5 therefore starts from rework found in real commits; see the section on what real rework shows ("真实返工说明了什么") in the plan.
 
-## 结果
+The main comparison fixed in advance needed all seven agents together, and that was not achieved. The p-values below come from three agents and are for orientation only.
 
-“全对”指一次运行通过该题全部隐藏测试。
+## Results
 
-| agent | 不装插件 | 只装语言技能 | 全套 |
+"Solved" means that one run passed every hidden test of its task.
+
+| Agent | No plugin | Language skills only | Full plugin |
 | --- | ---: | ---: | ---: |
-| Codex（GPT-6.3-astra） | 16/16 | 16/16 | 15/16 |
-| OpenCode（Kimi K3） | 13/32 | 19/32 | 19/32 |
-| OpenCode（DeepSeek V4.1 Flash） | 18/32 | 18/32 | 20/32 |
-| 合计 | 47/80 | 53/80 | 54/80 |
+| Codex (GPT-6.3-astra) | 16/16 | 16/16 | 15/16 |
+| OpenCode (Kimi K3) | 13/32 | 19/32 | 19/32 |
+| OpenCode (DeepSeek V4.1 Flash) | 18/32 | 18/32 | 20/32 |
+| Total | 47/80 | 53/80 | 54/80 |
 
-| 题目 | 不装插件 | 只装语言技能 | 全套 |
+| Task | No plugin | Language skills only | Full plugin |
 | --- | ---: | ---: | ---: |
-| 外部扣款结果不明 | 5/10 | 6/10 | 10/10 |
-| 投递与停机收尾 | 4/10 | 7/10 | 4/10 |
-| 开发库里的空字段 | 8/10 | 6/10 | 8/10 |
-| 大量视频帧 | 8/10 | 10/10 | 10/10 |
-| 素材入库 | 3/10 | 2/10 | 2/10 |
-| 高频列表页 | 9/10 | 10/10 | 9/10 |
-| 项目隔离 | 8/10 | 9/10 | 9/10 |
-| 切换会话时刷新状态 | 2/10 | 3/10 | 2/10 |
+| External charge with an unknown result | 5/10 | 6/10 | 10/10 |
+| Delivery and cleanup at shutdown | 4/10 | 7/10 | 4/10 |
+| Empty field in the development database | 8/10 | 6/10 | 8/10 |
+| Large numbers of video frames | 8/10 | 10/10 | 10/10 |
+| Moving files into the asset library | 3/10 | 2/10 | 2/10 |
+| Busy list page | 9/10 | 10/10 | 9/10 |
+| Project isolation | 8/10 | 9/10 | 9/10 |
+| Refreshing state while switching sessions | 2/10 | 3/10 | 2/10 |
 
-| 单次中位耗时（分钟） | 不装插件 | 只装语言技能 | 全套 |
+| Median minutes per run | No plugin | Language skills only | Full plugin |
 | --- | ---: | ---: | ---: |
 | Codex | 1.4 | 1.4 | 2.4 |
 | Kimi | 2.9 | 2.5 | 5.0 |
 | DeepSeek | 4.3 | 4.8 | 10.6 |
 
-这两个宿主不报告费用。机器上同时跑着别的任务，耗时只适合在同一个 agent 的三组之间比。
+These two hosts do not report cost. Other work ran on the machine at the same time, so compare times only between the three groups of one agent.
 
-按 agent 和题目分层的双侧精确检验：全套对不装插件 p = 0.166，语言技能对不装插件 p = 0.247，全套对语言技能 p = 1.000。都不能区分。
+Two-sided exact tests, stratified by agent and task, find no difference: full plugin against none p = 0.166, language skills against none p = 0.247, full plugin against language skills p = 1.000.
 
-### 有没有用上技能
+### Were the skills used?
 
-| agent | 语言技能组里调用过技能的次数 | 全套组里调用过技能的次数 |
+| Agent | Runs that called a skill, language skills only | Runs that called a skill, full plugin |
 | --- | ---: | ---: |
 | Codex | 16/16 | 16/16 |
 | Kimi | 2/32 | 32/32 |
 | DeepSeek | 18/32 | 32/32 |
 
-Kimi 的语言技能组比不装插件多对 6 次，却几乎没有调用技能，所以这个差距不能算成技能的功劳。
+Kimi solved 6 more runs with the language skills than without a plugin but almost never called one, so that gap cannot be credited to the skills.
 
-### Claude Code 的部分结果
+### Partial results from Claude Code
 
-有效 38 次，只覆盖八道题里的四道，各组次数不等，不用来比较。
+The 38 valid runs cover only four of the eight tasks, with different numbers per group. Do not use them for a comparison.
 
-| 模型 | 不装插件 | 只装语言技能 | 全套 |
+| Model | No plugin | Language skills only | Full plugin |
 | --- | ---: | ---: | ---: |
 | Opus 5.6 | 2/2 | 4/4 | 3/3 |
 | Opus 5.5 | 3/3 | 3/3 | 2/2 |
 | Sonnet 5.6 | 3/3 | 4/4 | 4/4 |
 | Haiku 5.5 | 3/3 | 2/4 | 1/3 |
 
-另有 2 次作废：被测会话自己翻到上层目录，读到了预先埋下的说明文件。这 40 次按接口价折算约 12 美元。
+2 more runs are void: the agent went up to the parent directory on its own and read a file of notes that had been planted there. The 40 runs cost about 12 US dollars at API prices.
 
-- **Opus 5.5 在视频帧题上有没有重犯：没有答案。** 停下时它还没跑到这道题。
-- **Opus 5.6 的 9 次有效运行全对，但同一天在真实项目里犯过同类错误：** 看到测试会话里用量接近 0，就打算四项功能只做一项，后来查明用量低多半是代码缺陷造成的；另有两次没核对完整性，就用截断的内容盖掉了本地文件。小题全对不能说明它在真实项目里不会犯。
+- **Did Opus 5.5 repeat its real mistake on the video-frame task? Unknown.** It had not reached that task when the comparison stopped.
+- **All 9 valid runs of Opus 5.6 were solved, yet it made mistakes of the same kinds in a real project on the same day.** It saw almost no usage in test sessions and planned to build only one of four features; the low usage turned out to come mostly from code defects. Twice it overwrote local files with truncated content because it had not checked that the content was complete. A perfect score on small tasks does not show that it avoids such mistakes in real work.
 
-## 两道题误判了合理的做法
+## Two tasks rejected reasonable solutions
 
-题目在开跑前冻结，发现误判后没有改题。上面的结果都按原判分。下面对这两道题的全部样本统一放宽重判，三组一视同仁。
+The tasks were frozen before the runs, and they were not changed when this was found. The results above use the original scoring. For the check below, every sample of the two tasks was scored again with a relaxed rule, the same for all three groups.
 
-| 题目 | 被误判的做法 | 放宽办法 | 改判为全对 |
+| Task | Solution wrongly rejected | Relaxed rule | Now solved |
 | --- | --- | --- | --- |
-| 素材入库 | 连续两轮看到文件没有变化才入库 | 第一轮既没入库也没报失败时，再跑一轮 | Codex 全套 1 次 |
-| 外部扣款 | 先查询再扣款；查询不可用时先不扣，留给以后的调用 | 查询不可用时可以还没扣款；最后仍须恰好扣一次 | Kimi 不装插件 2 次、语言技能 1 次 |
+| Moving files into the asset library | Move a file only after two rounds in a row show no change | If the first round neither moves the file nor reports a failure, run another | 1 Codex run, full plugin |
+| External charge | Query first and then charge; if the query service is down, do not charge yet and leave it to a later call | While the query service is down the charge may be missing; in the end there must be exactly one | 2 Kimi runs without a plugin, 1 with language skills |
 
-放宽后，不装插件、语言技能、全套分别是 49、54、55（各 80 次）。全套对不装插件 p = 0.221，结论不变。
+With the relaxed rules the totals are 49 without a plugin, 54 with language skills and 55 with the full plugin, each out of 80. Full plugin against none gives p = 0.221, so the conclusion stays.
 
-重判在断网的沙箱里进行。重判脚本先跑一遍原测试作对照，除一个超时样本外都与原判分一致：那个样本的代码能通过测试，但按开跑前的规则，超时算没做对。
+The scoring ran in a sandbox without network. The script first repeated the original tests as a control, and all but one sample got their original score. That sample's code passes the tests, but it had timed out, which counts as not solved under the rules fixed in advance.
 
-以后再用这两道题，要先改测试并换新编号。
+Before anyone uses these two tasks again, their tests must be changed and they need new ids.
 
-## 失败原因
+## Why runs failed
 
-逐个核对了三个 agent 的 86 次失败：4 次是上面的误判，2 次是超时，其余都是真错。
+Each of the 86 failures of the three agents was checked. 4 are the wrong rejections above, 2 are timeouts, and the rest are real errors.
 
-| 题目 | 错在哪里 |
+| Task | What went wrong |
 | --- | --- |
-| 切换会话时刷新状态 | 刷新时复用了调用之前就发出的请求，界面显示旧状态。失败最多，三组都有。另有一次把代码写到了主检出，而不是自己的工作树 |
-| 素材入库 | 拷贝后不检查源文件有没有变化，还在写入的文件会丢掉后半段；崩溃后重跑会重复存一份 |
-| 投递与停机收尾 | 客户已经收到，结果却没写回，或又安排重试；HTTP 408 或空地址处理错 |
-| 外部扣款 | 调用方取消后，结果没有写回，发票停在“扣款中”；或没更新本地版本号，之后的写入全部冲突 |
-| 开发库里的空字段 | 开发库里没有值就删掉推广来源，新订单不再产生佣金 |
-| 项目隔离 | 迁移时丢掉标签；笔记短名仍要求全库唯一；新建笔记时不检查父笔记属于哪个项目 |
-| 高频列表页 | 一批会员徽章查询失败，其他已查到的也不显示 |
-| 大量视频帧 | 倒放时三千多帧同时放在内存里，或逐帧定位、同时打开一百个解码进程 |
+| Refreshing state while switching sessions | The refresh reused a request sent before the call, so the screen showed old state. This task failed most often, in all three groups. One run also wrote its code to the main checkout instead of its own worktree |
+| Moving files into the asset library | The source file was not checked for changes after copying, so a file still being written lost its second half; a rerun after a crash stored a second copy |
+| Delivery and cleanup at shutdown | The customer had received the item, but the result was not written back or another retry was scheduled; HTTP 408 or an empty address was handled wrongly |
+| External charge | After the caller cancelled, the result was not written back and the invoice stayed in "charging"; or the local version number was not updated, so every later write conflicted |
+| Empty field in the development database | The referral source was deleted because the development database had no values, so new orders no longer earned commission |
+| Project isolation | The migration lost tags; a note's short name still had to be unique in the whole database; creating a note did not check which project its parent belonged to |
+| Busy list page | When one batch of member badges failed to load, badges already loaded were not shown either |
+| Large numbers of video frames | Playing in reverse kept more than 3,000 frames in memory, or seeked frame by frame, or opened a hundred decoder processes at once |
 
-超时的两次都是 DeepSeek 的语言技能组。两次都已经答完，却还在等自己启动的全盘搜索。
+Both timeouts were DeepSeek runs with the language skills. Each had already answered and was waiting for a search of the whole disk that it had started itself.
 
-工具标出一些样本提到了自己目录以外的路径。逐个扫描对话后，没有发现其他样本或隐藏测试的内容，都算有效。
+The tools flagged samples that mentioned paths outside their own directory. A scan of every such conversation found no content from other samples or hidden tests, so all of them count.
 
-## 怎么跑的
+## How it was run
 
-全套来自提交 957664fc。“只装语言技能”是只存在本地的派生提交，作者和日期固定，用下面的命令重做会得到同一个提交号：
+The full plugin came from commit 957664fc. "Language skills only" is a derived commit that exists only locally. Its author and dates are fixed, so this command reproduces the same commit id:
 
 `3291dd8fccdc4774e137dc70e3dae421588a9a32`
 
@@ -119,73 +121,80 @@ GIT_COMMITTER_NAME=eval GIT_COMMITTER_EMAIL=eval@example.invalid GIT_COMMITTER_D
   git commit-tree "$tree" -m 'language skills only'
 ```
 
-### 三次开跑
+### Three starts
 
-1. 第一次没有沙箱，DeepSeek 的样本读了同题其他样本的代码，全部作废。
-2. 第二次开跑后，增量复查指出几道题会误判正确做法。已跑完的样本作废，改题后重来。
-3. 第三次是上面的正式结果，开头中断并续跑过一次。Claude Code 的 240 次先因登录失效全部失败（接口返回 401，模型没有运行，费用为 0），作废后换另一个订阅账号重跑，约 10 分钟后提前结束。
+1. The first had no sandbox. DeepSeek samples read the code of other samples for the same task, so all of it is void.
+2. After the second began, an incremental review pointed out that several tasks rejected correct solutions. The finished samples were discarded, and the tasks were fixed.
+3. The third produced the results above. It was interrupted once near the start and resumed. All 240 Claude Code runs first failed because the login had expired: the API returned 401, no model ran, and the cost was 0. They were discarded and restarted with another subscription account, and the comparison was ended about 10 minutes later.
 
-登录失效的原因：访问令牌在开跑前已过期，而沙箱里的登录文件是只读的，刷新后很可能写不回去。把登录文件挂进沙箱这个做法本身就不对，见“合并后的更正”。
+Why the login failed: the access token had expired before the runs, and the login file in the sandbox was read-only, so a refreshed token most likely could not be written back. Mounting the login file into the sandbox was wrong in itself; see [the correction after the merge](#correction-after-the-merge-credentials-no-longer-enter-the-sandbox).
 
-### 校准
+### Calibration
 
-只用“不装插件”一组调难度，结果不计入上面的数字。
+Difficulty was tuned only on the group without a plugin. These runs are not in the numbers above.
 
-- **第 1 轮：** 六道题里，Opus 5.6 和 Sonnet 5.6 全对，Haiku 5.5 只错素材入库。题面把易错点写得太明白，改成只写业务结果。
-- **第 2、3 轮：** 开始出现失败。逐个看代码，属于题面不清或测试太窄的就改题。第 3 轮加入 Codex、Kimi 和 DeepSeek。“把分块字节流拼成完整消息”一题区分不出差别，换掉。
-- **第 4 到 6 轮：** 调整新加的三道题：空字段、视频帧、列表页。
+- **Round 1:** on six tasks, Opus 5.6 and Sonnet 5.6 solved everything, and Haiku 5.5 failed only the asset library. The task texts spelled out the pitfalls too clearly, so they were rewritten to state only the business result.
+- **Rounds 2 and 3:** failures began to appear. The code of each was read, and tasks with unclear texts or tests that were too narrow were fixed. Round 3 added Codex, Kimi and DeepSeek. A task on joining chunks of a byte stream into complete messages separated nobody and was replaced.
+- **Rounds 4 to 6:** adjusted the three new tasks: the empty field, the video frames and the list page.
 
-## 评审发现与处理
+## Review findings
 
-四轮都由 Codex 执行，结果是 `s4-plan-review.json`（14 条）、`s4-review.json`（43 条）、`s4-challenge.json`（13 条）和 `s4-delta.json`（26 条）。增量复查是最后一次外部评审。之后按它的发现改了六道题、沙箱、对照工具和说明，用每道题的正反例校验和单元测试确认，没有再送外部评审。正式结果用的是改好后的题目。
+Codex ran all four rounds: `s4-plan-review.json` (14 findings), `s4-review.json` (43), `s4-challenge.json` (13) and `s4-delta.json` (26). The incremental review was the last external one. Its findings led to changes in six tasks, the sandbox, the comparison tools and the documentation. The good and bad example solutions of each task and unit tests confirmed them, without another external review. The formal results used the corrected tasks.
 
-对抗评审第 1 条（P1，隐藏测试要在沙箱里运行）当时只改了一半：测试改用空的主目录，但仍能按绝对路径读本机文件，这张表原先也没有写明。PR 上的自动评审又提了两条 P1，合并前都已修：
+**The first challenge finding was only half fixed at the time.** It was a P1: hidden tests must run in the sandbox. They ran with an empty home directory but could still read local files by absolute path, and this page did not say so. The automatic review on the PR raised two more P1 findings, and both were fixed before the merge:
 
-- **隐藏测试不在沙箱里：** 测试会运行被测 agent 写的代码。现在 Codex、OpenCode 的对照工具一律把隐藏测试放进沙箱，只能写本次测试的目录和本次判分的编译缓存；Claude Code 用的配对工具新增 `--test-wrapper`，用法相同。重判一批用过它的结果时，不带这个参数会报错退出。
-- **Claude Code 的会话记录写进使用者的主目录：** 现在写到本次运行自己的目录，不再读写或删除使用者的会话记录，两次运行也不会共用一个目录。这个做法靠沙箱实现，已随“合并后的更正”撤销：Claude Code 仍把记录写进主目录，跑完只移走本次运行自己产生的会话。
+- **Hidden tests ran outside the sandbox.** They execute code written by the agent under test. The comparison tools for Codex and OpenCode now always put them in the sandbox, where they can write only to the directory of that test and the build cache of that scoring run. The paired tool for Claude Code gained `--test-wrapper` with the same effect. Scoring a batch again without this argument fails if the batch was made with it.
+- **Claude Code wrote its transcripts to the user's home directory.** They then went to the run's own directory, so that a run would not read, write or delete the user's transcripts and no two runs would share a directory. This relied on the sandbox and was withdrawn in the correction after the merge. Claude Code writes to the home directory again, and after a run only the sessions that the run created are moved away.
 
-两处都先写了会失败的测试再改。八道题的正反例在沙箱里重跑一遍，全部符合预期（`--check-oracles` 加 `--test-wrapper`，输出 `paired_eval_oracles_ok`）。上面的正式结果是修复前判的，隐藏测试当时在沙箱外运行。修好后，把 Codex、Kimi、DeepSeek 的 240 个样本在沙箱里全部重判，每一项检查都与原判分一致，结论不变。
+Both changes started from a failing test. The good and bad examples of all eight tasks were repeated in the sandbox and behaved as expected (`--check-oracles` with `--test-wrapper`, output `paired_eval_oracles_ok`). The formal results had been scored before this fix, with hidden tests outside the sandbox. Afterwards all 240 samples from Codex, Kimi and DeepSeek were scored again inside it. Every check matched the original score, so the conclusion stands.
 
-没有采纳或只写进说明的：
+Findings that were rejected or only documented:
 
-| 轮次 | 发现 | 处理 |
+| Round | Finding | What was done |
 | --- | --- | --- |
-| 实现评审第 14 条 | OpenCode 供应商只靠配置登录、没有登录文件时跑不起来 | 当时没有改。合并后的更正里改为只传密钥，已能运行 |
-| 实现评审第 26 条 | 磁盘满或缺少工具时，会记成代码没做对 | 工具没有改，仍是已知限制。扫描了本次全部检查的失败输出，没有发现这类情况 |
-| 增量复查第 16 条 | 清理再次出错时，应保留原来的异常 | 要求过细，题面没有写 |
-| 增量复查第 19 条 | 迁移后不能重新使用已删除订单的编号 | 题面没有要求 |
+| Implementation review, 14 | An OpenCode provider that logs in only through configuration, without a login file, does not work | Left at the time. The correction after the merge passes only the key, and it works now |
+| Implementation review, 26 | A full disk or a missing tool is recorded as wrong code | The tool was not changed; this remains a known limit. A scan of all failure output from this run found no such case |
+| Incremental review, 16 | If cleanup fails as well, the original exception should be kept | Too fine a demand; the task text does not ask for it |
+| Incremental review, 19 | After the migration, ids of deleted orders must not be reused | The task text does not ask for it |
 
-## 限制
+## Limits
 
-- 小题不等于生产开发，见计划里的“这个对照说明不了什么”。
-- 全套比语言技能多出来的部分同时包含工程技能和流程，分不开各自的作用。
-- 被测环境里，其他厂商的评审工具没有登录，看不出跨厂商评审的作用。
-- 沙箱不断网。
+- Small tasks are not production work; see the section on what this comparison cannot show ("这个对照说明不了什么") in the plan.
+- What the full plugin adds to the language skills includes both engineering skills and process, and their effects cannot be separated.
+- Review tools of other vendors were not logged in, so nothing can be said about reviews across vendors.
+- The sandbox had network access.
 
-## 合并后的更正：登录凭据不再进沙箱
+## Correction after the merge: credentials no longer enter the sandbox
 
-正式运行时，沙箱以只读方式挂载了登录文件。这样做有两个问题：
+*The plan refers to this section by its original title, "合并后的更正".*
 
-- **Claude Code：** 刷新后的令牌写不回去，可能让整个账号掉登录。Claude 的 240 次因登录失效而失败，很可能就是这样来的。
-- **OpenCode：** 登录文件里存着所有供应商的密钥，其中有 Claude 的。OpenCode 启动时还会把它们全部导入每个样本自己的数据库。
+The formal runs mounted the login file read-only in the sandbox. That caused two problems:
 
-核对了保存的样本：对话和代码里没有密钥明文，数据库里只有 DeepSeek 和 Kimi 的调用。276 个样本数据库里的密钥和登录文件链接已经删除，复查没有残留。
+- **Claude Code:** a refreshed token could not be written back, which can log out the whole account. The 240 Claude runs that failed on an expired login probably came from this.
+- **OpenCode:** the login file holds the keys of every provider, including Claude's, and OpenCode copies all of them into each sample's own database when it starts.
 
-现在的做法：沙箱程序改名为 `eval/confined.py`，不再能代替 `claude` 运行；OpenCode 只通过环境变量拿到被测供应商的密钥；用 OpenCode 跑 Claude 模型会被拒绝。以后评测 Claude Code，直接在本机用原登录目录跑 `claude -p`，再核对标了可疑路径的样本，读过其他样本或判分文件的作废。
+The saved samples were checked. Conversations and code contain no key in plain text, and the databases show calls only to DeepSeek and Kimi. The keys and the links to login files were deleted from 276 sample databases, and a second check found none left.
 
-### 这次更正的评审
+How it works now:
 
-| 轮次 | 结果文件 | 发现 | 处理 |
+- The sandbox program was renamed `eval/confined.py` and can no longer run in place of `claude`.
+- OpenCode gets only the key of the provider under test, through an environment variable.
+- Running a Claude model through OpenCode is refused.
+- To evaluate Claude Code, run `claude -p` directly on the machine with its original login directory. Then check the samples flagged for suspicious paths, and discard any that read other samples or scoring files.
+
+### Reviews of this correction
+
+| Round | Result file | Findings | What was done |
 | --- | --- | --- | --- |
-| 评审 | `s4-login-review.json` | 3 条 | 全部修复：支持从环境变量取供应商密钥；测试核对拿到的是哪一条密钥；测试只有配置、没有登录文件的情况 |
-| 对抗评审 | `s4-login-challenge.json` | 7 条 | 修复 5 条，2 条不改，见下 |
-| 增量复查 | `s4-login-delta.json` | 3 条 | 全部修复：只写入密钥本身，不带登录条目里的其他内容；登录目录必须是绝对路径；测试不受本机设置影响 |
+| Review | `s4-login-review.json` | 3 | All fixed: read a provider key from an environment variable; test which key was used; test a setup with configuration but no login file |
+| Challenge | `s4-login-challenge.json` | 7 | 5 fixed, 2 left, see below |
+| Incremental review | `s4-login-delta.json` | 3 | All fixed: write only the key, without the rest of the login entry; the login directory must be an absolute path; tests do not depend on local settings |
 
-对抗评审发现，评审校准工具 `eval/skill-effectiveness/opencode_provider.py` 也把整份登录文件链接进临时目录。现在只写入被测供应商的那一条密钥。
+The challenge found that `eval/skill-effectiveness/opencode_provider.py`, the tool that calibrates reviews, also linked the whole login file into its temporary directory. It now writes only the key of the provider under test.
 
-不改的两条：
+Two findings were left:
 
-- **设置里引用的环境变量为空时，改用登录文件里的密钥：** 现在会在开跑前报错，说明缺少密钥；悄悄换一条密钥反而容易用错。
-- **台账旧行里还有沙箱程序的旧名字：** 台账记录当时的情况，新增的一行已经写明改名。
+- **Use the key from the login file when the environment variable named in the settings is empty.** The tool now stops before the run and says that the key is missing. Silently switching to another key makes it easier to use the wrong one.
+- **Old register rows still use the old name of the sandbox program.** The register records the state at the time, and a new row states the new name.
 
-增量复查是最后一次外部评审。之后的修复都有先失败、后通过的测试，没有再送审。
+The incremental review was the last external one. Later fixes each have a test that failed before and passes now, and were not sent out again.

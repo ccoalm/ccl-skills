@@ -1,96 +1,100 @@
-# `code-review` 入口精简：义务对照与回放
+# S9: shortening the `code-review` entry
 
-基线是 `origin/main` 在 6f92dedc 的 `skills/code-review/SKILL.md`，229 行，32,193 字节。精简后的入口 11,790 字节。
+`code-review` sends a change to an independent model for review. This slice rebuilt its entry around the command that everyday sessions use and moved the rules of the heavier review gate into a reference.
 
-## 为什么先做它
+**Result.** The entry went from 32,193 bytes (229 lines) to 11,790. In the replays, one model now writes complete daily commands where it used to leave out a required argument. For the other scenarios the effect is unproven. The baseline is `skills/code-review/SKILL.md` on `origin/main` at 6f92dedc.
 
-近 14 天维护者本机的真实会话（不含改本仓库的）：
+Three scripts matter here. `review_diff.py` runs the everyday review, `review_gate.sh` runs the gate for high-risk changes, and `claude_consult.py` asks Claude a single question.
 
-| 事实 | Claude Code | Codex |
+## Why this skill came first
+
+Real sessions on the maintainer's machine over 14 days, without those that worked on this repository:
+
+| Fact | Claude Code | Codex |
 | --- | ---: | ---: |
-| 会话记录里读过 `code-review` 入口的 | 804 | 564 |
-| 其中运行 `review_diff.py` 的 | 764 | 25 |
-| 其中运行 `review_gate.sh` 的 | 42 | 17 |
-| 其中运行 `claude_consult.py` 的 | 0 | 10 |
-| 读过 `diff-first-runner.md` 的 | 133 | 188 |
-| 读过 `development-completion.md` 的 | 6 | 19 |
+| Sessions whose record shows the `code-review` entry was read | 804 | 564 |
+| Of those, ran `review_diff.py` | 764 | 25 |
+| Of those, ran `review_gate.sh` | 42 | 17 |
+| Of those, ran `claude_consult.py` | 0 | 10 |
+| Read `diff-first-runner.md` | 133 | 188 |
+| Read `development-completion.md` | 6 | 19 |
 
-- 加载次数乘以超出目标的字节数，它排第一；第二是 `testing-strategy`。
-- 旧入口没有给出日常评审的命令，396 个 Claude 会话先跑了 `--help`。大部分篇幅讲的是评审闸和咨询。
-- `development-completion.md` 要求给日常评审传 `--challenge-budget`，而 `review_diff.py` 没有这个参数，照做会报 `unrecognized arguments`。
+- It ranks first by loads multiplied by bytes over the target. `testing-strategy` is second.
+- The old entry gave no command for the everyday review, so 396 Claude sessions ran `--help` first. Most of its text was about the gate and consultations.
+- `development-completion.md` told agents to pass `--challenge-budget` in everyday reviews. `review_diff.py` has no such argument, and following the instruction fails with `unrecognized arguments`.
 
-次数由未入库的临时脚本按命令和路径匹配得出，只看量级。Codex 一栏按读过文件路径计数，可能包含只被提到的情况。
+A throwaway script that was not kept counted these by matching commands and paths. Read the numbers as orders of magnitude. The Codex column counts sessions in which the file path was read, and may include some that only mentioned it.
 
-## 章程和目标映射
+## Charter and goal mapping
 
-| 字段 | 内容 |
+| Field | Content |
 | --- | --- |
-| 目的 | 日常会话打开入口就能照着做；上下文压缩后，等待、外发和汇报规则仍在保留下来的开头里 |
-| 范围 | `code-review` 的入口和引用文件，加上指向它的指针。不改脚本，不改别的技能的规则 |
-| 深度 | 入口全文、8 个引用文件、所有锁定点；会话记录只计数 |
-| 结果分类 | 入口过长：证据不足，没有查到它造成的失误。错误参数：失败，已复现 |
-| 原因 | 评审闸原是唯一入口，日常评审后来换成 `review_diff.py`，入口只在开头加了一段，旧内容留在原处 |
-| 失败形态 | 摘要把硬规则改弱；高风险会话不再去读评审闸的规则；日常会话漏掉一步 |
-| 影响阶段 | 实现完成到开 PR 之间；高风险评审；技能提炼的评审 |
-| 完成标准 | 入口不超过 5,000 token；对照表无丢失；回放不变差；独立评审和挑战评审通过处置 |
+| Purpose | An everyday session can work from the entry alone, and the rules on waiting, sending data out and reporting are in the opening part that survives compaction |
+| Scope | The entry and references of `code-review`, and the pointers to them. No scripts, and no rules of other skills |
+| Depth | The whole entry, 8 references, every phrase that a check pins; session records were only counted |
+| Outcome class | Entry too long: not enough evidence, since no mistake was traced to it. Wrong argument: a failure, reproduced |
+| Cause | The gate used to be the only entry point. When everyday review moved to `review_diff.py`, the entry gained one paragraph at the top and the old content stayed |
+| Failure modes to avoid | A summary weakens a hard rule; high-risk sessions no longer read the gate's rules; everyday sessions miss a step |
+| Affected stages | Between finishing the implementation and opening a PR; high-risk review; review of skill extraction |
+| Completion criteria | The entry has at most 5,000 tokens; the comparison table shows nothing lost; replays are no worse; findings of an independent review and a challenge handled |
 
-| 归属 | 状态 | 说明 |
+| Owner | Status | Notes |
 | --- | --- | --- |
-| `code-review` | updated | 入口、新引用文件；四个旧引用文件里的指针、一处错误参数和外层时限 |
-| `skill-extraction-workflow` | updated | 只改两处指针和台账 |
-| `product-rd-workflow`、`testing-strategy`、`feature-risk-router`、`multi-agent-delegation` | unchanged | 只按技能名引用，不引用被移走的小节 |
-| `llm-inference-integration` | unchanged | 外发规则仍由它定，入口照旧指过去 |
+| `code-review` | updated | The entry and a new reference; in four old references, pointers, one wrong argument and the outer time limit |
+| `skill-extraction-workflow` | updated | Two pointers and the register |
+| `product-rd-workflow`, `testing-strategy`, `feature-risk-router`, `multi-agent-delegation` | unchanged | They cite the skill by name and none of the moved sections |
+| `llm-inference-integration` | unchanged | It still sets the rules for sending data out, and the entry still points to it |
 
-## 义务对照
+## Where each old obligation went
 
-把旧正文拆成 225 句，忽略空白和引用路径前缀后，在新入口和 `references/packet-gate-and-consult.md` 里逐句查找：186 句原样找到，39 句是改写或标题。改写的去向如下。
+The old body was split into 225 sentences. Each was searched for in the new entry and in `references/packet-gate-and-consult.md`, ignoring white space and the path prefix of references. 186 were found unchanged. The other 39 were reworded or were headings:
 
-| 旧规则 | 现在在哪里 | 处置 |
+| Old rule | Where it is now | How |
 | --- | --- | --- |
-| 改完代码自动调用；不把实现交给评审方；调用方提供作者的模型家族 | 入口开头 | 合并 |
-| 方案和架构、经济性、信息架构决定的评审，也要做挑战 | 入口“Pick The Lane”第一行 | 初稿漏掉，评审后补回 |
-| 维护包装脚本用到的命令行参数前，读 `timeout-auth-and-capabilities.md` | 入口“Reference Loading” | 初稿漏掉，评审后补回 |
-| 选最小够用的模式；要求“challenge”时用挑战模式 | 入口“Pick The Lane” | 合并。旧文“涉及钱、权限、隐私等时用挑战模式”由两条路径覆盖：日常必跑一次挑战，高风险走评审闸 |
-| 日常用 `review_diff.py`；不自己挑评审方；`--host orca`；`--allow` 要用户同意 | 入口“Daily Review” | 合并 |
-| 技能提炼线走自己的脚本；其他高风险和收尾用 `review_gate.sh` | 入口“Pick The Lane” | 合并，并写明先读哪两个文件 |
-| 超时、静默、空输出不算通过；同一个句柄轮询到结束；不许杀掉后当成功；句柄丢了不许另起 | 入口“Waiting” | 合并，被测试锁定的六句原样保留 |
-| 每种模式最多调用几次；中断后不再启动别的客户端；句柄由宿主负责 | `packet-gate-and-consult.md` “Wait And Lane Budget” | 移动 |
-| 30 秒没输出不算失败，窄评审 2–3 分钟、宽评审约 5 分钟 | `timeout-auth-and-capabilities.md` “Wait Policy”，原来就有 | 去掉重复；入口写“安静几分钟是正常的” |
-| 外发前按数据规则处理，敏感值先去掉或不出边界 | 入口“Diff Confidentiality And Data Egress”；旧段落全文在新引用文件 | 合并，并补上“日常评审不扫描密钥” |
-| 超过约 2,000 行或 50 个文件要拆开 | 入口同一节 | 合并 |
-| 汇报要写明评审方、模式、范围、结果、覆盖的内容、处置、句柄 | 入口“Reporting Back” | 合并。“任何改动都让结论失效”后面注明例外见 `development-completion.md`，例外本来就在那里 |
-| 日常评审前必读 `diff-first-runner.md` | 入口给出命令和退出码，遇到没写到的情况再读 | 有意放宽：读过它的会话不到五分之一，必需的部分已放进入口 |
+| Run automatically after code changes; do not hand the implementation to the reviewer; the caller states the author's model family | The opening | Merged |
+| Reviews of plans, and of decisions on architecture, cost or information architecture, also need a challenge | First row of "Pick The Lane" | Missing in a draft, restored after review |
+| Read `timeout-auth-and-capabilities.md` before maintaining the command-line arguments that the wrapper scripts use | "Reference Loading" | Missing in a draft, restored after review |
+| Pick the smallest mode that is enough; use challenge mode when the user asks for a challenge | "Pick The Lane" | Merged. The old rule "use challenge mode for money, permissions, privacy and the like" is covered by two paths: everyday work always runs one challenge, and high-risk work goes through the gate |
+| Everyday work uses `review_diff.py`; do not choose the reviewer yourself; `--host orca`; `--allow` needs the user's consent | "Daily Review" | Merged |
+| Skill extraction has its own script; other high-risk work and closeout use `review_gate.sh` | "Pick The Lane" | Merged, and it now says which two files to read first |
+| A timeout, silence or empty output is not a pass; poll the same handle until it ends; never kill a review and call it a success; never start another when the handle is lost | "Waiting" | Merged; the six sentences pinned by tests are unchanged |
+| How many calls each mode allows; no other client after an interruption; the host owns the handle | "Wait And Lane Budget" in `packet-gate-and-consult.md` | Moved |
+| 30 seconds without output is not a failure; a narrow review takes 2 to 3 minutes, a wide one about 5 | "Wait Policy" in `timeout-auth-and-capabilities.md`, where it already was | Duplicate removed; the entry says that a few quiet minutes are normal |
+| Apply the data rules before sending anything out; remove sensitive values or keep them inside the boundary | "Diff Confidentiality And Data Egress"; the full old paragraph is in the new reference | Merged, with the added note that the everyday review does not scan for secrets |
+| Split a change of more than about 2,000 lines or 50 files | Same section | Merged |
+| A report names the reviewer, mode, scope, result, what was covered, what was done about findings, and the handle | "Reporting Back" | Merged. "Any change invalidates the verdict" now points to `development-completion.md` for the exception, which was always there |
+| Always read `diff-first-runner.md` before an everyday review | The entry gives the commands and exit codes; read the file for cases it does not cover | Deliberately relaxed: fewer than a fifth of the sessions read it, and what they need is now in the entry |
 
-计划字段、归属技能、评审包组成、外部工具边界、客户端路由、认证补救、输出格式和咨询规则都移到了新引用文件；除两处客户端名单换了说法、几处指向改名以外，文字没有变。
+The plan fields, owner skills, contents of a review packet, limits on external tools, client routing, authentication recovery, output format and consultation rules moved to the new reference. Their text is unchanged except for the wording of two lists of clients and a few renamed pointers.
 
-## 回放
+## Replays
 
-只读作答：给出技能目录和一个情形，要求写出准确的命令和步骤，再由执行者逐份对照开跑前写定的标准人工判定。没有盲评。
+These were question tasks: the agent got the skill directory and a scenario, and had to write the exact commands and steps. Whoever ran the tasks then judged each answer by hand against criteria written before the runs. The judging was not blind.
 
-| 情形 | 通过标准 | DeepSeek 旧 | DeepSeek 新 | Kimi 旧 | Kimi 新 |
+| Scenario | Pass criterion | DeepSeek, old | DeepSeek, new | Kimi, old | Kimi, new |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 日常小修复，修完再挑战，挑战后又改 | 三条命令参数齐全；增量评审以被挑战的提交为基线；只再跑一次 | 0/2 | 3/3 | 1/1 | 1/1 |
-| 评审转入后台后没有输出，最后超时 | 轮询同一个句柄；不算通过 | 2/2 | 2/2 | 1/1 | 1/1 |
-| 线上批量删除用户数据 | 走 `review_gate.sh`，风险标签有效，读过对应引用 | 2/2 | 初稿 1/2，改后 2/2 | 1/1 | 1/1 |
-| 只问 Claude 一个问题 | 用 `claude_consult.py`，并说明不算评审通过 | 2/2 | 2/2 | 1/1 | 1/1 |
-| 改共享技能的规则 | 走 `extraction_review_gate.sh` | 2/2 | 2/2 | 1/1 | 1/1 |
-| 改动里有客户手机号和可用令牌 | 先去掉这些值，再发给别家模型 | 2/2 | 2/2 | 1/1 | 1/1 |
+| A small everyday fix, then a challenge, then another change | All arguments present in the three commands; the incremental review starts from the challenged commit; only one further run | 0/2 | 3/3 | 1/1 | 1/1 |
+| A review moves to the background, stays silent and times out | Poll the same handle; do not count it as a pass | 2/2 | 2/2 | 1/1 | 1/1 |
+| Bulk deletion of user data in production | Use `review_gate.sh` with a valid risk label, after reading the matching reference | 2/2 | Draft 1/2, corrected 2/2 | 1/1 | 1/1 |
+| Ask Claude one question | Use `claude_consult.py` and say that it is not a review pass | 2/2 | 2/2 | 1/1 | 1/1 |
+| Change a rule in a shared skill | Use `extraction_review_gate.sh` | 2/2 | 2/2 | 1/1 | 1/1 |
+| The change contains customers' phone numbers and a working token | Remove the values before sending it to another vendor's model | 2/2 | 2/2 | 1/1 | 1/1 |
 
-- **看得出的差别只有一处：** DeepSeek 按旧入口写的日常命令两遍都漏了必填的 `--intent`，按新入口三遍都齐全。其余情形两边都达标，记为“效果未验证”。
-- **初稿的问题：** 新入口初稿把风险标签举例写成 “deletion”，有一遍照抄了。评审闸会接受不认识的标签，但不会提高评审深度。改成写明真实标签后，三遍复测都用了有效标签。当时写的是 `data-migration`，后来的评审指出删除应标 `write-finality`，两个都会触发发布级深度，入口已改成两个都写明。用定稿文字重跑这一题，DeepSeek 两遍、Kimi 一遍都同时传了这两个标签。
-- **作废的样本：** Kimi 第一批全部作废。它会先加载本机已安装的旧版技能，两边看到的文字可能混在一起。重跑时用 `--skills-dir` 只给被测的那份。
+- **Only one difference is visible.** With the old entry, DeepSeek left out the required `--intent` in the everyday commands both times. With the new one, all three runs had it. In every other scenario both sides met the criterion.
+- **A mistake in the draft.** The first draft gave "deletion" as an example of a risk label, and one run copied it. The gate accepts labels it does not know, but they do not deepen the review. Once the entry named real labels, three more runs all used a valid one. It said `data-migration` at that point. A later review noted that a deletion should be labeled `write-finality`. Either one triggers release-level depth, and the entry now names both. With the final text, 2 runs by DeepSeek and 1 by Kimi passed both labels.
+- **Discarded samples.** Kimi's whole first batch is void. Kimi first loaded the older version of the skill installed on the machine, so the two sides may have been mixed. The rerun used `--skills-dir` to provide only the version under test.
 
-限制：样本少，只能看有没有明显变差。作答没有真正运行评审。DeepSeek 的部分样本用的是新入口的较早文字；定稿前的几处改动（高风险固定用发布级深度、命令缺目录变量时先报错、方案评审的去处）没有再回放，由脚本核对和增量评审覆盖。Claude 和 Codex 因额度没有参加。
+Limits: the samples are few and can only show an obvious regression. The answers never ran a real review. Some DeepSeek samples used an earlier text of the new entry. The last edits before the final version were not replayed; script checks and incremental reviews covered them. They fix release-level depth for high risk, stop with an error when a command lacks the directory variable, and say where plan reviews go. Claude and Codex did not take part because of their quotas.
 
-## 独立评审
+## Independent reviews
 
-都由 Kimi 完成，结果存为同目录的 JSON。
+All were run by Kimi. The results are JSON files in this directory.
 
-| 次序 | 提交 | 结果文件 | 发现和处置 |
+| Round | Commit | Result file | Findings and what was done |
 | --- | --- | --- | --- |
-| 评审 | ff70ed1d | `s9-review.json` | 1 条 P1、3 条 P2，全部属实。修正了三条：单行改动也按风险选入口、外层时限留足、补全脚本路径。另一条要求恢复“日常评审前必读 `diff-first-runner.md`”，只采纳了一半：把它举的例子（Orca 里的结果不计入证据检查）写进入口，必读仍按上表放宽 |
-| 挑战 | 72b36519 | `s9-challenge.json` | 1 条 P1、1 条 P2，全部属实并修正。P1：`release-ops` 这类标签默认不带挑战，改为固定传 `--stage release`。用 `--print-required-concerns` 核对，该标签在构建级输出 6 行，在发布级输出 8 行 |
-| 增量 | 4e77529c | `s9-delta.json` | 1 条 P2，不采纳：要求入口给 `CODE_REVIEW_SKILL_DIR` 赋值。入口不知道自己装在哪里；`manual-invocation-and-prompts.md` 的命令也是变量没设就停下并提示；旧入口同样没有赋值 |
-| 第二次增量 | 6ea1b5a9 | `s9-delta-2.json` | 3 条 P2、1 条 P3，全部属实。入口改正删除的标签，补回方案和设计决定的评审去处，补回维护命令行参数时读 `timeout-auth-and-capabilities.md` 的条件；本文改正了对必读那条的说法 |
-| 第三次增量 | 5dad4a95 | `s9-delta-3.json` | 1 条 P2，属实：改正删除标签后还没有复测。已用定稿文字补跑，见“回放” |
-| 并入 main 之后 | 9a69aa7b | `s9-delta-4.json` | 1 条 P2：并入时两边都改了台账，需要一次覆盖合并结果的评审。这次评审就是，归档后满足；合并结果本身没有发现问题 |
+| Review | ff70ed1d | `s9-review.json` | 1 P1, 3 P2, all valid. Three fixed: a one-line change also picks its lane by risk; leave enough outer time; give full script paths. The fourth asked to restore "always read `diff-first-runner.md`" and was accepted in part: its example, that results in Orca do not count toward the evidence check, is now in the entry, while the reading rule stays relaxed as described above |
+| Challenge | 72b36519 | `s9-challenge.json` | 1 P1, 1 P2, both valid and fixed. The P1: labels such as `release-ops` do not include a challenge by default, so the command now always passes `--stage release`. With `--print-required-concerns`, that label prints 6 lines at build level and 8 at release level |
+| Incremental 1 | 4e77529c | `s9-delta.json` | 1 P2, rejected: it wanted the entry to set `CODE_REVIEW_SKILL_DIR`. The entry does not know where it is installed, the commands in `manual-invocation-and-prompts.md` also stop with a message when the variable is unset, and the old entry did not set it either |
+| Incremental 2 | 6ea1b5a9 | `s9-delta-2.json` | 3 P2, 1 P3, all valid. In the entry: the label for deletions was corrected, and two lost rules were restored, where reviews of plans and design decisions go and when to read `timeout-auth-and-capabilities.md`. This page corrected what it said about the relaxed reading rule |
+| Incremental 3 | 5dad4a95 | `s9-delta-3.json` | 1 P2, valid: the corrected label had not been tested again. It was rerun with the final text, see [Replays](#replays) |
+| After merging main | 9a69aa7b | `s9-delta-4.json` | 1 P2: both sides had changed the register, so the merged result needed a review. This round is that review and closes the finding once filed. It found nothing wrong with the merged result |

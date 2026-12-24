@@ -1,88 +1,87 @@
-# S3 验证记录
+# S3: hooks that refused harmless actions
 
-## 改之前的误拦
+Three hook rules refused or demanded things that did no harm: asking for help on a merge command, editing a file when the right language skill was already loaded, and reading a file in chunks on a host that already reports truncation. This slice relaxed each of them and kept the refusals that matter.
 
-数据来自维护者本机的 Claude Code 会话记录，用一次性脚本统计。
+## The false refusals before the change
 
-- **只查帮助的合并命令：** 21 天内被拦 548 次。能识别出的命令都是合并子命令后面直接跟 `--help`，多数还带 `2>&1`。
-- **首次编辑：** 14 天内编辑工具被拦 1,102 次。把当时的会话记录截到被拦的那一刻，用新代码重新判断：488 次会放行，614 次仍然拦。评审修复后用最终代码重算，放行仍是 488 次。很多记录里的工作目录已经删除，查不到当时的 `package.json`，这里按没有 `package.json` 算；把它们都按读不了、只认 TypeScript 技能算，放行是 315 次。
-- **分块读取：** 这条要求每次用户发消息都会送到，Claude Code 也不例外。
+A one-off script counted these in the maintainer's local Claude Code sessions.
 
-## Claude Code 截断时会写明
+- **Merge commands that only ask for help:** 548 refusals in 21 days. In every command that could be identified, `--help` directly follows the merge subcommand, usually with `2>&1`.
+- **First edit:** the edit tools were refused 1,102 times in 14 days. Each session record was cut at the moment of the refusal and judged again by the new code: 488 would now pass and 614 would still be refused. The final code, after the review fixes, also passes 488. Many working directories no longer exist, so their `package.json` is unknown; the count treats them as having none. If all of them are treated as unreadable, where only the TypeScript skill counts, 315 pass.
+- **Reading in chunks:** this demand was sent with every user message, on Claude Code too.
 
-在本机 Claude Code 里实测：
+## Claude Code says when it truncates
 
-| 工具 | 做法 | 看到的提示 |
+Measured in a local Claude Code:
+
+| Tool | Action | Message shown |
 | --- | --- | --- |
-| Bash | 输出约 80 KB | `Output too large (79.7KB). Full output saved to: …` |
-| Bash | 输出略超上限 | `[19958 characters truncated]` |
-| Read | 读 482 行、约 36,000 token 的文件 | `PARTIAL view … showing lines 1-283 of 482 total`，并给出续读位置 |
-| Skill | 加载约 39 KB 的入口 | 全文返回，没有截断 |
+| Bash | About 80 KB of output | `Output too large (79.7KB). Full output saved to: …` |
+| Bash | Output slightly over the limit | `[19958 characters truncated]` |
+| Read | A file of 482 lines, about 36,000 tokens | `PARTIAL view … showing lines 1-283 of 482 total`, with the position to continue from |
+| Skill | An entry of about 39 KB | The full text, not truncated |
 
-另用一次无界面会话读取 hook 收到的内容：环境变量 `CLAUDECODE=1`，会话记录路径是 `projects/<目录>/<会话编号>.jsonl`。同时还有 `CODEX_HOME`，所以不能用它来排除 Claude Code。
+A session without a UI showed what a hook receives: the environment variable `CLAUDECODE=1` and a transcript path of the form `projects/<directory>/<session id>.jsonl`. `CODEX_HOME` was set as well, so it cannot be used to rule out Claude Code.
 
-## 先失败、后通过
+## Tests that failed before and pass now
 
-用例写好后先在旧代码上跑，再改代码：
+The cases ran on the old code first, before the code was changed:
 
-| 套件 | 旧代码 | 新代码 |
+| Suite | Old code | New code |
 | --- | --- | --- |
-| `hooks/test_guard_merge_authorization.sh` | 14 种只查帮助的写法被拦；其余 316 条通过，包括新增的反例 | 330 条全部通过 |
-| `hooks/test_skill_loading.py` | 新增用例和一条改写的旧用例里有 29 处失败 | 78 个全部通过 |
-| `hooks/test_task_entry.py` | 新增的 1 个失败 | 9 个全部通过 |
-| `hooks/test_merge_guard_grant.py` | 通过；新增的用例是反例：已授权的合并和查帮助写在一起仍被拦 | 55 个全部通过 |
+| `hooks/test_guard_merge_authorization.sh` | 14 ways of asking for help were refused; the other 316 passed, including the new counterexamples | All 330 pass |
+| `hooks/test_skill_loading.py` | 29 failures in the new cases and one rewritten old case | All 78 pass |
+| `hooks/test_task_entry.py` | The 1 new case failed | All 9 pass |
+| `hooks/test_merge_guard_grant.py` | Passed; the new case is a counterexample: an authorized merge combined with a help request is still refused | All 55 pass |
 
-两条旧用例跟着改了：它们原来断言“语言技能已加载，首次编辑仍被拦”，正是这次要去掉的行为。
+Two old cases were changed. They asserted that a first edit is refused even with the language skill loaded, which is the behavior this slice removes.
 
-评审之后又补了用例，最终数量见“评审发现与处理”。
+More cases were added after the reviews; the [review section](#reviews) has the final counts.
 
-## 故意改坏
+## Breaking the code on purpose
 
-在副本里逐个改坏，每一种都让用例失败，未改动的对照通过：
+Each change below was made in a copy. Every one made a case fail, and the unchanged control passed.
 
-- 合并授权闸：不检查命令结尾、允许重定向到任意文件、把单个 `&` 当成结尾、只替换第一处；引号配对的 12 条规则逐条去掉。
-- 首次编辑：任何语言技能都算、多个文件只要一个覆盖、忽略 `package.json`、不认不带前缀的技能名、只看会话所在仓库、不看嵌套仓库、把读不了的 `package.json` 当成没有、共享技能不要求 `skill-extraction-workflow`、放行也占用次数、阶段提醒丢失、阶段提醒重复。
-- 分块读取：只看环境变量、只看路径、不核对会话编号。
+- **Merge authorization guard:** do not check the end of the command; allow redirection to any file; treat a single `&` as an end; replace only the first match; remove each of the 12 quote-pairing rules in turn.
+- **First edit:**
+  - accept any language skill, or let one covered file stand for several;
+  - ignore `package.json`, or treat an unreadable one as missing;
+  - reject skill names without a prefix;
+  - look only at the session's repository, or skip nested repositories;
+  - do not require `skill-extraction-workflow` for shared skills;
+  - count an allowed edit as the one refusal;
+  - lose or repeat the stage reminder.
+- **Reading in chunks:** look only at the environment variable, look only at the path, or do not check the session id.
 
-## 评审发现与处理
+## Reviews
 
-三轮都由 Codex 执行，结果是 `s3-review.json`、`s3-challenge.json` 和 `s3-delta.json`。18 条发现都成立并已修复；每条先加了在旧代码上失败的用例，纯文字的一条除外。
+Codex ran all three rounds: `s3-review.json`, `s3-challenge.json` and `s3-delta.json`. All 18 findings were valid and were fixed. Each one, except a text-only finding, first got a case that failed on the old code.
 
-独立评审（8 条）：
+| Round | Level | Problem | Fix |
+| --- | --- | --- | --- |
+| Review | P1 | A merge written with a backslash continuation after a help command got through | Refuse as before if there is a continuation |
+| | P2 | Redirection was allowed more widely than described | Accept only `2>&1` and `/dev/null` |
+| | P2 | Changing a shared skill did not accept `skill-extraction-workflow` without a prefix | Accept both forms |
+| | P2 | For a file in another repository, that repository's `package.json` was not read | Look in the repository that holds the file |
+| | P2 | The message said a skill file can simply be read, but reading it does not count as loading | The message names only the Skill tool |
+| | P3 | The stage reminder appeared on both the allow and the refuse path | One shared marker, shown once |
+| | P3 | An empty session id still counted as Claude Code | Neither the id nor the directory may be empty |
+| | P3 | One sentence in the reference still told every host to read in chunks | Claude Code is excluded |
+| Challenge | P1 | The apostrophe in `"Bob's"` paired with a later one and hid a real merge between them | Pair quotes by the shell's rules, and refuse as before if they do not pair |
+| | P2 | A `package.json` that is too large or a symbolic link was treated as having no stack | If it is unreadable, accept only the TypeScript skill |
+| | P2 | OpenCode lost the stage reminder | The adapter lets this line through |
+| | P2 | In OpenCode, when a patch covers several files and a later one is refused, the risk notice for an earlier one was lost | Included in the refusal |
+| | P2 | A nested repository used the outer `package.json` | Stop at the nearest repository |
+| Incremental | P1 | A command substitution over several lines inside double quotes was hidden as a whole, with any real merge in it | Refuse a substitution that spans lines, as before |
+| | P1 | `main` written with a backslash continuation inside double quotes was not seen | Refuse a continuation inside quotes as well |
+| | P2 | When the session directory is the root of the file system, the `package.json` of the file's own repository was not read | Look in the repository that holds the file |
+| | P2 | OpenCode's own worktree check also dropped the earlier notice when it refused a later file | Included in the refusal |
+| | P3 | `gh pr merge "--help"` was refused again | Accept the help argument in quotes |
 
-| 级别 | 问题 | 处理 |
-| --- | --- | --- |
-| P1 | 查帮助的命令后面跟着用反斜杠续行写的合并，会被放过 | 有续行就照旧拦 |
-| P2 | 重定向放得比说明宽 | 只认 `2>&1` 和 `/dev/null` |
-| P2 | 改共享技能时不认不带前缀的 `skill-extraction-workflow` | 两种写法都认 |
-| P2 | 文件在另一个仓库时，没看那个仓库的 `package.json` | 按文件所在仓库找 |
-| P2 | 提示说可以直接读技能文件，但读文件不算已加载 | 提示只写用 Skill 工具加载 |
-| P3 | 阶段提醒在放行和拦截时各出现一次 | 共用一个标记，只给一次 |
-| P3 | 会话编号为空也被当成 Claude Code | 编号和目录都不能为空 |
-| P3 | 参考文档里仍有一句要求所有宿主分块读 | 改为排除 Claude Code |
+The incremental round covered only the fixes to the challenge. The fixes that followed it are proven by cases and were not reviewed again.
 
-挑战评审（5 条）：
+The stricter quote rules hardly affect real commands: of 714 merge commands with a help argument in 21 days, 20 are still refused because their quotes do not pair.
 
-| 级别 | 问题 | 处理 |
-| --- | --- | --- |
-| P1 | `"Bob's"` 里的撇号会和后面的撇号配成一对，藏住中间的真实合并 | 按 shell 规则配对引号，配不准就照旧拦 |
-| P2 | `package.json` 过大或是符号链接时，被当成没有技术栈 | 读不了时只认 TypeScript 技能 |
-| P2 | OpenCode 丢掉了阶段提醒 | 适配器放行这一行 |
-| P2 | OpenCode 的多文件补丁在后一个文件被拦时，前一个文件的风险提示丢失 | 随拦截信息一起给出 |
-| P2 | 嵌套仓库沿用了外层的 `package.json` | 找到最近的仓库为止 |
+**After the fixes, everything passes:** `hooks/test_guard_merge_authorization.sh` 353, `hooks/test_skill_loading.py` 82, `hooks/test_task_entry.py` 9, `packages/ccl-skills-npm/test/opencode-hooks.test.mjs` 58, `npm test` 533 and `npm run test:pack` 27.
 
-增量复查（5 条，只看挑战评审之后的修复；这一轮之后的修复由用例证明，不再送评审）：
-
-| 级别 | 问题 | 处理 |
-| --- | --- | --- |
-| P1 | 双引号里的多行命令替换会被整段盖住，里面的真实合并看不见 | 跨行的命令替换照旧拦 |
-| P1 | 双引号里用反斜杠续行写的 `main` 看不出来 | 引号内有续行也照旧拦 |
-| P2 | 会话目录是文件系统根目录时，没看文件自己仓库的 `package.json` | 照样按文件所在仓库找 |
-| P2 | OpenCode 自带的工作树检查拦下后一个文件时，也会丢掉前面的提示 | 同样随拦截信息给出 |
-| P3 | `gh pr merge "--help"` 又被误拦 | 认带引号的帮助参数 |
-
-更严的引号规则对真实命令影响很小：21 天内 714 条带帮助参数的合并命令里，20 条因为引号配不准仍会被拦。
-
-修复后的结果：`hooks/test_guard_merge_authorization.sh` 353 条、`hooks/test_skill_loading.py` 82 个、`hooks/test_task_entry.py` 9 个、`packages/ccl-skills-npm/test/opencode-hooks.test.mjs` 58 个，全部通过。`npm test` 533 个、`npm run test:pack` 27 个通过。
-
-本机默认 umask 是 0077，`npm test` 里有 5 个检查文件权限的用例会失败；改用 `umask 022`（和 CI 一致）后全部通过。
+The local default umask is 0077, which makes 5 file-permission cases in `npm test` fail. With `umask 022`, as in CI, they all pass.

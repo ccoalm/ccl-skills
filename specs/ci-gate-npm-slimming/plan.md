@@ -2,9 +2,9 @@
 
 ## Binding Proposal & Multi-Batch Roadmap
 
-Repository-wide quantitative optimization audit of `<repo-root>` at `fb7874f6b1a8353f969c10596d74178b71453822` surfaced four orthogonal optimization batches and proposed **Batch 1** as the immediate slice; user confirmation asked to persist the optimization roadmap and active execution plan in a repository spec and proceed with Batch 1:
+An audit of the whole repository at `fb7874f6b1a8353f969c10596d74178b71453822` measured where time is lost and found four independent batches of optimization. This page keeps the roadmap for all four and the execution plan for the first, **Batch 1**. The approved scope of Batch 1 is:
 
-> `proposed-next: 新建独立功能 worktree 落地方向 1（init_policy_matrix.py 进程内加速、check-evidence-card-leak.sh / register-firing-path-resolution.rb / validate-skill.sh / check-ccl-skills.sh 提速及 ccl-skills-npm 资产闭包去测试化），跑通全套本地门禁与双轨评审后创建 PR`
+> In a separate feature worktree, speed up init_policy_matrix.py (in-process), check-evidence-card-leak.sh, register-firing-path-resolution.rb, validate-skill.sh and check-ccl-skills.sh, and remove tests from the asset closure of ccl-skills-npm. Then pass all local gates and both independent reviews, and open a PR.
 
 ### Four-Batch Repository Optimization Roadmap
 
