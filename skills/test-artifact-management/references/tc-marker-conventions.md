@@ -132,8 +132,9 @@ fail there. Set it for the test command and for `gen_report.py`.
    `addopts` instead: before version 8.4, pytest loads such a plugin before it reads `pythonpath`,
    and stops with `Error importing plugin "tc"`.
 
-   Start pytest in this folder or below it, or name the folder (`pytest api`). Plain `pytest` in a
-   folder above stops with an error, because only the top `conftest.py` may set `pytest_plugins`.
+   Start pytest in this folder or below it, for example with `cd api && pytest`. In a folder above,
+   plain `pytest` stops with an error, because only the top `conftest.py` may set `pytest_plugins`,
+   and `pytest api` writes the links into that folder, where the report of the unit does not look.
 
 3. Use the `@pytest.mark.tc(...)` marker:
 
