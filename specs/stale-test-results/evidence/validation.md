@@ -100,9 +100,30 @@ The break in the blocking matrix check was not noticed at first. `test_matrix_ch
 | The Makefile example for several stacks, with a stack that fails, one that crashes, all that crash, and `make -j4` (GNU Make 4.3) | The other stacks still run, the exit code is right, nothing old is left |
 | `make clean-results` with the placeholder still in it | Stops with a syntax error |
 
+## Runs on a real Jenkins and a real GitLab
+
+The tests use a stand-in for the CI systems. It would not notice a mistake that only the real system sees, such as a plugin option that does not exist. So the Jenkins and GitLab templates also ran on the real systems:
+
+- Jenkins 2.580.3 with version 805 of the Copy Artifact plugin
+- GitLab 19.7.0 with a runner that uses the shell executor
+
+Both ran in containers without a connection to the internet. The project was made up; its script, Makefile and CI file came from the templates. The stand-ins were `npm`, `lark-cli`, on Jenkins also `gh`, and on GitLab also `apt-get`. On GitLab, the comments went to real merge requests and were read back from there. The scripts for these runs are temporary ones (not committed).
+
+| Run | What the comment says on both systems |
+| --- | --- |
+| One test fails | Lists the test as a new failure |
+| The test command crashes | One suite has no results, and the comparison is incomplete. No results of an earlier run |
+| All tests pass | Lists the test as fixed |
+| `npm i` fails before the tests | One suite has no results |
+| One test fails | Lists the test as a new failure |
+| Two builds at the same time: one passes, in the other one a test fails | Each build posts its own comment |
+| The same two builds with the files from before the change, commit `83064e08` | **The build that passed posts the comment of the other one** |
+
+Builds that ran at the same time had a folder each. In no run did the tests find a result file or a comment of an earlier run; they only found the snapshot that the template restores.
+
 ## What these checks do not show
 
-The tests use a stand-in for GitHub Actions, GitLab CI and Jenkins, and no project has used the new files yet. The templates rely on these documented properties:
+No project has used the new files yet. This change does not touch the GitHub template, and that one has only run with the stand-in. The templates rely on these documented properties, and the runs above showed all three:
 
 | Property | Source |
 | --- | --- |
@@ -111,3 +132,22 @@ The tests use a stand-in for GitHub Actions, GitLab CI and Jenkins, and no proje
 | Jenkins gives builds that run at the same time different workspaces | [Pipeline: Nodes and Processes](https://www.jenkins.io/doc/pipeline/steps/workflow-durable-task-step/) |
 
 A project can change the first two with the variables `GIT_CLONE_PATH` (external) and `GIT_CLEAN_FLAGS` (external). Then a job can find the files of another job in its folder, and the templates do not protect against that.
+
+## Reviews
+
+An independent reviewer (Gemini) read both versions of the change.
+
+| Pass | Commit | Compared with | Findings | Result |
+| --- | --- | --- | --- | --- |
+| Review | `33d804ff` | `83064e08` | 5 | [review.json](review.json) |
+| Challenge: an attempt to break the change | `2dab804c` | `83064e08` | 0 | [challenge.json](challenge.json) |
+
+What became of each finding:
+
+1. **Review, P2: the update steps did not say in which folder Jenkins deletes the old results.** Partly correct. All older versions of the template already run this stage in the unit's folder, so a project with a copy would have got it right. The step now names the folder anyway.
+2. **Review, P2: the update steps for the Makefile left out two states of older Makefiles.** Correct. The step now points to the table that lists all of them.
+3. **Review, P2: on Jenkins, the comment file stays in the project's folder.** Correct. The first step of the next build now deletes it.
+4. **Review, P2: the small runner went back through every folder that a test had changed to, and failed if one was gone.** Correct. It now returns straight to the first one, and deletes the test's own folder last.
+5. **Review, P3: `--run-tests` deleted the old results before it noticed that a suite has no command.** Correct. It now stops before it deletes anything.
+
+Findings 3, 4 and 5 each have a test that fails without the fix; the breaks above include them. Findings 1 and 2 are about text and have no test.
