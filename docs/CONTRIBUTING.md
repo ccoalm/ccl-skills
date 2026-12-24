@@ -1,112 +1,128 @@
 # Contributing
 
-Contributions must preserve skill routing, safety boundaries, and deterministic validation. Start with [AGENTS.md](../AGENTS.md); a nearer `AGENTS.md` may add rules for the path you change.
+The rules for this repository are in [AGENTS.md](../AGENTS.md). They count for people and for agents. An `AGENTS.md` in a folder adds rules for that folder. This page takes you through a change, from the first command to the pull request.
 
-## Prepare an isolated checkout
+## 1. Work in a worktree of your own
 
-Do not edit the primary `main` checkout. Create a dedicated branch and worktree:
+Nobody edits in the main checkout. Create a branch and a worktree for each change:
 
 ```bash
 git fetch origin
-git worktree add ../ccl-skills-my-change -b my-change origin/main
-cd ../ccl-skills-my-change
+git worktree add -b my-change .work/worktrees/my-change origin/main
+cd .work/worktrees/my-change
+git branch --show-current  # prints my-change
+git status --short         # prints nothing
 ```
 
-Confirm the checkout before editing:
+Git ignores the folder `.work/`.
 
-```bash
-git branch --show-current
-git status --short
-```
+## 2. Find the skill that is responsible
 
-## Choose the owning workflow
+| You want to | Start with |
+| --- | --- |
+| Change a skill: a rule, a trigger phrase, the routing, a check, or a way of working that others use too | `skill-extraction-workflow` |
+| Change how a product or a feature is delivered | `product-rd-workflow` |
+| Repair a failing test or another defect | `defect-diagnosis`, before you change any code |
+| Finish a text for readers | `tighten-doc`, once its content is settled |
 
-- Change a skill rule, trigger, route, validator, or reusable workflow through `skill-extraction-workflow`.
-- Change a product or engineering delivery process through `product-rd-workflow`.
-- Diagnose a failing test or defect through `defect-diagnosis` before implementing a fix.
-- Finalize reader-facing prose with `tighten-doc` after the substantive owner has settled the content.
+Read the `SKILL.md`, and of its references only those that your change needs.
 
-Read the owning `SKILL.md` and only the references required for the change.
+## 3. Make the change
 
-## Write in English
+- **Write in English.** [AGENTS.md](../AGENTS.md) lists the few exceptions, under "Rules for changes".
+- **Keep the skills usable everywhere.** Leave out credentials, names of internal hosts, paths on your machine, customer data, and examples that only make sense in one company.
+- **Keep `SKILL.md` short.** It has the triggers, the routing, the hard rules, and stable links. Long checklists, examples and details go into `references/`.
+- **A new `description` is a new routing.** The same goes for a trigger phrase, a "Skip" line, and a line that sends the reader to another skill. Changing one of them is never only a change of wording.
+- **Give every folder with source code an `AGENTS.md`.**
+- **Do not add a `version`** to `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` or `.antigravity-plugin/plugin.json`.
 
-Follow the English rule and its exceptions in [AGENTS.md](../AGENTS.md) ("Rules for changes").
+## 4. Show that it works
 
-## Keep shared skills portable
+A change to a shared skill that is more than new wording needs evidence that others can check: what should happen, what happened before, which path has changed, and the command that shows it. Write this down in the [register](../skills/skill-extraction-workflow/references/source-register.md), or where the responsible skill wants it.
 
-- Do not add credentials, private hostnames, local absolute paths, customer data, or organization-specific examples.
-- Keep triggers, routing, hard rules, and stable reference links in `SKILL.md`.
-- Put long checklists, examples, and implementation detail in `references/`.
-- Treat description, trigger, skip, and redirect edits as routing changes, not wording-only edits.
-- Add an `AGENTS.md` to each source directory covered by the repository contract.
-- Do not add `version` to `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` or `.antigravity-plugin/plugin.json`.
+Use one of these labels:
 
-## Preserve behavioral evidence
+- `RED-baseline`: a behavior, the routing, a check or an acceptance rule has changed, and you can reproduce the failure from before.
+- `semantic-control`: you only moved or split something, and a reviewer has confirmed that it does the same as before.
+- `not-applicable: docs-only`: you changed only pages for people, and no skill, reference, check, template, hook or installer.
 
-A non-wording shared-skill change needs reviewable evidence. Record the expected behavior, the observed baseline, the changed path, and the verification command in the source register or the artifact required by the owning workflow.
+Do not put private sources into the repository. Keep them in a record that only the right people can open.
 
-Use one of these terminal states:
+### If you change only pages for people
 
-- `RED-baseline`: behavior, routing, validation, or acceptance changed and the original failure is reproducible.
-- `semantic-control`: a reviewer confirmed that a mechanical refactor preserves behavior.
-- `not-applicable: docs-only`: only reader-facing documentation changed; no executable skill, reference, validator, template, hook, or installer behavior changed.
+These are the pages in `docs/` and the README. Start with `tighten-doc`, and use the label `not-applicable: docs-only`. CI does not ask for the results of a review here. Two things can still fail:
 
-Do not store private provenance in the distributed repository. Keep restricted source details in an access-controlled task artifact.
+- A link, if you rename a page or a heading. `python3 scripts/check-markdown-links.py .` finds missing files, but not missing headings, so search for the old heading in the whole repository.
+- A test that looks for a sentence of the page. `git grep -n "docs/<page>.md" -- '*.sh' '*.py' '*.mjs'` shows whether there is one.
 
-## Validate the change
+## 5. Run the tests
 
-Install the declared Python test dependencies once in your development
-environment:
+You need Git, Python 3, Ruby, `jq`, `rg` (ripgrep), and Node.js 20 or later. Install the Python packages for the tests once:
 
 ```bash
 python3 -m pip install -r requirements-test.txt
 ```
 
-Before pushing, commit and run the checks your change affects:
+**Before every push,** commit, and then run
 
 ```bash
 CCL_SKILL_BASE_REF=origin/main make test-affected
 ```
 
-It always runs `check-ccl-skills.sh`, the shared Git text gate, and the `AGENTS.md` coverage gate, then picks the remaining checks and suites from the changed paths. Put `test-affected-plan` in the same command to preview them. Suites it reports as skipped or does not select run in CI; run one locally when you changed that suite or the script it tests. CI cannot cover a suite it does not run: `test-affected` selects the public-data recipe suite of `multi-perspective-research` itself, but skips `scripts/verify-sandbox/` by default, so after changing that run `make test-verify-sandbox` locally (needs Docker). After a fix, rerun only what the fix affects. When CI fails, reproduce the failing suite alone. Every CI check must pass before merge.
+This always runs the main check `check-ccl-skills.sh`, the check of commit messages and branch names, and the check for missing `AGENTS.md` files. It chooses all other tests by the paths that you have changed. `test-affected-plan` in the same command only shows the choice.
 
-`make test` runs everything CI splits into the jobs below. Use it when CI is unavailable or a change is too broad for a narrower selection:
+- **Skipped tests:** CI runs those that the output calls skipped, and those that were not chosen. If you have changed one of these tests, or the script that it tests, run it yourself.
+- **Tests that CI does not run:** `test-affected` chooses those of `multi-perspective-research` itself. After a change in `scripts/verify-sandbox/`, run `make test-verify-sandbox`, which needs Docker.
+- **After a change to the npm package,** run
 
-| Lane | What it runs | CI job |
+  ```bash
+  npm --prefix packages/ccl-skills-npm ci
+  npm --prefix packages/ccl-skills-npm test
+  npm --prefix packages/ccl-skills-npm run test:pack
+  (cd packages/ccl-skills-npm && node scripts/build-plugin-assets.mjs)
+  ```
+
+- **After a correction,** repeat only the tests that it can affect.
+- **If CI fails,** run only the failed test on your machine, and repair the cause before you push again.
+
+`make test` runs almost everything. Use it only if CI is not available, or if your change is too broad for a selection. It has three parts:
+
+| Command | What it runs | Job in CI |
 | --- | --- | --- |
-| `make test-repo-gates` | `check-ccl-skills.sh`, strict `check-evidence-card-leak.sh --self-test`, agent-contract coverage, markdown-link, spec-reference, release-version, public-sanitization, and repo-hygiene checks, parallel hook/script/Python suites, `pytest`, and `eval` unittest modules | `repository-gates` |
-| `make test-regressions-fast` | the fast regression lane | `regression-fast` |
-| `make test-code-review` | the `code-review` regression family and the abort-leak probes | `code-review-regressions-1/2`, `code-review-abort-leak-1/2` |
+| `make test-repo-gates` | All checks of the repository, and the tests of the hooks and scripts | `repository-gates` |
+| `make test-regressions-fast` | The fast tests of the main check | `regression-fast` |
+| `make test-code-review` | The tests of `code-review` | `code-review-regressions-1` and `-2`, `code-review-abort-leak-1` and `-2` |
 
-Some CI checks are outside `make test`:
+CI has more: the slow tests of the main check (`regression-heavy`), the npm package and the plugin archives (`npm-packages`), the graders of the code tasks (`code-quality-tasks`), and, as part of `repository-gates`, the number of skills in the texts and the results of the reviews.
 
-- `regression-heavy` runs `test_check_ccl_regressions.sh --heavy-only`.
-- `repository-gates` also runs `check-skill-count.py` and, on pull requests touching `skills/` or `hooks/`, `check_review_evidence_present.py`. Run the second one locally after fetching the target branch.
-- `npm-packages` runs `npm ci`, `npm test`, and `npm run test:pack` in `packages/ccl-skills-npm`.
-
-When you change the unified npm package, also run:
-
-```bash
-npm --prefix packages/ccl-skills-npm ci
-npm --prefix packages/ccl-skills-npm test
-npm --prefix packages/ccl-skills-npm run test:pack
-(cd packages/ccl-skills-npm && node scripts/build-plugin-assets.mjs)
-```
-
-Install the optional local pre-push hook for an extra check before pushing:
+If you want Git to check before every push, turn on the hook of this repository:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-GitHub Actions reruns the repository and package checks. Branch protection and required reviews remain repository-administration settings; the workflow file alone cannot enforce them.
+## 6. Get a review
 
-Release maintainers must follow the [npm and plugin release runbook](npm-release.md). An explicit request to publish this release, or a release-scoped item in a user-approved delivery plan, covers patch preparation and the necessary commit, push, PR, merge, tag and established publication workflow. Complete verification without requesting each permission again. A general mention of a future release does not authorize publication or a version bump; preparation-only, stop and scope constraints prevail. Permission/protection changes and destructive registry operations remain separately scoped.
+You start the reviews yourself. A change to a skill or a hook, unless it is only wording, needs two:
 
-## Submit a focused change
+1. an independent review by another model
+2. after you have dealt with its findings, a second pass that tries to break the change
 
-- Keep unrelated edits out of the branch.
-- Explain the user-visible behavior and validation evidence in the pull request.
-- Link findings to exact files or commands.
-- State skipped checks and unresolved risks explicitly.
-- Do not publish npm packages, create releases, or change protected settings as part of an ordinary code change.
+If you change something after the second pass, have that part checked once more. [The rules for reviews](../skills/skill-extraction-workflow/references/dual-track-review-gate.md) have the details and the commands. Commit the results to the folder `evidence/` of your change under `specs/`, and check that nothing is missing:
+
+```bash
+git fetch origin
+python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base origin/main
+```
+
+## 7. Open the pull request
+
+- **Leave out everything that does not belong to the change.** A normal change publishes no package, creates no release, and touches no protected setting.
+- **Say first what was wrong, and what is different now** for someone who uses the skills. Then list what you have tested, with links to files or commands, what you have left out, and which risks remain. The title and the text are in English.
+- **Check the text** before you publish it, as [AGENTS.md](../AGENTS.md) describes under "Keep sessions out of shared Git text".
+
+All checks in CI have to pass before a merge. GitHub enforces most of them for `main`. It also wants the branch to have the latest `main`, and every conversation to be resolved. These are settings of the repository, not of the workflow file, so look there if you are not sure.
+
+## Publish a version
+
+Only the maintainers of releases do this, and [Publish a release](npm-release.md) has the steps. If you are asked to publish this version, or if a plan that the user has approved includes it, that covers the version number, the commit, the push, the pull request, the merge, the tag and the workflow. Run all checks, but do not ask again for every step. That somebody mentions a future release is no permission, not even for a new version number. If the request is only to prepare, or to stop, or has another limit, this comes first. Changing permissions or protected settings, and removing something from npm, always need a permission of their own.

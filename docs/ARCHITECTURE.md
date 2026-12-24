@@ -1,101 +1,145 @@
-# Architecture overview
+# Architecture
 
-> Maintainers start here. The page shows the current directories, how work is routed, how the repository is distributed and governed, how it relates to external skill packs, and how it installs across projects.
+This page is for maintainers, and for everyone who wants to know how the parts fit together. If you want to change something, read [Contributing](CONTRIBUTING.md) next.
 
-This repository is the **only entry layer** for its Agent Skills. Delivery work always enters through this repository's owner skills, and the lifecycle gates always live there. An external skill pack is a conditional dependency, not another layer:
+The repository has two parts:
 
-| External pack | Current relationship |
-|---|---|
-| superpowers | Only a few tasks go to it, and only when it is installed: worktrees, writing a plan, and writing-skills. When it is not installed, agents follow the principles written into this repository's own skills, and no reference is left dangling |
-| gstack | We compare against it when we benchmark for gaps. Nothing here needs it at run time |
+- **Skills** are instructions for an agent. Each one is a folder with a `SKILL.md`, which the agent reads when a task needs it.
+- **Hooks** are small scripts that the coding tool runs at fixed points of a session. They bring the routing rules into the session, remind the agent, and refuse some actions.
 
-## Directory structure
+The skills work without the hooks. But then nothing checks whether the agent has read them.
 
-| Path | Purpose |
-|---|---|
-| `skills/<name>/SKILL.md` | Skill entry point: triggers, routing, core flow, hard rules. **This is read first**, so keep it short and easy to scan |
-| `skills/<name>/references/*.md` | The detail: checklists, templates, scenario matrices, examples. SKILL.md points here |
-| `skills/<name>/agents/openai.yaml` | Interface overlay for Codex (display_name / short_description / default_prompt) |
-| `skills/skill-extraction-workflow/` | The skill about skills: how to extract, update and review them (the authoritative source of the contribution rules) |
-| `skills/skill-extraction-workflow/scripts/check-ccl-skills.sh` | The repository's validation gate (frontmatter, overlays, leakage, routing, references), including the F4 Tier-1 routing analyzer |
-| `skills/skill-extraction-workflow/scripts/eval-routing*.rb` · `eval-golden-trace.rb` | The F4 routing effectiveness harness (static analyzer, low-cost grader, replay with a real agent); see Governance |
-| `hooks/` | Claude Code and Codex run the plugin hooks directly. OpenCode calls the scripts through its native event adapter. Antigravity goes through the root `hooks.json` to `agy-bridge.py`, which dispatches to the same scripts. `hooks.json` defines the event bindings; `host-input.py` normalizes host input, `session-context.sh` provides the recovery index, and the tests cover the allow, deny and degraded paths |
-| `agent-context/session-start.md` | Routing guidance injected into every session (loaded by the SessionStart hook) |
-| `agent-context/session-policy.md` | The full rules. The startup file links to the relevant section for each action, and the path still resolves in an installed package |
-| `agent-context/subagent-start.md` | Owner routing rules for work handed to subagents (loaded by the SubagentStart hook) |
-| `.worktree-only` | Marks this repository so that the edit guard allows no exceptions in the main checkout |
-| `AGENTS.md` · `opencode.json` | The working contract for agents, and the OpenCode configuration described below |
-| `scripts/install.sh` · `Makefile` | Install, update, clear caches, run the gates and evaluations (`make help` lists every target) |
-| `scripts/control-plane/` · `scripts/owner-dispatch/` · `scripts/verify-sandbox/` | What we install into product repositories: the gate backstop, the owner dispatch gate and sandbox verification (`make install-gates` installs them in one step) |
-| `eval/` | Task banks and fixtures for F4: routing tasks, golden traces, skill effectiveness, behavior fixtures |
-| `specs/` | Plans, reviews and test records of changes to this repository |
-| `packages/` | What we distribute: the single npm package `ccl-skills-npm` (a CLI for all four hosts, offline assets and release verification) and the source of the OpenCode plugin, `opencode-plugin` |
-| `.github/workflows/ci.yml` · `.githooks/` | The GitHub Actions workflow that runs the gates, and the local git hooks |
-| `docs/` | Handbooks for people and this repository's own reviews; the gates and templates agents execute stay in each skill's `references/` |
-| `.claude-plugin/{marketplace,plugin}.json` · `.codex-plugin/plugin.json` · `.antigravity-plugin/plugin.json` | Three native plugin manifests (OpenCode connects through `opencode.json` and `packages/opencode-plugin`); Antigravity also reads the root `hooks.json` |
-| `hooks/agy-bridge.py` | The hook protocol bridge for Antigravity. It translates the camelCase protojson payload into the Claude shape for the scripts in `hooks/`, then translates `hookSpecificOutput`/`decision:block` back into Antigravity's `decision`, `injectSteps` and `{}`. From the Antigravity transcript it generates a structured shadow transcript (it does not copy the user's text or tool output, locks per session, reuses a fixed inode, and truncates it at the end of each event). Evidence that a skill was loaded requires `read_file` to cover a whole `SKILL.md` that is byte-identical to the bundled copy |
-| `.agents/plugins/marketplace.json` | Marketplace manifest for Codex; the Codex and Claude manifests both use this repository's GitHub HTTPS source |
-| `opencode.json` | Local OpenCode configuration of this repository: loads `agent-context/session-start.md` and `skills/`, and defines commands for frequent tasks, so skills can be used and verified directly in the source repository. If a global `~/.agents/skills` is also installed, what OpenCode actually loads is what counts |
-| `packages/opencode-plugin/ccl-skills.ts` | Native OpenCode plugin: injects the bootstrap, adapts prompt, tool, subagent and session-idle events to the bundled hooks, and enforces main-checkout isolation for `edit`, `write` and `apply_patch` |
-| `packages/opencode-plugin/commands/` | Source of the OpenCode command templates; once installed into `~/.config/opencode/commands/` or a project's `.opencode/commands/`, they provide the `/ccl-*` commands |
+## How a task finds its skill
 
-## Routing model
+Three things help the agent to pick the right skill:
 
-- **Driven by descriptions**: each skill's `description` is its routing surface, and AI clients load skills from it automatically. Authoring rules: `skills/skill-extraction-workflow/references/description-authoring.md`.
-- **Entry router**: delivery that spans stages goes to `product-rd-workflow` first, which hands work to design, architecture, dev, testing and release.
-- **Session injection**: the SessionStart hook injects `agent-context/session-start.md` into Claude Code and Codex. OpenCode loads it through `opencode.json` inside the source repository; in an installed setup, the native plugin's system transform calls the bundled `session-start.sh`.
-- **Task entry**: `task-entry.sh` takes a bounded routing section from the same startup file. In `UserPromptSubmit` for Claude Code and Codex, and in OpenCode's system transform, it tells the agent to load the owner skill before exploring or analyzing the task. When implementation or a fix meets something untested, failed or unclear, the agent keeps investigating, fixing and retesting; a report alone does not count as finished. The script does not read the user's prompt, does not pick an owner by keyword, and makes no permission decision. A skill already loaded in the current context can be reused. A successful injection proves only that the prompt was delivered, not that the model follows it.
-- **Native Antigravity path**: `.antigravity-plugin/plugin.json` lets `agy plugin install` load the plugin natively, without the lossy conversion of a Claude extension. `SessionStart` injects the startup routing. The first `PreInvocation` of each user turn injects the task entry and records the user's own words. `PreToolUse` covers the editing tools, `run_command` and `invoke_subagent` (subagent context is prepended through `overwrite.Prompt`). `PostToolUse` records popup answers; the reminders it produces, and other non-blocking reminders, arrive at the next `PreInvocation`. `Stop` lets the turn end when `continuationActive` is set or the reason is not `NO_TOOL_CALL`. When the edit, delegation or owner dispatch guard cannot run, the action is denied (as in the OpenCode adapter). When the merge guard cannot run, every command is denied; this is stricter than OpenCode, which denies only landing commands, because the command text cannot reliably show whether it lands something. The host has no compaction event and no subagent-end event, so the matching backstops do not run there.
-- **Native OpenCode path**: by default `scripts/install-opencode.sh` syncs skills, commands, the plugin, the bootstrap and `ccl-skills/runtime`, and also refreshes `~/.agents/skills` for compatibility. `--project` syncs the same set into `.opencode/` of the current repository.
-- **Runtime checks**: the checks for edit isolation and for authorization each keep their own policy. A separate checkpoint sends two actions back to the agent, once each: the first clear source edit, unless the language skills for the edited files are all loaded, and a delegation when the current context has no verified load of the owner skill. The agent then reads the skill that the existing routing names and retries. The user is not asked to approve reading a skill. A retry, or another call running in parallel, may still execute, so this checkpoint does not guarantee that the right owner was chosen. It also does not replace the owner-dispatch check a project opts into.
-- **Recovery after compaction**: `PreCompact` records the old boundary, and `PostCompact` invalidates the old state per actor. Evidence of a reload is accepted only after a new native boundary is confirmed, so a delayed log cannot make an old read count as a new one. The recovery prompt arrives before the next source edit or delegation. Reading only a skill's name, or getting a failed or truncated result, does not count as a full load; a read in parts must cover the whole body. The marker only limits how often the reminder appears; it does not mean a skill is loaded or an action authorized.
-- **Handoff and continuation reminders**: the Stop hook on Claude Code, Codex and Antigravity sends the turn back once when the final reply declares a `proposed-next:` that is not a status label. It asks the agent to carry out an action that is authorized and can run, or to respect the current scope and state the real blocker. When there are edits or evidence of R&D delivery, it also sends the turn back once if the last lines announce the agent's own next step (“接下来我会…”, “先推进…”, “Next, I'll…”) or make a step wait for a decision nobody asked for (“还需要确定费用上限”, "the cost cap still has to be decided"), and asks for the step that can run to be done now. A conditional offer that starts with “如需” or “if you want” does not trigger it. When the marker is missing and there is evidence of R&D delivery, the format reminder still applies. Status labels, quoted examples, output that is only for machines, and the host's retry marker do not trigger a new continuation reminder. The hook creates no goal and no authorization, and does not guarantee that the model continues. With its V2 plugin API, OpenCode passes the current final reply to the same Stop hooks; if the reply cannot be read, the handoff is recorded as unverified. Older OpenCode idle events carry no reply, so there the reminder does not run and nothing records that.
+1. **The description of each skill.** The tool shows the agent the name and the `description` of every skill. [How to write a description](../skills/skill-extraction-workflow/references/description-authoring.md) has the rules for this text.
+2. **The routing rules** in [`session-start.md`](../agent-context/session-start.md). A hook adds them when a session starts. They say which skill is responsible for which kind of result. The full rules are in [`session-policy.md`](../agent-context/session-policy.md), and the short file links to the right section for each action.
+3. **A reminder with every message.** The hook `task-entry.sh` adds the most important part of these rules again, so that the agent loads the skill before it looks into the task. The script does not read your message, picks no skill, and decides nothing about permissions.
 
-Skills work together through three structures. You need all three to see how, so do not flatten them into one list or one fixed chain:
+All of this is advice. It proves that the agent got the text, not that it follows it.
 
-| Structure | Question it answers | How it works |
-|---|---|---|
-| Owner routing matrix | Who is responsible for this deliverable? | A narrow request goes straight to its one narrow owner; neighboring skills settle boundary disputes by pointing to each other in `Use when` / `Skip` |
-| Lifecycle chain | When does a task that spans stages change hands? | `product-rd-workflow` hands work in turn to the requirement, architecture, implementation, testing, review and release owners |
-| Cross-cutting constraints | What must every stage satisfy? | Risk, worktree, permission, review, observability and verification gates cut across the stages; they do not become new deliverable owners |
+### Who does what
 
-The links between owners do four kinds of work:
+For every result, one skill is responsible. We call it the owner.
 
-- **Routing and boundaries**: the entry router hands out work, and neighboring skills point to each other in `Skip`.
-- **Execution and handoff**: a main skill runs sub-steps, or calls another skill back to produce the draft.
-- **Reuse and sync**: a skill points to the canonical text, or a rule is extended to its sibling skills.
-- **Change and dependency**: impact chains, and conditional external dependencies.
+| Question | Answer |
+| --- | --- |
+| Who is responsible for this result? | Its owner. A narrow request goes straight there. Skills with similar tasks name each other in their descriptions, so that it is clear where one ends and the next one starts |
+| Who takes over when the work moves on? | `product-rd-workflow` takes work that has several stages. It passes the work to the skills for requirements, architecture, code, tests, review and release, one after the other |
+| What applies at every stage? | The rules about risk, worktrees, permissions, review, observability and checks. They bind every owner, but do not take the work over |
 
-These are ways of working together, not another set of the "eight theories".
+You need all three answers to understand the whole. A plain list of skills, or a fixed chain, would leave something out.
 
-| Event | What the hook does |
-|---|---|
-| `SessionStart` · `SubagentStart` | Injects the routing rules from the file of the same name in `agent-context/`, plus session context such as the current repo, branch, head, dirty state and recent commits |
-| `PreToolUse` | Edit isolation, project owner-dispatch, merge authorization, stopping unfiltered local test runs, the limited skill-load checkpoint for source edits and delegation, and a check that a popup question carries its context. Reminders that do not block cover unverified CLI flags, untracked background processes, test commands that hide their exit code, and commits no review has covered |
-| `PreCompact` · `PostCompact` | The first records the old boundary; the second invalidates the current actor's old skill state. A later `PreToolUse` delivers the recovery prompt |
-| `UserPromptSubmit` | Injects the owner-loading and routing prompt before a task is handled; also records the user's own words in the session timeline, so the merge authorization gate can check a registration against them |
-| `Stop` · `SubagentStop` | At the end, checks whether the owner was really invoked. `Stop` also checks whether a skill change went through extraction, the handoff and next step, and background tasks still running in a headless session |
-| `PostToolUse` · `PostToolUseFailure` | After a broad local test run, passed or failed, reminds the agent to rerun only what is needed. After a merge command, injects the worktree cleanup checklist (a non-blocking reminder); records popup answers in the session timeline |
+A skill names another one for one of four reasons: the task belongs there, a step is passed on and comes back, a rule is defined there, or the other skill has to change too when this one does.
 
-## Distribution and updates
+### Other skill packs
 
-The [release guide](npm-release.md) defines the version and the recovery order of each channel. `packages/ccl-skills-npm/package.json` holds the official version, and the lockfile matches it. `ccl-skills-vX.Y.Z` binds the source commit; the release workflow builds the npm package and the OpenCode and Antigravity archives from the same verified assets. The GitHub Release carries a manifest of digests. An enabled release branch moves forward only after npm, the release page and the attachments are all verified to match.
+Work always starts with a skill of this repository, even if you have other packs installed. The checks along the way are ours too.
 
-Claude Code, Codex and OpenCode share the same source on `stable`. OpenCode loads `packages/opencode-plugin/git.ts` through the private `package.json` in the root and reads skills, commands and hooks from that one commit. With an npm install, the CLI manages a local snapshot. dsh installs the skills only when the user chooses it. For the upgrade commands and migration limits of each channel, see [installation and updates](installation.md#update).
+- **superpowers:** if it is installed, a few steps use it: worktrees, writing a plan, and writing skills. If not, the agent follows what our own skills say. So a skill may never depend on it.
+- **gstack:** we only compare ourselves with it, to find gaps.
 
-## Governance
+## What the hooks do
 
-Shared skills need stricter control than a general tool layer over where content came from and what it might leak. GitHub Actions runs the repository gates on push and pull request, but the workflow file by itself does not set up branch protection or required reviews. Those are repository settings; check them separately before you claim they are on.
+[`hooks/hooks.json`](../hooks/hooks.json) lists which script runs at which event:
 
-- **Run the main repository check locally** (`make test-affected` runs it together with the other checks your change needs):
+| When | Event | What happens |
+| --- | --- | --- |
+| A session starts, or goes on after a compaction | `SessionStart` | The agent gets the routing rules and the state of the repository: branch, latest commits, and whether files have changed |
+| A subagent starts | `SubagentStart` | It gets the rules for subagents, [`subagent-start.md`](../agent-context/subagent-start.md) |
+| You send a message | `UserPromptSubmit` | The reminder from above. Another script saves your words, because the check of merges compares a permission with what you really wrote |
+| The agent is about to do something | `PreToolUse` | See the list below |
+| A command has ended | `PostToolUse`, `PostToolUseFailure` | After a broad test run, the agent is told to repeat only what is needed. After a merge, it gets the steps for cleaning up the worktree. Your answers to questions are saved, like your messages |
+| The agent wants to stop | `Stop`, `SubagentStop` | If the project uses owner dispatch: was the owner loaded? For the main agent also: did a change to a skill follow the workflow for that, is there a next step that it can take, and is something still running in the background of a session without a user? [What the full install does in a session](session-behavior.md#when-the-agent-stops) has more about the next step |
+| The tool compacts the conversation | `PreCompact`, `PostCompact` | The skills that were loaded before count as not loaded, because their text is gone |
 
-  ```bash
-  CCL_SKILL_BASE_REF=origin/main bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .
-  ```
+Before an action, a hook does one of three things:
 
-  Read the last line. Only `ccl_skill_check_clean_ok` is a clean landing. `ccl_skill_check_interim_ok` means that part of the check did not run or is still open; the notice above it says which. You may push and open an MR, but you may not call it clean. If the private leakage audit did not run, do not merge without one of the approvals that the notice names.
-- **Blocking**: R0 leakage, structure and metadata, routing targets that exist and references across packages, growth of entry files (50KB for one entry, no net growth of `agent-context/session-start.md`), semantic sync, and the impact chain register. The gate output and the matching validator or reference decide.
-- **Advisory (does not block a merge)**: `make eval-routing-bank` (routing regression with a low-cost model), `make eval-golden-trace` (hub replay with a real agent), `make eval-health` (dashboard of descriptive signals). For what each can and cannot show, see the [F4 skill effectiveness harness](f4-skill-effectiveness-harness.md).
-- **Gates outside this command**: the dual-track review (an independent review plus an adversarial challenge, with the reviewer picked by `code-review`) and contract sync (`check-agent-contract-coverage.sh`).
+**It refuses**
 
-For how to contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- an edit in the main checkout, or in a worktree that is on the default branch. There are a few exceptions, for example files that Git ignores. A repository with a file `.worktree-only`, like this one, allows none in the main checkout
+- a merge of a pull request that you have not authorized, and always a push to the default branch or a merge into it on your machine
+- an edit without the owner that the project requires. This is owner dispatch, and it runs only if the project has set it up
+
+**It sends the action back, and the agent tries again**
+
+- the first edit of a source file, unless the skills for its language are loaded, and handing work to another agent, if no owner is loaded. The agent loads the skill first
+- a local test run that selects nothing. The agent selects tests, or names one of the allowed reasons in the command
+- a question to you that does not say what it is about. The agent adds a sentence
+
+**It only reminds the agent**
+
+- to look up a long option in the help of the program, for some programs whose options are often guessed wrong
+- that the tool does not report the end of a process that was started with `nohup` or in a similar way
+- that a pipe hides the exit code of a test command
+- that the latest commit of a pull request has no finished review
+
+A skill counts as loaded when the agent has read the whole `SKILL.md`. Its name alone, or a result that failed or was cut off, is not enough. Several parts count if they cover the whole file. After a compaction, only what is read from then on counts, even if the log of an earlier read arrives late.
+
+The check for a loaded skill is not a lock. The second try goes through, and so does another action that runs at the same time. No hook and no message from a hook ever gives the agent a permission.
+
+### Differences between the tools
+
+| Tool | How it runs the hooks | What is different |
+| --- | --- | --- |
+| Claude Code, Codex | Directly, from `hooks/hooks.json` | |
+| OpenCode | The plugin [`ccl-skills.ts`](../packages/opencode-plugin/ccl-skills.ts) turns OpenCode's events into calls of the same scripts | OpenCode 1 does not pass the last message on, so the check of the next step does not run |
+| Antigravity | The `hooks.json` in the root calls [`agy-bridge.py`](../hooks/agy-bridge.py), which translates in both directions | It has no event for a compaction or for the end of a subagent, and questions to the user are not checked |
+| dsh | Not at all | It gets only the skills |
+
+**If a script cannot run,** for example because `jq` is missing, Claude Code and Codex show a warning, and the action goes through. OpenCode and Antigravity refuse an edit or a delegation in that case. If the check of merges is the one that cannot run, OpenCode refuses the commands that look like a merge. Antigravity refuses every command, because the text of a command does not reliably show whether it merges something. A reminder that cannot run is left out.
+
+The contract for the scripts, with all details, is [`hooks/AGENTS.md`](../hooks/AGENTS.md).
+
+## Where things are
+
+| Path | What it is |
+| --- | --- |
+| `skills/<name>/SKILL.md` | The entry of a skill: when to use it, whom to pass work to, the steps, the hard rules. The agent reads it first, so it stays short |
+| `skills/<name>/references/` | The details: checklists, templates, examples. `SKILL.md` says when to read which |
+| `skills/<name>/agents/openai.yaml` | The name, the short description and the first prompt that Codex shows |
+| `skills/skill-extraction-workflow/` | The skill for changing skills. It has the rules for contributions, and in `scripts/` the main check `check-ccl-skills.sh` and the tests of the routing |
+| `agent-context/` | The texts that the hooks add to a session, and the full rules behind them |
+| `hooks/` | The scripts, their tests, and two programs that you start yourself, for [long checklists](long-sessions.md) |
+| `packages/ccl-skills-npm/` | The npm package: the command `ccl-skills`, and the scripts for a release |
+| `packages/opencode-plugin/` | The plugin for OpenCode, and the texts of its `/ccl-*` commands |
+| `.claude-plugin/`, `.codex-plugin/`, `.antigravity-plugin/`, `.agents/plugins/` | The descriptions of the plugin for each tool, and the catalogues for Claude Code and Codex |
+| `scripts/`, `Makefile` | Installing, updating and checking. `make help` lists all commands |
+| `scripts/control-plane/`, `scripts/owner-dispatch/` | Checks that you can [install into your own repository](installation.md#install-the-gates-into-your-own-repository) |
+| `scripts/verify-sandbox/` | Runs the checks of another repository in Docker, without a network. It always runs from here and is not installed there, so that a change in that repository cannot weaken it |
+| `eval/` | Tasks and data for measuring the skills |
+| `specs/` | The plans of changes to this repository, with their reviews and test records |
+| `docs/` | Guides for people. What an agent needs is in the skills |
+| `.github/workflows/`, `.githooks/` | The checks in CI, the release, and a check before each push that you can turn on |
+| `AGENTS.md`, `opencode.json`, `.worktree-only` | How agents work in this repository: the contract, the settings for OpenCode, and the mark that nobody may edit in the main checkout |
+
+When you open this repository in OpenCode, `opencode.json` loads the skills and the routing rules from your checkout. If you have also installed the skills in `~/.agents/skills`, look at what OpenCode has really loaded.
+
+## How a version reaches the users
+
+`packages/ccl-skills-npm/package.json` has the version. A release starts with a tag, `ccl-skills-vX.Y.Z`. The workflow builds the npm package and the archives for OpenCode and Antigravity from this commit. When all of them are published and checked, it moves the branch `stable` there. Claude Code, Codex and OpenCode read the plugin from `stable`, so all of them get the same commit. After an install with npm, the command `ccl-skills` manages a local copy instead.
+
+[Publish a release](npm-release.md) has the steps, and [Install, update and remove](installation.md) has the user's side.
+
+## The checks for a change
+
+[Contributing](CONTRIBUTING.md#5-run-the-tests) says what to run before a push. This is what is behind it.
+
+**The main check** is `check-ccl-skills.sh`. `make test-affected` runs it together with the other checks that your change needs. It fails if
+
+- something private is in the repository, such as an internal name or address
+- a skill is missing something or has a wrong format, or it names a skill or file that does not exist
+- a `SKILL.md` grows beyond 50,000 bytes, or `session-start.md` gets longer at all
+- a skill has changed, but not the texts that have to say the same, or the register does not say what the change means for other skills
+
+Its last line is the result:
+
+- `ccl_skill_check_clean_ok`: everything has passed.
+- `ccl_skill_check_interim_ok`: a part did not run, or is still open. The lines above say which. You may push and open a pull request, but do not call the change clean. If the search for private names did not run, do not merge without one of the approvals that the message names.
+
+**Two more things block a change:** the reviews, that is, an independent review and then an attempt to break the change, and the check that every folder with source code has an `AGENTS.md`.
+
+**These only inform:** `make eval-routing-bank` (does a small model pick the right skill?), `make eval-golden-trace` (does a real agent pass the work on as it should?) and `make eval-health` (an overview of the numbers). [The page about measuring the skills](f4-skill-effectiveness-harness.md) says what each of them can and cannot show.
+
+GitHub runs the checks for every push and every pull request. Whether a failed check really stops a merge, and whether a review is required, is a setting of the repository on GitHub. Look there before you say so.
