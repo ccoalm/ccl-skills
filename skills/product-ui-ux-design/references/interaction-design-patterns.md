@@ -148,9 +148,9 @@ Do not claim the shortcut system accepted when any applicable item is unspecifie
 
 Operational microcopy patterns. The bullets below are the operative criteria; bind their applicable results through `delivery-contract.md` rather than a separate checklist section.
 
-- **Button label**: verb plus specific object (`Save changes`, `Send message`). Avoid a generic label when the action is unclear: `Submit` is weak and `OK` hides the result. `Cancel`/`OK` are still fine in their standard places in a platform dialog. Make a destructive action more explicit (`Delete forever`).
+- **Button label**: verb plus specific object (`Save changes`, `Send message`). Avoid a generic label when the action is unclear: `Submit` is weak and `OK` hides the result. `Cancel`/`OK` are still fine in their standard places in a platform dialog. A destructive label must be more explicit (`Delete forever`).
 - **Error**: what happened, why (when it is safe to disclose) and what to do. Never use a stack trace or a bare error code as the main text.
-- **Disabled**: by default, give the reason and what enables the control. When revealing a policy, permission or security condition is unsafe, hide the control or give a general explanation instead.
+- **Disabled**: by default, give the reason and what enables the control. When revealing a policy, permission or security condition is unsafe, never reveal it, and hide the control or give a general explanation instead.
 - **Success / confirmation**: say what succeeded and what comes next, not only `Done`.
 - **Empty state**: see "Full-page error / empty state" above. It must include a recovery or next action.
 - **Voice consistency**: (a) no internal code names; (b) one term per action or object; (c) no unexplained jargon; (d) no translated-sounding text; (e) consistent tense, person and capitalization.
