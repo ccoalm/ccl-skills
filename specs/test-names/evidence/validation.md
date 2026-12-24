@@ -129,3 +129,59 @@ In 60,000 more projects for each tool, every test had a result. With Go, Vitest,
 ## What CI covers
 
 CI runs pytest and Go. It does not have Vitest, Jest, Dart, Flutter or Playwright, so it reads their recorded results. A defect in `tc.ts` or `tc.dart` therefore shows in CI only after someone has recorded the results again. The contract of the helper folder asks for that after each change.
+
+## Reviews
+
+An independent reviewer (Gemini) read the change in six passes. The first two covered all of it. Each later pass covered what had changed since the one before.
+
+| Pass | Commit | Compared with | Findings | Result |
+| --- | --- | --- | --- | --- |
+| Review | `2efdffea` | `eee92f05` | 10 | [review.json](review.json) |
+| Challenge: an attempt to break the change | `15642604` | `eee92f05` | 6 | [challenge.json](challenge.json) |
+| Later changes, first pass | `5a66c5a6` | `15642604` | 5 | [delta-1.json](delta-1.json) |
+| Later changes, second pass | `e1db490d` | `5a66c5a6` | 2 | [delta-2.json](delta-2.json) |
+| Later changes, third pass | `60d84b33` | `e1db490d` | 1 | [delta-3.json](delta-3.json) |
+| Later changes, fourth pass | `0d6ecb91` | `60d84b33` | 0 | [delta-4.json](delta-4.json) |
+
+What became of each finding:
+
+**Review**
+
+1. **P1: a test that names its case twice has two links, which hides a second test with the same name and no link.** Correct. The helpers now write one link for each run of a test.
+2. **P1: after a group that stops with an error, the later tests keep its name.** Correct for the older Jest runner `jest-jasmine2`. Vitest and Jest drop the whole file. The helper now drops the name in every case.
+3. **P2: pytest gives the tests of two files, such as `tests/a/b/test_x.py` and `tests/a.b/test_x.py`, the same name.** Correct, and it was so before this change. The result file does not tell the two apart, so this is a known limit in the plan.
+4. **P2: a folder in the links file that is not text stops the script.** Correct. The script now reads it as text.
+5. **P2: bytes that are not valid text are taken as other letters.** Correct. The report now says that the line cannot be read.
+6. **P2: an optional suite without results hides all lost links from a strict run.** Correct. Now it hides only links whose test has no result, because they can belong to that suite.
+7. **P2: `tcTest.each` no longer passes on the test context of Vitest and the `done` of Jest.** Not correct. Vitest 1.6.1, 3.2.7 and 5.1.2 give a function in `test.each` only the values of its row, also after `test.extend`. Jest 29.7.0 and 30.5.2 give it no `done` if its first parameter has a default value. This was checked without the helper.
+8. **P2: `$0` and `$1` in the title of a row are wrong for `null`, lists and objects.** Correct. The helper now fills them in as Vitest does.
+9. **P2: some forms of `go.mod` lead to a wrong package.** Correct for comments, which the helper now leaves out. Go itself refuses the other forms, see "Forms of `go.mod`" above.
+10. **P3: `tcGroup` does not take `testOn`, `timeout`, `tags` and `onPlatform`.** Correct. Now it does.
+
+**Challenge**
+
+1. **P1: names that differ only in blanks count as the same test.** Correct. The script now compares names exactly, apart from the two changes that the tools make themselves.
+2. **P1: `tcTest.each` and the test context of Vitest.** The same as finding 7 of the review.
+3. **P1: nobody notices that a test did not run, because more links than results are accepted.** Correct for two folders with the same case. The report now lists these links. Not correct for Vitest and Jest: they write the results of all tests in a file or of none, also if the run stops early. For Dart and Flutter with `--fail-fast` or `--exclude-tags` it is a known limit in the plan.
+4. **P2: `TC_SY_001` and `TC-SY-001` in one test give two links to one case.** Correct. Now they give one.
+5. **P2: a line with an empty name or an empty ID counts as a link.** Correct. It is now a line that cannot be read.
+6. **P3: a closing bracket on the same line, or backquotes, in `go.mod`.** Not correct. Go refuses both.
+
+**Later changes, first pass**
+
+1. **P2: if the links of one test are lost in two folders, the report can list only one of them.** Correct. It now lists both.
+2. **P2: all kinds of blanks at the start of a name are ignored.** Correct. Now only plain blanks are, because `jest-junit` writes one in front of a test outside of all groups. The script cannot know whether such a blank belongs to the name. Two names that differ only there are reported as unclear.
+3. **P2: if one folder has several results, nobody notices that the other has none.** Correct. The report now lists these links.
+4. **P3: a name or an ID that is blank or not text counts as a link.** Correct. It is now a line that cannot be read.
+5. **P3: `go.mod`, as in the challenge.** Not correct.
+
+**Later changes, second pass**
+
+1. **P3: a property `tc` in the result file that has only blanks counts as an ID.** Correct. It is now ignored.
+2. **P3: `go.mod`, as in the challenge.** Not correct. Twelve forms were tried with Go 1.18.10 and 1.26.7.
+
+**Later changes, third pass**
+
+1. **P3: a test of another tool counts as one of Dart if its name contains `.dart::`.** Correct, and the same was true for pytest. The script now looks only at the file.
+
+The breaks above cover every correction but one: only `jest-jasmine2` shows what happens after a group that stops with an error, and it was checked by hand.
