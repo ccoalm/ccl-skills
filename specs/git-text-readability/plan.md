@@ -26,6 +26,8 @@ Good ones in the same commits first give the original problem and its consequenc
 | `skills/code-review/references/development-completion.md`, step 5 | Drops the language requirement. The text first says what was wrong and what is different now, and names files, functions and reviews afterwards, except in fixed forms such as `fixup!`/`squash!`. Before every commit, including the candidate commit in step 3, and before opening or editing a PR, load tighten-doc and do its Git text reread |
 | The shared Git text item in `AGENTS.md` | Drops the language requirement. Reread with the Git text item of tighten-doc before writing; `session-policy.md` has what is specific to Git |
 
+This repository's `AGENTS.md` has since required English for its own Git text. The shared rule still accepts any language.
+
 ## Not done
 
 - No checking script: no deterministic rule can judge readability.

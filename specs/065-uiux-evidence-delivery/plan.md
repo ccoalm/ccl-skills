@@ -4,7 +4,7 @@
 
 `product-ui-ux-design` should do better in four ways on real design tasks:
 
-1. Reach design judgments that can be tested earlier, and stop using theory slogans in place of analyzing the problem.
+1. Reach testable design judgments earlier in the work, and stop using theory slogans in place of analyzing the problem.
 2. Load only the reference material the current task needs, so that the entry file and the default checklist repeat less.
 3. Connect design, testing and client implementation in a delivery chain that runs both ways. Before, each skill named the others and then finished on its own.
 4. Keep source code, automated checks, rendering, user research and production results apart as evidence for different claims, so that one kind is never taken for another and work is not wrongly declared complete.

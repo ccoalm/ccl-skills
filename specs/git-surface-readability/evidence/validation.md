@@ -110,5 +110,8 @@ On 05d15881, with the working tree unchanged throughout:
 - `python3 scripts/check-skill-count.py`: `skill_count_ok`.
 - `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`, with `ALIAS_AUDIT_CMD` pointing to the private alias audit: `r0_status=private-ok`, `ccl_skill_check_clean_ok`.
 - `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main`: `shared_git_surface_gate_ok`.
+
+Checked earlier, before that commit:
+
 - `bash hooks/test_session_start.sh`: PASS=44 FAIL=0, including the 9600-byte limit on injected text.
 - `bash skills/skill-extraction-workflow/scripts/check-size-budget.sh`: `agent-context/session-start.md` grew by 0 bytes. The new sentence was paid for by shorter wording with the same meaning in the same file: spaces around `->` removed, `operations`→`ops`, `Follow`→`Per`, `including`→`even`, `safely repair and retest`→`repair safely, retest`, `an established user direction`→`an established direction` in the User direction paragraph, `the cost`→`cost`, `differs from`→`≠`, `external review. Review, fix,`→`external review; fix,`, `in the existing spec/plan`→`in existing spec/plan`, `where possible`→`if possible`, `authorized and verified`→`authorized+verified`, the `feature-risk-router` pointer at the end of the four questions that repeated the routing block, `pending and next`→`pending, next`, `history and CI/tests`→`history, CI/tests`, `inspect targets and`→`inspect targets,`, `head and CI`→`head, CI`.

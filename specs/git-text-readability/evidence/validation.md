@@ -165,7 +165,7 @@ After the change, 1 of 2 runs opened tighten-doc; before it, 0 of 2. The sample 
 
 ### Reviews of this step
 
-All by codex. The independent review read local commit 8a443bf0, the challenge ff3b5d86 (with the fixes from the independent review), and the delta review the difference from ff3b5d86 to 345dc26b. None of these commits was pushed. They were squashed with the delta fixes into one commit, the only one in the branch history.
+All by codex. The independent review read local commit 8a443bf0, the challenge ff3b5d86 (with the fixes from the independent review), and the delta review the difference from ff3b5d86 to 345dc26b. None of these commits was pushed. They were squashed with the delta fixes into one commit, and only that commit is in the branch history.
 
 **Independent review** (`review-3.json`, 6 findings, 4 P2 / 2 P3):
 

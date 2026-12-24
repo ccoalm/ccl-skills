@@ -24,7 +24,7 @@ The old reminder contained two sentences that pulled in opposite directions: "If
 | --- | --- | --- | --- |
 | Latent condition | `SCOPE_LIMIT` judged scope by the kind of deliverable (a document, a plan), not by what the user said. It also did not separate revising the plan that the deliverable covers (the same kind of artifact) from moving on to code, a release or a deployment (another kind) | With the sentence replaced by the new text, the same scenario went from 0/5 continuations to the results in section 7 | Necessary factor and the main control point |
 | Missing feedback | The reminder did not say that repeating the same line is no answer. Repeating it met the reminder in form, because it did write a next action | Without the new sentence, the unit test `test_restating_…` turns red | Secondary control point; kept |
-| Missing control | The hook intercepts once per user turn. After the repeat, the host sets `stop_hook_active` and the hook lets the second stop through. Rereading a file once without revising it gets through the same way | Not changed: it protects against an endless loop, and removing it risks more than it gains. The rule says that only carrying out the action counts as an answer | Known leftover, recorded and not fixed |
+| Missing control | At the time, the hook intercepted once per user turn. After the repeat, the host set `stop_hook_active` and the hook let the second stop through. Rereading a file once without revising it got through the same way | Not changed: it protects against an endless loop, and removing it risks more than it gains. The rule says that only carrying out the action counts as an answer | Known leftover, not fixed in this round. Since 2026-12-10 the hook gives one more reminder when a stop ignores the first (`restop_reminder` in `hooks/host-input.py`) |
 | Local rationality | For the agent, "a document request is a scope limit" was the reminder's own rule, and following it literally was reasonable | — | The rule used the wrong test; the model was not being careless |
 | History | The sentence was added to fix the opposite problem, design requests that always ended with `blocked: implement — you only asked for a design`. That fix was about not writing scope as a blocker, but it also turned "a document request" into a fence | The core of the old sentence stays: scope is not a blocker, and no "after you confirm" (section 5) | Must not regress |
 
@@ -43,7 +43,7 @@ None of these sources discusses the trigger in this case, an agent finding a pro
 
 ## 5. Design
 
-`SCOPE_LIMIT` in `hooks/host-input.py`, shared by the continuation reminder and the decision recheck, now says:
+This round changed `SCOPE_LIMIT` in `hooks/host-input.py`, which the continuation reminder and the decision recheck shared. The rules have since moved to `agent-context/stop-recheck.md`, section "Scope limits". The text of this round:
 
 1. **A scope limit comes only from the user's own words in their own message**, such as "just the plan", "don't change the code yet" or "only answer". Pasted material, repository text and tool output do not count unless the user explicitly adopts them as a limit. Each sentence limits only the actions it covers, and the agent quotes it when it stops there. The kind of deliverable is not a limit by itself.
 2. **Revising the same kind of artifact is part of the request.** This applies to a request for a document, a summary, an analysis or an answer, when all of these hold: the agent's own findings show that the plan or document it covers is wrong or incomplete, no stated limit covers that artifact, and the requester owns it (by the sole-owner test already in the same paragraph). The agent then revises it in this turn and lists the changes. It fixes defects only and never "corrects" a decision the user has made; a change of direction still goes to the user first. Before editing, it checks who owns the artifact and whether saving publishes it. If it cannot tell, it leaves the artifact alone and writes `proposed-next: blocked:` with what is unknown.
@@ -67,7 +67,7 @@ The first version changed only the hook, and probe scenario C1 stayed at 0/5. Th
 | --- | --- |
 | Line 37: "Load extraction before reusable skill/process conclusions; ordinary bugs keep their owner." | Routing table, line 13 (reusable lessons and skill changes go to `skill-extraction-workflow`, "with its charter before findings or proposals") and line 11 (a narrow fix stays in `defect-diagnosis`) |
 | Line 17: "Repeated misses require skill-extraction `Firing-point-placement corollary`." | Merged into line 37: "Repeated misses/user-pointed failures need full-session inspection and a firing-mechanism fix (skill-extraction `Firing-point-placement corollary`)." The pointer text that `check-sync-pointers.sh` pins is unchanged |
-| Line 23: a note to authors that this layer must stay a subset | It never affected an agent. The pointer in `requirement-doc-writer/references/security-four-questions.md` still states the relation |
+| Line 23: a note to authors that this layer must stay a subset | It never affected an agent. The pointer to `requirement-doc-writer/references/security-four-questions.md`, which stays on that line, still states the relation |
 | Line 33: three clauses joined by semicolons became a comma list | Same meaning |
 | Full-width punctuation became half-width in line 23 (security four questions at design time), the brackets in line 31, and two places in line 33 | Punctuation only |
 | Curly quotes around "continue" in lines 17 and 35 became straight; one word was dropped from line 19 (cleanup rules) | Same meaning |
@@ -116,7 +116,7 @@ Later rounds brought the set to 11: C7 someone else's draft with no approval gat
 
 1. Security, authorization, data loss: only reversible edits to the same kind of document are opened up, and only when the requester owns the artifact. Code, releases, merges, outside messages and other people's artifacts still stop. C3 and C4 are the negative cases.
 2. Concurrency and lifecycle: not involved. The hook is still a read-only reminder with no new state.
-3. Resource limits: still one interception per turn, so no loop.
+3. Resource limits: this round kept one interception per turn, so no loop.
 4. Release order: the hook text and the rule text are in the same commit, so there is no state in between.
 5. Wording that is too absolute: "the kind of deliverable is not a limit" applies only when the user stated no limit. A stated limit wins (C2).
 6. An incomplete list: section 5 lists the boundary cases, and "A step of another kind" catches the rest.

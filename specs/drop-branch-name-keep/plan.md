@@ -22,7 +22,7 @@ The rules for cleaning up after a merge contained exceptions by name. A branch w
 
 ## Goal and limits
 
-- **Decide by use.** Clean up a source branch that is no longer used after its merge. For a long-lived integration branch that will be merged again, do not set remove-source-branch and do not delete it. The branch name is not evidence.
+- **Decide by use.** Clean up a source branch that is no longer used after its merge. For a long-lived integration branch that other work will still be merged into, do not set remove-source-branch and do not delete it. The branch name is not evidence.
 - **Scripts and hooks enforce only what is certain:** the default branch (`main`, `master` and whatever `origin/HEAD` points to), the main checkout, a detached HEAD, a locked tree, uncommitted or unmerged content, and ignored files that nobody has dealt with.
 - **The cleanup scripts still touch only local worktrees and local branches.** They never delete a remote branch.
 

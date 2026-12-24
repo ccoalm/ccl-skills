@@ -1,5 +1,7 @@
 # Write shared Git text for people
 
+The language rule below no longer applies. `specs/git-text-readability/` removed it from the shared rule, and this repository's `AGENTS.md` now requires English for its own Git text.
+
 ## Problem
 
 The user could not understand the commit messages, PR titles and PR descriptions that the agent wrote:
@@ -19,7 +21,7 @@ The existing rules covered two things. Shared Git text must carry no traces of t
 | `skills/tighten-doc/SKILL.md`, When to use | Commit messages, PR/MR titles, descriptions and comments are reader text. Reread the wording once, lightly, against the rule above. Keep the link between each review and its commit, and the exact verification commands. Do not apply the closeout reread for documents | The skill that owns wording now covers these texts, and its rules about deleting review orchestration and keeping review records in the working copy do not remove the review evidence a PR needs |
 | The shared Git text item in the repository's `AGENTS.md` | One sentence that points to the rule | An agent that changes this repository reads this contract first |
 
-What the rule says:
+What the rule said in this round:
 
 - **Language:** use the user's language in this session. Follow the repository only when its contract explicitly sets a language for these places; that past commits happen to be in some language is not a rule. Code identifiers, commands and paths are written as they are and not translated.
 - **Title:** one plain sentence that says what changed and whom it affects. No function name, field name or internal term as the subject. An existing title format in the repository, such as a prefix, stays.

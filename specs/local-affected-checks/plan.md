@@ -4,7 +4,7 @@
 
 After any change to a skill, the repository required a full local `make test`, whatever part had changed. The skill extraction process also required a full run before review.
 
-On 2026-12-22, while skill texts were being shortened, `code-review` changed by one line and still had to wait for every test of the review scripts. The machine was busy, and after about 50 minutes the run had not finished. CI runs the same tests in about 5 minutes (5.1, 6.1 and 5.3 minutes in the last three runs on main).
+On 2026-12-22, while the descriptions of the skills were being shortened, only one line of the `code-review` description changed, and it still had to wait for every test of the review scripts. The machine was busy, and after about 50 minutes the run had not finished. CI runs the same tests in about 5 minutes (5.1, 6.1 and 5.3 minutes in the last three runs on main).
 
 ## Changes
 
@@ -19,7 +19,7 @@ The rest of the selection logic, CI and `make test` itself do not change. The `m
 
 ## Risks
 
-- **Problems show up later.** If a suite that was not selected fails, it is known about 5 minutes after the push. CI must be all green before a merge, so the failure cannot reach `main`. On that same day, shortening a text broke a slow suite; under the new rule, CI would have found it, not the local run.
+- **Problems show up later.** If a suite that was not selected fails, it is known about 5 minutes after the push. CI must be all green before a merge, so the failure cannot reach `main`. On that same day, shortening a description broke a slow suite; under the new rule, CI would have found it, not the local run.
 - **Tests that CI does not run.** All test files in the repository were checked. Apart from archived records there are two such suites. `scripts/verify-sandbox/` needs docker, and the rule says to run it locally after a change there. The tests of the public-data scripts in `multi-perspective-research` were not selected before either; a change to the related files now selects them.
 - **The selector misses something.** CI covers this too. If a test file that the selector points to does not exist, the selector itself is out of date, and it still runs every quick check.
 

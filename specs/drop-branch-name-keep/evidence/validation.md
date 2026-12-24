@@ -111,7 +111,7 @@ Correction (2026-12-23): load was not the cause. The test assumed that all three
 
 ## Second check of the default branch and local-merge reminders
 
-The review and the challenge covered the uncommitted changes on `9dfb3968`. The delta review compared the cleanup scripts and cases with `c5e835ec`. The second set of JSON files in this directory has the summary of each diff.
+The review and the challenge covered the uncommitted changes on `9dfb3968`. The delta review compared the cleanup scripts and cases with `c5e835ec`. The second set of JSON files in this directory has the digest (hash) of each diff.
 
 - All three findings in `review-2.json` were handled. Remote cleanup is limited to temporary branches that this delivery created and nobody uses any more. The reminder checks HEAD of every remote. The statement above about the list of branch names was corrected.
 - The gap in batch cleanup that `challenge-2.json` reported could be reproduced: the old script deleted the default branch of another remote. It now keeps that tree and still cleans up merged temporary branches in the same repository.

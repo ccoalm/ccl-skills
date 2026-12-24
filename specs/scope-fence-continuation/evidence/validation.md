@@ -129,4 +129,4 @@ Every round of fixes changed the continuation gate of `product-rd-workflow`. The
 - regression-heavy: 9 suites passed.
 - npm package, after npm ci: npm test 459/459 and test:pack 26/26, both under umask 022. Under umask 0077 the built files get mode 0600 and the packaging check refuses them; origin/main behaves the same.
 - The check that review evidence is present and the shared Git text gate (including the PR text) passed.
-- PR #292 merged after all 8 CI checks passed. The content of merge commit d8838cd2 matches the head of the PR. The tag ccl-skills-v0.18.19 was put on it, the npm release pipeline succeeded, and the registry shows latest as 0.18.19.
+- PR #292 merged after all 8 CI checks passed. The content of merge commit d8838cd2 matches the head of the PR. The tag ccl-skills-v0.18.19 was put on it, the npm release pipeline succeeded, and the registry then showed 0.18.19 as the latest version.

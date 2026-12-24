@@ -125,7 +125,7 @@ Not adopted:
 
 The rules below for recognizing numbers applied only to the second round. The current version no longer infers numbers. It keeps the filter for quoted lines and the protection against expired records.
 
-The review and the challenge used `4bcbe6dc` as their base, the delta review `fda75732`. The second set of JSON files records a summary of the diff for each of the three checks.
+The review and the challenge used `4bcbe6dc` as their base, the delta review `fda75732`. The second set of JSON files records the digest (hash) of the diff that each of the three checks covered.
 
 - All five findings in `review-2.json` were handled. Granting reads the numbers from the original record and accepts several numbers and leading zeros. When cleaning up an expired file fails, the file's time is checked before writing, and the message says that the user's words were not recorded. A grant that has already lapsed needs no second revocation.
 - The two findings in `challenge-2.json` were a count taken for a number and a number that was missed. New tests cover counts, references to issues, the English full form and Chinese ordinals.

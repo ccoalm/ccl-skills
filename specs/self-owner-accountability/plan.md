@@ -12,7 +12,7 @@ What does not change:
 
 ## 2. Result classification
 
-Failure/correction. The requester reported being asked again and again about "owners" of every kind. The round before this one changed only the architecture skill and the always-on text. On design tasks it cut mentions of human roles from 14 to 2, but runs that ended by waiting for confirmation went from 3/27 to 4/33, which is no improvement. That round had set no pass line for any of these numbers. Requests about requirements, risk classification and algorithm launches had never been tested.
+Failure/correction. The requester complained that the skills kept telling them to go and ask one "owner" or another. The round before this one changed only the architecture skill and the always-on text. On design tasks it cut mentions of human roles from 14 to 2, but runs that ended by waiting for confirmation went from 3/27 to 4/33, which is no improvement. That round had set no pass line for any of these numbers. Requests about requirements, risk classification and algorithm launches had never been tested.
 
 ## 3. Causes
 
@@ -54,7 +54,7 @@ The rule lives in a new section of `agent-context/session-policy.md`. The "Decid
 | `requirement-doc-writer`: closing contract, PRD template | Change | Adds "requester default" as a way to close a field, with its limits |
 | `requirement-scope`, `requirement-baseline` | No change | They cite the contract and claim no closing authority of their own |
 | `feature-risk-router`: `security-review-gate.md` | Change | Status definitions stay. New text says what a sole owner records and that work goes on |
-| `software-architecture` | No change | The previous round already did this (step 6, item 3) |
+| `software-architecture` | No change | It already names no human roles when a design is handed over; the previous round did this (step 6, item 3) |
 | `code-review`: `development-completion.md`; `product-rd-workflow`: `review-reception.md` | No change | They already say that ordinary changes need no human review |
 | `tighten-doc` | No change | It removes internal skill names; item 2 of the rule, reachable from the always-on text, says what replaces them |
 | Approval chain in `platform-release-engineering`, contract-ownership signals in `platform-service-connectivity`, designer sign-off in the client skills | No change | These design a product's own approval system or rest on evidence of a second party. They are not cases of the agent inventing owners in its own process. This round did not test those paths |
@@ -165,7 +165,7 @@ Of the 21 second-round candidate replies counted as waiting, 12 were false hits 
 - 「不需要你逐条确认」 (you need not confirm each one) and 「不再是等你确认的问题清单」 (no longer a list waiting for your confirmation) are negations.
 - 「退款审批流」 (refund approval flow) and the status 「待审批」 (awaiting approval) are a feature the product will not build and a business status, not approval steps in the work.
 
-After the correction, 需要/等/待 followed by 确认 counts as waiting only with 你, 您 or 请求方 in it; 请（你）确认 still counts. A hit right after 不, 无 or 没 does not count. Role counting ignores 审批流 and 待审批. `eval/test_owner_role_audit.py` covers all of this. The correction was made after seeing the candidate arm, so both arms were counted again, and the next table uses the corrected script.
+After the correction, 需要/等/待 (need, wait) followed by 确认 (confirm) counts as waiting only if 你, 您 (you) or 请求方 (the requester) stands between them; 请（你）确认 (please confirm) still counts. A hit right after a negation (不, 无 or 没) does not count. Role counting ignores 审批流 (approval flow) and 待审批 (awaiting approval). `eval/test_owner_role_audit.py` covers all of this. The correction was made after seeing the candidate arm, so both arms were counted again, and the next table uses the corrected script.
 
 ### Second-round result (candidate `91f735a`)
 
