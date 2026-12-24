@@ -14,6 +14,7 @@ Checked on 2026-12-24 against `plugin-authoring.md`, `plugin-host-api.md` and `p
 - A plugin holds at most 2,000 files and 50 MiB. `main` has 4,003 files, 2,504 of them in `specs/`. `orca plugin inspect` refuses it.
 - `contributes.skills` is reserved and must stay empty. A manifest alone cannot ship skills.
 - A worker can handle `agent.launch.before` and change the launch command. Orca ignores a handler that throws or takes over 2 seconds, and starts the agent unchanged.
+- The directory accepts a tag that shares no history with the default branch, and a default branch without a manifest. The [community catalogue](https://github.com/stablyai/orca-community-plugins) lists `annt13/rptkit` and `gengdy1545/texpane`, which have both.
 - The worker runs on the desktop. An agent on an SSH host or a paired machine cannot read its files.
 
 Tried with a throwaway prototype, results in [validation.md](evidence/validation.md): a terminal launch in Orca 1.4.322 started `claude --plugin-dir <plugin folder>`, and that session read the plugin's skills instead of the installed copy. Orca did not call the hook for an agent started as a chat.
@@ -22,26 +23,28 @@ Tried with a throwaway prototype, results in [validation.md](evidence/validation
 
 1. **`packages/orca-plugin/`** holds the source: `worker.mjs`, `README.md`, the manifest without a version, and `AGENTS.md`. The manifest sits here rather than at the repository root because Orca cannot install `main` anyway, and a root manifest would suggest that it can.
 2. **`packages/ccl-skills-npm/scripts/orca-plugin.mjs`** builds the plugin tree from a release commit with Git plumbing and pushes it as tag `vX.Y.Z`.
-3. **The release workflow** runs that script in its own job after `github-release`.
+3. **`finish-release.mjs`** calls it last, after it has confirmed that this version is npm `latest` and GitHub Latest and has moved `stable`. A superseded or historical release returns earlier and gets no Orca tag. The workflow file does not change.
 
 ### Worker
 
 For `agent.launch.before` the worker returns nothing, which leaves the launch unchanged, unless all of these hold:
 
 - the platform is macOS or Linux, which are the platforms the hooks support;
-- the agent is `claude` and the command starts with the bare word `claude`;
-- Claude Code has no `ccl-skills` plugin recorded in `installed_plugins.json`, enabled or not. An installed copy keeps its own update channel, and a disabled one was turned off on purpose;
-- `workspace.list` shows the workspace on this machine (`hostId` is `local` or null).
+- the command starts with the bare word `claude`;
+- the next word is not a subcommand such as `mcp`: it is absent, an option or a quoted prompt;
+- `workspace.list` shows the workspace on this machine (`hostId` is exactly `local` or null);
+- Claude Code has no `ccl-skills` plugin recorded for this workspace, enabled or not. An installed copy keeps its own update channel, and a disabled one was turned off on purpose. The record is `plugins/installed_plugins.json` in `CLAUDE_CONFIG_DIR`, else in `~/.claude`. A missing file means nothing is installed. An entry with a `projectPath` counts only for workspaces inside that path.
 
-It then inserts `--plugin-dir '<plugin folder>'` after `claude`. An error is logged and leaves the launch unchanged. The worker reads one file and calls one host method. It makes no network request and writes nothing.
+It then inserts `--plugin-dir '<plugin folder>'` after `claude`. Any other error, an unreadable record included, is logged and leaves the launch unchanged. The worker reads one file and calls one host method. It makes no network request and writes nothing.
 
 Access asked for: the full-access profile that any worker needs, one hook, and `workspace:read`.
 
 ### Release tag
 
-- The tree holds the runtime files the Antigravity archive already ships (`skills/`, `hooks/`, `agent-context/`, `scripts/owner-dispatch/`, without repository tests), `.claude-plugin/plugin.json`, the licence, the worker, its README and the manifest with the release version.
+- The tree holds `skills/`, `hooks/` (with the `hooks/hooks.json` that Claude Code reads), `agent-context/` and `scripts/owner-dispatch/` without repository tests, `.claude-plugin/plugin.json`, the licence, the worker, its README and the manifest with the release version.
 - The commit has no parent and no `.github/`. GitHub can refuse a workflow token that pushes a commit whose workflow files differ from its parent's. The commit message names the source commit.
-- Author, committer and dates come from the source commit, so a rerun builds the same commit. If the tag already points to it, the job succeeds. If the tag points elsewhere, the job fails and never moves it.
+- Author, committer and dates come from the source commit, so a rerun builds the same commit. If the tag already points to it, the step succeeds. If the tag points elsewhere, the step fails and never moves it.
+- File modes are copied from the source commit. Claude Code runs most hooks directly, so they need the execute bit.
 - The build fails above Orca's limits, on a mode other than a regular file, and when the release commit has no worker.
 
 ### Rejected
@@ -57,9 +60,9 @@ Access asked for: the full-access profile that any worker needs, one hook, and `
 | --- | --- |
 | A bad command stops Claude from starting | Only a bare `claude` command changes; Orca itself passes `--plugin-dir` to Claude; every other case and every error passes through |
 | The path contains spaces or quotes | POSIX single-quote escaping, tested through a real shell |
-| The new job breaks an npm release | It is a separate job after `github-release`; npm, the release page and `stable` are finished by then |
-| GitHub refuses the tag push | The job fails visibly. A maintainer can run the same script from the tagged checkout |
-| `v*` tags are not covered by the tag ruleset | Extending the ruleset is an administration change for the owner; the release guide names it |
+| The new step breaks an npm release | It runs last, when npm, the release page and `stable` are finished. `npm test` builds the tree from the checked-out commit in CI and again before `npm publish`, so a packaging error stops the release earlier |
+| GitHub refuses the tag push | The job fails visibly and can be rerun |
+| `v*` tags are not covered by the tag ruleset | An administration change for the owner. The release guide says to use a separate rule that blocks updates and deletion only: the workflow must still create the tag |
 | Orca updates the plugin while a session runs | Orca controls the old folder. Not tested; the README tells people to restart open sessions after an update |
 
 Identity, money, quota, tenant data and stored data: not touched. The release workflow is a shared release surface, so the change gets a review and a challenge.
@@ -70,9 +73,13 @@ Identity, money, quota, tenant data and stored data: not touched. The release wo
 | --- | --- | --- |
 | O1 | A local Claude launch gets the plugin folder, with the rest of the command unchanged | Unit test that runs the command through `sh`; real launch in Orca |
 | O2 | Other agents, other commands, remote or unknown workspaces, Windows, an existing install and errors leave the launch unchanged | Unit tests, one per case |
-| O3 | The release tree is complete, under the limits, versioned, and has no `.github/`, `specs/` or tests | Test on this repository's HEAD; `orca plugin inspect` |
+| O3 | The release tree is complete, under the limits, versioned, and has no `.github/`, `specs/` or tests; hooks keep the execute bit | Test on this repository's HEAD; `orca plugin inspect` |
 | O4 | A rerun is a no-op and a tag that points elsewhere is never moved | Test with a bare Git remote |
-| O5 | The built plugin loads all skills and hooks in Claude Code | `claude -p --plugin-dir <tree>` init event |
-| O6 | The job runs only after `github-release`, with only `contents: write` | Workflow test |
+| O5 | The plugin, once Orca has installed it, loads all skills in Claude Code and its hooks run | Install the built tree in Orca, start a Claude terminal, read the session transcript |
+| O6 | Only the confirmed latest release gets a tag | `finish-release` test |
 
-After the merge: the topic, the next release (which creates the first `vX.Y.Z` tag) and a check that `https://orca.dev/plugins/ccoalm/ccl-skills` lists it. The directory has not been shown to accept a tag outside `main`; that check settles it.
+After the merge: the topic, the next release (which creates the first `vX.Y.Z` tag) and a check that `https://orca.dev/plugins/ccoalm/ccl-skills` lists it.
+
+## Plan review
+
+Gemini reviewed the first version on 2026-12-24 and reported five P1 and three P2 findings. All were checked against the source. Seven changed the plan: tag only after the confirmed release, `hooks/hooks.json`, file modes, the installed-plugin record, the check before `npm publish`, a separate ruleset, and subcommands and `hostId`. The eighth asked for a trial listing from a disposable repository; the two listed plugins named above answer it. One suggestion was not taken: skipping commands that already carry `--plugin-dir`. Claude Code documents the flag as repeatable, and someone who loads another plugin that way should still get this one.
