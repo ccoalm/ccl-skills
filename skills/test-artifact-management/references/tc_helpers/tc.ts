@@ -28,16 +28,19 @@
  *     // top-level (no surrounding describe)
  *     tcTest('TC-SY-011', 'standalone', () => { ... })
  *
- * Use `tcDescribe` (not plain `describe`) so the helper can capture the full
- * nested path "Auth > login success" — this is what Vitest emits in JUnit
- * `<testcase name>`, so the sidecar key matches exactly.
+ * Use `tcDescribe` (not plain `describe`), so that the helper knows the full
+ * name of a test: "Auth > login success" in Vitest, "Auth login success" in
+ * Jest. gen_report.py looks for the test file and this name in the JUnit XML.
  *
  * For TC IDs computed at runtime (rare — derived from test input), the
  * in-body `tc(...)` form is exported below; it records only when the body
  * runs, so skipped tests are not covered via that path.
  *
- * Set `TC_SIDECAR_STRICT=1` in CI so sidecar write failures fail the test
- * (otherwise a permission/disk error silently leaves Bitable stale).
+ * In Playwright this helper does not work. Name the case in the test itself:
+ * `test('login', { annotation: { type: 'tc', description: 'TC-SY-001' } }, ...)`
+ *
+ * Set `TC_SIDECAR_STRICT=1` in CI, so that a link that cannot be recorded
+ * fails the test (otherwise a permission/disk error leaves Bitable stale).
  *
  * Each registration appends one JSONL line to `test/results/tc-map.jsonl` in
  * the folder of the unit (override via `TC_SIDECAR`). The Makefile `test`
@@ -45,9 +48,8 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-
-type TestFn = (...args: any[]) => unknown | Promise<unknown>
+import { dirname, relative, resolve } from 'node:path'
+import { format, inspect } from 'node:util'
 
 // Shape of Vitest/Jest's `test` function. Methods are optional so Jest
 // (which lacks .skipIf / .runIf / .fails) still type-checks against the
@@ -81,77 +83,76 @@ function sidecarPath(): string {
   return resolve(folder, path) // an absolute path stays as it is
 }
 
-function _record(testKey: string, ids: string[]): void {
-  if (!testKey || ids.length === 0) return
-  const path = sidecarPath()
-  const strict = ['1', 'true', 'yes'].includes(
-    (process.env.TC_SIDECAR_STRICT ?? '').toLowerCase(),
-  )
-  try {
-    mkdirSync(dirname(path), { recursive: true })
-    appendFileSync(path, JSON.stringify({ test: testKey, tc_ids: ids }) + '\n', 'utf-8')
-  } catch (err) {
-    if (strict) throw err
-    // best-effort fallback (default)
+/** What Vitest or Jest knows about the test file that it is running. */
+function runner() {
+  const vitest = (globalThis as any).__vitest_worker__
+  const jest = (globalThis as any)[Symbol.for('$$jest-matchers-object')]?.state
+  if (vitest?.filepath) {
+    // In the JUnit XML, the path of the file starts at the root of the whole run. A project of a
+    // larger run has a name, and only knows its own root.
+    const config = vitest.config
+    const root: string = config && !config.name ? config.root : startFolder
+    return { name: 'vitest', state: vitest, root, file: relative(root, vitest.filepath), separator: ' > ' }
   }
+  if (jest?.testPath) {
+    return { name: 'jest', state: jest, root: startFolder, file: relative(startFolder, jest.testPath), separator: ' ' }
+  }
+  return undefined
 }
 
-/** Extract the test file path from a stack trace, skipping our own frames. */
-function callerTestFile(): string {
-  const orig = Error.stackTraceLimit
-  Error.stackTraceLimit = 25
-  const stack = new Error().stack || ''
-  Error.stackTraceLimit = orig
-  const lines = stack.split('\n')
-  const cwd = process.cwd() + (process.platform === 'win32' ? '\\' : '/')
-  for (const raw of lines) {
-    const line = raw.trim()
-    // Skip own frames
-    if (line.includes('/tc.ts:') || line.includes('/tc.js:') ||
-        line.includes('createTcSuite') || line.includes('callerTestFile') ||
-        line.includes('_record')) continue
-    // Skip node internal frames
-    if (line.includes('node:internal') || line.includes('(node:')) continue
-    // Match "at fn (FILE:line:col)" or "at FILE:line:col"
-    const m = line.match(/[(\s](?:file:\/\/)?([^():\s]+\.(?:test|spec)\.[a-z]+):\d+:\d+\)?$/)
-    const f = m?.[1]
-    if (f) {
-      return f.startsWith(cwd) ? f.slice(cwd.length) : f
-    }
+function strict(): boolean {
+  return ['1', 'true', 'yes'].includes((process.env.TC_SIDECAR_STRICT ?? '').toLowerCase())
+}
+
+function notLinked(ids: string[], reason: string): void {
+  const message = `${ids.join(', ')} is not linked to a test: ${reason}`
+  if (strict()) throw new Error(message)
+  console.warn(message)
+}
+
+/** Write the link of the test with these names: those of its groups, then its own. */
+function record(names: string[] | undefined, ids: string[]): void {
+  if (ids.length === 0) return
+  const running = runner()
+  if (!running) return notLinked(ids, 'neither Vitest nor Jest runs this file. For Playwright, see the top of tc.ts')
+  if (!names) return notLinked(ids, 'no test is running, or several at the same time')
+  const test = `${running.file}::${names.join(running.separator)}`
+  const path = sidecarPath()
+  try {
+    mkdirSync(dirname(path), { recursive: true })
+    appendFileSync(path, JSON.stringify({ test, root: running.root, tc_ids: ids }) + '\n', 'utf-8')
+  } catch (err) {
+    if (strict()) throw err
+    // best-effort fallback (default)
   }
-  return ''
 }
 
 function normaliseIds(ids: string | string[]): string[] {
   return Array.isArray(ids) ? ids.filter(Boolean) : ids ? [ids] : []
 }
 
-/** Expand a Vitest/Jest .each name template per row.
- *  Supports both printf-style %s/%d/%i/%f/%j/%o/%# and object-key $name.
- *  Mirrors what Vitest/Jest emit in JUnit `<testcase name>` so sidecar keys join.
- */
-function expandEachName(template: string, row: any, index: number): string {
-  let out = template
-  // $key substitution for object rows (mirror Vitest/Jest: missing key → "undefined")
-  if (row !== null && typeof row === 'object' && !Array.isArray(row)) {
-    out = out.replace(/\$(\w+)/g, (_, k) => {
-      const v = (row as any)[k]
-      return v === undefined ? 'undefined' : String(v)
-    })
-  }
-  // printf-style; arguments come from row (array → positional; scalar → single arg)
-  const args = Array.isArray(row) ? row : [row]
-  let i = 0
-  out = out.replace(/%[sdifjo#%]/g, (m) => {
-    if (m === '%%') return '%'
-    if (m === '%#') return String(index)
-    const v = args[i++]
-    if (m === '%j' || m === '%o') {
-      try { return JSON.stringify(v) } catch { return String(v) }
+/** A title can be a class or a function too. The runner takes its name. */
+function nameOf(title: unknown): string {
+  return typeof title === 'function' ? title.name : String(title)
+}
+
+/** Fill in the title of a row: `%s` and the like, `$key` and `$key.key` of an object, `$0` for the
+ *  first value, and the number of the row, from 0 for `%#` and `$#`, from 1 for `%$`. */
+function fillIn(title: string, values: any[], index: number): string {
+  let next = 0
+  return title.replace(/%[sdifjoOp%#$]|\$#|\$\w+(?:\.\w+)*/g, (part) => {
+    if (part === '%%') return '%'
+    if (part === '%#' || part === '$#') return String(index)
+    if (part === '%$') return String(index + 1)
+    if (part.startsWith('$')) {
+      const named = typeof values[0] === 'object' ? values[0] : { ...values }
+      const value = part.slice(1).split('.').reduce((object, key) => object?.[key], named)
+      return value === undefined ? part : typeof value === 'string' ? value : inspect(value)
     }
-    return v === undefined ? '' : String(v)
+    if (next === values.length) return part
+    const value = values[next++]
+    return part === '%p' ? inspect(value) : format(part, value)
   })
-  return out
 }
 
 /**
@@ -159,36 +160,25 @@ function expandEachName(template: string, row: any, index: number): string {
  * Use this in test files so describes can be tracked at collection time.
  */
 export function createTcSuite(testFn: RunnerTest, describeFn?: RunnerDescribe) {
-  // currentPath is the path Vitest is currently collecting inside. Vitest
-  // describes are lazy + reordered: outer cb may finish before the inner cb
-  // is scheduled. We snapshot the parent path at describe-CALL time (closure
-  // capture), then prepend it when the inner cb runs.
-  let currentPath = ''
-
-  function path(leaf: string): string {
-    const inner = currentPath ? currentPath + ' > ' + leaf : leaf
-    const file = callerTestFile()
-    return file ? file + '::' + inner : inner
-  }
+  // The names of the groups around the test that is being registered.
+  let groups: string[] = []
 
   function tcDescribe(name: string, cb: () => void): unknown {
-    // Snapshot at describe-call: this is "what was inside currentPath when
-    // we were CALLED" (i.e. our parent describe's path, if any).
-    const parent = currentPath
-    const wrapped = () => {
-      const before = currentPath
-      currentPath = parent ? parent + ' > ' + name : name
-      try { cb() } finally { currentPath = before }
+    // Vitest calls `cb` later, when the group around it may be finished. So look at `groups` now.
+    const names = [...groups, nameOf(name)]
+    const inside = (): unknown => {
+      const before = groups
+      groups = names
+      const result: unknown = cb()
+      if (result instanceof Promise) return result.finally(() => { groups = before })
+      groups = before
+      return result
     }
-    if (!describeFn) {
-      wrapped()
-      return
-    }
-    return describeFn(name, wrapped)
+    return describeFn ? describeFn(name, inside) : inside()
   }
 
   // Variadic forwarder: tcTest(ids, ...args) → testFn(...args). The first
-  // element of `args` MUST be the test name (string); everything after passes
+  // element of `args` MUST be the test name; everything after passes
   // through unchanged, so all runner overloads work:
   //   test(name, fn)
   //   test(name, fn, timeout)            // Vitest/Jest both support
@@ -196,9 +186,7 @@ export function createTcSuite(testFn: RunnerTest, describeFn?: RunnerDescribe) {
   //   test.concurrent(name, fn)           // → tcTest.concurrent(ids, name, fn)
   //   test.each(table)(name, fn)          // → tcTest.each(table)(ids, name, fn)
   function recordAndForward(method: any, ids: string | string[], args: any[]): unknown {
-    if (args.length > 0 && typeof args[0] === 'string') {
-      _record(path(args[0]), normaliseIds(ids))
-    }
+    record([...groups, nameOf(args[0])], normaliseIds(ids))
     return method(...args)
   }
 
@@ -212,6 +200,8 @@ export function createTcSuite(testFn: RunnerTest, describeFn?: RunnerDescribe) {
     return recordAndForward(testFn.only, ids, args)
   }
   wrap.todo = function(ids: string | string[], ...args: any[]): unknown {
+    // jest-junit reports a todo test as passed, and its case would count as passed too.
+    if (runner()?.name === 'jest') return recordAndForward(testFn.skip, ids, [args[0], () => {}])
     return recordAndForward(testFn.todo, ids, args)
   }
   wrap.concurrent = function(ids: string | string[], ...args: any[]): unknown {
@@ -237,60 +227,61 @@ export function createTcSuite(testFn: RunnerTest, describeFn?: RunnerDescribe) {
     }
   }
   /**
-   * Parameterized: tcTest.each(table)(ids, nameTemplate, fn).
+   * Parameterized: tcTest.each(table)(ids, title, fn).
    *
-   * Records ONE sidecar entry per row using the same name-expansion rules
-   * Vitest/Jest apply (`%s` `%d` `%i` `%f` `%j` `%o` `%#`, and `$key` for
-   * object rows), so every row's JUnit `<testcase name>` matches the sidecar.
+   * Registers one test for each row and fills in its title. Vitest and Jest
+   * would fill it in too, but each in its own way, and then nobody could tell
+   * which name the test has in the JUnit XML.
    *
    * All rows share the same TC IDs by design; for row-specific TC mapping,
    * register each row individually via plain `tcTest(ids, name, fn)`.
    */
   wrap.each = function(table: any) {
-    return function(ids: string | string[], nameTemplate: string, fn: TestFn): unknown {
-      const ids_ = normaliseIds(ids)
-      if (Array.isArray(table)) {
-        for (let i = 0; i < table.length; i++) {
-          _record(path(expandEachName(nameTemplate, table[i], i)), ids_)
+    if ('raw' in table) throw new Error('tcTest.each: pass an array of rows, not a template string')
+    return function(ids: string | string[], title: string, ...args: any[]): unknown {
+      if (table.length === 0) return testFn.each?.(table)(title, ...args)
+      const spread = table.every(Array.isArray)
+      table.forEach((row: any, index: number) => {
+        const values = spread ? row : [row]
+        const forRow = (arg: any) => {
+          if (typeof arg !== 'function') return arg // options or timeout
+          const wantsDone = runner()?.name === 'jest' && arg.length > values.length
+          return wantsDone ? (done: unknown) => arg(...values, done) : () => arg(...values)
         }
-      }
-      if (!testFn.each) throw new Error('tcTest.each: runner does not expose test.each')
-      return testFn.each(table)(nameTemplate, fn)
+        wrap(ids, fillIn(nameOf(title), values, index), ...args.map(forRow))
+      })
+      return undefined
     }
   }
 
   return { tcTest: wrap, tcDescribe }
 }
 
-/** Back-compat: just the tcTest factory (no describe tracking; leaf name only). */
+/** Back-compat: just the tcTest factory, for tests outside of groups. In a group, the link does
+ *  not find its test, because the helper does not know the name of the group. */
 export function createTcTest(testFn: RunnerTest) {
   return createTcSuite(testFn, undefined).tcTest
 }
 
-/** In-body form for runtime-computed TC IDs. Skipped tests are not registered
- *  via this path — use the wrapper for those. */
-function currentTestNameRuntime(): string | null {
-  const w: any = (globalThis as any).__vitest_worker__
-  if (w?.current) {
-    let task: any = w.current
-    const parts: string[] = []
-    while (task && task.name) {
-      parts.unshift(task.name)
-      task = task.suite
-    }
-    if (parts.length) return parts.join(' > ')
+/** The names of the test that is running, or undefined if that is not clear. */
+function runningTest(): string[] | undefined {
+  const running = runner()
+  if (running?.name === 'vitest') {
+    let task = running.state.current
+    // Of tests that run at the same time, Vitest names only one, and not always the right one.
+    if (task?.type !== 'test' || task.concurrent) return undefined
+    const names: string[] = []
+    for (; task?.name; task = task.suite) names.unshift(task.name)
+    return names
   }
-  try {
-    const state = (globalThis as any).expect?.getState?.()
-    const n = state?.currentTestName
-    if (typeof n === 'string' && n.length > 0) return n
-  } catch {}
-  return null
+  const name = running?.state.currentConcurrentTestName?.() ?? running?.state.currentTestName
+  return name && [name]
 }
 
+/** In-body form for runtime-computed TC IDs. Skipped tests are not registered
+ *  via this path — use the wrapper for those. Do not call it in `test.concurrent`:
+ *  Vitest does not say which of these tests is running, and Jest before 29.6 gives
+ *  the name of another one. */
 export function tc(...ids: string[]): void {
-  if (ids.length === 0) return
-  const name = currentTestNameRuntime()
-  if (!name) return
-  _record(name, ids)
+  record(runningTest(), ids)
 }
