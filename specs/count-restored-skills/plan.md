@@ -6,14 +6,14 @@ When a session gets too long, Claude Code replaces the conversation with a summa
 
 Counted in the main sessions of one machine, from late November to 24 December:
 
-- **First edit:** 662 stops after a compaction. In 489 of them, a coding skill had been put back in full.
+- **First edit:** 683 stops after a compaction. In 510 of them, a coding skill had been put back in full.
 - **First helper agent:** 51 stops after a compaction. In 39 of them, the skill the check asks for had been put back in full.
 
-Each needless stop costs a turn. There are many more since 22 December, because sessions with the current model compact far more often: 196 needless stops on 24 December alone.
+Each needless stop costs a turn. There are many more since 22 December, because sessions with the current model compact far more often: 207 needless stops on 24 December alone.
 
 ## Cause
 
-The check knows two signs that a skill is in the context: a call of the Skill tool, and a complete read of the skill file. Claude Code uses neither to put skills back. It writes one record of type `attachment` / `invoked_skills` with the name and the text of each skill, and the check ignores that record.
+The check knows two signs that a skill is in the context: a call of the Skill tool, and a complete read of the skill file. Claude Code uses neither to put skills back. It writes one record of type `attachment` / `invoked_skills` with the name and the text of each skill, and the check ignores that record. The record comes after the point in the file that the hook saves at a compaction. That holds in all 401 sessions in which the two can be compared.
 
 [Claude Code describes this](https://code.claude.com/docs/en/skills): after a compaction it puts back the most recent skills, keeps only the start of a long one, and leaves out older ones when all of them together are too long. A text that it cut ends with a line `[... skill content truncated for compaction; ...]`.
 
@@ -29,7 +29,7 @@ An agent is not stopped for a skill whose full text is in its current context, h
 | First helper agent | Asks for `multi-agent-delegation` although it was put back | Same |
 | Reminder at the end of a turn that documents were edited without `tighten-doc` | In sessions over 16 MiB it looks only at the time since the last compaction. 26 of the 27 reminders there were wrong | Counts skills that were put back, cut or not: the question is whether the session loaded the skill |
 | Notice that the session is too large to check for `skill-extraction-workflow` | Shown 12 times although the skill had been put back | Same |
-| Reminders about the next step, in sessions over 16 MiB | Without evidence of delivery work they say that they could not check, which is true | None. Counting there would correct nothing and add 13 reminders in 826 real ends of a turn |
+| Reminders about the next step, about the parts of a hand-back and about an unanswered message, in sessions over 16 MiB | Without evidence of delivery work since the last compaction, they say that they could not check, or they say nothing. Both are true | None. Counting there would correct nothing. In 826 real ends of a turn it would add 11 reminders about the next step and 2 about a hand-back |
 | Checks that read the whole session | The original call is in the record, so a compaction hides nothing | None |
 | Edits by a helper agent | The host names only the main session's record, so skills that the helper loaded itself are not seen | None, see below |
 | Codex, OpenCode, Antigravity | They write no such record | None |
@@ -38,7 +38,7 @@ An agent is not stopped for a skill whose full text is in its current context, h
 
 ## Design
 
-- `host_input_records.py` recognizes the record, as it does for the host's other records. It returns each skill's name and whether the text is whole.
+- `host_input_records.py` recognizes the record, as it does for the host's other records. It returns the name of each skill, in the form that a Skill call has (`ccl-skills:<name>` in lower case), and whether the text is whole. A skill without a text does not count.
 - `summarize` returns them in a field of their own, `restored_skills`, and only when it looks at the current context. The existing lists keep their meaning, so no other reader changes.
 - `skill-loading.py` adds the whole ones to the loaded skills, unless a helper agent makes the call.
 - The two end-of-turn checks accept any skill in the field.
@@ -50,7 +50,7 @@ Rejected:
 - **Stop checking after a compaction.** The host leaves out or cuts skills, and those are the cases the check is for.
 - **Show the stop as a note.** The check stops only once per context so that the agent loads the skill before it edits. That stays right when the skill is missing.
 
-**Known limit:** if Claude Code changes the wording of the line that marks a cut, a cut text counts as whole and the agent is not told to load it again. If it changes the record, the needless stops come back. Neither blocks work.
+**Known limit:** if Claude Code changes the wording of the line that marks a cut, a cut text counts as whole and the agent is not told to load it again. If it changes the record, or writes it before the hook saves its position, the needless stops come back. Neither blocks work.
 
 A second limit is older and stays: a single record over 1 MiB after the compaction, such as a large image, makes the context unreadable for the check. It then stops the agent even after a normal load.
 
