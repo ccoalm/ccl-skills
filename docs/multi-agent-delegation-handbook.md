@@ -1,79 +1,71 @@
 # Delegating to AI agents and running work in parallel
 
-> This page is about using AI agents, subagents or parallel workers to carry out a plan that is already defined. Start with [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md).
->
-> The point to remember: **delegate to agents to spread the work out, not because it feels safer or because the task is big**.
+> For people who ask an AI agent to share out work, and want to know what to expect from it. The rules the agent follows are in [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md).
+
+A second agent is worth having when the whole job gets done sooner or better with it: another pair of hands for a piece that stands alone, close reading of a long list, a fresh view of something finished, or room for material that would swamp one session. It costs a brief, a wait and a check, and several agents use roughly 3 to 10 times the tokens. That a task is big or feels risky is not a reason by itself.
 
 ## When to use it
 
-- You have an **already defined** plan with several independent tasks that share no state and have no order between them.
-- **In the middle of a delivery**, 2+ truly independent slices appear: read-only review angles, or changes by repository or module whose write scopes do not overlap. You do not have to have planned it from the start. **The most common miss is not noticing halfway through that the work can now run in parallel.**
-- Someone says explicitly "run a few agents in parallel / have a subagent do it / split it over several agents / distribute it".
+| The work | What the agent should do |
+|---|---|
+| One fix, a chain of steps, or changes mostly in the same files | Do it itself |
+| Several sizeable pieces that can run side by side, now or after one short shared step | Run one worker for each piece that is ready: usually two to four when they write code, six to eight when the pieces are small, alike and quick to check |
+| A long list in which every item counts, such as files, documents or call sites | Split the list if it is too long to read closely in one go, and check that every item has a result |
+| A broad search, or large parts nobody has looked at yet | Send out workers that only read, and read the core itself meanwhile |
+| Finished work that would be expensive to get wrong | Get one fresh reviewer |
+| A piece this session should stop owning | Hand it to a new session, which then owns it completely |
 
-**Do not** use agents because a task is big, needs a lot of reading or "has risk". Do a single linear task yourself, without the overhead of distributing it.
+Work often becomes parallel halfway through a delivery, and that moment is easy to miss. You can also ask for it: "run a few agents in parallel", "have a subagent do it", "split this up".
+
+A repository rule that every change needs its own worktree says where to work, not who does it. It is no reason to start another agent.
 
 ```mermaid
 flowchart TD
-  P["A defined plan, or the middle of a delivery"] --> Q1{"Is the only reason 'big task / a lot to read / risky'?"}
-  Q1 -->|"yes"| NO["No agents: do a single linear task directly"]
-  Q1 -->|"no"| Q2{"Does the plan have 2+ independent tasks?"}
-  Q2 -->|"no, a single line"| NO
-  Q2 -->|"yes"| Q3{"Shared state / order between the tasks?"}
-  Q3 -->|"yes"| SER["Run them one after another, not in parallel"]
-  Q3 -->|"no, really independent"| PAR["Several agents in parallel; independence decides how many"]
+  P["A clear plan, or the middle of a delivery"] --> Q1{"One fix, a chain of steps, or changes mostly in the same files?"}
+  Q1 -->|"yes"| NO["One agent does it"]
+  Q1 -->|"no"| Q2{"Can a worker finish and check a piece alone, and does that take clearly longer than handing it out?"}
+  Q2 -->|"no"| NO
+  Q2 -->|"yes"| Q3{"Do the pieces share a decision, a file or other state?"}
+  Q3 -->|"no"| PAR["One worker for each ready piece, as many as the agent can follow"]
+  Q3 -->|"yes, and it can be settled first"| SET["Do that short shared step first"]
+  SET --> PAR
+  Q3 -->|"yes, and it cannot"| NO
 ```
 
-## Dividing the work with the lifecycle gates
+## How it goes
 
-| Who owns what |
-|---|
-| `product-rd-workflow` owns the lifecycle gates and the acceptance boundary |
-| `multi-agent-delegation` owns how the work is run: splitting tasks, isolating context, deciding parallelism, staged review, verifying what agents produce, escalating when blocked |
-
-So **first get a plan (from product-rd-workflow or a planning skill), then distribute the work with multi-agent-delegation**. Agents do not replace the plan.
-
-## The flow at a glance
-
-| Stage | What to do | Hard rule |
+| Step | What happens | What must never happen |
 |---|---|---|
-| Split | Break the work into independent tasks that can run in parallel | Tasks with shared state or an order do not run in parallel |
-| Check what leaves | Check what goes into a worker prompt | It passes the artifact-egress confidentiality gate first |
-| Dispatch | Each worker brief carries an executable owner contract: `required_skills: [ccl-skills:<owner>, …]` | The controller picks the owners before dispatch |
-| Isolate | Each worker has its own context | Workers that **change the repository** each get a worktree |
-| Limit the role | By default a worker is a leaf that cannot delegate further | It may delegate only when explicitly promoted to orchestrator |
-| Parallelism | Let the independence of the tasks decide how many run at once | — |
-| Staged review | Review what the workers produce in stages | — |
-| Verify | Verify the agents' output yourself; do not trust it blindly | A free-form reviewer must return `verdict_scope` and `cannot_verify` |
-| Escalate | When you are stuck, escalate; do not keep trying the same thing | — |
+| 1. Decide | The agent checks whether another agent helps, and whether someone already has the work | Two owners for one piece |
+| 2. Prepare | It looks for contradictions between your documents and the existing code, asks you about each one, settles shared names and formats, and assigns anything two workers could both claim, such as the next migration number | Quietly changing a plan you approved |
+| 3. Brief | It writes what the work is for, your requirements word for word, the limits, and what to return | Sending secrets, customer data or confidential material in the brief |
+| 4. Watch | It sees each worker start, keeps a note of who has what, and looks again when the first piece could be done, after 30 minutes at the latest | Waiting for a message from a worker that is stuck and cannot send one |
+| 5. Check | As each piece comes back, it reads the changes, runs the tests itself and joins the piece, without waiting for the others | Taking "done" or "blocked" on trust |
+| 6. Finish | It tests the joined result once more as a whole, and tells you where things stand | Leaving you to ask whether it is done or who has it |
 
-```mermaid
-flowchart TD
-  SPL["Split: independent tasks that can run in parallel"] --> ISO["Isolate: each worker has its own context; workers that write to the repository get their own worktree (read-only reviews do not)"]
-  ISO --> RUN["Run N workers in parallel"]
-  RUN --> SR["Staged review: review the output in stages"]
-  SR --> VER{"Verify the output yourself (do not blindly trust 'done')"}
-  VER -->|"stuck"| ESC["Escalate, do not spin"]
-  VER -->|"passed"| DONE["Combine and deliver (you are still responsible for the gates)"]
-```
+`product-rd-workflow` owns the plan, the lifecycle gates and acceptance. Delegation does not replace any of them, and the agent that handed out the work stays responsible for the result.
 
-## Key discipline
+## What to look for in a report
 
-- **Isolate parallel work**: if several workers change one repository, each needs its own worktree or clone; they must not share a working tree (see [isolated development](worktree-isolation-handbook.md)). A read-only review worker does not change the repository and needs no worktree.
-- **Restrict capabilities, not only context**: give a worker only the capabilities its task needs. By default **deny** side effects, durable writes, access across systems, reading secrets, further delegation and arbitrary code execution. Isolating its context limits what it can see; restricting its capabilities limits what it can break.
-- **Check the prompt before you think about capabilities**: before a plan, requirement, status, retrospective, task card, finding or review packet, or any text derived from one, goes into a worker prompt, run the artifact-egress confidentiality gate of `product-rd-workflow` on it. The gate handles credentials, PII, customer data, unannounced strategy, NDA content and negative judgments about named people. A tool allowlist only limits what is read and done after dispatch; it cannot take back what is already in the prompt.
-- **A subagent lives only within a turn and is easily orphaned**. That is the default. If you interrupt the parent agent, **the child may not have stopped**: it may still be running as an orphan, and the side effects it already caused (files, git, outputs) stay. After an interruption, confirm that it really stopped and check its write scope before you continue. For work that must outlive the turn, use a durable mechanism (a scheduled job, a queue, a managed background process), not a default subagent.
-- **Writing an owner contract down is not enough; the skills must be loaded**: if a brief lists `required_skills`, the worker must actually load them before it starts on the substance. Hooks are only a backstop. One reminds the worker when it starts. In repositories that opted in to owner-dispatch, another checks at the end whether a skill was really invoked, on hosts that report the end of a subagent; it lets the worker pass if it cannot read the record. So the controller checks the tool calls itself before it accepts the work. You still have to choose the right owners yourself, and take the smallest set that is enough.
-- **When a skill was not loaded, the controller fixes it itself and does not turn to the user**: if a worker did not go through its owner skill, the controller dispatches again or adds the context. It does not ask the user to confirm.
-- **A leaf worker does not delegate further**: preferably turn off its delegation tools through the host, and check which tools are actually in effect. Allow another level only when you explicitly promote a worker to orchestrator, with a written depth limit, a scope for its subtasks and the transcript returned. Writing "do not dispatch again" in the prompt does not isolate its capabilities.
-- **Verify what agents return**: like any LLM output, a subagent's output is only a hypothesis. You must verify it independently, above all when it claims "passed" or "done".
-- **A review verdict has a scope**: what a free-form reviewer returns must explicitly contain `verdict_scope` and `cannot_verify`. If either is missing, the review is not complete. No parser enforces this for you, so the controller must: **if either is missing, it treats the result as `INCONCLUSIVE` and dispatches again; it must not read it as a pass**. Put this check in the controller's own convergence logic, and do not count on the reviewer to remember it. By default, the controller still checks what the reviewer could not see: requirements not in the packet, obligations in unchanged code, and content removed by the confidentiality gate. They do not pass just because the reviewer did not mention them. A constrained wrapper follows its own pass-record contract.
-- **A worker that replies "stuck", "cannot reproduce" or "environment not available" has given up; that is not a result**. The rule above guards against false success; this one keeps you from accepting "I gave up" as a finding. When you get such a reply, check it yourself: is it really the environment, or was the task not done?
-- **Watch for silent truncation when you read a worker's return**: some tools keep only the head and tail of a large diff or report. It looks complete, but the middle is gone. If you need to check it, read it in parts or save it to disk first; do not judge from truncated content.
-- **Delegating does not remove your responsibility**: you still answer for the final delivery and the gates; the agents only carry out the work.
-- **Record progress in a durable file**: a subagent's context is isolated, so the conversation alone is not enough. Record the progress of the delegation in the durable file that `multi-agent-delegation` defines.
+For each piece you should be able to see:
+
+- whether it is finished, and how the agent knows;
+- if not, who has it, what it is waiting for, and when the agent will look again;
+- what it needs from you, or that it needs nothing. A contradiction it found in your documents stays a question to you, even if it has chosen an answer for now;
+- whether you can close the session.
+
+If one of these is missing, ask for it. It is the report that falls short, not your question.
+
+## Rules worth knowing
+
+- **Separate copies.** Several workers that change one repository each get their own worktree (see [isolated development](worktree-isolation-handbook.md)). A worker that only reads does not need one.
+- **Limited tools.** The brief limits what a worker sees; its tools limit what it can break. By default a worker cannot send messages, publish, read secrets or start other agents.
+- **The right skills, really loaded.** The brief lists `required_skills`. The agent checks that the worker loaded them, or gives them to the worker in advance. If they are missing, the agent sends the worker back or takes over, and does not ask you to step in.
+- **Reviews say what they covered.** A free-form review must state `verdict_scope` (what it looked at) and `cannot_verify` (what it could not check). Without both, it does not count as a pass.
+- **Workers can outlive or disappear with a session.** After an interruption, the agent confirms that each worker has stopped and checks what it changed. Work that must keep running goes to a scheduled job, a queue or a tracked process.
+- **Finished agents do not mean finished work.** CI, deploys and outside reviews may still be running, and the agent reports them separately.
 
 ## Further reading
 
 - [`multi-agent-delegation` skill](../skills/multi-agent-delegation/SKILL.md)
 - [Isolated development and working alongside others](worktree-isolation-handbook.md) · [delivering features and refactors](feature-delivery-handbook.md)
-- If `superpowers:dispatching-parallel-agents` or `subagent-driven-development` is installed, you can have those skills plan how the work is run

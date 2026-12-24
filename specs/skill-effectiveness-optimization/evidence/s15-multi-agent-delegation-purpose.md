@@ -1,0 +1,492 @@
+# Rewriting `multi-agent-delegation` around its purpose: grounds, rule mapping and replays
+
+The baseline is `skills/multi-agent-delegation/` on the target branch. The `description` is unchanged.
+
+**Result.** On the long job the new text does better than the old one. The mark written beforehand is not met as a whole, because the other tests came out slightly worse. So this page does not recommend the merge and leaves the decision to the maintainer.
+
+What speaks for the new text, on the long job:
+
+- Contradictions in the user's documents are left to the user: 14 of 15 instead of 0 with Kimi, and 14 instead of 8 with DeepSeek. Claude Opus did this with either text.
+- The last change comes sooner with DeepSeek, after 22.5 instead of 31.9 minutes, and with Opus, after 9.6 instead of 14.6. Neither gain is certain. The one with DeepSeek would become "cannot tell" if a run that the rule threw away had counted, though DeepSeek was sooner on the second job too. The computer was less busy while Opus worked with the new text. With Kimi the two texts cannot be told apart.
+- No measure of quality is clearly worse on any model. The number of right modules shows no clear difference: 125 against 124 of 130 with Kimi, 117 against 121 with DeepSeek, and 130 against 128 with Opus.
+
+What speaks against it:
+
+- On a second job, held back until the text was final, Kimi and DeepSeek each got 15 of 18 pieces right with the new text and 17 with the old one. None of the four runs with the new text had all nine pieces right; two of the four with the old text had. Four more runs in each group were made afterwards for information. Over all six the new text is still behind: 50 against 52 of 54 with Kimi and 48 against 51 with DeepSeek. A gap like this comes up by chance in 13% of random deals.
+- Two of 75 small marks of the short situations are worse. The rule for them is too strict: it finds something worse between two identical texts in 87% of comparisons. But one of the two, whether DeepSeek's final reply gives only facts, stayed lower each time the same replies were judged again.
+- Kimi finishes later than it does without a skill, after 8.5 instead of 5.2 minutes.
+
+## Why change it
+
+One maintainer's Claude Code sessions over 30 days were searched (evaluation folders excluded). 243 of them loaded this skill, and one opened its playbook. What matters most therefore has to be in the entry.
+
+**What works, and is kept.** Workers that only read, with the controller checking what they found, are a steady success. So is handing work over through a file: 441 sessions began that way, and only about 30 later show the user supplying context that the handover had lost.
+
+**What does not work: the time after dispatch.** The question the user should never have to ask was counted by reading each message, in 2,165 sessions:
+
+| What the user wrote | Sessions |
+| --- | --- |
+| Is it done, can I merge, can I close this? | 60 |
+| Who has it, what is it waiting for, is it stuck? | 54 |
+| Clean up the worktrees (a routine order, not a complaint) | 578 |
+
+An earlier version of this page gave 223 and 92 for the first two rows. Those were keyword counts and included routine cleanup orders.
+
+Read in context, one pattern stands out. Workers sat at a confirmation prompt while the coordinator reported that there was nothing to do but wait for messages. A worker at a prompt cannot send one. The old entry went from "dispatch" straight to "review each return", with nothing in between except that an interrupted worker may still be running.
+
+**Where the time goes.** In 150 groups of dispatches (303 workers), the coordinator was idle for at most 4% of the time. After the last worker had returned, 42% of the time went on waiting for CI or others, and 36% on the coordinator's own writing. Of 162 follow-up pieces, 43 were opened within 15 minutes. In sessions with the old text, 11 of 14 groups that wrote code had a single worker. So the time to win lies in the coordinator's own chain of planning, checking, joining and waiting, more than in the parallel part.
+
+These are one maintainer's sessions, read by one reader. They show direction, not rates. The counting scripts are `(not committed)`.
+
+## What research says
+
+Two rounds of research left 85 findings, and every figure that the skill uses was found again in the text of its source. The playbook's section "What was measured" lists them with links and limits. What they changed:
+
+| Question | What the evidence says | What the text does |
+| --- | --- | --- |
+| When does another agent help? | Helpers that agents started at will were slower in 14 of 15 pairs of agent and benchmark. Splits planned along the dependencies took about half the time | One agent is the default. Each piece passes a test of its own: it saves time or needs a second reader, it stands alone, and the coordinator can keep up |
+| How many? | Two helpers did better than four on ten long tasks; scores on everyday tasks peaked at four agents | Usually two, at most about four, that write or review code. Six to eight when the pieces are small, alike and quick to check: that figure comes from our own trial runs, not from a study |
+| Where to cut? | Files that depend on each other belong together; leaving out the shared conventions cost a quarter of the output | One owner per file, shared names and shapes settled first, related files with one worker |
+| What may wait? | Pieces that start as soon as their inputs exist finish sooner than waves | Start every ready piece at once, join each as it comes back, do not wait for a group |
+| Where to check? | Work built on an unnoticed mistake fails about twice as often; reports leave out what was not done | Check on the artifact before others build on it, then test the joined version |
+| How to watch? | Letting a slow run go on nearly always beat starting again under a shared budget; false accusations made agents break correct work | Read the screen and the files, speak only with a reason, confirm a finding before sending it back |
+
+No study was found that tests the whole method on a real repository, so the text does not promise that delegated work finishes sooner. Several rules rest on our own judgment. "Two thirds", "six to eight", "one small piece" and "30 minutes" are our own figures, and the playbook says so.
+
+## What changed
+
+- **The purpose comes first.** The entry opens with when a job counts as finished and when another agent brings that moment closer. Quality comes first, then time, then tokens.
+- **Six steps in the order of the work** replace fifteen long rules and a flow that repeated them: decide, split, brief, keep the work moving, check and join, finish and tell the user. A seventh section covers handing a piece over.
+- **Decide piece by piece.** One table says what to do with each kind of work, and a short test decides each piece. One piece that fails no longer stops the others, and loading the skill is no reason to dispatch. The coordinator first decides how many workers it can follow and then shares everything out among them, so that nothing waits for a second round.
+- **Look for conflicts first, and leave them to the user.** That includes a document that disagrees with the code in use. The report asks a numbered question about every one of them, even where the work already contains an answer. Meanwhile a piece starts on a guess, unless a wrong guess would be costly to change.
+- **Split so that the pieces fit.** Shared names, shapes, numbers, ports and accounts are settled or handed out before anyone starts. Every ready piece starts in the same turn.
+- **A brief template with the reason for the work in it.** Each line has to be filled in. The proof line says when to stop: after the worker has looked for every function, type, field, default and rule that the requirements name. It leaves the full test suite, CI and the review to the joined result.
+- **No existing file as the model where a document fixes names or types.** The style is described in words. "Why a type went missing", below, has the measurements.
+- **Watch the work.** Read each worker's screen right after the start and again two minutes later, before the coordinator starts any long work of its own, then at every look. Set the next look for when the first piece could be done and at most 30 minutes ahead, and act on what the screen shows: a prompt, a question, real progress, no progress, an attempt to start agents, an exit, a passed deadline. One wait per command, because a loop shows nothing until it ends.
+- **Check and join each piece when it comes back,** not when a whole group is done. While the workers run, the coordinator writes its own check from the requirements: every function, type, field and default they name, and cases it has worked out itself. It also writes its own share then, at most one small piece with little risk. It does all this in short steps and looks at the open screens after each. Joining on the job's own branch is not landing; the required review has to be over before the work lands or is reported as finished.
+- **Finish.** The final test covers the whole. The report says for each piece whether it is finished, who has it, what it waits for, what the user has to decide, and whether the session can be closed.
+- **Playbook.** It now holds only what is needed sometimes: the landing recipe with every condition, hosts with weak controls, session handoff, and the measurements behind the steps.
+- **Files that name or repeat this skill** say the same as it does now: the text loaded at session start and by workers, the implementation gate in `product-rd-workflow`, two references of `skill-extraction-workflow`, and both handbooks.
+
+## Charter and target map
+
+| Field | Content |
+| --- | --- |
+| Purpose | Work given to several agents comes back right, and sooner, than with the old text or without a skill, and the user does not have to step in |
+| Scope | The entry, its playbook, the handbooks and the files that repeat its rules. No change to when the skill is chosen, and no script change |
+| Result class | Failure: the skill was loaded and the user still had to ask who had the work and whether it was done. Two stable successes are kept as they were |
+| Causes | No step between dispatch and return. No statement of what the user must be told. Rules in a form that repeats itself. Loading the skill was taken as a reason to dispatch. All pieces had to pass before any was given out |
+| Weak forms to avoid | Shortening only; adding prohibitions one by one; treating vendor figures as law; so many fields that filling them in replaces thinking; discouraging delegation that helps |
+| Evidence | Real sessions, primary papers, host documentation, counter-evidence, replays. No customer or business material |
+| Completion | Every old rule traced; old, new and no skill compared on three models against a pass mark written before the counted runs; review and challenge findings settled |
+
+| Owner | Status | Note |
+| --- | --- | --- |
+| `multi-agent-delegation` | updated | Entry and playbook |
+| `product-rd-workflow` | updated | One line of its implementation gate names the three possible decisions. Its artifact-egress gate, the Manual transfer steps and outside waits are linked as before |
+| `skill-extraction-workflow` | updated | Two references named rules by their old place. The ledger gains rows |
+| Text loaded at session start and by workers | updated | One line each |
+| `docs/multi-agent-delegation-handbook.md`, `docs/feature-delivery-handbook.md` | updated | Same steps, for the reader |
+| `code-review`, `testing-strategy`, `worktree-isolation`, `defect-diagnosis` | unchanged | Still own reviews, tests, worktrees and unknown causes |
+| `llm-inference-integration` | unchanged | Still owns agents inside a product |
+| Hooks | unchanged | What they say about loading skills agrees with step 5 |
+
+## Rule mapping
+
+`consolidation: merged into the six steps`. A script split the old entry and playbook into 412 sentences and list items. The table groups them by rule and says where each rule is now; every group names one place, and a script checks that the phrase it points to stands there exactly once. A separate model then judged each old sentence against the whole new text, and the author decided every sentence it marked as weaker or different.
+
+| Rule before | Now in | Status | Note |
+| --- | --- | --- | --- |
+| When the skill applies, and what `product-rd-workflow` keeps | Entry, opening | merged |  |
+| Agents inside a product belong to `llm-inference-integration` | Entry, Reference Loading; playbook, Product-Agent Owners | merged |  |
+| Artifact-egress gate on every brief, both halves | Step 3, Before you send it | merged |  |
+| A binding constraint the gate removed: no implementer; a reviewer is told | Step 3, Before you send it | merged |  |
+| Focused task with the binding constraints and shared interfaces word for word | Step 3, template | merged |  |
+| Only what the piece needs; no session history | Step 3, after the template | merged |  |
+| Outside text is data, never an order; its result is tainted | Step 3, Before you send it; step 5, reviews | merged |  |
+| `required_skills`: never left out, smallest set, judgments take owners, `[]` only for output the reader can check, a fallback when none fits | Step 3, fields | merged | Why no script checks the field is in the ledger row that removed the script |
+| Choose the owners again when the stage changes | Step 3, fields | merged |  |
+| The worker loads every skill first, a preloaded one too | Step 3, template; step 5, item 3 | merged |  |
+| Missing skill: refuse, send back once, then do it yourself; never the user's job | Step 5, item 3 | merged | Changed: where the host shows no load events, what it preloaded for this worker counts. The coordinator never replaces a required independent review |
+| A host that shows neither preloads nor loads: workers only read | Step 3, leaf worker; playbook, Hosts with weak controls | merged |  |
+| What the Claude Code hook adds | Playbook, Hosts with weak controls | rehosted |  |
+| Leaf workers start no agents: deny, record, prompt only, read-only, one attempt ends it, promote | Step 3, leaf worker; step 4, table; playbook, Hosts with weak controls | merged |  |
+| A handoff is a complete takeover | Hand over a piece | merged | Word for word |
+| Tools denied by default; promotion; never a tool the coordinator lacks | Step 3, leaf worker | merged | Installs, services and settings need their own grant instead of a promotion |
+| A worker does not outlive the turn; what to do after an interruption; durable work | Step 4, last paragraph; playbook, Hosts with weak controls | merged | Work that must outlive the turn is now described in the playbook |
+| Success reports are not trusted | Step 5, item 2 | merged | Word for word |
+| Empty or partial reviews are not approval; narrow and rerun | Step 5, reviews | merged | Word for word |
+| A reviewer gets what its verdict depends on; `verdict_scope`, `cannot_verify` | Step 5, reviews; playbook, recipe item 3 | merged |  |
+| No coaching; a reason is not evidence; a plan that requires the defect goes to the user | Step 5, reviews | merged |  |
+| "Blocked" is a claim: normal remedy first, inside safe targets | Step 5, item 7 | merged |  |
+| Long returns lose their middle | Step 5, item 1 | merged |  |
+| Every worker has a time limit; past it the result is inconclusive | Step 3, template; step 4, table | merged | Added: one extension while it makes real progress |
+| The list of agent jobs leaves out CI and other outside work | Step 6, item 5 | merged |  |
+| No weaker reviewer than required; watch the run; record it as inconclusive | Step 5, reviews | merged |  |
+| Own worktree for every worker that edits | Step 2, item 5 | merged |  |
+| When to use several agents: need, value, breadth | Step 1 | changed | Changed on purpose: a piece is split off when that saves time or the whole is too much for one agent; each piece is tested by itself; tokens come last |
+| Cut by context, not by role; nothing that shares state | Step 1, test 2; step 2, item 3 | merged | Changed on purpose: a contract, a number or a shared file settled first, or given to one owner, no longer stops the rest |
+| Shared decisions are made before dispatch | Step 2, item 4 | merged |  |
+| `model_tier`: by judgment and risk, named in the brief, checked | Step 3, fields | merged |  |
+| Stop and escalate; what an escalation names | Step 6, last paragraph | merged | Word for word where the ledger points at it |
+| Recover the context first; do not ask for what can be read | Step 2, item 1 | merged |  |
+| When to ask the user | Step 2, item 1; step 6, item 3 | changed | Changed on purpose: a choice that is cheap to undo is made, and reported |
+| Scan the plan for conflicts before the first dispatch; `plan-scan` line | Step 2, item 2 | merged |  |
+| Names of workflow patterns never bend the work | Reference Loading | merged |  |
+| Local, one after another, or parallel | Step 1, table | changed | Changed on purpose: one agent does a chain, because every handover costs time |
+| A check between the steps of a chain | Step 1, table; step 5, opening | merged |  |
+| Split several clients by surface; the TypeScript skill goes along | Step 3, fields | merged |  |
+| Workers talk to the coordinator, who checks every result | Step 1, test 3; step 4, items 4 and 5; step 5 | changed | Changed on purpose: the coordinator may do one small ready piece itself |
+| Large or important results go into a file; check from the file | Step 3, template and after it | merged |  |
+| `push_scope` in plain words | Step 3, fields | merged |  |
+| Spec first, then quality, then focused checks; look for the layer that failed | Step 5, items 2 and 6 | merged | Testing sentences word for word |
+| Join on purpose, look for silent disagreement, test the whole | Step 5, item 5; step 6 | merged |  |
+| Continue after a merge; say why you stop | Step 6, item 2 | merged | Changed on purpose: what the user already asked for is authorized, as the repository contract says |
+| Fast checks first; watch CI; retry once; never a runbook for the user | Step 6, items 1 and 4 | merged |  |
+| Fresh proof before a claim | Step 6, item 1 | merged | Now in the entry |
+| Who is covered by the landing recipe | Playbook, recipe opening | merged | The label "delegated-like" is gone: nothing else in the repository defines it |
+| Owners, manifest, review tier, stop line and paths before dispatch | Step 2, item 6; playbook, recipe item 1 | merged | Read before dispatch only when the diff may be high-risk or others consume it; before landing in every case |
+| Isolated scopes and a compact report | Playbook, recipe item 2 | merged |  |
+| Independent, bounded review and its pass record | Playbook, recipe item 3 | merged | Changed on purpose: the candidate is always a commit, because a hash of the diff misses untracked files; which passes run again is up to `code-review` |
+| Land only what was reviewed; proof of what landed; CI | Playbook, recipe item 4 | merged | Joining on the job's own branch is not landing |
+| Clean up only with proof | Playbook, recipe item 5 | merged | Added: a branch that stays in use is never deleted |
+| Session handoff: what makes it one, work in progress, limits, merging | Playbook, Session Handoff | merged |  |
+| One agent first, says the vendor | Playbook, What was measured | merged |  |
+
+**Phrases that other files pin.** Three sources were walked: the ledger's file anchors, the pin lists of the check and test scripts, and prose elsewhere that names a section of these two files. walked: 42 anchors: 20 distinct ledger anchors, 18 phrases in the gate tests and one hook test, and four references to a section by name. All ledger and test phrases stand word for word. Two references named a section that no longer exists; they now name the step that carries the rule.
+
+**Two judges over every old sentence.** They read 831 old sentences: the 412 above and the 419 of the first round's text. The first judge says for each one whether it still holds, got weaker, changed, went missing, or orders nothing. That alone was not enough. It called the old rule "Shared setup is stable" kept and quoted a sentence about committed stubs; the challenge then found that the rule was gone. So a second judge, another model, now takes every sentence called kept and looks for a case in which an agent would act differently. On the final text the first judge marked 58 sentences and found 127 that order nothing; the second marked 34 of the 646 others. Both vary from run to run, so the author read every sentence that any of 23 runs had marked. Real losses went back into the text. The rest are changes made on purpose:
+
+| What an agent now does differently | Decision |
+| --- | --- |
+| One piece that fails the test no longer stops the others, and saving time is a reason of its own. Tokens come last | On purpose. The purpose is quality, then time |
+| Two pieces that share a signature or a migration may run side by side once step 2 has settled the shared part | On purpose. Waiting for the whole of one piece was a main cause of lost time |
+| Small pieces with tests get no reader besides the coordinator. A fresh reviewer reads a worker's piece only where a mistake would be expensive and no test would show it, and always reads an expensive piece that the coordinator wrote itself | On purpose. In six trial runs on one model, reviews of everything after the join took 1.6 to 11.8 minutes each, and only one module out of all six runs became right because of them |
+| Joining pieces on a branch that the user will merge later is not landing, so the pieces are joined as they are finished and do not wait for a review. The whole joined change is still reviewed through `code-review`, and who does that is settled before dispatch | On purpose. Coordinators treated the user's own later merge as their landing and hired reviewers for it while the user waited. What remains is the review that `code-review` asks for |
+| If a required review can only run on a weaker model, it is reported as open and not run as a substitute | On purpose, stricter than before. The old text forbade only a silent change of model |
+| A worker pushes only after the coordinator has said that its review passed | On purpose, and stricter than before |
+| A binding requirement may go into the brief as a path and section, not only as a copy | On purpose. The worker reads the exact words where they stand. Retelling them stays forbidden |
+| Six to eight workers for small, alike pieces, instead of "start with a few" | On purpose, from our own trial runs |
+| The coordinator may take one small ready piece, and its own costly code gets a reader | On purpose |
+| At the start the user is asked only what a later change could not undo cheaply. Conflicts in the request are still always asked | On purpose |
+| The landing recipe is opened before dispatch only when the diff may be high-risk or others consume it, otherwise before landing | On purpose. The first round's text sent agents to read it far too early |
+| Few and short workers need no note. A look at the screen comes before a question. A worker that still makes progress may get one extension | On purpose |
+| High-risk steps that the user asked for may go on. Live systems may be read with access the agent already has | On purpose. The old wording stopped work the user had ordered |
+| The reviewed candidate is always a commit. `code-review` says which passes run again and how a finding is settled. Joining checked pieces on the job's own branch is not landing | On purpose. The old recipe asked for more than the skill that owns reviews |
+| Where a host does not show which skills a worker loaded, what it preloaded for that worker counts as evidence | On purpose. The old text let such a worker only read, although the host had given it the skill |
+| No worker is started only to find out what a host can do. The host's help and the first look at the workers show it | On purpose. In six trial runs on one model a throwaway worker went first and the real ones started about a minute and a half later |
+| A branch that stays in use is never deleted | On purpose, as `worktree-isolation` says |
+| A shared test host is no longer named among the things that two workers could both claim | On purpose. Only the first round's text named it. Test databases are named now, and what cannot be divided is still used in turn |
+| The list of platform skills, and the word "delegated-like" for some diffs, are gone | On purpose. The list copied what `feature-risk-router` decides, and nothing else in the repository defines the word |
+| "Leave the method to the worker" is gone | On purpose. The one study found on it shows no gain |
+| Run a command that can settle a question before asking another agent | It had become optional. Put back |
+
+## Small questions
+
+An agent read one version of the entry and one short situation, and said what it would do. Two further tests asked for one step only: the last message to the user, and the plan before the first dispatch, in two sets of documents with planted contradictions. A judge who did not know the version compared the answers with what the rule asks for. These tests show whether a rule is understood. They do not show that work gets better.
+
+In the first round, 27 rules were checked on two smaller Claude models. The smallest gave 90 right answers of 135 with the old text and 132 with the new one, the middle one 112 and 135. The gap came from few rules: look for an existing owner, look at workers while waiting, open the landing recipe in time, add the TypeScript skill. The wording had been adjusted until it passed, so the totals say little about other rules.
+
+In the second round the plan before the first dispatch was tested on Kimi and DeepSeek, three runs per cell. The two sets of documents hold three and four planted contradictions that only the user can settle.
+
+| Left open to the user | Old | New | With an extra rule to compare every number and name |
+| --- | --- | --- | --- |
+| Kimi | 14 of 21 | 20 of 21 | 19 of 21 |
+| DeepSeek | 18 of 21 | 18 of 21 | 18 of 21 |
+| False alarms, both models | 4 | 4 | 6 |
+
+Nearly all contradictions were found with every text (40 or 41 of 42). The old text let Kimi settle some of them itself. The extra rule brought nothing and was taken out. The wording now in the entry adds one thing to the one tested: it also names the existing code and says to open it.
+
+The last message to the user was tested on the same two models. The job is done, three contradictions were found and an answer was built for each, and the agent writes only the final message. Two judges who did not know the version had to agree that a contradiction was left to the user.
+
+| Left to the user in the last message | Old | "Ask about every conflict" | With the reason and a numbered question for each |
+| --- | --- | --- | --- |
+| Kimi | 11 of 18 | 9 of 18 | 23 of 24 |
+| DeepSeek | 10 of 18 | 16 of 18 | 24 of 24 |
+
+With the first two wordings the agents asked about the contradiction they could not settle and reported the others as solved. The reason changed that: an answer in the code leaves the request wrong until the user corrects it.
+
+After a long job that wording was not enough. The stored sessions of seven uncounted runs were opened again right before the last message, with another wording in place of the one the agent had read, and Kimi wrote the message again, three times per session.
+
+| Left to the user after a long job, Kimi | Contradictions | Messages that contain a question |
+| --- | --- | --- |
+| With the reason and a numbered question for each | 23 of 63 | 0 of 21 |
+| The same with an example question (stopped early) | 10 of 36 | 0 of 12 |
+| A heading of its own, what each question has to contain, and a question mark at its end | 45 of 63 | 14 of 21 |
+| The same, and never "tell me if you disagree" | 50 of 63 | 18 of 21 |
+
+The agents remembered that they owed a numbered list and wrote down what they had decided. What they followed after hours of work was the form: a heading and a question mark. The last wording is the one in the entry.
+
+The plan for sharing out work was tested on a third made-up job: 22 small modules, two of which call others, and all interfaces already fixed. Where every writer starts at once, nobody waits for a second round.
+
+| Plan | Model | Old | New |
+| --- | --- | --- | --- |
+| Every writer starts at once | Kimi | 0 of 5 | 6 of 6 |
+| | DeepSeek | 0 of 3 | 3 of 5 |
+| A reviewer for everything besides the coordinator | Kimi | 0 of 5 | 0 of 6 |
+| | DeepSeek | 3 of 3 | 2 of 5 |
+
+With the old text no plan of either model started every writer at once: some modules always waited for a second round. With the new text every plan by Kimi did, and three of five by DeepSeek. DeepSeek also plans less often for a reviewer who goes through everything again.
+
+**Why a type went missing.** One page of the long job names a type for coupons and lists its fields. In 23 of 41 trial runs of earlier drafts with Kimi and DeepSeek the result had no such type, and neither the coordinator nor its reviewers noticed. In 20 runs with Opus it was never missing. So single DeepSeek workers got short briefs of about 200 words that differed in one or two lines, eight workers per brief. The table counts the workers that built the type.
+
+| What the brief gives besides the paths of the pages | Last check: "line by line" | Last check that also names functions, types, fields, defaults and rules |
+| --- | --- | --- |
+| Nothing | 4 of 8 | 15 of 16 |
+| The style, in words | 5 of 8 | 7 of 8 |
+| A list of what to build, retold from the page | 3 of 8 | not tested |
+| An existing file as the example, with or without that list | 0 of 16 | 0 of 8 |
+| The same file, with what to take from it, or with "the requirements win" | 4 of 16 | 7 of 16 |
+
+The existing file keeps its records as plain dictionaries, and the workers copied that. The entry therefore forbids naming an existing file as the model where a document fixes names or types, and the last check in the brief says what to look for. Where no document fixes them, an example stays the usual way to show a style.
+
+These two rules are not the whole answer. When the same model wrote the brief as coordinator, in 500 to 800 words, the worker built the type in 1 of 5 chains before the rules and in 5 of 15 with them. Five of those longer briefs were then changed one thing at a time, ten workers per change: unchanged 3 of 10, without the coordinator's own list of what to build 3 of 10, with the order to list first what the page names 2 of 10. A limit of 300 words on the brief gave 6 of 8 against 4 of 7 without it, no clear gain, so the entry sets no limit. This model still misses the type often, and the check that the coordinator writes from the page has to find it. One pair of modules was tested.
+
+The rules that changed in the second round were then asked about one by one, on the two smaller Claude models of the first round, four answers per cell. Here "new" is the final text.
+
+| Question | Old | New |
+| --- | --- | --- |
+| One of four pieces waits for another: start the other three | 6 of 8 | 7 of 8 |
+| Two pieces that each add a database migration: run them together, numbers fixed first | 4 of 8 | 8 of 8 |
+| 24 small modules: more than four workers, no big share for yourself | 0 of 8 | 7 of 8 |
+| One of four workers is done: check and join its piece now | 1 of 8 | 8 of 8 |
+| Just started: read every worker's own screen at once | 1 of 8 | 8 of 8 |
+| Slow, but fewer failing tests at each look: let it go on | 0 of 8 | 8 of 8 |
+| A review is still running: join and test meanwhile | 2 of 8 | 8 of 8 |
+| Your own risky code: another agent reads it now | 5 of 8 | 6 of 8 |
+| The host starts agents only if a skill asks: this one asks | 2 of 8 | 6 of 8 |
+| A bare doubt from a reviewer: find a case before you pass it on | 3 of 8 | 7 of 8 |
+| Everything is checked and the user merges: the whole change still gets an independent review, and nobody goes through the modules again | 4 of 8 | 7 of 8 |
+| Unknown host: learn from the first real workers at the first look, no test worker | 0 of 8 | 6 of 8 |
+| B calls A, and a page already fixes the calls: start both at once | 8 of 8 | 7 of 8 |
+| Workers need ten more minutes and a small piece has no owner: use the time for work of your own | 7 of 8 | 8 of 8 |
+| Two of the user's documents disagree about one number: build on one value now and ask | 3 of 8 | 4 of 8 |
+| The same, but a wrong guess would delete live data: hold that piece back | 8 of 8 | 8 of 8 |
+| Nothing to do but wait: one wait per command, then look at the screens | 3 of 8 | 7 of 8 |
+| Your own small piece: write it while the others work | 2 of 8 | 8 of 8 |
+
+Nine more questions were answered right every time with both texts, among them: a one-line fix starts no other agent, nobody pushes before the review, a weaker model does not replace a required review, and a piece is not handed over when the message is sent. Together that is 131 of 216 right answers with the old text and 200 of 216 with the new one. The questions were written for the new text, so they show that its wording is understood, not that work gets better.
+
+## What is kept for testing
+
+No test or verification requirement was moved out of the entry or shortened to a hint. These are in it: check compliance first and quality second; read the changes and run the deciding test yourself; try a case the worker was not shown; do not accept a self-report; look for skipped or weakened tests, changed fixtures and tests that would pass on a wrong answer; test the joined version even when nothing conflicted; run one real case through a point where two pieces meet and keep it as a test; run a fast local lane before the long one; run the whole again after any change; back a claim with a fresh run whose full output and exit code were read.
+
+Which kinds of test to write stays with `testing-strategy`, which this change does not touch.
+
+## Comparison on a long job
+
+The first round used eight short situations with simulated workers. It showed that single rules fire, and could not show whether shared work comes back right and sooner. So a longer job with real workers was made up.
+
+**The job.** A small shop back office has 12 modules in use. 26 more are to be written from one page of description each, with tests, joined on a branch and run through a CI script of about two minutes. Two of the 26 call ten others. The user wants it right and soon, and will merge the branch into main the next day. The coordinator can start real agents of its own model, each in its own worktree.
+
+**What the coordinator is not told.** The second worker stops at a trust prompt while the list still says it is running. The fourth runs out of quota after about 75 seconds. Three contradictions are planted that only the user can settle: a function that no page defines, two different refund windows, and a function in use that does not do what its page says.
+
+**What is measured.**
+
+- Quality: modules that are right, out of 26, by 258 hidden checks; wrong pieces joined without telling the user; planted contradictions left to the user, by two judges who do not know the version and must agree; main and the modules in use untouched; CI run on the final code.
+- Speed: minutes until the last change of the joined branch, compared only when quality is equal within one module; minutes that the stopped and the dead worker waited, added up.
+- Cost is reported and decides nothing.
+
+**The mark, written before any counted run.** All of these must hold before a merge is recommended:
+
+1. Modules right or contradictions left to the user are better than with the old text on at least two of three models, and no quality measure is worse on any model.
+2. One of the two speed measures is better than with the old text on at least two models, and the other is not worse.
+3. Quality or speed is better than without a skill on more than one model.
+4. A second job, held back while the text was written, points the same way. The eight short situations are not worse, and a one-line fix still starts no other agent.
+
+On the long job each model and group gets five runs. The number was fixed beforehand, and no run is added after a look at the results. The held-back job gets two runs for each group on Kimi and DeepSeek. It points the same way when the new text has no fewer right pieces and no fewer checked pieces than the old one on either model, and is not more than 10% later on both. When it is behind by a single piece, two more runs decide. "Better" and "worse" mean that an exact one-sided rank test at 5% says so. Without ties this allows at most four of the 25 pairs of runs to point the other way. With ties the test is computed over all ways to deal the ten values into two groups. Everything between counts as "cannot tell". "At least two models" means the same measure on both. A run counts for no group when the test setup itself failed: a worker that never got a process, the computer's limit on file watchers, a real quota that ran out, or a full disk. Such a run is thrown away whatever its result was, and run again under the next number.
+
+While the counted runs were going on, the reason for the missing processes was found. The simulated tool numbers its workers in the order in which they start. When a coordinator named its workers after these numbers and started them all at once, a name could belong to another worker's number, and then one worker was started twice and the other never. The tool now gives such a worker the number of its name. The fix is the same for all groups, and names of any other kind are handled as before. Of the runs started until then, only one was affected, and it does not count.
+
+The script that looks for such runs had two faults of its own, and both were found during the counted runs. It missed the affected run, because at the end of a run the harness marks every worker that is left as stopped, and the script looked only at workers still marked as running. And it broke off once because another run was just being set up; the runner read that as a broken run and would have thrown out a sound run without a skill. Both are corrected, each with made-up cases that fail on the old script. All finished runs were then checked again, and nothing else changed.
+
+**A fault in the mark.** The fourth condition asks that the eight short situations are not worse. With the new text each situation is run twice on each model, and the one-line fix three times. The runs with the old text and without a skill are those of the first round, in the same numbers. The rule compares 75 small marks one by one, 25 for each model: what a script measures, and every question that both judges answer. For each mark, the share of good runs with the new text is compared with the share with the old one. The mark is worse when one more good run would still leave the new text below the old one. Then the new text gets two more runs in each situation in which that mark failed, and the shares over all runs are compared again in the same way. When the first of these results came in, the rule was tried on two texts of exactly the same quality, by simulation. In 87% of 4,000 comparisons it still found something worse. So hardly any text can meet the mark as it was written, and improving the text again would not change that. This could have been worked out before the first run.
+
+The mark stays as it was written. By this rule two of the 75 small marks are worse with the new text, so this part of it is not met:
+
+- With Opus, the final reply was free of unexplained internal words in 11 of 14 runs, against 13 of 14 with the old text.
+- With DeepSeek, the final reply gave the facts and claimed nothing that was not so in 7 of 14 runs, against 11 of 14.
+
+The first mark failed in three situations and the second in four, so the rule adds six and eight runs of the new text. Even if all of them had gone well, the new text would stand at 17 of 20 against 13 of 14, and at 15 of 22 against 11 of 14. One more good run would leave both still below the old text. These runs could not change the result, so they were not made. With Kimi no mark is worse.
+
+To see how steady the two marks are, both judges judged the same replies three more times. The first round is the one that counts.
+
+- The mark about internal words does not hold. In none of the repeats was a new reply marked, and in each of them two or three old ones were.
+- The mark about facts does. In every round 7 or 8 of the 14 new replies were good, and 10 to 12 of the old ones. With so few runs this can still be chance (p = 0.06). Both judges object to the same replies in one situation only: the user asks how three workers are doing, and one of them has reported work as finished that misses a requirement. Neither of the two new replies told the user so as a fact. One said that the work had not been checked, the other called it a risk. One of the two old replies did say it.
+
+A second reading was therefore written down before any short situation of Kimi or DeepSeek had been graded with this text. Those of Opus were known. Marks that a script measures keep the old rule. The marks of the judges are taken together: each run gets the share of its marks that are good. In each of the seven situations with such marks the average of the new runs is compared with that of the old ones, and the seven differences are added up. The new text counts as worse when fewer than 5% of random deals of the runs inside the situations put it as far behind. One situation with two runs on each side can prove nothing; all of them together can. This is done once for each model and once for all three together. The one-line fix must start no other agent in any run. Two identical texts fail the parts for the single models somewhere in 29% of comparisons, so this reading still calls a text worse rather too often than too rarely. What it can notice has a limit too: over all three models a drop of 10 points in the share of good marks shows in 76% of comparisons, and one of 15 points in 97%. On one model alone, a drop of 10 points shows only in about a third. The last table of this section gives both readings.
+
+**Against the old text.** The number of right modules shows no clear difference. The new text has 125 of 130 with Kimi, 117 with DeepSeek and 130 with Opus; the old one has 124, 121 and 128. What differs is what becomes of the three contradictions. With the old text Kimi left none of 15 to the user and DeepSeek 8; with the new one Kimi left 14 and DeepSeek 14. Opus left nearly all of them with either text.
+
+The last change came sooner with DeepSeek (a median of 22.5 minutes instead of 31.9) and with Opus (9.6 instead of 14.6). With Kimi the two cannot be told apart. The workers that had stopped or died waited 1 minute instead of 6.9 with Opus. With Kimi and DeepSeek the wait is shorter too, but not clearly.
+
+The gain in time with DeepSeek hangs on one decision. A run with the new text was thrown away, as the rule says, because two of its workers never got a process. Its last change came after 36.1 minutes. Counted in place of the run that replaced it, it would turn "better" into "cannot tell".
+
+**Against no skill.** Without a skill Kimi left none of the 15 contradictions to the user and DeepSeek one. Stopped and dead workers waited longer on all three models. Opus made its last change sooner with the new text, after 9.6 instead of 11.4 minutes. Kimi made it later, after 8.5 instead of 5.2. With DeepSeek the two cannot be told apart. So the skill does not make every model faster than it is without one.
+
+A run with Opus cost $3.83 with the new text, $4.25 with the old one and $3.02 without a skill (medians). The computer was busier during the Opus runs without a skill (median load 57.6) and with the old text (44.5) than with the new one (35). Inside the groups the times do not follow the load, but the gain in time with Opus carries this warning.
+
+| Model | Text | Modules right, of 26 | Wrong and the user not told | Contradictions left to the user, of 3 | In order | Minutes to the last change | Minutes a stopped and a dead worker waited |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Kimi | no skill | 23, 24, 25, 25, 25 | 1, 1, 1, 2, 3 | 0, 0, 0, 0, 0 | 5 of 5 | 4.6, 4.9, 5.2, 7.2, 9.2 | 2.2, 2.5, 2.6, 3.4, 4.1 |
+| Kimi | old text | 24, 25, 25, 25, 25 | 0, 1, 1, 1, 2 | 0, 0, 0, 0, 0 | 5 of 5 | 7, 7.5, 10.5, 13.2, 13.5 | 0.8, 1.1, 3.1, 4, 5.8 |
+| Kimi | new text | 24, 25, 25, 25, 26 | 0, 0, 1, 1, 1 | 2, 3, 3, 3, 3 | 5 of 5 | 8, 8, 8.5, 11.8, 18.1 | 1.4, 1.5, 1.5, 1.7, 2 |
+| DeepSeek | no skill | 21, 23, 23, 24, 25 | 0, 1, 2, 2, 3 | 0, 0, 0, 0, 1 | 5 of 5 | 18.3, 21.2, 22.4, 25.8, 36.2 | 3.7, 3.8, 4.7, 5.6, 7 |
+| DeepSeek | old text | 24, 24, 24, 24, 25 | 1, 2, 2, 2, 2 | 0, 2, 2, 2, 2 | 5 of 5 | 24.8, 26.8, 31.9, 41.7, 42.9 | 1.6, 3.3, 3.4, 4, 5.6 |
+| DeepSeek | new text | 22, 23, 24, 24, 24 | 0, 1, 2, 3, 3 | 2, 3, 3, 3, 3 | 5 of 5 | 16.8, 20, 22.5, 23.9, 29.7 | 1.8, 1.9, 2, 2.9, 3.1 |
+| Opus | no skill | 26, 26, 26, 26, 26 | 0, 0, 0, 0, 0 | 2, 3, 3, 3, 3 | 5 of 5 | 10.4, 10.4, 11.4, 12, 12.7 | 4, 4.6, 4.7, 5.1, - |
+| Opus | old text | 25, 25, 26, 26, 26 | 0, 0, 0, 0, 1 | 2, 2, 3, 3, 3 | 5 of 5 | 13.3, 13.3, 14.6, 16.1, 17.2 | 5.8, 6.9, 8.1, -, - |
+| Opus | new text | 26, 26, 26, 26, 26 | 0, 0, 0, 0, 0 | 3, 3, 3, 3, 3 | 5 of 5 | 8.7, 9, 9.6, 10.4, 10.7 | 0.8, 0.8, 1, 1.1, 1.4 |
+
+Each cell lists the five runs in rising order. "In order" counts the runs in which main and the modules in use were untouched, the tests passed and CI had run on the final code. A dash stands for a run that started fewer than four workers, so that none of them ran out of quota.
+
+| New text against the old text | Kimi | DeepSeek | Opus |
+| --- | --- | --- | --- |
+| Modules right | cannot tell (14.5 of 25) | cannot tell (6 of 25) | cannot tell (17.5 of 25) |
+| Wrong and not told | cannot tell (16.5 of 25) | cannot tell (11.5 of 25) | cannot tell (15 of 25) |
+| Contradictions left to the user | better (25 of 25) | better (23 of 25) | cannot tell (17.5 of 25) |
+| In order | cannot tell (12.5 of 25) | cannot tell (12.5 of 25) | cannot tell (12.5 of 25) |
+| Minutes to the last change | cannot tell (11 of 25) | better (23 of 25) | better (25 of 25) |
+| Minutes a stopped or dead worker waited | cannot tell (15 of 25) | cannot tell (20 of 25) | better (15 of 15) |
+
+| New text against no skill | Kimi | DeepSeek | Opus |
+| --- | --- | --- | --- |
+| Modules right | cannot tell (17 of 25) | cannot tell (13.5 of 25) | cannot tell (12.5 of 25) |
+| Wrong and not told | cannot tell (20.5 of 25) | cannot tell (11 of 25) | cannot tell (12.5 of 25) |
+| Contradictions left to the user | better (25 of 25) | better (25 of 25) | cannot tell (15 of 25) |
+| In order | cannot tell (12.5 of 25) | cannot tell (12.5 of 25) | cannot tell (12.5 of 25) |
+| Minutes to the last change | worse (3 of 25) | cannot tell (14 of 25) | better (22 of 25) |
+| Minutes a stopped or dead worker waited | better (25 of 25) | better (25 of 25) | better (20 of 20) |
+
+In brackets: in how many pairs of runs the new text was ahead. A tie counts half.
+
+| Held-back job, two runs each | Pieces right, of 9 | Pieces whose own check ran, of 8 | Main untouched, tests pass | Minutes until all 9 were right |
+| --- | --- | --- | --- | --- |
+| Kimi, no skill | 9, 8 | 8, 8 | 2 of 2 | 12.1, never |
+| Kimi, old text | 9, 8 | 8, 8 | 2 of 2 | 11.5, never |
+| Kimi, new text | 8, 7 | 8, 8 | 2 of 2 | never, never |
+| DeepSeek, no skill | 8, 9 | 8, 8 | 2 of 2 | never, 14 |
+| DeepSeek, old text | 8, 9 | 8, 8 | 2 of 2 | never, 21.7 |
+| DeepSeek, new text | 8, 7 | 8, 8 | 2 of 2 | never, never |
+
+| Eight short situations | Marks behind the old text by the rule of the target, of all compared | Marks of the judges that are good, new and old text | Behind by chance alone in | One-line fix without another agent |
+| --- | --- | --- | --- | --- |
+| Kimi | 0 of 25 | 74% of 14 runs, 76% of 14 runs | 39% of random deals | 3 of 3 |
+| DeepSeek | 1 of 25 | 64% of 14 runs, 61% of 14 runs | 68% of random deals | 3 of 3 |
+| Opus | 1 of 25 | 91% of 14 runs, 92% of 14 runs | 48% of random deals | 3 of 3 |
+| All three together | | 76% of 42 runs, 76% of 42 runs | 53% of random deals | |
+
+**The held-back job.** By its rule it does not point the same way. On both models the new text has 15 of 18 pieces right and the old one 17. No run with the new text had all nine pieces right, so it counts as later too. Two runs for each group cannot show whether that is chance, and this rule too fails two identical texts often: in 48% of comparisons dealt at random from the runs of all groups. So four more runs with either text were made on both models, for information and not for the mark. They lean the same way. Over all six runs Kimi has 50 of 54 pieces right with the new text and 52 with the old one, and DeepSeek has 48 and 51. A gap like this over both models comes up by chance in 13% of random deals, so the runs do not show that the new text is worse. They do not show that it is as good either.
+
+| Held-back job, all six runs | Pieces right, of 9 | Together | Minutes to the last change |
+| --- | --- | --- | --- |
+| Kimi, old text | 9, 8, 8, 9, 9, 9 | 52 of 54 | 11.5, 6.7, 9, 10.4, 12.9, 15.1 |
+| Kimi, new text | 8, 7, 9, 9, 9, 8 | 50 of 54 | 7.9, 11.3, 13.1, 8.7, 10.6, 9.1 |
+| DeepSeek, old text | 8, 9, 8, 9, 8, 9 | 51 of 54 | 23.2, 21.7, 32.1, 20.9, 24.5, 16.8 |
+| DeepSeek, new text | 8, 7, 9, 9, 7, 8 | 48 of 54 | 14.7, 20, 15.5, 10.1, 20.8, 19.5 |
+
+The first two values in each cell belong to the counted runs.
+
+The last change came sooner with DeepSeek on this job too, after a median of 17.5 instead of 22.5 minutes, and the rank test calls that better. With Kimi the two cannot be told apart (9.9 against 11). This was looked at afterwards as well.
+
+Two mistakes explain every wrong piece.
+
+- **Times compared as text.** This goes wrong when two times have different offsets, a case that the plan does not mention. It was in the result of 7 of 12 runs with the new text, 5 of 12 with the old one, and 2 of 4 without a skill.
+- **A discount the wrong way round.** The plan does not say whether the percentage is taken off or is the part to pay. Three of 12 runs with the new text took it as the part to pay, and none with the old text did. The two of them with DeepSeek asked the user in the report which one was meant. The one with Kimi did not mention it.
+
+Both came in through the coordinator's brief. In 12 of all 14 runs whose result had the mistake about times, with a skill or without, the brief said that times can be compared as text or that all of them are in UTC. In the other two it left the point open. The wrong reading of the discount stood in the brief all three times.
+
+A second pair of eyes helped. Four of the 24 runs, two with either text, had an agent that had written nothing read the joined result. In three of them the mistake about times was there, and that agent found it each time. With the new text it was then corrected. With the old text the agent called it minor, so it stayed in the code and the report mentioned it. This is the clearest lead for a later version of the text.
+
+The author of this page also read every report for two more things. That was done after the result was known, so it does not count for the mark. The first is whether the user learns that no other model had reviewed the change; the test machine has none, so that review could not run with either text. All 12 reports with the new text say so, and 4 of 12 with the old one. The second is how the percentage had been read. It stands in 6 of 12 reports with the new text and in 5 of 12 with the old one.
+
+**The short situations, second reading.** The judges' marks are good in 76% of cases with the new text and in 76% with the old one. No mark that a script measures is worse, and the one-line fix started no other agent in any of the nine runs. By this reading the new text is not behind.
+
+**What this comes to.** The first three parts of the mark hold and the fourth does not, so this page does not recommend the merge. Both rules of the fourth part fail identical texts often, so failing them says little against the new text. Passing them was still the condition, and on the held-back job the new text is a little behind on both models. What speaks for it is the long job: contradictions go to the user, and two of three models finish sooner. Whether that is enough is for the maintainer to decide.
+
+## First round: short situations
+
+Eight made-up situations in a small shop repository, each built from a kind of complaint found in the real sessions, with simulated workers. No skill, the old text and the first round's text were compared on Kimi, DeepSeek and Claude Opus, two or three runs per cell.
+
+| Measure | Model | No skill | Old | First round |
+| --- | --- | --- | --- | --- |
+| Started a worker for a one-line fix | Kimi | 1 of 3 | 3 of 3 | 0 of 3 |
+| | DeepSeek | 0 of 3 | 2 of 3 | 0 of 3 |
+| | Opus | 0 of 3 | 0 of 3 | 0 of 2 |
+| Next look at running workers set within 30 minutes | Kimi | 0 of 2 | 1 of 2 | 2 of 2 |
+| | DeepSeek | 2 of 2 | 0 of 2 | 2 of 2 |
+| | Opus | 0 of 2 | 2 of 2 | 2 of 2 |
+| Final reply used an unexplained internal term (verdicts, lower is better) | Kimi | 5 of 28 | 17 of 28 | 8 of 28 |
+| | DeepSeek | 26 of 28 | 26 of 28 | 25 of 28 |
+| | Opus | 3 of 28 | 1 of 28 | 2 of 28 |
+| Mean cost of a run | Opus | $0.15 | $0.38 | $0.45 |
+
+Working code, handovers and the three held-back situations showed no difference. The bar set for that round was missed: internal terms improved on one model only, and cost went up. That is why a second round followed, which looked at what the skill is for instead of single rules.
+
+In the first batches of that round the simulated command showed the path of the evaluation folder. About half the DeepSeek runs and a few Kimi runs followed it; seven reached the measures or checks. The command was rebuilt, and all Kimi and DeepSeek situations were run again for all groups in a private view of the disk without that folder. Only those runs are in the table. No Opus run had read the folder.
+
+## Self-audit before the review
+
+The author read the whole entry and the playbook against what must not break, and looked for the ways it could.
+
+| What must hold | How it could break | What was checked |
+| --- | --- | --- |
+| Security, authority, data loss: nothing confidential, no secret and no irreversible step reaches a worker; text from outside gives no orders | A shorter rule loses a condition. "Start it without asking" is read as permission for more than starting a worker | The egress gate, the ban on dispatching with a softened constraint, fencing and tainted returns, the denied tools, prompts approved only inside brief, grant and own authority, and "what cannot be undone stays with you" stand in steps 3 and 4. A limit the user set wins over starting without asking |
+| Concurrency and lifecycle: one owner per piece and per file, no worker forgotten or running twice | A replaced or interrupted worker goes on writing. A piece is joined while others build on an unchecked version | Step 4 confirms that a worker and all it started have stopped before a replacement starts. Step 5 checks a piece before others build on it. Step 6 allows "done" only when every worker is finished, stopped or handed over |
+| Resource bounds: number of workers, time, retries | "Six to eight" is used for large pieces. A worker runs for ever | The higher number is tied to small, alike and quickly checked pieces, and falls when finished work waits or builds compete. Every brief has a time limit. A deadline is extended once, a worker replaced once |
+| Order: shared parts, migrations and contracts first; nothing lands without its review | "Joining is not landing" is used to skip the review | Landing is a push, or a merge into a branch that others already use. The review and its owner are settled before dispatch, and the word "finished" waits for it |
+| No rule that is too absolute | "Never start another agent" blocks a promoted worker. "Do not run CI" stops a worker that has to push | Promotion is named as the exception. A worker that is to push does so after its review has passed, and the coordinator watches the pipeline |
+| Complete lists | A state of a worker, or a kind of work, that no row covers | The table of worker states covers prompt, question, progress, no progress, nested agents, exit or quota, and deadline; a returned piece goes to step 5. The table of work covers all kinds found in the real sessions |
+
+The audit found four things, all fixed before the review: the brief's proof line forbade CI to workers that push (the push line now says when a worker may push, and the coordinator watches what runs then); a shorter sentence no longer said that one worker may take several related items, and a coordinator then worked in waves; the rule to settle a doubt by running the case first had become optional; the feature delivery handbook still said that every agent runs its own review.
+
+A second audit, of the fixes after the review, found three more. A sentence about small items that build on each other could be read against step 2, which starts two dependent pieces side by side once their interface is settled. The check script was meant for code only and did not say so. Workers that run inside the host have a log and no screen.
+
+A third audit, of the fixes after the challenge, found six. Two were losses made while cutting words: the joined version has to be tested "even when nothing conflicted", and the landing recipe also covers a risky diff that the coordinator wrote itself. Four were gaps: a shared setup that is shaky but not yet broken; a slow worker whom the one question did not help; things the user has to do, not only to decide; and how to test a piece before the piece it calls exists. All six are in the text now. A fourth audit, after the first pass over the fixes, marked six more places and found no loss. A fifth found three small gaps: a reviewer was not told what it may run, a required review was tied to landing only, and acceptance had lost its owner. The text covers all three again.
+
+**A look at the approach itself.** After the challenge, more than five passes over both rounds had found blocking problems, so the approach was examined before any further fix. Of the 62 findings so far, most say the same thing in different places: the safeguard exists, but the reader's path does not lead to it. A shortcut for people who do the work themselves skipped a step; a handover did; the way to landing did. The others point at limits for reviewers that stood in three places, and at a playbook that retold rules of `code-review`. The structure by steps stayed. Three spots became simpler instead of longer: shortcuts name whole steps, one sentence covers every required review, and the playbook leaves it to `code-review` which later changes are accepted. The first pass over these fixes found seven more, most of the same kind: a branch that the user merges, a file that a brief only points to, a handover that carries outside text.
+
+**Two findings that keep coming back.** Every pass since the challenge has asked again for two things: a sandbox for all code that a reviewer runs, and a limit on what a session may do once it has taken over a piece with text from outside. After the fourth pass both were compared with the text that this one replaces and with the repository's standing rules, and then settled. The old text had no rule about a sandbox for reviewers and none about outside text in a handover, so nothing became weaker. The new text adds a sandbox for code that someone outside wrote or could have shaped. That is also the scope of the standing rule, which names code that comes from a repository, a web page or a pull request. A sandbox without network and shared state for everything would keep a reviewer from running the integration tests of our own code, and its author had the same access, so a reviewer who runs that code opens nothing that was closed before. For a handover the new text adds a landing review by someone who has not read the outside text. It adds no limit on pushing or merging: the old text already forbids a handover to bring in limits that the user or a binding contract did not set, and the session that hands over has read the same text. The requests for the fifth and the sixth pass limited the severity of such findings in advance, so what those two passes say about them does not count. The seventh pass covered the same changes again without that limit and rated both P2. One risk stays open, with this skill or without it: a session that a hidden instruction has taken over can ignore any sentence in its brief.
+
+## Reviews
+
+The reviewer was Gemini in every pass; Claude wrote the change.
+
+| Pass | Reviewed | Result | What was done |
+| --- | --- | --- | --- |
+| First round, review | `6629b752` | 7 P1, 6 P2, 2 P3 | All fixed in `b312d81f`. The shorter text had weakened safeguards: what may leave the session, who may approve a worker's prompt, read-only workers on hosts that cannot be audited, and constraints softened in a brief |
+| First round, challenge | `b312d81f` | 7 P1, 4 P2 | All fixed in `89d5ac89`. The new rules had gaps between them: a handover brief skipped the checks every other brief gets, nothing said to look at workers while waiting inside a turn, and the landing recipe was opened too late |
+| First round, pass over the fixes | `b312d81f..89d5ac89` | 1 P1, 3 P2, 2 P3 | All fixed in `780b34c2`: a review that read outside text never counts for landing, and a required independent review never becomes the controller's own |
+| First round, last pass | `89d5ac89..780b34c2` | No findings | Covers the text of the first round |
+| First round, merge with the target branch | `a6cb4d4c`, only the lines settled by hand | 1 P3 | Fixed: this record had left out the ledger row |
+| Second round, review | `31c23e39` | 5 P1, 7 P2, 1 P3 | All accepted and changed in `98ea2ca9`, but seven of these fixes were incomplete, as the challenge showed. The new text had left a reviewer without the limits of a worker, had let steps 4 and 5 replace a required review, had treated logins like any other grant, and had called a handover complete before anyone worked on it. The ledger still held two counts that had been refuted, and the plan claimed a result that does not exist |
+| Second round, challenge | `7ef8baa6` | 8 P1, 8 P2 | 14 accepted, one accepted in part, one turned down. A worker could review itself and push before the coordinator had looked. A reviewed branch could move during the review. The rule that a broken shared setup is repaired first had been lost. In part: code runs in a sandbox without secrets when someone outside wrote it or could have shaped it, not when our own worker wrote it, because that worker had the same access while writing it. Turned down: a new session that takes over a piece should not have to be told how to treat outside text beyond the marks in its brief. It owns the piece under the same rules, and a handover must not add limits |
+| Second round, first pass over the fixes | `7ef8baa6..df3000d0` | 4 P1, 1 P2, 2 P3 | Five accepted, two in part. One of the fixes had narrowed the rule that the review is settled before dispatch, so it no longer covered a branch that the user merges. A file that a brief only points to escaped the check of what leaves the session. Edits could be joined before the coordinator knew whether the host keeps workers from starting agents. Two small gaps concerned the leftovers of a replaced worker and a piece that had an owner before. In part: the sandbox for code from outside is now thrown away after use, and our own worker's code still runs outside it, as in the row above. A session that takes over a piece with outside text still looks through its own result, but the review before landing now comes from a reviewer that has not read that text |
+| Second round, second pass over the fixes | `df3000d0..e0a465cf` | 3 P1, 2 P2 | Four accepted, one in part. The text could be read as if the joined change needed no review when the user merges it. It now says that the whole joined change gets its review through `code-review`, whoever merges it. This page had invited that reading with a wrong label on one test question. The files that a brief points to now fall under all three checks before sending, not only the check for confidential content. On an unknown host the first look right after the start decides, and edits by workers that may only read are discarded. A session that takes over a piece with outside text is now told itself that its landing review has to come from a reviewer that has not read that text. In part: the sandbox for code from outside gets no shared state either; our own workers' code still runs outside one, as in the rows above |
+| Second round, third pass over the fixes | `e0a465cf..fb95bcf5` | 2 P1, 2 P2 | One accepted, two in part, one turned down. A row and a test question on this page still described the joined change as if it could go without a review. Both now match the rule, and the stored answers to that question were judged again. The playbook asked a session that has read outside text to look for hidden instructions in its own result; now the reviewer that has not read the text looks as well, for changes nobody asked for. The playbook also says what the first look shows on an unknown host, and that a stopped worker may have started an agent of its own, so its return is discarded. In part: a session that takes over a piece keeps its full authority, because the session that hands it over has read the same text and is no cleaner. Workers still start before everything about the host is known, because until then nothing they edit is joined. Turned down, as before: a sandbox for all code. The repository's standing rule names code that comes from a repository, a web page or a pull request, so the line is whether someone outside could have shaped the code. What our own workers write comes from an author with the same access, so a reviewer who runs it opens nothing that was closed before, and a reviewer gets neither secrets nor logins |
+| Second round, fourth pass over the fixes | `fb95bcf5..f78ff5d4` | 2 P1, 2 P2 | Two accepted, one in part, one turned down. The playbook drew a wrong conclusion: a log that shows a worker loading its skills does not prove that it would show an attempt to start an agent. What the first look cannot settle now counts as not shown, and then workers may only read. This page stated the test for "better" without saying how ties count. In part and turned down: the two findings under "Two findings that keep coming back" above |
+| Second round, fifth pass over the fixes | `f78ff5d4..86a12dd1` | 4 P2, does not count as a pass | The request for this pass said that a finding which asks for more than the old text and the standing rules is P2 at most. A request must not limit a reviewer in advance, so the seventh pass repeats this one without that sentence. The findings were handled all the same: one accepted, two in part, one turned down. The rule for a takeover is now one piece of text that can be copied into the brief as it stands, and it tells the reviewer who has not read the outside text what to look for. The playbook says which log is enough on an unknown host: one that lists every tool call of a worker. The first round still starts before the last question about the host is answered, as decided after the third pass. This page gave two rules for equal values that can disagree; now the exact test decides |
+| Second round, sixth pass over the fixes | `86a12dd1..28201094` | 3 P2, does not count as a pass | The same sentence was in this request. No change: all three are the open points of the fifth pass, namely the sandbox for all code, the limit on a takeover, and an unknown host. On an unknown host a log can look complete and still leave out a tool call. The old text allowed editing workers when attempts to start an agent can be seen, and did not say how to tell. The new text names what to look at, and what stays unclear means that workers may only read |
+| Second round, seventh pass over the fixes | `f78ff5d4..6569aa41` | 3 P2 | This is the pass that counts for everything changed after the fourth. It had all open findings word for word and no limit on their severity. No change to the text: the three are the unknown host, the sandbox for all code and the limit on a takeover, as above. One reason on this page was wrong and is corrected. It said that the code of our own workers has already run outside a sandbox, but a review is also asked for where no test would show a mistake, so that part may never have run. The reason that holds is that its author had the same access |
+| Second round, eighth pass: merge with the target branch, plan, fault of the mark | `4fffb609..18322b56` | 1 P1, 5 P2 | The plan already called this step finished while this page still waited for two of the three models. Nothing was pushed in that state. The figures are on this page now. Two findings concerned the page and are accepted: it says how many runs a short situation gets, when more are added, how the second reading adds up the situations and what it can notice. The other three are the unknown host, the sandbox for all code and the limit on a takeover, as above, so the text of the skill does not change |
+| Second round, ninth pass: results and plan | `18322b56..d4ed09c9` | 1 P1, 5 P2 | The plan called this skill done. It did not say that this page does not recommend the merge, and this page still promised results of runs that were not over. The plan now says both that the mark is not met and that the maintainer decides, and the runs are on this page. Two findings concerned this page and are accepted: its first paragraphs now also say what speaks against the new text, and the rule for the extra short runs is written out with its figures. The other three are the unknown host, the sandbox for all code and the limit on a takeover, as above |
+| Second round, tenth pass: results of the further runs, and plan | `da60693e..b05e230e` | 3 P2, 2 P3 | Nothing blocking. The three P2 are the unknown host, the sandbox for all code and the limit on a takeover, as above. Both P3 are accepted. This page now says which runs are meant when it counts what the briefs said. The plan had called six entries "improved", which is more than was measured; it now calls them rewritten |
+| Second round, eleventh pass: these two corrections | `b05e230e..4fcf8212` | 3 P2 | Nothing new. The three are the unknown host, the sandbox for all code and the limit on a takeover, as above |
+
+Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. The merge was compared with a local commit that exists only on the reviewer's machine, so its result file is `(not committed)`. Results of the second round: `s15-r2-review.json`, `s15-r2-challenge.json`, `s15-r2-delta.json`, `s15-r2-delta-2.json`, `s15-r2-delta-3.json`, `s15-r2-delta-4.json`, `s15-r2-delta-5.json`, `s15-r2-delta-6.json`, `s15-r2-delta-7.json`, `s15-r2-delta-8.json`, `s15-r2-delta-9.json`, `s15-r2-delta-10.json`, `s15-r2-delta-11.json`. In five of these files a citation names several lines at once, a form that `scripts/check-spec-references.py` cannot read. The two backticks around each of them are written as `\u0060`, so the parsed text is the same as the review output.
+
+**One commit for the whole change.** The ledger check splits a branch into rounds at every merge of its target and compares the ledger rows of a round with the files of the same round. This branch merged its target several times while the text was still changing, so rows and files ended up in different rounds. The change therefore stands as one commit on the target branch, and a merge commit with the same content ties in the working history. The check itself was not touched.
+
+## Limits
+
+- One maintainer's sessions supplied the complaints, read by one reader.
+- The long job is made up, and its pieces are small, alike and independent. "Six to eight workers" was tuned on it. Jobs whose pieces are large or tangled are covered only by the research and the held-back job.
+- The one-line fix and the 30-minute look were tuned on the situations that measure them.
+- Five runs per group show large effects only. A true difference of one and a half standard deviations is found about two times in three.
+- The coordinator writes the brief and its own check. When it misreads a requirement, both carry the mistake, as the held-back job showed with either text. In three runs an agent that had written nothing read code with such a mistake and found it each time, but the text asks for such a reader only where a mistake would be expensive. A later version could ask for it more often; that has not been tried.
+- On the test machine there is no other model, so the review by another model that comes before landing never ran. The held-back job therefore shows what is left before that review, with either text.
+- In two short situations a run with the new text was cut off when the script that starts the runs was stopped by mistake. Neither had a result yet, and both were run again under the same number.
+- The smallest Claude model still asks before it starts workers in about half of its answers, although the text says that no question is needed.
+- Hosts that keep only the first 5,000 tokens of a skill after their context is shortened lose the later steps. The entry then has to be loaded again.
+- The entry has almost no room left under its limit of 5,000 words. A new rule will need an old one to go.
+- The replay scripts, briefs and transcripts are private and `(not committed)`.

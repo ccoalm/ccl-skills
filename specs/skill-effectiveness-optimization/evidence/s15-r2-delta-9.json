@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reconcile plan completion and held-back status with the evidence page",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 488,
+      "body": "Open item [1] still allows the failure in narrower form: although the counted runs are now recorded on the evidence page, `plan.md:3`, `plan.md:484`, and `plan.md:489` still close the entire S1–S5 plan (`状态：S1 至 S5 已做完`, `multi-agent-delegation (done)`, `This was the last skill of S5. Nothing is planned after it.`) and `s15-multi-agent-delegation-purpose.md:443` claims `so the plan says what the page shows`, whereas `s15-multi-agent-delegation-purpose.md:369` states that four more runs per text on both Kimi and DeepSeek are still being made (`Their result will be added here`) and `s15-multi-agent-delegation-purpose.md:377` explicitly states `this page does not recommend the merge... Whether that is enough is for the maintainer to decide`. Moreover, `plan.md:488` tells the result more favourably than the figures allow—describing the held-back job as `slightly worse` and ending with `says how little these two rules can show` while omitting the merge non-recommendation, the 16 in-flight runs, the 0-of-4 full-completion rate on the held-back job (`never, never` on both models vs 2 of 4 for both old text and no skill at `s15-multi-agent-delegation-purpose.md:355-360`), and the caveats on both long-job speed gains (`s15-multi-agent-delegation-purpose.md:313`, `:317`) and Kimi's speed regression against no skill (`:315`). A maintainer or follow-up session relying on `plan.md` (including its `plan.md:3` slice-chaining rule) will treat S5 and `multi-agent-delegation` as finished and merge-ready without seeing that the evidence page withholds recommendation and is still waiting on 16 promised runs."
+    },
+    {
+      "severity": "P2",
+      "title": "Surface the merge non-recommendation, pending runs, and speed caveats in the top Result summary",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 5,
+      "body": "Open item [2]'s false pointer to missing tables is resolved (`:307` now points to the completed tables at `:319-367`), but the new opening `**Result.**` summary (`:5-7`) omits key merge-decision facts buried 300+ lines down and presents the comparison more favourably than the tables allow: it never states the page's own bottom line that it does not recommend the merge (`:377`) or that 16 additional held-back runs are still running and promised to be added (`:369`); it reports the DeepSeek and Opus speed gains (`22.5 instead of 31.9`, `9.6 instead of 14.6`) without noting that DeepSeek flips to `cannot tell` if the single discarded run (36.1 min) is counted (`:313`), that Opus ran under lower machine load (`35` vs `44.5` old and `57.6` no skill, `:317`), or that Kimi finished later than without a skill (`8.5` vs `5.2` min, `worse`, `:315`); it reports `15 of 18` vs `17` on the held-back job without mentioning that 0 of 4 new-text runs finished all 9 pieces (`never, never` vs 2 of 4 for old text and no skill, `:355-360`); it states `The number of right modules does not differ` (`:5`, `:309`) even though DeepSeek scored 117 vs 121 (`6 of 25` pairs ahead, `cannot tell`, `:335`) under an n=5 design that detects large effects only (`:454`); and it discounts the short-situation failure via the 87% false-positive rate without noting that DeepSeek's facts deficit (7/14 vs 11/14) persisted across all three judge re-runs (`:305`). A maintainer deciding whether to merge from the top summary will get an overly favourable picture unless they read all the way to line 377."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile the skipped extra-run justification with the short-situation mark rule",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 300,
+      "body": "Open item [3]'s sample-size, 75-mark breakdown, and second-reading test-power gaps are resolved (`:287`, `:293`, `:307`), but its extra-run gap still allows a failure: `:293` defines the rule as `behind in one of them by more than one run. Then two more runs are made in each situation in which that mark failed, and all runs count together`, yet `:300` asserts that for Opus (`11 of 14` vs `13 of 14`, `:297`) and DeepSeek (`7 of 14` vs `11 of 14`, `:298`), `Both marks would have stayed worse even if every one of these runs had gone well, so they were not made`. Under `:293` as written, that claim fails under every reading: if only the new text gets extra runs (matching `:293`'s `The runs with the old text and without a skill are those of the first round`) and pass counts are compared, even two passing runs raise Opus to 13 vs 13 (passing); if failure counts are compared on new-only extra runs, extra runs can never lower failures and the tie-breaker rule is vacuous; if both texts get extra runs, skipping them assumes every extra old-text run would also pass, which cannot be known without running them and is undercut by `:304` (where re-judging old Opus replies flagged 2 or 3 of them—a single old-text failure would narrow Opus's 2-run gap to 1 run and pass); and if unequal-N pass rates are compared instead, `:293` states neither that formula nor how many situations failed (for DeepSeek, 7 failures across 7 two-run situations span 4–7 situations, and if 6 or 7 failed, all-pass extra runs give 19/26 = 73.1% or 21/28 = 75.0% vs 11/14 = 78.6%, within 1/14 = 7.14%). Because the replay and grading scripts are `(not committed)`, the actual extra-run comparison rule and per-situation failure counts could not be confirmed from the repository."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify host delegation and logging controls before dispatching editing workers",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 80,
+      "body": "Open item [4] still allows the failure (neither `SKILL.md` nor `playbook.md` changed in this delta): when host help omits logging guarantees, `playbook.md:80` still directs launching a full parallel round of editing workers with live write, shell, and spawn tools before knowing whether row 2 (`only read`, `playbook.md:85`) or row 4 (`only read`, `playbook.md:87`) forbids editing—contradicting `SKILL.md:86` (`Before dispatch, remove or deny every tool that can start an agent... read \"Hosts with weak controls\" in the playbook before you dispatch anyone; it says which workers may edit`), `playbook.md:80`'s own `its workers may edit only if all of them allow it`, and `skills/skill-extraction-workflow/references/external-practice-controls.md:32`. Because obedient workers obeying `Never start another agent` never attempt a spawn at startup, a host that logs file or skill reads while hiding subagent, MCP, or shell sub-CLI spawns looks identical to a complete tool-call log at the first look, causing a literal coordinator either to misclassify a row-2 host as row 1 and join disallowed edits or to abort and discard the round only after unverified editing workers have already run and could have caused local side effects or spawned an unstoppable child (`playbook.md:92`)."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate first-party reviewer check execution",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 127,
+      "body": "Open item [5] still allows the isolation failure for first-party code (`SKILL.md` did not change in this delta): `SKILL.md:127` restricts `a throwaway sandbox without secrets, network or shared state` solely to `code that someone outside wrote or could have shaped`. When a coordinator sends an expensive untested piece written by itself or a leaf worker (`only if no test would show it`) to a fresh reviewer that `runs its own checks` in `a checkout nobody changes`, the reviewer executes untested first-party code and newly generated probe scripts outside a disposable isolated environment, where prose tool denial (`SKILL.md:84`) does not strip ambient host credentials, network egress, or shared state, nor prevent build or test artifacts from dirtying that checkout (`changes nothing`). Because externally shaped code is strictly sandboxed and `agent-context/session-policy.md:71` and `:73` scope default networkless/stateless sandboxing to externally sourced code, this remains a localized residual (baseline `origin/main` behavior could not be directly verified without shell access)."
+    },
+    {
+      "severity": "P2",
+      "title": "Contain residual prompt-injection taint in unsupervised session handoffs",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 109,
+      "body": "Open item [6] still allows the trust-boundary failure (`playbook.md` did not change in this delta): `playbook.md:109` hands attacker-shaped external text together with full unsupervised takeover authority—push, MR/PR, CI, further delegation, and inherited merge authority (`SKILL.md:162`, `playbook.md:108`)—to a receiving session that the sender stops watching once it starts (`SKILL.md:166`, `playbook.md:109`), so prompt injection in an external issue or third-party spec can hijack the sole active session to ignore the copied prose rule (`A fence is a label, not a trust boundary`, `SKILL.md:80`) and skip the clean landing review or merge malicious changes. Because `agent-context/session-policy.md:67-70` does not strip user-granted merge authority from a single session reading external text and `origin/main` already treated handoffs as complete takeovers forbidding extra limits (`s15-multi-agent-delegation-purpose.md:104`, `:421`; not directly verified without shell access), this remains a documented architectural residual rather than a regression introduced by this delta."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "18322b5601c9d2013f9587c6f579c0fa5b2614b1",
+  "head": "d4ed09c9632b11811124809a8f09e76eb7fd00e5",
+  "candidate_digest": "487c404a9a33a90097cf3c8d0964438902bce8e6eeb581a84db9cd179b5c6a2d",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "c21be0204c187aa18bc1dcbc3aef45e791eaeb1213f9dc21179015c87379b157",
+  "elapsed_seconds": 450.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 450.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T19:28:54+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T192854Z-review-3853168.txt"
+}
