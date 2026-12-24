@@ -35,7 +35,7 @@ For `agent.launch.before` the worker returns nothing, which leaves the launch un
 - `workspace.list` shows the workspace on this machine (`hostId` is exactly `local` or null);
 - Claude Code has no `ccl-skills` plugin recorded for this workspace, enabled or not. An installed copy keeps its own update channel, and a disabled one was turned off on purpose. The record is `plugins/installed_plugins.json` in `CLAUDE_CONFIG_DIR`, else in `~/.claude`. A missing file means nothing is installed. An entry with a `projectPath` counts only for workspaces inside that path.
 
-It then inserts `--plugin-dir '<plugin folder>'` after `claude`. Any other error, an unreadable record included, is logged and leaves the launch unchanged. The worker reads one file and calls one host method. It makes no network request and writes nothing.
+It then inserts `--plugin-dir='<plugin folder>'` after `claude`. The equals sign keeps a prompt that follows from being read as another folder: Claude Code 2.1.20 accepts several folders after a space. Any other error, an unreadable record included, is logged and leaves the launch unchanged. The worker reads one file and calls one host method. It makes no network request and writes nothing.
 
 Access asked for: the full-access profile that any worker needs, one hook, and `workspace:read`.
 

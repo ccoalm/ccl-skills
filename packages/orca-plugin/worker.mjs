@@ -53,7 +53,8 @@ export default function activate(orca) {
     }
     return next({
       ...event,
-      command: event.command.replace(SESSION, () => "claude --plugin-dir " + quote(pluginFolder)),
+      // "=" matters: older Claude Code versions read every word after a space as another folder.
+      command: event.command.replace(SESSION, () => "claude --plugin-dir=" + quote(pluginFolder)),
     });
   });
 }

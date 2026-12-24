@@ -64,7 +64,7 @@ test("a local Claude session gets the plugin folder and keeps its own arguments"
     const after = await fire({ command: before.command });
     // A real shell shows the arguments Claude Code would receive.
     const seen = execFileSync("sh", ["-c", `claude() { printf '%s\\n' "$@"; }\n${after.command}`], { encoding: "utf8" });
-    assert.deepEqual(seen.trimEnd().split("\n"), ["--plugin-dir", folder, ...args]);
+    assert.deepEqual(seen.trimEnd().split("\n"), ["--plugin-dir=" + folder, ...args]);
     assert.deepEqual({ ...after, command: 0, env: 0 }, { ...before, command: 0, env: 0 });
   }
   assert.deepEqual(log, []);
