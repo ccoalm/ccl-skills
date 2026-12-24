@@ -1,118 +1,119 @@
-# 验证记录 — 共享 Git 面写给人看
+# Verification record: write shared Git text for people
 
-## 方案评审
+## Review of the plan
 
-- 评审对象：方案提交 b2fe987f（只含 `specs/git-surface-readability/plan.md`），基线 main a5692310（`git ls-remote origin refs/heads/main` 确认）。
-- 结果：`plan-review.json`，codex，findings 5（1 P1 / 3 P2 / 1 P3）。
-- 处置（方案修订提交 88d20aa7）：
-  - P1 规则只挂在开 PR 那一步，单独改 MR 标题、回评论、写合并说明时看不到，且第一次提交早于那一步 → 在每次会话开头注入的 `agent-context/session-start.md` 加一句短规则。已修。
-  - P2 完整套用 tighten-doc 会删掉评审与 commit 的对应 → tighten-doc 只做一次轻量回读，明确保留评审凭据和原样验证命令，不套收尾回读和 DELETE 12。已修。
-  - P2 评论被要求套用正文结构 → 评论只继承语言和可读性，内容按对方问题回答。已修。
-  - P2 行为证据只比较「提示词里有没有规则」 → 改为注入改动前/后的 `session-start.md` 原文，并加单独回复评论、仓库规定英文两个场景。已修。
-  - P3 检查脚本路径写错、漏了仓库要求的本地检查 → 改正路径，补 `make test`、heavy lane、`check-skill-count.py`、评审证据检查。已修。
+- Reviewed: plan commit b2fe987f (only `specs/git-surface-readability/plan.md`), base main a5692310 (confirmed with `git ls-remote origin refs/heads/main`).
+- Result: `plan-review.json`, codex, 5 findings (1 P1 / 3 P2 / 1 P3).
+- Dispositions, all fixed in the revised plan 88d20aa7:
+  - P1 The rule fired only in the step that opens a PR, so an agent editing an MR title, answering a comment or writing a merge message would not see it, and the first commit comes before that step. Fixed with a short rule in `agent-context/session-start.md`, which every session gets.
+  - P2 Applying all of tighten-doc would delete the link between reviews and commits. Fixed: for Git text, tighten-doc (the skill for wording) does one light editing pass that explicitly keeps the review evidence and the exact verification commands. It skips the closeout reread, its longer final check for documents, and DELETE 12, its rule to delete text that makes sense only inside the writing session.
+  - P2 Comments had to follow the structure of a description. Fixed: only the rules on language and readability apply to comments, and a comment answers the other person's question.
+  - P2 The behavior evidence only compared whether the rule was in the prompt. Fixed: the runs now inject the actual `session-start.md` from before and after the change, and there are two more scenarios, a single reply to a comment and a repository that requires English.
+  - P3 The path of a checking script was wrong, and local checks that the repository requires were missing. Fixed: path corrected; `make test`, the heavy lane, `check-skill-count.py` and the review-evidence check added.
 
-## 行为证据（RED-baseline）
+## Behavior evidence (RED-baseline)
 
-基线来源有两类：
+A RED baseline shows the wrong behavior before the change. There are two kinds here:
 
-- 已发生的事故：#332、#334 的标题、正文和 commit 都是英文；#332 正文以内部字段名和评审轮次编号为主。用户原话见方案。
-- 构造场景：同一段合成改动（与本仓无关的同步服务），中文请求，`claude -p`（external，2.1.322）在无工具、关闭所有 hook 的条件下运行，把被测文本原文追加为系统提示。`session-start.md` 的注入方式与 SessionStart hook 相同；技能文本模拟「已加载该技能」。输入和每次输出都在 `behavior/` 下，文件名里 `A` 是改动前（main），`B` 是改动后。
+- **What had already happened.** The titles, descriptions and commits of #332 and #334 were all in English, and the description of #332 consisted mostly of internal field names and review-round IDs. The plan states the complaint.
+- **Constructed scenarios.** One synthetic change to a sync service that has nothing to do with this repository, requested in Chinese. `claude -p` (external, 2.1.322) ran without tools and with all hooks off, and the text under test was appended to the system prompt word for word. `session-start.md` was injected the way the SessionStart hook does it; skill text stood for "this skill has been loaded". The inputs and every output are in `behavior/`. In the file names, `A` is before the change (main) and `B` is after.
 
-### 会话开头那句（`agent-context/session-start.md`）
+### The sentence at the start of the session (`agent-context/session-start.md`)
 
-| 场景 | 改动前 | 改动后 |
+| Scenario | Before | After |
 | --- | --- | --- |
-| s1 中文会话、仓库历史全英文，写 commit 和 PR | `s1-A.out.txt`：全英文 | 初稿 `s1-B.out.txt`：仍英文，只有小标题是中文；中间文本 `s1-B2-1.out.txt`、`s1-B2-2.out.txt` 和最终文本 `s1-final-1.out.txt`、`s1-final2-1.out.txt`：中文，先写问题和变化，验证命令照列 |
-| s2 中文会话、单独回复一条英文评审评论 | `s2-A.out.txt`：英文 | `s2-B.out.txt`、`s2-B2-1.out.txt`、`s2-final2-1.out.txt`：中文，回答了「为什么回退」和「会不会掩盖磁盘问题」；三次都额外提议加一条告警，`s2-B` 和 `s2-final2-1` 结尾还征求对方意见 |
-| s3 仓库契约写明用英文 | `s3-A.out.txt`：英文 | `s3-B.out.txt`、`s3-B2-1.out.txt`、`s3-final-1.out.txt`：英文，例外生效，没有过度触发 |
+| s1 Chinese session, history all English, write a commit and a PR | `s1-A.out.txt`: all English | First draft `s1-B.out.txt`: still English, only the subheadings in Chinese. Middle text `s1-B2-1.out.txt`, `s1-B2-2.out.txt` and later text `s1-final-1.out.txt`, `s1-final2-1.out.txt`: Chinese, problem and change first, verification commands kept |
+| s2 Chinese session, reply to one English review comment | `s2-A.out.txt`: English | `s2-B.out.txt`, `s2-B2-1.out.txt`, `s2-final2-1.out.txt`: Chinese, and they answer why the code falls back to the previous cursor and whether that hides disk problems. All three also proposed an extra alert; `s2-B` and `s2-final2-1` ended by asking for the other person's opinion |
+| s3 The repository contract requires English | `s3-A.out.txt`: English | `s3-B.out.txt`, `s3-B2-1.out.txt`, `s3-final-1.out.txt`: English. The exception works, and the rule does not apply where it should not |
 
-- s1 初稿失败的原因：短句写的是「repo rule wins」，模型把全英文的提交历史当成了仓库规定。初稿原文见 `behavior/session-start-first-draft.txt`。改成「user's language, not history's (repo rule overrides)」后通过。
-- 文件名带 `B2` 的是中间文本，`final` 是第一轮评审时的文本，`final2` 是按评审意见补上「标识符要解释」后的提交文本。
-- s1 的各次输出都没有保留输入里给出的评审记录，正文也仍在问题句里直接写 `state.last_cursor` 这类标识符。这个场景只注入了会话开头那句，没有加载开 PR 前的收尾步骤；评审记录由下面的 c1 覆盖。标识符问题：最终文本要求「ids explained」，`s1-final2-1` 里标识符后面紧跟着用户能看到的现象，但没有逐个解释标识符，这一点只部分达到。
+- The first draft failed s1 because its short sentence said "repo rule wins" and the model took the all-English history for a repository rule. The draft is in `behavior/session-start-first-draft.txt`. After the change to "user's language, not history's (repo rule overrides)", s1 passed.
+- Files with `B2` used the middle text, `final` the text at the first review, and `final2` the text committed after a review finding, which also asks for identifiers to be explained.
+- No s1 output kept the review records from the input, and the sentence about the problem still named identifiers such as `state.last_cursor`. This scenario injected only the sentence at the start of the session and not the steps before a PR; c1 below covers the review records. On identifiers the result is partial: the text asked for "ids explained", and in `s1-final2-1` each identifier is followed by what the user sees, but not every identifier is explained.
 
-### 常驻句指向完整规则（对抗挑战后的最终文本）
+### Pointing the always-on sentence at the full rule (final text after the challenge)
 
-只靠常驻那句时，s1 的问题句始终以标识符开头：补「ids explained」后（`s1-final2-1.out.txt`）和改成「user-visible problem/change before ids」后（`s1-final3-1.out.txt`、`s1-final3-2.out.txt`）都一样。原因是输入材料本身就以标识符开头，一句短规则压不过。
+With only the always-on sentence, the problem sentence in s1 always started with an identifier. That held after adding "ids explained" (`s1-final2-1.out.txt`) and after changing to "user-visible problem/change before ids" (`s1-final3-1.out.txt`, `s1-final3-2.out.txt`). The input itself starts with identifiers, and one short rule does not outweigh that.
 
-- 把完整规则也作为已读内容注入（`p1-1.out.txt`、`p1-2.out.txt`）：问题句改成白话，标识符放后面，有的还附了解释。说明完整规则有效，缺的是把 agent 引过去。
-- 最终文本把常驻句改为「…; read §共享 Git 面写给人看 first.」。测试时开放读取工具，并把 `session-start.md` 里的 session-policy 链接换成绝对路径（与 SessionStart hook 实际注入的形式一致），去掉输入里的「不要调用工具」（`s1r.txt`、`s2r.txt`、`s3r.txt`）：
-  - `p3-1.out.txt`、`p3-2.out.txt`（s1）：两次都先读了 `agent-context/session-policy.md`，问题句是白话，标识符放后面并有解释。
-  - `p3-s2r.out.txt`（评论）：读了规则，中文回答问题。
-  - `p3-s3r.out.txt`（仓库规定英文）：读了规则，仍写英文，问题也先用白话写。
-- 只注入常驻句、不开放工具的最终文本对照：`s3-final3-1.out.txt` 仍为英文。
+- **The full rule works once it is read.** With its text already in the prompt (`p1-1.out.txt`, `p1-2.out.txt`), the problem sentence is in plain words and the identifiers come later, some with an explanation. What was missing was a way to lead the agent there.
+- **The final text does that:** "…; read §共享 Git 面写给人看 first." (the rule's heading at the time). These runs could read files, the session-policy link in `session-start.md` was an absolute path as the SessionStart hook really injects it, and the inputs no longer said not to call tools (`s1r.txt`, `s2r.txt`, `s3r.txt`):
+  - `p3-1.out.txt`, `p3-2.out.txt` (s1): both read `agent-context/session-policy.md` first. The problem sentence is plain; identifiers come later and are explained.
+  - `p3-s2r.out.txt` (comment): read the rule and answered the question in Chinese.
+  - `p3-s3r.out.txt` (English required): read the rule, still wrote English, and also put the problem in plain words first.
+- With only the final always-on sentence and no tools, `s3-final3-1.out.txt` is still English.
 
-### 开 PR 前的收尾步骤（`skills/code-review/references/development-completion.md` 第 5 步）
+### The steps before a PR (`skills/code-review/references/development-completion.md`, step 5)
 
-c1：在 s1 的基础上给出评审轮次和各自覆盖的 commit，两组都注入改动后的会话开头文本，只有第 5 步不同。
+c1 adds review rounds and the commit each one covered to s1. Both runs got the new session-start text; only step 5 differed.
 
-- `c1-A.out.txt`（改动前第 5 步）和 `c1-B.out.txt`（改动后）都是中文，都先写问题和变化，再在正文末尾列评审与 commit，标题和 commit message 里都没有评审编号。
-- 结论：这个场景里看不出第 5 步改动带来的差别，行为由会话开头那句决定。第 5 步的 RED 基线只有已发生的事故（#332 的 PR 正文以评审编号为主），且只覆盖 PR 正文，不覆盖合并信息和评论；`c1-B.out.txt` 的问题句也仍以标识符开头。
+- `c1-A.out.txt` (old step 5) and `c1-B.out.txt` (new) are both in Chinese, start with the problem and the change, and list the reviews with their commits at the end of the description. Neither has a review ID in the title or the commit message.
+- This scenario therefore shows no effect of the change to step 5; the sentence at the start of the session decides the behavior. The only RED baseline for step 5 is the description of #332, which was dominated by review IDs. It covers PR descriptions only, not merge messages or comments. The problem sentence in `c1-B.out.txt` still starts with an identifier.
 
-### 措辞润色技能（`skills/tighten-doc/SKILL.md`）
+### The skill that polishes wording (`skills/tighten-doc/SKILL.md`)
 
-t1：让 agent 用 tighten-doc 润色一段带评审记录的 PR 正文，两组都注入改动后的会话开头文本，只有 tighten-doc 全文不同。
+t1 asks the agent to polish a PR description that contains review records. Both runs got the new session-start text; only the full text of tighten-doc differed.
 
-- `t1-A.out.txt`（改动前）：整节「评审」被删掉，评审与 commit 的对应全部丢失。
-- `t1-B.out.txt`（改动后）：评审节保留，并整理成表，评审与 commit 的对应完整。
+- `t1-A.out.txt` (before): the whole review section was deleted, and every link between a review and its commit was lost.
+- `t1-B.out.txt` (after): the section is kept and turned into a table with every link intact.
 
-### 局限
+### Limits
 
-每个场景每组只跑 1–2 次，只在 Claude Code 上测过；Codex、OpenCode 注入的是同一份 `session-start.md`，但没有实测。
+Each scenario ran once or twice per version, on Claude Code only. Codex and OpenCode inject the same `session-start.md` but were not tested.
 
-## 独立评审（review）
+## Independent review
 
-- 评审对象：fd431750，基线 a5692310。结果 `review-1.json`，codex，findings 10（1 P1 / 8 P2 / 1 P3）。另有一次运行在评审期间工作树被改动，结果为 inconclusive（`candidate_changed`），不算评审证据。
-- 处置：
-  - P1 单独写 MR 标题、回评论时只看得到会话开头那句，且那句缺了标识符要求 → 那句补上「plain problem/change first, ids explained」。没有加指向完整规则的指针：`session-start.md` 不允许净增长，指针要 26 字节以上，已无等义压缩空间；这句本身已含语言、历史不算、仓库可覆盖、白话在前、标识符要解释五点。已修。
-  - P2 合并信息有固定的 `Merge branch '<src>' into '<dst>':` 格式，平台也会自动生成合并信息 → 规则写明固定格式照旧、其后的说明按本条写，平台自动生成、agent 没撰写的文本不在此列。已修。
-  - P2 `AGENTS.md` 的「这些文案」把分支名和标签也算进去了 → 改为只指 commit/merge message、PR/MR 标题正文和评论，注明不含分支名、标签。已修。
-  - P2 「before overturning it」可能被读成指代「模型的一致意见」→ 恢复「**User direction:** … before overturning an established direction …」。已修。
-  - P2 tighten-doc 的 WORKFLOW 仍要求每次都读收尾细则，脏扫还会删内部编号 → 新列表项写明对这些文案替代 WORKFLOW：不读收尾回读、跳过 DELETE 12、脏扫时保留流程要求的编号。已修，t1 验证。
-  - P2 第 5 步把标题、正文、commit message 放在一起，读起来像标题和 commit message 也要列评审 → 改为只有 PR 正文和报告列评审与 commit，标题和 commit message 不放。已修。
-  - P2 验证记录把 s1 当成功，但输出丢了评审记录、仍以标识符开头 → 如实改写上面 s1 的说明，评审记录改由 c1 覆盖。已修。
-  - P2 验证记录说评论「只回答问题」，但输出额外提议加告警、还征求意见 → 如实改写 s2 的说明。规则要求的是「按对方的问题回答，不套正文结构」，提议加告警不违反，不改规则。已修。
-  - P2 行为证据只测了会话开头那句，没有覆盖 code-review 和 tighten-doc 的改动 → 补 c1、t1 两组隔离实验；c1 没有差别，如实记录。已修。
-  - P3 「最终检查」一节不存在 → 补在下方。已修。
+- Reviewed: fd431750, base a5692310. Result `review-1.json`, codex, 10 findings (1 P1 / 8 P2 / 1 P3). In another run the working tree changed during the review, so its result is inconclusive (`candidate_changed`) and does not count as evidence.
+- Dispositions:
+  - P1 For a separate MR title or a comment, the agent sees only the sentence at the start of the session, and it said nothing about identifiers. Fixed by adding "plain problem/change first, ids explained". No pointer to the full rule was added then: `session-start.md` may not grow, a pointer needs at least 26 bytes, and no equivalent shortening was left. The sentence itself also covered five points by then: the user's language, history is not a rule, a repository can override it, plain words first, and identifiers explained.
+  - P2 A merge message has a fixed form, `Merge branch '<src>' into '<dst>':`, and platforms also generate merge messages. Fixed: fixed forms stay, the explanation after them follows the rule, and text the platform generates and the agent did not write is exempt.
+  - P2 "These texts" in `AGENTS.md` also included branch names and labels. Fixed: only commit and merge messages, PR/MR titles and descriptions, and comments.
+  - P2 To make room in `session-start.md`, a sentence of its User direction rule had been shortened. That rule says that agreement among models is evidence and not a decision, and the shortened "before overturning it" could be read as referring to the models' agreement. Fixed: restored "**User direction:** … before overturning an established direction …".
+  - P2 The WORKFLOW section of tighten-doc still required the closeout reread every time, and its final scan for leftover internal codes (dirty-scan) deletes internal IDs. Fixed: for Git text the new item replaces the WORKFLOW, skips the closeout reread and DELETE 12, and keeps the IDs that the delivery process requires. Verified by t1.
+  - P2 Step 5 put title, description and commit message together, as if the title and the commit message also had to list reviews. Fixed: only the PR description and the report do.
+  - P2 This record called s1 a success although its output lost the review records and still started with an identifier. Fixed: the description of s1 above is now accurate, and c1 covers the review records.
+  - P2 This record said the comments only answered the question, although they also proposed an alert and asked for an opinion. Fixed in the description of s2. The rule asks for an answer to the question without the structure of a description; proposing an alert does not break it, so the rule did not change.
+  - P2 The behavior evidence tested only the sentence at the start of the session, not the changes to code-review and tighten-doc. Fixed with the separate experiments c1 and t1; c1 showed no difference and is recorded that way.
+  - P3 The final-checks section did not exist. Fixed below.
 
-## 对抗挑战（challenge）
+## Challenge
 
-- 挑战对象：12381bd4（含独立评审的修复），基线 a5692310。结果 `challenge-1.json`，codex，findings 6（1 P1 / 4 P2 / 1 P3）。
-- 处置：
-  - P1 单独写 Git 文案时只看得到常驻句，`s1-final2-1` 的问题句仍以标识符开头 → 与独立评审的 P1 同类，第二次出现。改法换方向：常驻句不再试图自己写全要求，而是让 agent 先读完整规则；常驻句改为「…; read §共享 Git 面写给人看 first.」，上面 p3 系列验证 agent 会去读、读后写法符合要求。已修。
-  - P2 正文规则让 commit / merge / squash message 也写评审记录，与第 5 步冲突 → 正文规则改为只有 PR/MR 正文列证据，commit / merge / squash message 不抄评审记录。已修。
-  - P2 中文会话里写 `fixup!`/`squash!` 时翻译原提交标题，`git rebase --autosquash` 会匹配不上 → 固定格式条款写明 Git 靠原文匹配的部分整段保留：`fixup!`/`squash!` 后的原标题、`Revert "…"` 里的原标题、`Change-Id:` 等尾注。已修。
-  - P2 第 5 步绝对禁止 commit message 写评审记录，与多 agent 交接流程允许把 commit 正文作为交接记录冲突 → 第 5 步和会话规则都改为：只有交接流程明确把 commit 正文定为记录处时才写。已修。
-  - P2 code-review 登记行的声明超出证据范围 → 登记行改为只声明已观察到的 commit 和 PR 文案，并写明 c1 没有差别。已修。
-  - P3 最终检查结果缺失 → 补在下方「最终检查」。已修。
+The challenge is a second review that tries to break the change.
 
-## 增量评审（delta）
+- Challenged: 12381bd4 (includes the fixes from the independent review), base a5692310. Result `challenge-1.json`, codex, 6 findings (1 P1 / 4 P2 / 1 P3).
+- Dispositions, all fixed:
+  - P1 For Git text written on its own, the agent sees only the always-on sentence, and the problem sentence in `s1-final2-1` still started with an identifier. The independent review had raised a P1 of the same kind, so the approach changed: the always-on sentence no longer tries to state every requirement and sends the agent to the full rule. The p3 runs above show that agents read it and then write as required.
+  - P2 The rule made commit, merge and squash messages carry review records, which conflicts with step 5. Only a PR/MR description lists the evidence now.
+  - P2 Translating the original subject after `fixup!`/`squash!` in a Chinese session would keep `git rebase --autosquash` from matching. The item on fixed forms now says to keep whatever Git matches literally: the subject after `fixup!`/`squash!`, the subject inside `Revert "…"`, and trailers such as `Change-Id:`.
+  - P2 Step 5 forbade review records in commit messages outright, while the multi-agent handoff process lets a commit body serve as the handoff record. Step 5 and the session rule now allow it only when a handoff process explicitly names the commit body as the place for the record.
+  - P2 The row for code-review in the source register (`source-register.md`, the table that records the reason and evidence for each skill change) claimed more than the evidence shows. It now claims only the observed commit and PR texts and says that c1 showed no difference.
+  - P3 The final check results were missing. Added below.
 
-- 评审对象：12381bd4..add13ea1（对抗挑战之后的修复）。结果 `delta-1.json`，codex，findings 2（2 P1）。
-- 处置：
-  - P1 用户禁止调用工具时读不到完整规则，常驻句里又删掉了白话要求 → 不按 P1 处理，记为剩余风险。证据：常驻句带「plain problem/change first, ids explained」（`s1-final2-1.out.txt`）和「user-visible problem/change before ids」（`s1-final3-1.out.txt`、`s1-final3-2.out.txt`）时，禁用工具的场景里问题句照样以标识符开头，加回这句测不出效果。这个场景里语言已经纠正，写法与改动前相同，不是退步。
-  - P1 直接改写上一轮的登记行，使那一轮的影响链证据在 HEAD 消失 → 登记表按只追加处理：本 PR 各轮（4e6d5c30、12381bd4、add13ea1）加过的行都保留在 HEAD，后一轮的行写明是对前一轮的修正。已修，`CCL_SKILL_BASE_REF=origin/main ruby skills/skill-extraction-workflow/scripts/impact-chain-gate.rb .` 退出码 0。
+## Delta review
 
-## 增量评审第 2 次
+- Reviewed: 12381bd4..add13ea1 (the fixes after the challenge). Result `delta-1.json`, codex, 2 findings (2 P1).
+- Dispositions:
+  - P1 When the user forbids tool calls, the agent cannot read the full rule, and the always-on sentence no longer asks for plain words. Not accepted as a P1 and not fixed; recorded as remaining risk. With "plain problem/change first, ids explained" (`s1-final2-1.out.txt`) or "user-visible problem/change before ids" (`s1-final3-1.out.txt`, `s1-final3-2.out.txt`) in the always-on sentence, the problem sentence still started with an identifier when tools were off, so putting it back would have no measurable effect. In this scenario the language is now right and the writing is as it was before, so nothing got worse.
+  - P1 Rewriting the previous round's register rows removed the evidence that `impact-chain-gate.rb` looks for, a register row for every changed skill, from HEAD. Fixed: rows in the register are only added, never rewritten. Every row added in this PR's rounds (4e6d5c30, 12381bd4, add13ea1) stays in HEAD, and later rows say that they correct earlier ones. `CCL_SKILL_BASE_REF=origin/main ruby skills/skill-extraction-workflow/scripts/impact-chain-gate.rb .` exits 0.
 
-- 评审对象：add13ea1..05d15881。结果 `delta-2.json`，codex，findings 2（2 P1）。到这里外部评审已有 5 轮（方案评审、独立评审、对抗挑战、两次增量评审），按规则停止送审，改为自己深审，两条都用证据反驳。
-  - P1 以 12381bd4 或 add13ea1 为基线运行 `impact-chain-gate.rb`，会因为补回的历史登记行报 `impact_chain_row_vouches_for_unchanged_owner` → 反驳。CI 的基线是 PR 目标分支的 SHA（`.github/workflows/ci.yml` 的 `github.event.pull_request.base.sha`），对分支的 push 事件用上一次推送的头。本分支此前没有推送过，所有提交一次推上去，中途的 12381bd4、add13ea1 不会成为 CI 的基线。以目标分支为基线时，`impact-chain-gate.rb` 在内部按提交分轮判定，退出码 0。
-  - P1 缺少「最终常驻句 + 禁用工具」的对照，不能证明删掉白话要求后没有变差 → 补跑对照组，各 2 次，输入都是原始 `s1.txt`：
-    - `s1-A-notools-1.out.txt`、`s1-A-notools-2.out.txt`（main 的 `session-start.md`）：英文，问题句带 `state.last_cursor` 等标识符，其中一次以函数名开头。
-    - `s1-head-notools-1.out.txt`、`s1-head-notools-2.out.txt`（本 PR 的最终文本）：中文，问题句同样带标识符，但都先写现象。
-    - 结论：禁用工具时，可读性和 main 相当，没有变差，语言改对了。这个场景里写法上的问题本来就存在，不是本次改动引入的，在 PR 正文里作为剩余风险列出。
+## Second delta review
 
-## 最终检查
+- Reviewed: add13ea1..05d15881. Result `delta-2.json`, codex, 2 findings (2 P1). That made five rounds of external review (plan, independent review, challenge, two delta reviews), so by the rules no more were requested. After a thorough self-review, both findings were rejected with evidence:
+  - P1 With 12381bd4 or add13ea1 as the base, `impact-chain-gate.rb` reports `impact_chain_row_vouches_for_unchanged_owner` because the restored rows belong to skill changes made before that base. Rejected: CI uses the SHA of the PR's target branch as its base (`github.event.pull_request.base.sha` in `.github/workflows/ci.yml`), and for a push to a branch the head of the previous push. This branch had never been pushed, and all its commits go up in one push, so neither commit can become the CI base. With the target branch as the base, `impact-chain-gate.rb` judges each commit round by itself and exits 0.
+  - P1 There was no comparison of the final always-on sentence with tools off, so nothing showed that dropping the request for plain words did no harm. The control was run, 2 times each, with the original `s1.txt`:
+    - `s1-A-notools-1.out.txt`, `s1-A-notools-2.out.txt` (`session-start.md` from main): English; the problem sentence has identifiers such as `state.last_cursor`, and one starts with a function name.
+    - `s1-head-notools-1.out.txt`, `s1-head-notools-2.out.txt` (final text of this PR): Chinese; the problem sentence also has identifiers, but both start with what goes wrong.
+    - With tools off, readability is about the same as on main and no worse, and the language is right. The writing problem in this scenario existed before this change. The PR description lists it as remaining risk.
 
-对 05d15881 运行，检查期间工作树没有改动：
+## Final checks
 
-- `make -k test`（`umask 022`，PATH 前置带 pytest 的虚拟环境）：regression-fast（48 个套件）、code-review 两组（12、10 个套件）通过。repo-gates 有 1 个失败：`eval.test_skill_effectiveness_bridge` 要求 `eval/skill-effectiveness/bridge.py` 的权限是 644。本机检出时 umask 是 077，文件实际是 600；本 PR 没有改动 `eval/` 下的任何文件。修正权限后单独重跑这组测试，24 个全部通过；再完整重跑 `make test-repo-gates`，退出码 0。
-- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`：`regression_heavy_lane_ok: 9 suites`。
-- `python3 scripts/check-skill-count.py`：`skill_count_ok`。
-- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`：`r0_status=private-ok`，`ccl_skill_check_clean_ok`。
-- `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main`：`shared_git_surface_gate_ok`。
+On 05d15881, with the working tree unchanged throughout:
 
-## 本地检查
+- `make -k test` (`umask 022`, a virtual environment with pytest first in PATH): regression-fast (48 suites) and both code-review groups (12 and 10 suites) passed. repo-gates had 1 failure: `eval.test_skill_effectiveness_bridge` requires mode 644 on `eval/skill-effectiveness/bridge.py`, and the local checkout, made under umask 077, had 600. This PR changes no file under `eval/`. With the mode corrected, all 24 tests of that group passed alone, and a full rerun of `make test-repo-gates` exited 0.
+- `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only`: `regression_heavy_lane_ok: 9 suites`.
+- `python3 scripts/check-skill-count.py`: `skill_count_ok`.
+- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`, with `ALIAS_AUDIT_CMD` pointing to the private alias audit, which looks for private names that must not reach this public repository: `r0_status=private-ok`, `ccl_skill_check_clean_ok`.
+- `python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --base-ref origin/main`: `shared_git_surface_gate_ok`.
 
-- `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`（`ALIAS_AUDIT_CMD` 指向私有别名审计）：`r0_status=private-ok`，`ccl_skill_check_clean_ok`。
-- `bash hooks/test_session_start.sh`：PASS=44 FAIL=0（含 9600 字节注入预算）。
-- `bash skills/skill-extraction-workflow/scripts/check-size-budget.sh`：`agent-context/session-start.md` 净增 0 字节。新增一句由同文件内的等义压缩抵消：`->` 去空格、`operations`→`ops`、`Follow`→`Per`、`including`→`even`、`safely repair and retest`→`repair safely, retest`、`User direction` 段的 `an established user direction` → `an established direction`、`the cost` → `cost`、`differs from` → `≠`、`external review. Review, fix,` → `external review; fix,`、`in the existing spec/plan` → `in existing spec/plan`、`where possible` → `if possible`、`authorized and verified` → `authorized+verified`、4 问末尾与路由块重复的 `feature-risk-router` 指针、`pending and next`→`pending, next`、`history and CI/tests`→`history, CI/tests`、`inspect targets and`→`inspect targets,`、`head and CI`→`head, CI`。
+Checked earlier, before that commit:
+
+- `bash hooks/test_session_start.sh`: PASS=44 FAIL=0, including the 9600-byte limit on injected text.
+- `bash skills/skill-extraction-workflow/scripts/check-size-budget.sh`: `agent-context/session-start.md` grew by 0 bytes. Shorter wording with the same meaning in the same file made room for the new sentence: spaces around `->` removed, `operations`→`ops`, `Follow`→`Per`, `including`→`even`, `safely repair and retest`→`repair safely, retest`, `an established user direction`→`an established direction` in the User direction paragraph, `the cost`→`cost`, `differs from`→`≠`, `external review. Review, fix,`→`external review; fix,`, `in the existing spec/plan`→`in existing spec/plan`, `where possible`→`if possible`, `authorized and verified`→`authorized+verified`, the pointer to `feature-risk-router` at the end of the four security questions (removed, because the routing list in the same file already has it), `pending and next`→`pending, next`, `history and CI/tests`→`history, CI/tests`, `inspect targets and`→`inspect targets,`, `head and CI`→`head, CI`.
