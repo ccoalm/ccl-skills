@@ -22,7 +22,7 @@ Settle the business baseline and the launch thresholds in the solution review an
 |---|---|
 | A/B experiment | Purpose, random assignment, sample size, observation period, core metrics, guardrail metrics, stop rule, statistical method |
 | Gradual rollout | Starting percentage, expansion step, time between expansions, pause conditions, rollback conditions, fallback version, isolation of key users or high-risk scenarios |
-| Both | Version identifiers, logs and event tracking, dashboard groups, cost attribution, alerts on errors, and the owner |
+| Both | Version identifiers, logs and event tracking, dashboard groups, cost attribution, alerts on anomalies, and the owner |
 
 ## 3. Changes in a combined algorithm chain
 
@@ -37,7 +37,7 @@ When several algorithms, strategies, tools or services make up one product capab
 | End-to-end regression | Cover the path from the user's entry point to the final result on screen; for a long chain, also check whether any downstream business metric got worse |
 | Version attribution | Logs, event tracking, the evaluation report and the rollout dashboard must point to the exact module version |
 
-When QA query rewriting, knowledge base retrieval, hybrid retrieval, NL2SQL, agent/tool planning, SSE/SSE V2 or front-end streaming changes, accept both the module's own quality and the result of the whole QA chain.
+When QA query rewriting, knowledge base retrieval, hybrid retrieval, NL2SQL, agent/tool planning, SSE/SSE V2 or front-end streaming changes, both the module's own quality and the result of the whole QA chain must be checked and accepted.
 
 ### 3.1 How to accept the QA chain
 

@@ -21,7 +21,7 @@ When the PRD touches identity, billing, quota, tenant or user isolation, permiss
 
 On a match:
 
-1. Read `references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where the answers go.
+1. You must read `references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where the answers go.
 2. Answer the questions one by one, and name in the artifact the canonical file your answers are based on, `security-four-questions.md`.
 3. Answering from memory or from a paraphrase, not naming the source, and recording "no match" after a match are all violations.
 
@@ -33,7 +33,7 @@ On a match:
 
 The always-on reflex is in agent-context/session-start.md "Security four questions". This section only says where the answers go in this artifact and who takes over.
 
-After a match, the PRD only finishes expressing the requirement. Risk tags and gates go to `feature-risk-router`, and the delivery lifecycle goes to `product-rd-workflow`.
+After a match, the PRD only states the requirement. Risk tags and gates go to `feature-risk-router`, and the delivery lifecycle goes to `product-rd-workflow`.
 
 ## Output
 

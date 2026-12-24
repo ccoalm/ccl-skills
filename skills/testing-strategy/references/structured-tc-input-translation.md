@@ -73,7 +73,7 @@ Directional, not 1:1:
 
 ## Specialized TC routing
 
-**AI/LLM-triggered preconditions** ("triggers a report search", "the model decides to call a tool") cannot be reliably reproduced via live model calls; use recorded fixtures or controlled data for the product surface (UI states, fallback behavior, error paths, permission states). Route only LLM/agent/RAG eval, replay, model/provider/inference stream protocol finality, and inference-specific observability to `llm-inference-integration`; UI streaming display finality, reconnect visible state, and button recovery remain product surface tests handled here. Do not route the entire TC to `llm-inference-integration`.
+**AI/LLM-triggered preconditions** ("triggers a research-report search", "the model decides to call a tool") cannot be reliably reproduced via live model calls; use recorded fixtures or controlled data for the product surface (UI states, fallback behavior, error paths, permission states). Route only LLM/agent/RAG eval, replay, model/provider/inference stream protocol finality, and inference-specific observability to `llm-inference-integration`; UI streaming display finality, reconnect visible state, and button recovery remain product surface tests handled here. Do not route the entire TC to `llm-inference-integration`.
 
 **Non-functional TCs** (performance, security, accessibility, visual regression, migration): determine gate placement here using `non-functional-specialized-scenarios.md`, then route implementation detail to the relevant specialized skill.
 

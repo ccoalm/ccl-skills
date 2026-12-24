@@ -180,8 +180,8 @@ The experiment or rollout plan must state:
 
 Do not use the conclusion of a gradual rollout as that of an A/B experiment, or the other way round:
 
-- An A/B experiment tells you whether the business result differs. Define the random assignment, sample size, observation period, core metrics and stop rule before it starts.
-- A gradual rollout controls launch risk. Define the expansion steps, pause conditions, rollback conditions and fallback version.
+- An A/B experiment tells you whether the business result differs. The random assignment, sample size, observation period, core metrics and stop rule must be defined before it starts.
+- A gradual rollout controls launch risk. The expansion steps, pause conditions, rollback conditions and fallback version must be defined.
 - When the business effect is disputed, prefer an A/B experiment. To verify engineering stability, cost or risk, a gradual rollout will do.
 - Never fill in the sample definition, stop rule or success criteria after seeing live results.
 
@@ -192,7 +192,7 @@ Do not use the conclusion of a gradual rollout as that of an A/B experiment, or 
 | New algorithm capability | Adds an algorithm flow that users can notice | Voice input | The business launch baseline holds; the cost-benefit case for building in-house against a third party holds; the industry/third-party comparison is acceptable; algorithm quality, engineering metrics, and the experiment or rollout with rollback meet the standard |
 | Iteration | Improves the model, strategy, data, prompt, retrieval, ranking or post-processing of an existing capability | Document translation, QA | The new version is better than the old one, or its risk and benefit are clear; no business metric gets worse; the evaluation dataset can be trusted; failure cases and the experiment or rollout with rollback are under control |
 
-For an iteration, "better than the old version" must be proven by an old-vs-new metric comparison and a regression check: compare on the fixed benchmark set with the same metric definitions, and run the regression set of failure cases for every release (§14.1). Even when only one algorithm in a combined chain changes, prove that no product-level business metric gets worse.
+For an iteration, "better than the old version" must be proven by an old-vs-new metric comparison and a regression check: compare on the fixed benchmark set with the same metric definitions, and run the regression set of failure cases for every release (§14.1). Even when only one algorithm in a combined chain changes, you must prove that no product-level business metric gets worse.
 
 ## 10. Standard development flow
 
@@ -208,7 +208,7 @@ For an iteration, "better than the old version" must be proven by an old-vs-new 
 
 ## 11. Launch requirements for a new capability
 
-Before launching a new algorithm capability, set a business baseline it can launch on. Without a business baseline there is no launch review.
+Before launching a new algorithm capability, set a business baseline that is good enough to launch against. Without a business baseline there is no launch review.
 
 ### 11.1 Required material
 
@@ -245,7 +245,7 @@ The launch conclusion for voice input must answer:
 
 ## 12. Launch requirements for an iteration
 
-Before launching an iteration, prove that the new version is clearly better than the old one and that no overall business metric gets worse.
+Before launching an iteration, you must prove that the new version is clearly better than the old one and that no overall business metric gets worse.
 
 ### 12.1 Required material
 
@@ -403,7 +403,7 @@ Accept the change at all three levels:
 
 If you cannot confirm the real chain, the project must not enter the launch review; verify the chain first.
 
-Split the evaluation set into at least three:
+The evaluation set must be split into at least three:
 
 - **Fixed benchmark set:** compares the old version, new version, third-party solutions and industry benchmarks with the same definitions.
 - **Regression set of failure cases:** live problems, problems found in human review and past serious errors must go in. Run it for every release.

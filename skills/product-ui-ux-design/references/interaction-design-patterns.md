@@ -140,7 +140,7 @@ Do not claim the shortcut system accepted when any applicable item is unspecifie
 - **User-supplied and external resources must have a fallback that matches the content type.** Design the fallback visuals explicitly; do not leave them to be decided during implementation.
   - Avatar: initials or a default avatar.
   - General media (cover, banner): placeholder or blurhash.
-  - Media whose meaning matters (chart, map, PDF preview, legal evidence): **never a default that looks normal**, because users would believe that it rendered. Always show an explicit "unavailable" or "cannot be displayed" state.
+  - Media whose meaning matters (chart, map, PDF preview, legal documents): **never a default that looks normal**, because users would believe that it rendered. Always show an explicit "unavailable" or "cannot be displayed" state.
   - Remote loading: skeleton and a retry control.
   - Generated preview: an explicit "generation failed" state and retry.
 

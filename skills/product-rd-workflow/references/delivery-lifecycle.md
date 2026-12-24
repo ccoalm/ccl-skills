@@ -24,7 +24,7 @@ Walk this at each stage boundary BEFORE crossing into the next stage. Each row n
 
 - **Exit Product shaping → enter Design readiness / Architecture**
   - [ ] Product-shaping answers exist → [Product Shaping Checklist](#product-shaping-checklist)
-  - [ ] Product-requirement routing disposition exists → [`../SKILL.md#scope`](../SKILL.md#scope)
+  - [ ] Product-requirement routing disposition exists → [`../SKILL.md`](../SKILL.md)
 - **Design readiness → enter Architecture / Implementation**
   - [ ] Design-readiness disposition exists → [`design-routing-and-readiness.md`](design-routing-and-readiness.md)
 - **Architecture Gate → enter Implementation** (also the entry-time firing point for the states below)

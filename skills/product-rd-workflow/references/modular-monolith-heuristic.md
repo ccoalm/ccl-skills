@@ -72,7 +72,7 @@ When you write the ADR "Service-X split from monolith", answer these 7 questions
 6. Does the observability infrastructure meet the minimum debug path for this split? (See §3: centralized logs, basic metrics, a correlation ID and a runbook are the floor; distributed tracing is required only for a split with chatty or highly critical calls.)
 7. What is the rollback path after the split? (Without one, the split is a one-way trip; be careful.)
 
-Give each question **a clear answer**, or **mark it N/A and write the rationale**. An unresolved high-risk item blocks ADR Accepted, for example 1 and 6 together: no owning team and no observability basis. For a low-risk split, such as isolating a vendor or runtime or extracting a part one team owns, some N/A answers are normal.
+Give each question **a clear answer**, or **mark it N/A and write the rationale**. Any unresolved high-risk item blocks ADR Accepted, for example question 1 (no owning team) or question 6 (no observability basis). For a low-risk split, such as isolating a vendor or runtime or extracting a part one team owns, some N/A answers are normal.
 
 ## §5 Migrating step by step (a default menu, not a big bang)
 

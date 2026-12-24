@@ -22,7 +22,7 @@ When a requirement touches identity, billing, quota, tenant or user isolation, p
 
 On a match:
 
-1. Read `requirement-doc-writer/references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where this skill's answers go.
+1. You must read `requirement-doc-writer/references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where this skill's answers go.
 2. Answer the questions one by one, and name in the artifact the canonical file your answers are based on, `security-four-questions.md`.
 3. Answering from memory or from a paraphrase, not naming the source, and recording "no match" after a match are all violations.
 

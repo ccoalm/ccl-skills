@@ -120,7 +120,7 @@ Never delete an old ADR; mark it `Status: Superseded by NNNN`. The new ADR that 
 **Keep or archive** by the record's value to future decisions, never by word count, age or quota:
 
 - Keep a `Rejected` record in the active directory as a guardrail as long as the solution it blocks is still tempting and the record says why it lost.
-- Keep an `Accepted` or `Superseded` record active while its alternatives, negative guarantees, durable or wire format semantics, ownership boundaries, safety rules or conditions for reintroducing something may still constrain a future change.
+- Keep an `Accepted` or `Superseded` record active while its alternatives, negative guarantees, durable or wire format semantics, ownership boundaries, security and safety rules or conditions for reintroducing something may still constrain a future change.
 - Move the rest to a frozen archive: not deleted, not rewritten, and no longer a current authority.
 
 Judge each record by its meaning. One review may handle records of the same kind under one principle. Do not set an archive quota to make the directory look tidy.

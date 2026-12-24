@@ -12,7 +12,7 @@ Turn "how does this really work today" into an as-is record with sources, freshn
 ## Hard rules (read first; they apply throughout)
 
 1. **Make no product decisions.** Describe the current state only; do not judge how it should change. Descriptive evidence such as code, data and architecture **does not settle the should-be**.
-   - The most frequent overstep is **taking evidence that something works as the conclusion to select it**. Repository activity, the date of the last commit, "it runs", "it has an API" and "the other candidate is no longer maintained" show only that a thing exists and works, not that it should be adopted. Record these facts, but never derive "so choose it" from them.
+   - The most frequent overstep is **treating evidence that something works as a reason to choose it**. Repository activity, the date of the last commit, "it runs", "it has an API" and "the other candidate is no longer maintained" show only that a thing exists and works, not that it should be adopted. Record these facts, but never derive "so choose it" from them.
    - Record each candidate's **own statement of what it is for** (first sentence of the README, manifest description), which is often skipped. It comes from the artifact itself, so it is a fact about the current state. If you cannot find one, record "own positioning not found" and list the sources you checked. Never write one for it.
    - **Record the layer a component belongs to in two columns, current and target, and never mix them.** Take the current layer from current-state evidence with a source, such as deployment configuration or the dependency graph; that is this skill's own job, so do not drop it because the target architecture is missing. Record a target layer only when a sourced target architecture **names that candidate explicitly**. Record "architecture not confirmed" and "architecture does not cover this candidate" separately, return them to the decision owner as evidence gaps, and never fill them by inference.
 2. **Use three states, and never record N/A for an authoritative baseline.** Use the three current-state values of the shared contract. A fresh, authoritative baseline is recorded as `satisfied-by-authoritative-baseline`.
@@ -26,7 +26,7 @@ When the current state touches identity, billing, quota, tenant or user isolatio
 
 On a match:
 
-1. Read `requirement-doc-writer/references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says how to apply them to the current (as-is) state.
+1. You must read `requirement-doc-writer/references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says how to apply them to the current (as-is) state.
 2. Answer the questions one by one, and name in the artifact the canonical file your answers are based on, `security-four-questions.md`.
 3. Answering from memory or from a paraphrase, not naming the source, and recording "no match" after a match are all violations.
 

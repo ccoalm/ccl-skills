@@ -17,7 +17,7 @@ Once the direction is set, define the boundary of the change: what this round ch
    - Fill in a manual fallback only when business continuity, degradation or an approved decision really needs one. When it does not, write the reason; do not invent a manual takeover to fill the table.
    - When the task only lists what is affected and involves no investment decision, you may record `not-applicable` for the task's scope. If the user asks you to leave out details, do so in what you show, and keep confirmed constraints and undecided items in the closure table. Leaving something out of view does not withdraw a constraint or close an undecided commitment.
 5. **Fill only your part of the closure table.** The only canonical text is `requirement-doc-writer/references/requirement-closure-contract.md`. This skill fills version, scope, appetite, dependencies and acceptance by the sub-items of each compound field, and records the derivation, decision authority and decision evidence for each. It may fill automatically only a single low-risk, reversible, non-core detail of display or wording, with `bounded-agent-policy` as decision_authority and an approved policy that you can cite. **While any applicable sub-item is open, the compound field and the whole row stay open/blocked.**
-6. **"Non-goal" here is at change level:** objects that this round explicitly does not change, postpones, keeps compatible or need not migrate. "Which goals this round does not pursue" is at intent level and belongs to `requirement-intent`. In the same way, "acceptance" here means the acceptance boundary of each slice and what is not accepted, not the pass/fail condition of a feature.
+6. **"Non-goal" here is at change level:** objects that this round explicitly does not change, postpones, keeps compatible or need not migrate. "Which goals this round does not pursue" is at intent level and belongs to `requirement-intent`. In the same way, "acceptance" here means the acceptance boundary of each slice and what acceptance does not cover, not the pass/fail condition of a feature.
 
 ### Security four questions (a match blocks)
 
@@ -25,7 +25,7 @@ When the scope touches identity, billing, quota, tenant or user isolation, permi
 
 On a match:
 
-1. Read `requirement-doc-writer/references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where this skill's answers go.
+1. You must read `requirement-doc-writer/references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where this skill's answers go.
 2. Answer the questions one by one, and name in the artifact the canonical file your answers are based on, `security-four-questions.md`.
 3. Answering from memory or from a paraphrase, not naming the source, and recording "no match" after a match are all violations.
 
@@ -50,7 +50,7 @@ After a match, first let `feature-risk-router` rate the risk and choose the gate
 | Appetite / timebox | Whether it applies and why; if it does, the confirmed investment limit, what gives way when it is exceeded, and the fallback where one is needed |
 | Dependencies | Upstream decisions, external systems, data preparation, design, and actions by legal, operations or support |
 | Risks | Permissions, isolation, billing/quota, deletion/overwriting, data migration, release complexity |
-| Acceptance scope | For each slice, the observable acceptance boundary and what is not accepted |
+| Acceptance scope | For each slice, the observable acceptance boundary and what acceptance does not cover |
 | Requirement closure table | Version, scope, appetite, dependencies and acceptance boundary, as the shared contract says |
 
 ## Workflow
@@ -61,7 +61,7 @@ After a match, first let `feature-risk-router` rate the risk and choose the gate
 4. Slice the versions: list P0, later versions, migration, compatibility and rollback/degradation separately. Judge and fill in appetite by hard rule 4.
 5. Mark dependencies and risks: pull out matches of the security four questions, dependencies on other teams and systems, and data risks.
 6. Update the closure table (hard rule 5).
-7. Write the acceptance scope: a pass/fail condition for each slice, what is not accepted, and the negative cases for every security match.
+7. Write the acceptance scope: a pass/fail condition for each slice, what acceptance does not cover, and the negative cases for every security match.
 8. Route the next step: risk gate, PRD, development plan, testing strategy or TC.
 
 ## When to use another skill
@@ -79,7 +79,7 @@ Each item can be checked. If one is missing, the result is `interim`, not comple
 
 - Every in/out item is a reviewable behavior boundary without vague labels.
 - All ten kinds of affected object (roles, pages, entry points, APIs, data, operating rules, notifications, reports, permissions, documents) were gone through one by one, and "none" is written explicitly where a kind does not apply.
-- Every slice has an observable acceptance boundary **and** a list of what is not accepted.
+- Every slice has an observable acceptance boundary **and** a list of what acceptance does not cover.
 - Whether appetite applies was judged by hard rule 4. Applicable sub-items have a decision or an explicit undecided status, and "not applicable" has a reason. Unknown items are neither erased nor allowed to block the rest of the scope material.
 - P0 core in/out is marked `human-decision` and was not closed by the agent.
 - Where any applicable sub-item in the closure table is open, the compound field and the whole row stay open/blocked.
@@ -99,7 +99,7 @@ Change scope
 - Appetite / timebox (whether it applies and why; if it does, the investment, the tradeoffs and the necessary fallback):
 - Dependencies:
 - Risks:
-- Acceptance scope (with what is not accepted):
+- Acceptance scope (with what acceptance does not cover):
 - Requirement closure table:
 - Security four questions: no match / <all four answers>
 - Basis: <if you read it, write `security-four-questions.md`; if not, write `unavailable (<reason>)` and mark this section interim. Never leave it empty>
