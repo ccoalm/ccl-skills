@@ -1,6 +1,6 @@
-# Fetching and parsing public data: recipes and order
+# Fetching and parsing public data: recipes
 
-This page explains **how to really get public material, parse it and self-check it, and how to reduce rework**. It applies to research on organizations, topics, policy, technology, markets and other subjects. `public-disclosure-channels.md` is a list of channels only for **research on a specific organization**. Other research must list its source classes from its own load-bearing claims and must not pass off that list as coverage.
+This page explains **how to really get public material, parse it and self-check it**. The order that keeps rework down is in `evidence-controls-and-program-mode.md` §3. It applies to every kind of subject: organizations, topics, policy, technology, markets and others.
 
 The words for a channel that yielded nothing, "blocked" included, are defined in `evidence-controls-and-program-mode.md` §4; this page adds none. **A tool missing on your machine is not a channel status.** It is a gap in what you can run: note it in your own environment notes and do not write it up as a refusal by the source.
 
@@ -459,15 +459,13 @@ The source can be real, the tool calls real and the field right, and **what you 
 
 ### 3.1 A row with both components and a row total → summing the row gives twice the value
 
-A row in a statutory report often gives the components and their total together. Add up every number in the row and you get twice the value.
-
 **Three checks** (use the result only if all three pass):
 
 1. For each category row: the sum of the components == the row total at the end of the row.
 2. The sum of the category row totals == the grand total the report states.
 3. For the grand total row itself: the sum of its components == its last number.
 
-If they fail, **follow the order of diagnosis**. First check parsing, units, rounding and versions (a parsing fix that the source's format or schema supports is legitimate). Then check revisions and errata of the source and its own internal contradictions. If you still cannot explain it, **report the conflict within the source as it is** and do not let the figure enter a conclusion as a definite value. **Do not put everything down to "I parsed it wrong"**: sources do contradict themselves.
+If they fail, **follow the order of diagnosis** in `evidence-controls-and-program-mode.md` §2 ("Reconciliation within the source, and bounds"). **Do not put everything down to "I parsed it wrong"**: sources do contradict themselves, and then you report the conflict within the source as it is.
 
 You must also run one external bounds check that suits the object of research. For example, a subset cannot be larger than the population under the same definition; for an organization, headcount in one country cannot exceed its global headcount. Such a check stops a doubled value on the spot, but it can only refute, not confirm.
 
@@ -497,4 +495,4 @@ When you diff snapshots of one list period by period (who came in, who went out)
 
 Without handling all three, a "yearly table of arrivals and departures" looks very convincing and is mostly noise.
 
-For building your own name matching and sampling in both directions, checking that paging is complete, proving a checker and its coverage of combinations, the baseline order of public data acquisition, re-verifying an incremental pipeline, and recording channels that yielded nothing, see [evidence-controls-and-program-mode.md](evidence-controls-and-program-mode.md).
+For your own name matching, complete paging, testing a checker, the order of acquisition, reusing an incremental pipeline and recording channels that yielded nothing, see [evidence-controls-and-program-mode.md](evidence-controls-and-program-mode.md).

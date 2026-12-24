@@ -63,6 +63,6 @@ Review the brief above by the standards of a strict referee:
 
 ## Usage notes
 
-- For a quick overview, run only steps 1 and 3. Deliver the output only as an exploratory overview with `grounded`/`ungrounded` labels; it must not contain actionable recommendations, load-bearing conclusions or a reliability ranking. To support an important decision, run all four steps, and close the list of items to verify from step 4 with real retrieval or first-hand sources before anyone acts.
+- For a quick overview, follow "Light mode" in `SKILL.md`. To support an important decision, run all four steps, and close the list of items to verify from step 4 with real retrieval or first-hand sources before anyone acts.
 - When the agent can search, do real retrieval for each perspective in step 1 before answering, which moves conclusions from `ungrounded` to `grounded`.
 - For the origin of the method and a full implementation, see `github.com/stanford-oval/storm` (MIT), as a reference for the method. If you really want to run that third-party system, which makes its own searches and LLM calls, go through the team's usual third-party code review and sandbox authorization. Do not run it directly by default.

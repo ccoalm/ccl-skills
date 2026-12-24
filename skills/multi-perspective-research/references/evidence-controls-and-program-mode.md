@@ -1,6 +1,6 @@
 # Evidence controls, acquisition order and multi-round program mode
 
-This page expands the "Core workflow", "Hard rules for evidence", "Multi-round program mode" and "Closeout" sections of `SKILL.md`, and `references/public-data-acquisition.md`: tests, control experiments, the comparability vector, re-verification of an incremental pipeline and synchronization of several copies. The entry page keeps the hard rules; this page holds the steps and the limits.
+This page holds the detailed steps and limits behind the hard rules, program mode and closeout of `SKILL.md`.
 
 ## 1. Coverage preflight and claim types
 
@@ -10,9 +10,7 @@ The four classes are an organizing control for the labels "complete" and "deep".
 
 - By default, the user's material is a lead, not the boundary of the research. External search may be closed off only when the user explicitly asks to work "仅基于这些材料" ("from these materials only").
 - "本轮不要执行检索" ("no searching this round") or "先给计划" ("give me the plan first") only leaves the retrieval status at `pending`. It does not limit the sources.
-- **When the object is a specific organization rather than a topic, fix the estimand first and then walk the list of organization disclosure classes.** The four evidence classes ask what kind of evidence you have. Reading only the official site and the annual report can legitimately close the "first-hand or official" cell, while mandatory disclosure regimes, regulators' bulk data and statutory registers abroad usually hold more information and never come to mind.
-- `references/public-disclosure-channels.md` is the starting point for this **organization case**. It only guards against classes nobody thought of; it is a start, not the full set, and adds no closing status of its own. Walking all of it amounts to no final judgment, and a class you cannot get through counts as an open cell under the existing rules.
-- `references/public-data-acquisition.md` explains how to fetch, parse and self-check public material. It applies to organizations, topics, policy, technology, markets and other subjects.
+- **When the object is a specific organization rather than a topic, fix the estimand first and then walk the list of channel classes in `references/public-disclosure-channels.md`.** The list only guards against classes nobody thought of and adds no closing status of its own. A class you cannot get through counts as an open cell.
 
 ### The three claim types in the synthesis brief
 
@@ -28,11 +26,15 @@ Label each claim "stated by the source", "inference supported by evidence" or "a
 
 ### Reconciliation within the source, and bounds
 
-Meeting every condition for `grounded` (source link, excerpt actually retrieved, a call that can be found in the session) does not make what you **add up afterwards** correct. A statutory report often gives the components and the row total in the same row, so summing the whole row gives twice the value. The reverse also happens: a number of unclear origin is discarded as parsing noise when it is the total of several sub-items.
+A `grounded` label (source link, excerpt actually retrieved, a call that can be found in the session) does not make what you **do with the data afterwards** correct. A row in a statutory report often contains both the components and the row total, so summing the whole row gives twice the value.
 
-**Reconciliation proves only that you did not misread the table. It is not independent verification.** Components and totals often come from the same definition and the same program, so they are bound to agree. After the figures reconcile, you must still check separately the unit, the period, the legal and geographic scope, duplicate unique keys and missing partitions. Comparing orders of magnitude with a separate, independent definition is only a sanity check: it can refute but not confirm.
+**How this fails:** the components and the row totals of a report were summed together, and the resulting "employees in country X" exceeded the organization's **global headcount**. The reverse has happened too: a number of unclear origin was discarded as "parsing noise", when it was in fact the total of several sub-items.
 
-When the figures do not reconcile, follow the order of diagnosis: parsing, units, rounding and versions → revisions and internal contradictions of the source → if still unexplained, report the conflict as it is and do not let the figure enter a conclusion as a definite value. **What is forbidden is tuning parameters again and again to make the figures reconcile**, not every parsing fix. A fix that the source's format or schema supports is legitimate (negative numbers in parentheses, thousands separators, units in footnotes), as long as you keep the difference before and after, and the basis. The method is in `references/public-disclosure-channels.md`.
+**Reconciliation proves only that you did not misread the table. It is not independent verification.** Components and totals often come from the same definition and the same program, so they are bound to agree. Reconciliation is also possible only against a control total with **the same estimand, scope, period and unit as the derived value, and with categories that are mutually exclusive and additive**. Using a "total" that fails these conditions forces you to add up categories that overlap, or makes you wrongly reject a legitimate derived value.
+
+After the figures reconcile, you must still check separately the unit, the period, the legal and geographic scope, duplicate unique keys, and whether a missing partition is a true zero or was not reported. Comparing orders of magnitude with a separate, independent definition is only a sanity check: it can refute but not confirm.
+
+When the figures do not reconcile, follow the order of diagnosis: parsing, units, rounding and versions → revisions, errata and internal contradictions of the source → if still unexplained, report the conflict as it is and do not let the figure enter a conclusion as a definite value. **What is forbidden is tuning parameters again and again to reach a target number**, not every parsing fix. A fix that the source's format or schema supports is legitimate (negative numbers in parentheses, thousands separators, units in footnotes), as long as you keep the difference before and after, and the basis.
 
 ### Two controls for a negative result
 
@@ -48,26 +50,39 @@ Any load-bearing negative result (two groups have no match, a channel has no rec
 
 ### Comparability across periods, and changes of coding
 
-Two common reasons why one field cannot be compared across periods are periodicity and a change in how the field is reported. Both make a curve look like broken data. It is a mistake to compare periods of different kinds directly and conclude that the field is unusable. It is equally a mistake to refuse to harmonize when there is an official bridge or mapping table.
+Two common reasons why one field cannot be compared across periods are periodicity and a change in how the field is reported. Both make a curve look like broken data.
+
+**How this fails:** filing periods of different kinds were added and compared directly, and the conclusion was that "this field is reported inconsistently and is unusable". The data was cleanly periodic; it only needed like periods compared with like.
 
 **The same form does not make figures comparable.** When a merger or reorganization changes which legal entities are included, comparing a fiscal quarter with the same fiscal quarter still gives a false trend. You must go through the comparability vector item by item: period, field definition, unit, currency and price basis, geographic scope, legal scope, coverage threshold, revision, method of measurement.
 
-When one field collapses to near zero and another jumps in the same period, **raise a change of coding as a hypothesis to test** rather than declaring the data invalid. **Merging the two into one semantic bucket must first have a semantic basis**: field definitions, filing instructions, change records or a formal mapping table. **A numerical identity, such as the sum of two columns staying constant across periods, is only a sanity check or a sign of migration, not a basis.** Two fields with different meanings can easily rise and fall while their sum happens to stay stable. An identity cannot prove that categories are mutually exclusive and exhaustive, or that fields mean the same, just as reconciliation is not independent verification.
+If there is an official bridge or mapping table, **assess** whether it can be used: whether its coverage is complete, whether it is many-to-many, whether the error can be quantified, and whether it was designed for a regulatory transition rather than for this analysis. You must not ignore it without a reason, but declining to harmonize after the assessment is a legitimate conclusion.
 
-Without a semantic basis you may only report the fields side by side, marked "not comparable". They may be different concepts, have different statistical scopes or reflect a real structural change, and merging them without a basis creates new derived data that is not `grounded`. For how to normalize periods of different length, see `references/public-disclosure-channels.md` §2.
+When one field collapses to near zero and another jumps in the same period, **raise a change of coding as a hypothesis to test** rather than declaring the data invalid. **Merging the two into one semantic bucket must first have a semantic basis**: field definitions, filing instructions, change records or a formal mapping table. **A numerical identity, such as the sum of two columns staying constant across periods, is only a sanity check or a sign of migration, not a basis.** Two fields with different meanings can easily rise and fall while their sum happens to stay stable. An identity cannot prove that categories are mutually exclusive and exhaustive, or that fields mean the same.
+
+Without a semantic basis you may only report the fields side by side, marked "not comparable". They may be different concepts, have different statistical scopes or reflect a real structural change, and merging them without a basis creates new derived data that is not `grounded`.
+
+When periods differ in length, choose by the meaning of the measure: the value for the same period, a rate per unit of exposure, an annualized value or a share. "Switch to shares" is not always right. With a stock as the denominator, a strongly seasonal flow, or a numerator and denominator that cover different periods, shares are no more comparable.
 
 **A fix to a definition must become something the later steps reuse, not just a footnote in the deliverable.** A conversion, query or versioned mapping that can be recomputed within this analysis will do; you need not change shared rules each time. With only a footnote, the second half of the same research will make the mistake again.
 
 ### Entity resolution in third-party datasets, and the denominator of recall
 
-`references/public-disclosure-channels.md` §2, "Trap 3: trusting the dataset's own entity resolution", covers noise from merged entity IDs, the false assurance of precision, checking both merges and splits, the completeness of the recall denominator (without a candidate set whose completeness has a basis, or a validated gold set, record "recall unknown" and never report the population size or ratios), and the ban on estimating ratios of the original population when entity resolution is unreliable. Two more limits:
+Aggregated datasets merge organizations with similar names, or people who share a name, into one entity entry. Filtering by the entity ID then brings in a whole batch of unrelated records at once.
 
-1. There is no observable test for whether two paths really are "independent". The union `|A∪B|` is only the number of unique objects observed (a lower bound on the size of the population), and the intersection `|A∩B|` is certainly not a coverage rate. If you estimate with capture–recapture or a similar method, you must state the independence assumption, the error and the limits of use.
-2. When entity resolution is unreliable, a "strict subset" does not rescue the result, because the condition that selects the subset is correlated with the property under study: filtering out entities with many attributes filters out the phenomenon you are looking for.
+**How this fails:** an academic database's entry for an organization carried literature from fields that had nothing to do with its business. An author entry carried over a thousand institutions and several thousand papers, because people with the same name had been merged.
+
+- Before you filter by entity ID, sample the raw fields and check them (the original signature string, the original institution name). **Fix the sampling frame, the selection method and the acceptance condition before you see the results**; otherwise even "sample size 1" complies in form. A convenience sample can only find errors. It cannot authorize an aggregate over the population.
+- Check both directions, **merge** (different objects combined into one) and **split** (one object broken into several), with aliases and the history of the organization.
+- **Reporting only precision is the most common false assurance.** Pick a few records that are obviously right and you get 100% precision, while the target may be split across several IDs, former names or sub-organizations. Recall is then only half: the sample is all correct and the total is systematically too low.
+- **The denominator of recall is hard to get.** Sampling only the records that an ID already returned cannot show those it did not return. There is no observable test for whether two paths really are "independent". Their union `|A∪B|` gives only the **number of unique objects observed**, which is a lower bound on the size of the population, not on recall. Recall is a ratio, and with an unknown denominator it can be arbitrarily close to 0. The two paths may also share an upstream index, or the same bias in language, time, region or inclusion. The intersection `|A∩B|` is certainly not a coverage rate. If you estimate with capture–recapture or a similar method, you must state the independence assumption, the error and the limits of use. Without a candidate set whose completeness has a basis, or a validated gold set, record "recall unknown". **There is then no lower bound on recall that you can report, and you must not publish the population size or ratios either.**
+- Recomputing along a second path that reads the same preprocessed result is only a **consistency check**. It cannot find an error the two share upstream.
+- When entity resolution is unreliable, you must not use the data to estimate ratios of the original population. A subset that a person has confirmed record by record can still support a narrow conclusion **after you redefine the estimand and state the selection bias**, but say clearly that it no longer estimates the original population.
+- When entity resolution is unreliable, a "strict subset" picked by a filter does not rescue the result either, because the condition that selects it is correlated with the property under study: filtering out entities with many attributes filters out the phenomenon you are looking for.
 
 ### Your own name matching
 
-Trap 3 says not to trust the entity resolution built into a dataset. This section is about something else: **the filter you write yourself**.
+The previous section is about the entity resolution built into a dataset. This one is about **the filter you write yourself**.
 
 - **Anchor the match; do not use a bare substring.** When you filter an entity by name, a bare substring also catches unrelated entities whose names contain the same word. A common word can bring in several institutions that have nothing to do with it. Use a start anchor plus a known set of legal suffixes, and **output the distinct name variants that matched, with their counts**. With thousands of variants, look at the distribution and the long tail, not at each one.
 - **Do not normalize and count in the same step.** Normalize the spellings of one entity first (abbreviations, middle parts of names, differences in legal suffix), and keep the normalization table readable by a person. If normalization and counting share a line, you cannot tell whether an error comes from the matching or from the data.
@@ -105,9 +120,7 @@ The same holds for **parameters**. Checking that a parameter exists and works do
 
 ## 3. Baseline order: spend the effort where it counts
 
-In deep research that collects public data, most of the time often goes not into fetching but into **rework**. The order below is a **default, not a universal requirement**. The first evidence for it came from one piece of research on an organization, from the gap between how the work was done and how it should have been done. That is where the failure was first seen, not the limit of the rule. Research on a specific organization can use the disclosure list in `references/public-disclosure-channels.md` to avoid gaps. Research on a topic, policy, technology or market must list its own source classes from its own claims, and must not pass off the organization list as coverage.
-
-Each step has a cost if you skip it. Digging deep first means the most valuable source turns up last. Writing first lets the outline dictate what gets fetched. Fixing definitions after fetching means computing the same data three times. You may reorder for incremental updates, material the user has already given, sources with limited access time, or unknown availability; **when you do, record why**.
+In deep research that collects public data, most of the time often goes not into fetching but into **rework**. The order below is a **default, not a universal requirement**.
 
 | Step | What to do | Cost of skipping it |
 |---|---|---|
@@ -125,7 +138,7 @@ Each step has a cost if you skip it. Digging deep first means the most valuable 
   - Running the self-check once and confirming one known value is only a smoke test, not a completed re-verification. Rerun the invariants that apply, according to risk: schema and fields, paging and completeness, reconciliation.
   - Write down which branches the check covered (paging, regions, error branches), since a known value may have used only the main path.
   - **Bind the record to the identity of the pipeline and the input**: a content hash of the script and a fingerprint of the response. Modification times and logical version numbers are only hints and do not keep a verification valid: `touch` or a cache restore can make the mtime meaningless, and content can be replaced under the same version number. If either identity changes, the coverage record is void and the pipeline is unverified again.
-  - **While a branch on the path of a load-bearing conclusion is unverified, the reuse status is `pending` and its output must not enter a load-bearing conclusion.** Honestly recording a branch as uncovered does not permit reuse as usual; only a branch that touches no load-bearing conclusion may go through with residual risk. A redesigned source or a renamed file breaks an old script, and the most dangerous form is a silent false green: the script still reads a stale file, or finds no match by name and skips.
+  - **While a branch on the path of a load-bearing conclusion is unverified, the reuse status is `pending` and its output must not enter a load-bearing conclusion.** Honestly recording a branch as uncovered does not permit reuse as usual; only a branch that touches no load-bearing conclusion may go through with residual risk. A redesigned source, a renamed file or a drifted field breaks an old script, and the most dangerous form is a silent false green: the script still reads a stale file, or finds no match by name and skips.
 - **The user has already given material**: read it first, then return to step 2 to add channels.
 - **A source with limited access time** (an interface about to be shut down, a short snapshot window): fetch first to secure the data, then complete the definitions before any conclusion, as the baseline-order rule in `SKILL.md` requires.
 - **Unknown availability**: first run one cheap probe, with a single entry point per class, then return to step 3 to rank.
@@ -133,14 +146,12 @@ Each step has a cost if you skip it. Digging deep first means the most valuable 
 **Two things are easiest to underestimate when you rank in step 3:**
 
 - **How many periods one document covers.** Many periodic reports **include the comparative figures of the previous period**, so N documents give at most `2N` period cells. But the **number of unique periods is the size of the set of those periods**. N consecutive documents (`2022,2021`, `2023,2022`, `2024,2023`…) overlap and give `N+1` unique periods, not `2N`. Only when the two periods of each document do not overlap with the others does the number approach `2N`. **Rank by unique periods, not by documents × 2.** This is also a trap: if you add up both periods of every document as independent data, the overlapping periods count twice.
-- **How many orthogonal entry points one population has.** The same objects can often be listed along several dimensions: by category, by region, by time and so on. **List them along each and take the union**, which is more complete than one dimension alone, since any single dimension misses what it does not index. Deduplicate the union by a stable identifier, not by content (see "Your own name matching"). For what the counts `|A∪B|` and `|A∩B|` mean as lower bounds on the population, the completeness of the recall denominator and the independence constraint of capture–recapture, see "Entity resolution in third-party datasets, and the denominator of recall" in §2.
+- **How many orthogonal entry points one population has.** The same objects can often be listed along several dimensions: by category, by region, by time and so on. **List them along each and take the union**, which is more complete than one dimension alone, since any single dimension misses what it does not index. Deduplicate the union by a stable identifier, not by content (see "Your own name matching"). For what the counts `|A∪B|` and `|A∩B|` can and cannot show, see "Entity resolution in third-party datasets, and the denominator of recall" in §2.
 
 Two supporting habits:
 
 - **Build the parsing scaffold once** (`fetch`, streaming reads, columns by name, self-check) instead of rewriting it for each source. Every rewrite drops something.
 - **Derive the skeleton of the deliverable from the register** (the table of data sources, the evidence table, the navigation) instead of editing it by hand each round. The hand-edited copy always ends up out of date.
-
-Recipes are in `references/public-data-acquisition.md`.
 
 ## 4. Record what yielded nothing, too
 
@@ -148,20 +159,18 @@ Keep four kinds apart:
 
 - **No match within the stated search boundary.** Record the register or database, the aliases used, the time window, whether you paged and whether there was a result cap. It supports "no match within the boundary", not proof of absence.
 - **Retrieved but not enough to close**: only a title and abstract, redacted text, too few fields, conflicting versions, or authenticity that cannot be checked.
-- **Blocked.** Record what you tried and the next step to get through.
+- **Blocked**: needs a key or account, interface taken down, stopped by anti-bot protection. Record what you tried and the next step to get through.
 - **Not tried.**
 
-None of the four is a judgment that something is closed. Use the coverage matrix in `SKILL.md` to decide which claim still lacks what. (How the last three get passed off as "no match" is covered in `references/public-disclosure-channels.md` §3.)
+Writing only "no result" disguises the last three as the first. None of the four is a judgment that something is closed. Use the coverage matrix in `SKILL.md` to decide which claim still lacks what.
 
-Keep one line per channel you walked: the institution or database, the aliases, the time window, whether you paged or hit a cap, and the result: what it yielded, or which of the four kinds above. This is not process overhead; it is where the next round starts. Without it, the next round walks the same path again, and "blocked" gets misread as "we checked and there is none".
+Keep one line per channel you walked: the institution or database, the aliases, the time window, whether you paged or hit a cap, and the result: what it yielded, or which of the four kinds above. Without it, the next round walks the same path again, and "blocked" gets misread as "we checked and there is none".
 
 ## 5. Multi-round program mode and closeout in detail
 
 ### Set up quality first, and reconcile at the start of a round
 
 The principle of this section is to **set up quality before you need it**. The charter, the estimand and the definitions come before fetching. That is the default order; reordering still follows the exceptions and the recording duty of the baseline order in §3, so a source with limited access time may be fetched before its definitions are fixed, but they must be frozen before any load-bearing conclusion. The rendering pipeline starts with the first chart, and the register of copies starts with the second copy. A writing standard before the first draft, and separate reader and working versions when the conditions apply and the owner agrees, also come early; `tighten-doc` owns the conditions, timing and authorization for those two, and this is only a pointer.
-
-These points come from the retrospective of one multi-round program on an organization, where fixing them afterwards always cost rework. The two largest kinds of rework were published copies that went out of sync, corrected again and again across sessions, and the user having to restate every round what the goal was and how far the work had come. No rule was missing in either case; the rounds lacked a mechanical checkpoint.
 
 - **State note: a single writer, and recovery from concurrent or half-finished work.**
   - If there is no note, create one this round. If there is one, reconcile with it before you fix the scope of the round, so that "今天目标完成了么" ("did we reach today's goal?") can be answered at once. **If you find several state notes, or notes that disagree, reconcile them into one before you start.** Never pick one and carry on.
