@@ -17,13 +17,13 @@
 #   2. The security-four-questions subset registry (declared in the canonical
 #      file itself as an HTML comment `sync-registry:v1` holding the CANONICAL
 #      predicate/trigger sets plus declared aliases). The bootstrap side is
-#      EXTRACTED from the live text through anchored phrases (触及 … 时 /
-#      若某值被…爆炸半径 / 写一条…负向用例), never trusted from a declared
+#      EXTRACTED from the live text through anchored phrases (a design touches … /
+#      if a value is … / negative case for …), never trusted from a declared
 #      value: an extracted set that escapes the canonical set blocks, and an
 #      extraction that no longer matches its anchor blocks too (reword the
 #      resident reflection and these anchors together). On the canonical side
-#      each registered token must appear inside its ANCHORED REGION (the 触发
-#      section, the numbered 问题本体 item line), not anywhere in the prose —
+#      each registered token must appear inside its ANCHORED REGION (the "When
+#      to ask" section, the numbered item line of "The questions"), not anywhere in the prose —
 #      narrative text cannot satisfy the check.
 #
 # agent-context/session-start.md missing is a legal repo state (the route check's
@@ -174,13 +174,13 @@ run_pair() { # <name> <bootstrap literal> <target> <target literal> <package-dir
 
 if [ "$bootstrap_present" -eq 1 ]; then
   run_pair "merge-exec-protocol-section" \
-    "「合并执行协议」（canonical" "$wt_teardown" "**合并执行协议（canonical——" "$root/skills/worktree-isolation"
+    "read worktree-isolation \"Merge protocol\"" "$wt_teardown" "**Merge protocol (canonical;" "$root/skills/worktree-isolation"
   run_pair "merge-exec-citation-token" \
-    "「依据: worktree-isolation 合并执行协议」" "$wt_teardown" "**合并执行协议（canonical——" "$root/skills/worktree-isolation"
+    "\"Basis: worktree-isolation Merge protocol\"" "$wt_teardown" "**Merge protocol (canonical;" "$root/skills/worktree-isolation"
   run_pair "worktree-teardown-section" \
-    "在 \`worktree-isolation\` 收尾节" "$wt_teardown" "## 收尾：" "$root/skills/worktree-isolation"
+    "Cleanup (\`worktree-isolation\`)" "$wt_teardown" "## Cleanup:" "$root/skills/worktree-isolation"
   run_pair "worktree-reference-forwarding" \
-    "在 \`worktree-isolation\` 收尾节" "$wt_entry" "都在 \`references/merge-and-teardown.md\`" "$root/skills/worktree-isolation"
+    "Cleanup (\`worktree-isolation\`)" "$wt_entry" "are both in \`references/merge-and-teardown.md\`" "$root/skills/worktree-isolation"
   run_pair "owner-dispatch-firing-gate" \
     "product-rd \`Implementation entry / re-entry gate\` + \`Owner-dispatch firing gate\`" "$prd" "- **Owner-dispatch firing gate (" "$root/skills/product-rd-workflow"
   run_pair "implementation-entry-reentry-gate" \
@@ -191,14 +191,14 @@ if [ "$bootstrap_present" -eq 1 ]; then
   # bootstrap present, so a wholesale-missing package here is always a bypass.
   if [ -d "$root/skills/skill-extraction-workflow" ]; then
     check_pair "dual-track-review-gate-ref" \
-      "详见 product-rd 验证门 + skill-extraction \`dual-track-review-gate.md\`" "file-exists:$dtref" ""
+      "product-rd verification gate; skill-extraction \`dual-track-review-gate.md\`" "file-exists:$dtref" ""
   else
     block "dual-track-review-gate-ref: canonical package skill-extraction-workflow missing while the always-on layer is present — its pins are bypassed wholesale"
   fi
   run_pair "agent-command-sandbox" \
-    "细则归 \`llm-inference-integration\` agent-command-sandbox" "file-exists:$root/skills/llm-inference-integration/references/agent-command-sandbox.md" "" "$llm_dir"
+    "(\`llm-inference-integration\` agent-command-sandbox)" "file-exists:$root/skills/llm-inference-integration/references/agent-command-sandbox.md" "" "$llm_dir"
   run_pair "cross-model-caveat" \
-    "详见 tighten-doc cross-model caveat" "$td" "CROSS-MODEL / CODEX CO-REVIEW CAVEAT" "$root/skills/tighten-doc"
+    "(tighten-doc cross-model caveat)" "$td" "CROSS-MODEL / CODEX CO-REVIEW CAVEAT" "$root/skills/tighten-doc"
   echo "sync_pointer_check_done"
 fi
 
@@ -289,22 +289,22 @@ aliases.each do |left, right|
 end
 
 # Canonical side: every registered token must appear inside its ANCHORED
-# REGION (the 触发 section / the numbered 问题本体 item line), so narrative
+# REGION (the "When to ask" section / the numbered item line of "The questions"), so narrative
 # text elsewhere cannot satisfy the check. An unextractable region means the
 # canonical file was restructured — co-update the anchors here.
 sections = prose.split(/^## /)
-trigger_section = sections.find { |s| s.start_with?("触发") }
-body_section = sections.find { |s| s.start_with?("问题本体") }
+trigger_section = sections.find { |s| s.start_with?("When to ask") }
+body_section = sections.find { |s| s.start_with?("The questions") }
 q2_line = body_section && body_section.each_line.find { |l| l.match?(/\A\s*2\./) }
 q4_line = body_section && body_section.each_line.find { |l| l.match?(/\A\s*4\./) }
 # Token attestation is by LIST-ITEM EQUALITY inside the anchored region, never
-# a substring test: a superstring (权限模型 attesting 权限) must not count. The
-# trigger region is bounded to its own line ([^。\n]) so text on following
+# a substring test: a superstring (permission models attesting permissions) must not count.
+# The trigger region is bounded to its own line ([^.\n]) so text on following
 # lines cannot attest a token the list itself lost.
 region_items = {}
-region_items["trigger"] = trigger_section && (tm = trigger_section.match(/触及：([^。\n]+)/)) && tm[1].split("、")
-region_items["q2"] = q2_line && (qm = q2_line.match(/\A\s*2\.\s*(.+?)这些输入/)) && qm[1].split(/[、或]/)
-region_items["q4"] = q4_line && (qm4 = q4_line.match(/\A\s*4\.\s*至少一条(.+?)的负向用例/)) && qm4[1].split("/")
+region_items["trigger"] = trigger_section && (tm = trigger_section.match(/touches: ([^.\n]+)/)) && tm[1].split(",")
+region_items["q2"] = q2_line && (qm = q2_line.match(/if these inputs are (.+?)\?/)) && qm[1].split(/,? or |, /)
+region_items["q4"] = q4_line && (qm4 = q4_line.match(/at least one negative case for (.+?)\.\s*\z/)) && qm4[1].split(/,? or |, /)
 region_items.each do |group, items|
   if items.nil?
     failures << "canonical #{group} region unextractable (section structure changed) — co-update the extraction anchors in check-sync-pointers.sh"
@@ -323,9 +323,9 @@ end
 if bootstrap_present
   btext = File.read(bootstrap)
   extractions = {
-    "trigger" => [btext.scan(/触及 ([^ ]+) 时/), "·"],
-    "q2" => [btext.scan(/若某值被(.+?)爆炸半径/), "/"],
-    "q4" => [btext.scan(/写一条(.+?)负向用例/), "/"],
+    "trigger" => [btext.scan(/a design touches ([^:\n]+), answer these/), /,? or |, /],
+    "q2" => [btext.scan(/blast radius if a value is (.+?)\?/), /,? or |, /],
+    "q4" => [btext.scan(/negative case for (.+?)\./), /,? or |, /],
   }
   boot = {}
   extractions.each do |group, (hits, separator)|
@@ -334,9 +334,9 @@ if bootstrap_present
     elsif hits.length > 1
       failures << "agent-context/session-start.md compressed #{group} anchor matches #{hits.length} times — a decoy/duplicate anchor makes the extraction ambiguous"
     else
-      # Trim stray punctuation/particles at item edges so a legal rewording
-      # (伪造/篡改，爆炸半径) does not false-red on a token like 篡改，
-      boot[group] = hits.first[0].split(separator).map { |t| t.strip.gsub(/\A[，、。；：,.!? ]+|[，、。；：,.!? ]+\z/, "") }.reject(&:empty?)
+      # Trim stray punctuation at item edges so a legal rewording such as
+      # "forged; or tampered with" does not false-red on a token like "forged;"
+      boot[group] = hits.first[0].split(separator).map { |t| t.strip.gsub(/\A[,;:.!? ]+|[,;:.!? ]+\z/, "") }.reject(&:empty?)
     end
   end
   boot.each do |group, tokens|

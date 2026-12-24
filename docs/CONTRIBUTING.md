@@ -30,7 +30,7 @@ Read the owning `SKILL.md` and only the references required for the change.
 
 ## Write in English
 
-Follow the English rule and its exceptions in [AGENTS.md](../AGENTS.md) (`修改规则`).
+Follow the English rule and its exceptions in [AGENTS.md](../AGENTS.md) ("Rules for changes").
 
 ## Keep shared skills portable
 

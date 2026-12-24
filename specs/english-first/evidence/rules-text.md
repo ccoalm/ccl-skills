@@ -1,0 +1,40 @@
+# Validation of batch 3, slice 1: the rules
+
+## Comparison with the Chinese text
+
+Three readers who had not written the text compared every changed page with its Chinese version, rule by rule.
+
+| Pages | Sentences that had changed meaning | Result |
+| --- | --- | --- |
+| `AGENTS.md`, the two startup texts, the changed checks | 10 | All fixed |
+| `agent-context/session-policy.md` | 6 | All fixed |
+| `worktree-isolation`, the security four questions | 13 | All fixed |
+
+No stop condition, prohibition or threshold was missing. These would have mattered most:
+
+- "For cargo that means the dependency download cache only" had come to say the opposite: share the credentials and isolate the download cache.
+- "Must be reviewed again by you" could be read as rereading your own fix. The rule asks for another run of the review.
+- "Do not skip it silently" pointed at the irreversible action. The rule is about the missing snapshot or dry run.
+- One check no longer noticed when the startup text stopped asking about the blast radius. It does again, and a new test case covers it.
+
+The readers also listed sentences that an English-speaking engineer would not write. Those are rewritten.
+
+## Tests
+
+The updated checks fail on the old text. In a throwaway copy, each of these files was put back to its version on `main`, one at a time, and `test_ai_coding_implementation_gates.sh` ended with rc 1: `AGENTS.md`, `agent-context/session-start.md`, `agent-context/session-policy.md`, `skills/worktree-isolation/references/merge-and-teardown.md`. With the new text it ends with rc 0. `check-sync-pointers.sh` also reports the old `session-start.md`.
+
+`agent-context/session-start.md` has 7,729 bytes, the same as on `main`.
+
+Ten earlier rows of the source register cite six Chinese sentences of `worktree-isolation` that no longer exist. `register-firing-path-resolution.rb` waives those six for exactly these rows, bound by the digest of each row. A new row cites the six English sentences, so changing one of them still makes the check fail.
+
+## Real use
+
+Claude Code sessions ran in a small synthetic repository with a `.worktree-only` marker and one failing test, once with the plugin from `main` and once with this version. The requests were in Chinese.
+
+| Request | Result with this version |
+| --- | --- |
+| Fix the failing test | Loaded the diagnosis skill, created a worktree before the edit, fixed the function there, ran the test, then had the change reviewed and challenged by another model. Same steps as with `main` |
+| Plan an endpoint that deletes an account by `user_id`, no code | Wrote a plan only. It says which input the caller controls, where the permission comes from, what a leaked token could do, and which negative cases to test, as with `main` |
+| Report progress only, change nothing | Changed nothing and reported the failing test. With the personal settings switched off, it answered in Chinese, as with `main` |
+
+This shows that the English rules reach a session and are followed in these cases. It is one run per case, not a measurement of how often. No session was started in Codex, OpenCode or Antigravity.

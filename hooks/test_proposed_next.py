@@ -2448,27 +2448,34 @@ class ProposedNextTests(unittest.TestCase):
             self.assertIn(phrase, text)
             self.assertNotIn('host cwd', text)
         owner = ROOT / 'skills/worktree-isolation'
-        self.assertNotIn('待清理记录', (owner / 'SKILL.md').read_text().split('## Step 0')[1].split('## ')[0])
+        self.assertNotIn('cleanup record', (owner / 'SKILL.md').read_text().split('## Step 0')[1].split('## ')[0])
         rules = (owner / 'references/merge-and-teardown.md').read_text()
-        self.assertIn('禁止整批执行', rules.split('**批量清积压**')[1].split('\n\n')[0])
+        self.assertIn('never run `--apply` on the batch', rules.split('**Clearing a backlog.**')[1].split('\n\n')[0])
         self.assertNotIn('.cleanup.md', rules)
-        sequence = rules.split('**自动清理序列**')[1].split('\n\n')[1].split('\n')
+        sequence = rules.split('**Automatic cleanup sequence**')[1].split('\n\n')[1].split('\n')
         steps = [s for s in sequence if not s.startswith('   - ')]
         own = '\n'.join(sequence)
         self.assertEqual([s[:3] for s in steps], ['1. ', '2. ', '3. '])
         step1, step2 = steps[0], steps[1]
-        for phrase in ('其他 agent 自行加上的「保留工作树」不算用户的保留要求', '不豁免集成后的清理',
-                       'brief 转述的用户原话和仓库、平台约束照旧有效', '必须保留的情形也照旧',
-                       '包括在这棵树里接着干的接收会话', '外部副作用任务等其完成再清'):
+        for phrase in ('that a handoff brief or another agent added by itself is not the user\'s request to keep it',
+                       'It does not exempt the tree from cleanup after integration',
+                       'The user\'s own words relayed in a brief, and repository and platform limits, still bind',
+                       'so does every case in this section where the tree must be kept',
+                       'including a receiving session that carries on in this tree',
+                       'Wait for a task with external effects to end before cleaning up'):
             self.assertIn(phrase, step1)
-        for phrase in ('本会话不算占用，不为它保留、不交给别的会话，也不写成 `blocked:`',
-                       '已把剩余工作交接给另一棵树里的新会话、且对方已确认收到 brief 时同样适用',
-                       '先在前台做完下方 gitignored 扫描与产物处置',
+        for phrase in ('This session does not count as an occupant: do not keep the tree for it, do not hand the tree to another '
+                       'session, and do not write it up as `blocked:`',
+                       'The same holds when you have handed the remaining work to a new session in another tree and it has '
+                       'confirmed that it received the brief',
+                       'First finish the gitignored scan and deal with the outputs in the foreground',
                        'worktree-self-cleanup.sh [--ignored-reviewed] <path>`'):
             self.assertIn(phrase, step2)
-        for phrase in ('**Orca 下合并后立刻运行**', '3 分钟内没有新一轮', '用户在这 3 分钟里发消息即可打断',
-                       '`orca terminal wait --for exit`', '`orca worktree rm`', '还有后续就不写清理码',
-                       '必须作为本轮最后一个命令', '不绕过', '告诉用户脚本返回的等待条件'):
+        for phrase in ('**Under Orca, run it right after the merge**', 'If no new turn starts within 3 minutes of that reply',
+                       'The user can interrupt it by sending a message within those 3 minutes',
+                       '`orca terminal wait --for exit`', '`orca worktree rm`', 'Leave the cleanup receipt out while more work is to come',
+                       'the script must be the last command of the turn', 'do not go around it',
+                       'tell the user the wait condition the script returned'):
             self.assertIn(phrase, own)
         recheck = (ROOT / 'agent-context/stop-recheck.md').read_text()
         self.assertNotIn('Manual transfer', recheck.split('## Blockers')[1].split('\n## ')[0])
@@ -2476,9 +2483,9 @@ class ProposedNextTests(unittest.TestCase):
                       'and removes the workspace 3 minutes after everything is done; on other hosts, make it the last command',
                       (ROOT / 'hooks/remind-post-merge-cleanup.sh').read_text())
         policy = (ROOT / 'agent-context/session-policy.md').read_text()
-        self.assertIn('本会话所在的树不算占用', policy)
-        self.assertNotIn('Manual transfer 把清理', policy)
-        self.assertIn('由本会话运行 `scripts/worktree-self-cleanup.sh`：Orca 下合并后立刻运行',
+        self.assertIn('This session does not count as occupying its own tree', policy)
+        self.assertNotRegex(policy, r'Manual transfer[^.\n]*clean')
+        self.assertIn('this session runs `scripts/worktree-self-cleanup.sh`. Under Orca, run it right after the merge',
                       (owner / 'SKILL.md').read_text())
         playbook = (ROOT / 'skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md').read_text()
         self.assertIn('Do not write "keep the worktree" into a brief',
@@ -3610,7 +3617,7 @@ class ProposedNextTests(unittest.TestCase):
         lines = policy.read_text(encoding='utf-8').splitlines()
         first, last = int(found.group(1)), int(found.group(2))
         self.assertTrue(lines[first - 1].startswith('- **Handoff style'))
-        self.assertIn('需要你定', '\n'.join(lines[first - 1:last]))
+        self.assertIn('Your decision', '\n'.join(lines[first - 1:last]))
         self.assertTrue(last == len(lines) or lines[last].startswith('- **'))
         policy.unlink()
         # A special file in its place never blocks the hook; the pointer just drops the lines.

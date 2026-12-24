@@ -1544,7 +1544,7 @@ from pathlib import Path
 
 source = Path(sys.argv[1]).read_text(encoding="utf-8")
 rule = re.search(
-    r"^- \*\*共享 Git 面去会话化\*\*：.*?(?=^- \*\*|\Z)",
+    r"^- \*\*Keep sessions out of shared Git text\*\*:.*?(?=^- \*\*|\Z)",
     source,
     re.MULTILINE | re.DOTALL,
 )

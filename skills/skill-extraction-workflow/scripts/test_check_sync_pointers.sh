@@ -73,15 +73,15 @@ assert_contains "sync_subset_check_done" "$out" "subset tier completes"
 assert_contains "sync_semantic_check_ok" "$out" "final ok token present"
 
 # s1 RED: canonical section label reworded => the always-on pointer dangles.
-replace_in_file "$WT" "合并执行协议（canonical" "合并落地协议（canonical"
+replace_in_file "$WT" "Merge protocol (canonical" "Landing protocol (canonical"
 run_sync
 assert_rc "$rc" 1 "reworded canonical section must block"
 assert_contains "sync_pointer_block: merge-exec-protocol-section" "$out" "block names the pair"
 git -C "$REPO" checkout -- skills/worktree-isolation/references/merge-and-teardown.md
 
-# s2 RED: section heading renamed => 收尾节 pointer dangles (the pinned
+# s2 RED: section heading renamed => the cleanup pointer dangles (the pinned
 # literal carries the colon so a longer heading cannot substring-satisfy it).
-replace_in_file "$WT" "## 收尾：" "## 收尾清理："
+replace_in_file "$WT" "## Cleanup:" "## Cleanup steps:"
 run_sync
 assert_rc "$rc" 1 "renamed teardown heading must block"
 assert_contains "sync_pointer_block: worktree-teardown-section" "$out" "block names the pair"
@@ -90,14 +90,14 @@ git -C "$REPO" checkout -- skills/worktree-isolation/references/merge-and-teardo
 # s2b RED: the entrypoint's forwarding sentence removed => the always-on
 # pointer still names the skill, but nothing in SKILL.md leads to the
 # reference that carries the teardown section and the merge protocol.
-replace_in_file "$REPO/skills/worktree-isolation/SKILL.md" "都在 \`references/merge-and-teardown.md\`" "见各 reference"
+replace_in_file "$REPO/skills/worktree-isolation/SKILL.md" "are both in \`references/merge-and-teardown.md\`" "are in the references"
 run_sync
 assert_rc "$rc" 1 "a removed forwarding sentence must block"
 assert_contains "sync_pointer_block: worktree-reference-forwarding" "$out" "block names the forwarding pair"
 git -C "$REPO" checkout -- skills/worktree-isolation/SKILL.md
 
 # s3 RED: bootstrap side reworded => pointer literal lost on the source side.
-replace_in_file "$REPO/agent-context/session-start.md" "「合并执行协议」" "「合并协议」"
+replace_in_file "$REPO/agent-context/session-start.md" "read worktree-isolation \"Merge protocol\"" "read worktree-isolation \"Merge steps\""
 run_sync
 assert_rc "$rc" 1 "reworded always-on pointer must block"
 assert_contains "sync_pointer_block: merge-exec-protocol-section: agent-context/session-start.md lost the registered pointer literal" "$out" "block names the source side"
@@ -113,21 +113,21 @@ git -C "$REPO" checkout -- skills/skill-extraction-workflow/references/dual-trac
 
 # s5 RED: canonical predicate removed from the registry => the extracted
 # bootstrap table escapes the (shrunk) canonical set.
-replace_in_file "$SEC4" "q2-canonical: 伪造,篡改,重放,越权,重复提交,误删,覆盖" "q2-canonical: 伪造,重放,越权,重复提交,误删,覆盖"
+replace_in_file "$SEC4" "q2-canonical: forged,tampered with,replayed," "q2-canonical: forged,replayed,"
 run_sync
 assert_rc "$rc" 1 "bootstrap superset of the registry must block"
 assert_contains "escapes the canonical predicate set" "$out" "block names the escape"
 git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-four-questions.md
 
 # s6 RED: registry-only canonical token (absent from its anchored list region).
-replace_in_file "$SEC4" "q2-canonical: 伪造,篡改,重放,越权,重复提交,误删,覆盖" "q2-canonical: 伪造,篡改,重放,越权,重复提交,误删,覆盖,抵赖"
+replace_in_file "$SEC4" "q2-canonical: forged,tampered with," "q2-canonical: forged,tampered with,repudiated,"
 run_sync
 assert_rc "$rc" 1 "registry-only canonical token must block"
 assert_contains "absent from its list region" "$out" "block names the registry/region mismatch"
 git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-four-questions.md
 
 # s7 RED: alias dropped => trigger lists no longer reconcile.
-replace_in_file "$SEC4" "alias: 租户或用户隔离=租户/用户隔离" "alias:"
+replace_in_file "$SEC4" "alias: tenant/user isolation=tenant or user isolation" "alias:"
 run_sync
 assert_rc "$rc" 1 "dropped alias must block"
 assert_contains "sync_subset_block:" "$out" "subset block present"
@@ -185,32 +185,40 @@ git -C "$REPO" checkout HEAD -- agent-context/session-start.md
 
 # s11 RED: bootstrap Q2 grows a superset token whose string still CONTAINS the
 # old literal — only real extraction (not a substring include?) catches it.
-replace_in_file "$REPO/agent-context/session-start.md" "若某值被伪造/篡改爆炸半径" "若某值被伪造/篡改/滥用爆炸半径"
+replace_in_file "$REPO/agent-context/session-start.md" "if a value is forged or tampered with?" "if a value is forged, abused or tampered with?"
 run_sync
 assert_rc "$rc" 1 "a superset token in the bootstrap table must block"
 assert_contains "sync_subset_block: bootstrap q2 table" "$out" "block names the escaping token"
-assert_contains "滥用" "$out" "the escaping token is named"
+assert_contains "abused" "$out" "the escaping token is named"
 git -C "$REPO" checkout -- agent-context/session-start.md
 
 # s12 RED: bootstrap trigger anchor reworded => extraction fails closed as a
 # block (reword the reflection and the anchors together).
-replace_in_file "$REPO/agent-context/session-start.md" "触及 身份·计费·配额" "触及：身份·计费·配额"
+replace_in_file "$REPO/agent-context/session-start.md" "a design touches identity, billing" "a design involves identity, billing"
 run_sync
 assert_rc "$rc" 1 "a destroyed extraction anchor must block"
 assert_contains "no longer matches the registered anchor shape" "$out" "block names the anchor loss"
 git -C "$REPO" checkout -- agent-context/session-start.md
 
-# s13 RED: q2/q4 extraction anchor loss must also block (the /若某值被…爆炸半径/
-# and /写一条…负向用例/ shapes were previously unpinned).
-replace_in_file "$REPO/agent-context/session-start.md" "若某值被伪造/篡改爆炸半径" "若某值被伪造/篡改的影响半径"
+# s13 RED: q2/q4 extraction anchor loss must also block (the "if a value is …"
+# and "negative case for …" shapes were previously unpinned).
+replace_in_file "$REPO/agent-context/session-start.md" "if a value is forged or tampered with?" "of a forged or tampered value?"
 run_sync
 assert_rc "$rc" 1 "a destroyed q2 anchor must block"
 assert_contains "agent-context/session-start.md compressed q2 table no longer matches the registered anchor shape" "$out" "block names the q2 anchor loss"
 git -C "$REPO" checkout -- agent-context/session-start.md
 
+# s13b RED: the always-on question must keep asking about the blast radius, not
+# only list the ways a value can go wrong.
+replace_in_file "$REPO/agent-context/session-start.md" "What is the blast radius if a value is" "What happens if a value is"
+run_sync
+assert_rc "$rc" 1 "a q2 question that drops the blast radius must block"
+assert_contains "agent-context/session-start.md compressed q2 table no longer matches the registered anchor shape" "$out" "block names the q2 anchor loss"
+git -C "$REPO" checkout -- agent-context/session-start.md
+
 # s14 RED: a token dropped from the bootstrap trigger list (anchor intact)
 # must block on the missing branch.
-replace_in_file "$REPO/agent-context/session-start.md" "权限·删除·覆盖 时" "权限·删除 时"
+replace_in_file "$REPO/agent-context/session-start.md" "permissions, deletion or overwriting," "permissions or deletion,"
 run_sync
 assert_rc "$rc" 1 "a dropped trigger token must block"
 assert_contains "not reflected in the bootstrap list" "$out" "block names the missing-token branch"
@@ -269,7 +277,7 @@ python3 - "$SEC4" <<'PY'
 import re, sys
 p = sys.argv[1]
 text = open(p).read()
-shadow = "<!-- sync-registry:v1\ntrigger-canonical: 身份\nq2-canonical: 伪造\nq4-canonical: 伪造\n-->\n"
+shadow = "<!-- sync-registry:v1\ntrigger-canonical: identity\nq2-canonical: forged\nq4-canonical: forgery\n-->\n"
 assert len(re.findall(r'<!--\s*sync-registry:v1', text)) == 1, "fixture premise: exactly one registry block"
 open(p, "w").write(shadow + text)
 PY
@@ -280,7 +288,7 @@ git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-fou
 
 # s19 infra: duplicate key inside the registry => rc 2 (last-wins override
 # would be invisible).
-replace_in_file "$SEC4" "q2-canonical: 伪造,篡改,重放,越权,重复提交,误删,覆盖" $'q2-canonical: 伪造,篡改\nq2-canonical: 伪造'
+replace_in_file "$SEC4" "q2-canonical: forged,tampered with,replayed,used without authorization,submitted twice,deleted by mistake,overwritten" $'q2-canonical: forged,tampered with\nq2-canonical: forged'
 run_sync
 assert_rc "$rc" 2 "a duplicate registry key must fail closed as infra"
 assert_contains "duplicate registry key" "$out" "infra marker names the duplicate"
@@ -288,7 +296,7 @@ git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-fou
 
 # s20 RED: alias whose right side is not a canonical trigger token (mapping
 # INTO an uncarried token) must block.
-replace_in_file "$SEC4" "alias: 租户或用户隔离=租户/用户隔离" "alias: 租户或用户隔离=租户与用户隔离"
+replace_in_file "$SEC4" "alias: tenant/user isolation=tenant or user isolation" "alias: tenant/user isolation=tenant and user isolation"
 run_sync
 assert_rc "$rc" 1 "alias mapping into an uncarried canonical token must block"
 assert_contains "alias right side" "$out" "block names the alias right side"
@@ -296,7 +304,7 @@ git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-fou
 
 # s21 RED: alias whose left side is not in the extracted bootstrap trigger
 # list (an unattested alias) must block.
-replace_in_file "$SEC4" "alias: 租户或用户隔离=租户/用户隔离" "alias: 租户或用户隔离=租户/用户隔离,滥用=覆盖"
+replace_in_file "$SEC4" "alias: tenant/user isolation=tenant or user isolation" "alias: tenant/user isolation=tenant or user isolation,abuse=overwriting"
 run_sync
 assert_rc "$rc" 1 "an unattested alias left side must block"
 assert_contains "alias left side" "$out" "block names the alias left side"
@@ -306,7 +314,7 @@ git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-fou
 # through the deferred verdict — the static wiring anchors alone cannot prove
 # the rc path fires, and a deleted `|| [ "$sync_pointer_rc" -eq 1 ]` leg must
 # not go green.
-replace_in_file "$REPO/agent-context/session-start.md" "「合并执行协议」" "「合并协议」"
+replace_in_file "$REPO/agent-context/session-start.md" "read worktree-isolation \"Merge protocol\"" "read worktree-isolation \"Merge steps\""
 set +e
 out="$(env -u ALIAS_AUDIT_CMD -u CCL_SKILL_BASE_REF bash "$validator" "$REPO" 2>&1)"
 rc=$?
@@ -319,7 +327,7 @@ git -C "$REPO" checkout -- agent-context/session-start.md
 # s23 RED: renaming the real canonical section while keeping a narrative
 # mention of the label must still block (the pinned literal carries the
 # structural prefix, so a demoted label no longer matches).
-replace_in_file "$WT" "**合并执行协议（canonical——" "（既往）合并执行协议（canonical——"
+replace_in_file "$WT" "**Merge protocol (canonical;" "(former) Merge protocol (canonical;"
 run_sync
 assert_rc "$rc" 1 "a demoted-to-narrative section label must block"
 assert_contains "sync_pointer_block: merge-exec-protocol-section" "$out" "block names the pair"
@@ -327,7 +335,7 @@ git -C "$REPO" checkout -- skills/worktree-isolation/references/merge-and-teardo
 
 # s24 RED: a compliant decoy line inserted before the real reflection makes
 # the extraction anchor ambiguous (scan requires exactly one hit).
-replace_in_file "$REPO/agent-context/session-start.md" "② 若某值被伪造/篡改爆炸半径" "触及 身份·计费·配额·租户或用户隔离·权限·删除·覆盖 时\n② 若某值被伪造/篡改爆炸半径"
+replace_in_file "$REPO/agent-context/session-start.md" "(2) What is the blast radius" "a design touches identity, billing, quota, tenant/user isolation, permissions, deletion or overwriting, answer these\n(2) What is the blast radius"
 run_sync
 assert_rc "$rc" 1 "a decoy anchor line must block"
 assert_contains "decoy/duplicate anchor" "$out" "block names the ambiguity"
@@ -336,8 +344,8 @@ git -C "$REPO" checkout -- agent-context/session-start.md
 # s25 RED: alias laundering — an escaping token added to the bootstrap trigger
 # list plus an alias onto an already-carried canonical token must block (an
 # alias must be the sole attestation of its canonical token).
-replace_in_file "$REPO/agent-context/session-start.md" "权限·删除·覆盖 时" "权限·滥用·删除·覆盖 时"
-replace_in_file "$SEC4" "alias: 租户或用户隔离=租户/用户隔离" "alias: 租户或用户隔离=租户/用户隔离,滥用=权限"
+replace_in_file "$REPO/agent-context/session-start.md" "permissions, deletion or overwriting," "permissions, abuse, deletion or overwriting,"
+replace_in_file "$SEC4" "alias: tenant/user isolation=tenant or user isolation" "alias: tenant/user isolation=tenant or user isolation,abuse=permissions"
 run_sync
 assert_rc "$rc" 1 "alias laundering must block"
 assert_contains "sole attestation" "$out" "block names the sole-attestation rule"
@@ -345,7 +353,7 @@ git -C "$REPO" checkout -- agent-context/session-start.md skills/requirement-doc
 
 # s26 RED: the bootstrap pointer demoted to a narrative mention (bare name
 # survives, structural literal gone) must block on the source side.
-replace_in_file "$REPO/agent-context/session-start.md" "「合并执行协议」（canonical" "（见合并执行协议）"
+replace_in_file "$REPO/agent-context/session-start.md" "read worktree-isolation \"Merge protocol\"" "(see the merge protocol)"
 run_sync
 assert_rc "$rc" 1 "a demoted bootstrap pointer must block"
 assert_contains "sync_pointer_block: merge-exec-protocol-section: agent-context/session-start.md lost the registered pointer literal" "$out" "block names the source-side loss"
@@ -353,7 +361,7 @@ git -C "$REPO" checkout -- agent-context/session-start.md
 
 # s27 RED: shedding a floor predicate from the bootstrap Q2 table (anchor
 # intact, still a canonical subset) must block on the registered min floor.
-replace_in_file "$REPO/agent-context/session-start.md" "若某值被伪造/篡改爆炸半径" "若某值被伪造爆炸半径"
+replace_in_file "$REPO/agent-context/session-start.md" "if a value is forged or tampered with?" "if a value is forged?"
 run_sync
 assert_rc "$rc" 1 "shedding a floor predicate must block"
 assert_contains "below the registered q2-bootstrap-min floor" "$out" "block names the floor breach"
@@ -361,8 +369,8 @@ git -C "$REPO" checkout -- agent-context/session-start.md
 
 # s28 RED: both sides of a pair drifted in the same run must BOTH be reported
 # (no early return on the source side).
-replace_in_file "$REPO/agent-context/session-start.md" "「合并执行协议」（canonical" "（见合并执行协议）"
-replace_in_file "$WT" "**合并执行协议（canonical——" "（既往）合并执行协议（canonical——"
+replace_in_file "$REPO/agent-context/session-start.md" "read worktree-isolation \"Merge protocol\"" "(see the merge protocol)"
+replace_in_file "$WT" "**Merge protocol (canonical;" "(former) Merge protocol (canonical;"
 run_sync
 assert_rc "$rc" 1 "two-sided drift must block"
 assert_contains "agent-context/session-start.md lost the registered pointer literal" "$out" "source side reported"
@@ -404,17 +412,17 @@ PY
 # s30 RED: the three pointer pairs whose bootstrap literal is a bare mention
 # must block when the directive is demoted to narrative (structural literal
 # gone, bare token surviving).
-replace_in_file "$REPO/agent-context/session-start.md" "详见 tighten-doc cross-model caveat" "（见 cross-model caveat）"
+replace_in_file "$REPO/agent-context/session-start.md" "(tighten-doc cross-model caveat)" "(see the cross-model caveat)"
 run_sync
 assert_rc "$rc" 1 "a demoted cross-model pointer must block"
 assert_contains "sync_pointer_block: cross-model-caveat: agent-context/session-start.md lost the registered pointer literal" "$out" "block names the demoted pointer"
 git -C "$REPO" checkout -- agent-context/session-start.md
-replace_in_file "$REPO/agent-context/session-start.md" "细则归 \`llm-inference-integration\` agent-command-sandbox" "（见 agent-command-sandbox）"
+replace_in_file "$REPO/agent-context/session-start.md" "(\`llm-inference-integration\` agent-command-sandbox)" "(see agent-command-sandbox)"
 run_sync
 assert_rc "$rc" 1 "a demoted sandbox pointer must block"
 assert_contains "sync_pointer_block: agent-command-sandbox: agent-context/session-start.md lost the registered pointer literal" "$out" "block names the demoted pointer"
 git -C "$REPO" checkout -- agent-context/session-start.md
-replace_all_in_file "$REPO/agent-context/session-start.md" "详见 product-rd 验证门 + skill-extraction \`dual-track-review-gate.md\`" "（见 dual-track-review-gate.md）"
+replace_all_in_file "$REPO/agent-context/session-start.md" "product-rd verification gate; skill-extraction \`dual-track-review-gate.md\`" "see dual-track-review-gate.md"
 run_sync
 assert_rc "$rc" 1 "a demoted dual-track pointer must block"
 assert_contains "sync_pointer_block: dual-track-review-gate-ref: agent-context/session-start.md lost the registered pointer literal" "$out" "block names the demoted pointer"
@@ -422,17 +430,17 @@ git -C "$REPO" checkout -- agent-context/session-start.md
 
 # s31 RED: a canonical token surviving only as a SUPERSTRING of a different
 # word must not attest (list-item equality, not substring).
-replace_in_file "$SEC4" "身份、计费、配额、租户/用户隔离、权限、删除、覆盖" "身份、计费、配额、租户/用户隔离、权限模型、删除、覆盖"
+replace_in_file "$SEC4" "tenant or user isolation, permissions, deletion" "tenant or user isolation, permission models, deletion"
 run_sync
 assert_rc "$rc" 1 "a superstring-only token must not attest"
 assert_contains "absent from its list region" "$out" "block names the attestation failure"
 git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-four-questions.md
 
-# s32 GREEN: a legal rewording that inserts a comma before the anchor tail
+# s32 GREEN: a legal rewording that inserts a semicolon between the items
 # must NOT false-red (edge punctuation is trimmed from extracted items).
-replace_in_file "$REPO/agent-context/session-start.md" "若某值被伪造/篡改爆炸半径" "若某值被伪造/篡改，爆炸半径"
+replace_in_file "$REPO/agent-context/session-start.md" "if a value is forged or tampered with?" "if a value is forged; or tampered with?"
 run_sync
-assert_rc "$rc" 0 "an inserted comma before the anchor tail must not false-red"
+assert_rc "$rc" 0 "an inserted semicolon between the items must not false-red"
 assert_contains "sync_semantic_check_ok" "$out" "clean verdict survives the rewording"
 git -C "$REPO" checkout -- agent-context/session-start.md
 
@@ -440,7 +448,7 @@ git -C "$REPO" checkout -- agent-context/session-start.md
 # validator, so doctoring the in-tree copy to `exit 0` must NOT launder a real
 # violation: the full validator still reds on a planted pointer loss.
 printf '#!/usr/bin/env bash\nexit 0\n' > "$REPO/skills/skill-extraction-workflow/scripts/check-sync-pointers.sh"
-replace_in_file "$REPO/agent-context/session-start.md" "「合并执行协议」（canonical" "（见合并执行协议）"
+replace_in_file "$REPO/agent-context/session-start.md" "read worktree-isolation \"Merge protocol\"" "(see the merge protocol)"
 set +e
 out="$(env -u ALIAS_AUDIT_CMD -u CCL_SKILL_BASE_REF bash "$validator" "$REPO" 2>&1)"
 rc=$?
@@ -464,8 +472,8 @@ assert_contains "registry missing key q2-bootstrap-min" "$out" "infra marker nam
 git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-four-questions.md
 
 # s34 RED: the trigger list restructured across lines — the region must not
-# reach past its own line to attest tokens ([^。\n] bound).
-replace_in_file "$SEC4" "触及：身份、计费、配额、租户/用户隔离、权限、删除、覆盖。" $'触及：身份、计费、配额、租户/用户隔离、权限\n删除、覆盖。'
+# reach past its own line to attest tokens ([^.\n] bound).
+replace_in_file "$SEC4" "tenant or user isolation, permissions, deletion, overwriting." $'tenant or user isolation, permissions,\ndeletion, overwriting.'
 run_sync
 assert_rc "$rc" 1 "a cross-line restructured trigger list must block"
 assert_contains "absent from its list region" "$out" "block names the out-of-line attestation"
@@ -474,7 +482,7 @@ git -C "$REPO" checkout -- skills/requirement-doc-writer/references/security-fou
 # s35 RED: a decoy DUPLICATE of a registered literal (real directive kept,
 # same text also pasted into an unrelated line) makes the pointer
 # unverifiable — each literal must occur exactly once on its side.
-replace_in_file "$REPO/agent-context/session-start.md" "② 若某值被伪造/篡改爆炸半径" "（示例：详见 tighten-doc cross-model caveat）\n② 若某值被伪造/篡改爆炸半径"
+replace_in_file "$REPO/agent-context/session-start.md" "(2) What is the blast radius" "Example: (tighten-doc cross-model caveat)\n(2) What is the blast radius"
 run_sync
 assert_rc "$rc" 1 "a duplicate of the literal must block"
 assert_contains "2 times" "$out" "block names the duplicate count"
@@ -539,7 +547,7 @@ for stub_rc in 0 3 2; do
 done
 # Counterpart: a genuine declared violation still lands on rc 1 with the
 # blocking verdict, so the split did not turn real findings into infra.
-replace_in_file "$SEC4" "q2-canonical: 伪造,篡改," "q2-canonical: "
+replace_in_file "$SEC4" "q2-canonical: forged,tampered with," "q2-canonical: "
 run_sync
 assert_rc "$rc" 1 "a declared subset violation must still block at rc 1"
 assert_contains "escapes the canonical predicate set" "$out" "the declared violation is named"

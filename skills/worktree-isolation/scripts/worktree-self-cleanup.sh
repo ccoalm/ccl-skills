@@ -14,7 +14,7 @@
 # Both routes log to <git-common-dir>/worktree-self-cleanup.log.
 #
 # The caller has already confirmed integration (worktree-isolation
-# references/merge-and-teardown.md, 收尾). This script only refuses what it can
+# references/merge-and-teardown.md, Cleanup). This script only refuses what it can
 # see: the main checkout, a detached HEAD, the default branch (main, master or
 # the one a remote's HEAD names; an unknown default is refused too),
 # a locked worktree,
