@@ -10,7 +10,7 @@
 // Committed in <unit>/test/.report-config.json: base_token, table_id, report_doc_url
 //
 // Requires plugins: github-pullrequest (or similar for PR detection),
-// Pipeline: Stage View, Credentials Binding.
+// Pipeline: Stage View, Credentials Binding, JUnit, Copy Artifact 1.42 or later.
 
 pipeline {
   agent any

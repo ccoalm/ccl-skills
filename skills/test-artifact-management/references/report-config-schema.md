@@ -25,7 +25,7 @@ they come from the Bitable URL and are populated automatically via `--init`.
       "name": "Go service",
       "layer": "unit",
       "test_type": "api-automation",
-      "command": "go test ./... -coverprofile=test/results/go.cov -v 2>&1 | go-junit-report -set-exit-code > test/results/go.xml",
+      "command": "go test -count=1 ./... -coverprofile=test/results/go.cov -v 2>&1 | go-junit-report -set-exit-code > test/results/go.xml",
       "results_file": "test/results/go.xml"
     }
   ]
@@ -203,9 +203,9 @@ crashes is then reported without results, never with those of the last run. If s
 wrote these files, such as an earlier CI stage, leave `--run-tests` out. The matrix gate
 moves the files away instead, as described above.
 
-`--run-tests` does not delete the sidecar, because a unit with several stacks joins its
-sidecars in `make test`. A TC ID that you removed from a test stays linked until the next
-`make test`.
+`--run-tests` does not delete the sidecar. The matrix gate leaves out suites with
+`matrix_gate: false`, and the links of their tests must stay. A TC ID that you removed from
+a test therefore stays linked until the next `make test`.
 
 ### CI (GitHub Actions example)
 

@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Prevent exported absolute `TC_SIDECAR` from corrupting un-updated child units",
+      "file": "skills/test-artifact-management/references/makefile-template.md",
+      "line": 191,
+      "body": "Before this change, `TC_SIDECAR ?= test/results/tc-map.jsonl` exported a relative path, so a child unit invoked via `$(MAKE) -C <child> test` resolved the sidecar inside its own directory. After changing the template to `TC_SIDECAR := $(CURDIR)/test/results/tc-map.jsonl` with a global `export TC_SIDECAR`, if an updated outer unit invokes a child unit that still has an older Makefile (`TC_SIDECAR ?= test/results/tc-map.jsonl`) or omits `TC_SIDECAR` (or runs another unit's `gen_report.py --run-tests` without `make`), the child inherits the outer unit's absolute path: the child's `clean-results` deletes the outer unit's `tc-map.jsonl` (or, with spaces in the path, the old unquoted `rm -f $(TC_SIDECAR)` splits on whitespace and deletes wrong paths), and the child writes its own links into the outer unit's sidecar while leaving the child's sidecar missing. Neither `makefile-template.md` nor the upgrade guide in `ci_templates/README.md` prevents or warns about updating one unit in a call chain without the others."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep `TC_SIDECAR` aligned between `make report-run` and CI `--pr-summary` steps",
+      "file": "skills/test-artifact-management/references/tc-marker-conventions.md",
+      "line": 301,
+      "body": "`tc-marker-conventions.md:301` instructs projects to use another sidecar path by editing `TC_SIDECAR := ...` in the Makefile and notes that environment values no longer replace it, while `specs/go-test-links/plan.md:23` states the CI templates need no change because they run `make`. In fact, all three CI templates (`github-actions.yml:101`, `gitlab-ci.yml:62`, `jenkins.Jenkinsfile:94`) invoke `python test/scripts/gen_report.py --pr-summary` directly without `make` rather than `make pr-summary`. As a result, changing `TC_SIDECAR` in the Makefile causes `make report-run` to write links to the custom file while `--pr-summary` looks for the default `test/results/tc-map.jsonl`, posting a PR/MR comment with `通过 0 / 总 0` (in Bitable mode) and unlinked failures; conversely, if a CI job or shared runner has `TC_SIDECAR` set in the environment (for example from an older CI setup that worked with `?=` or a stray runner variable as described in `validation.md:40`), `make report-run` ignores the environment variable while `--pr-summary` obeys it and reads the wrong file."
+    },
+    {
+      "severity": "P2",
+      "title": "Fall back to the default sidecar when `TC_SIDECAR` is empty in `gen_report.py`",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 134,
+      "body": "`run_suite` exports `str(_sidecar_path().absolute())`, where `_sidecar_path()` (`gen_report.py:274`) uses `os.environ.get(\"TC_SIDECAR\", \"test/results/tc-map.jsonl\")`. If `TC_SIDECAR=\"\"` is set in the environment (for example from an unset CI variable expansion like `TC_SIDECAR: ${{ vars.TC_SIDECAR }}` or `TC_SIDECAR= python test/scripts/gen_report.py --run-tests`), `os.environ.get` returns `\"\"` and `Path(\"\").absolute()` evaluates to the unit's working directory (e.g. `/repo/web`). `run_suite` then exports that directory path as `TC_SIDECAR`, bypassing `tc.go`'s `filepath.IsAbs` guard and causing `os.OpenFile` to fail with `is a directory` (failing Go tests in strict mode, or silently writing no links without `-v` in non-strict mode, whereas old `tc.go` fell back to `test/results/tc-map.jsonl` on an empty string), while `load_sidecar` catches `IsADirectoryError` and silently returns `{}`. `test_go_test_is_linked_whatever_path_the_environment_has` only tests unset `{}` and relative `\"test/results/tc-map.jsonl\"`, so it does not catch `TC_SIDECAR=\"\"`."
+    },
+    {
+      "severity": "P2",
+      "title": "Include Makefile `-count=1` and multi-stack cleanup in Go upgrade steps",
+      "file": "skills/test-artifact-management/references/ci_templates/README.md",
+      "line": 167,
+      "body": "In the upgrade checklist for older copies, Step 2's bulleted minimum lists only `clean-results` and \"the absolute path in `TC_SIDECAR`\" (omitting `:=`, quoting `\"$(TC_SIDECAR)\"`, and `-count=1`), and Step 4 tells Go projects to add `-count=1` only to `test/.report-config.json` without mentioning the `Makefile`'s `test` / `test-go` recipe. A Go project with `go.mod` in a subfolder or a `go.work` workspace that follows Step 2's bullets and Step 4 literally still runs `go test` without `-count=1` during `make report-run` (which executes `make test`, not `test/.report-config.json`), so on the second run Go reuses cached test results, never calls `tc.Mark`, and silently drops all Go TC links even with `TC_SIDECAR_STRICT=1`. In addition, Step 4's `find . -path '*/test/results/tc-map.jsonl' -not -path './test/results/*'` misses the `*/test/results/tc-map.go.jsonl` stray files left in package folders by older multi-stack Go units copied from the previous `docs/auto-test-manual.md` example."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "8afd5145ed81151430e471044e5cbc31fffadf12",
+  "head": "2a89ca37479ff48e0995ecf67cc923d1355a5e09",
+  "candidate_digest": "8aedc485c5b3ecbf1f5a727ab8040b1d130e9988d7cb0420d57a56dde56f1fd7",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "b81401abfc5a04fae728a5e01508c5323e78f5bb59152e1f6c9b22457c02010d",
+  "elapsed_seconds": 566.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 566.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T13:32:43+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T133243Z-review-148000.txt"
+}

@@ -94,7 +94,8 @@ Never rewrite an existing Makefile — only append or surgically edit single lin
 |---|---|
 | No Makefile | Generate from the template below; detect stack and fill in the `test` and `clean-results` targets. |
 | Makefile exists, no `# Report` section | Append the full `# Report` section + `TC_SIDECAR` var + `clean-results` target, and make `clean-results` the first prerequisite of `test`. Do not touch other existing targets. |
-| Makefile has `# Report` section but no `TC_SIDECAR` var | Add `TC_SIDECAR ?= test/results/tc-map.jsonl` + `export TC_SIDECAR` near the top; leave other lines alone. |
+| Makefile has `# Report` section but no `TC_SIDECAR` var | Add the two `TC_SIDECAR` lines of the template near the top; leave other lines alone. |
+| The Go test command has no `-count=1` | Add it, in the Makefile and in `test_suites[].command`. |
 | Makefile has `# Report` section but no `clean-results` target | Add the target and fill in its files. Make it the first prerequisite of `test` and a prerequisite of `report-run`. Remove `rm -f $(TC_SIDECAR)` from the `test` recipe if it is there. Without this target, a run whose tests crash reports the results of the run before it. |
 | Makefile has `# Report` section but `report-init` lacks the optional-Bitable form | Update `report-init` to the `$(if $(BITABLE_URL),...)` conditional form so minimal-mode init works. |
 | Makefile has `report-run: test` (prerequisite chain) | Rewrite to `report-run: clean-results` with `-$(MAKE) test` in the body. With `test` as the prerequisite, make aborts on test failure and gen_report.py never runs — so red CI skips Bitable sync, Feishu update, and the PR comment. The leading `-` lets make continue past test failures; gen_report.py then decides exit code via `--fail-on`. |
@@ -108,15 +109,71 @@ target conflicts with the template's name or recipe.
 | File present | `test` command | Files for `clean-results` |
 |---|---|---|
 | `pyproject.toml` / `setup.py` | `uv run pytest tests/ --junit-xml=test/results/test.xml -v` | `test/results/test.xml` |
-| `go.mod` | `mkdir -p test/results && go test ./... -v 2>&1 \| go-junit-report -set-exit-code > test/results/go.xml` | `test/results/go.xml` |
+| `go.mod` | `mkdir -p test/results && go test -count=1 ./... -v 2>&1 \| go-junit-report -set-exit-code > test/results/go.xml` | `test/results/go.xml` |
 | `package.json` (jest) | `JEST_JUNIT_OUTPUT_DIR=test/results npx jest --reporters=default --reporters=jest-junit` | `test/results/junit.xml` |
 | `package.json` (vitest) | `npx vitest run --reporter=junit --outputFile=test/results/test.xml` | `test/results/test.xml` |
 | `pubspec.yaml` | First run only: `dart pub global activate junitreport`. Then: `mkdir -p test/results && flutter test --machine \| tojunit --output test/results/flutter.xml`. `flutter test --machine` prints a stream of JSON events, **not** JUnit XML, so `tojunit` has to convert it; redirecting it with `> flutter.xml` makes `gen_report.py` report the suite as damaged and exit nonzero | `test/results/flutter.xml` |
-| Multiple stacks | Add one target per stack (`test-py`, `test-go`, …); the recipe of `test` runs all | The files of every stack, and the sidecar of every stack if each has its own |
+| Multiple stacks | One target per stack, see [Several stacks in one unit](#several-stacks-in-one-unit) | The files of every stack |
 
 If the test command also writes a coverage file, add it to `clean-results`. Do not add
 the results of suites that you run with another command, or `last-run.json`: the next run
 is compared with it.
+
+Go needs `-count=1`. Without it, Go can reuse the result of an earlier run, and a test that
+does not run records no link to its test case.
+
+### Several stacks in one unit
+
+Configure one suite per stack. All stacks add their links to the same sidecar, so do not set
+`TC_SIDECAR` in a command. An example for `test/.report-config.json`:
+
+```json
+{
+  "test_suites": [
+    {
+      "name": "py-unit",
+      "layer": "unit",
+      "test_type": "api-automation",
+      "command": "pytest tests/ --junit-xml=test/results/py.xml",
+      "results_file": "test/results/py.xml"
+    },
+    {
+      "name": "go-unit",
+      "layer": "unit",
+      "test_type": "api-automation",
+      "command": "mkdir -p test/results && go test -count=1 ./... -v 2>&1 | go-junit-report -set-exit-code > test/results/go.xml",
+      "results_file": "test/results/go.xml"
+    },
+    {
+      "name": "ts-unit",
+      "layer": "unit",
+      "test_type": "ui-automation",
+      "command": "npx vitest run --reporter=junit --outputFile=test/results/ts.xml",
+      "results_file": "test/results/ts.xml"
+    }
+  ]
+}
+```
+
+In the Makefile, give each stack a target of its own, with the command from the config:
+
+```makefile
+.PHONY: test-py test-go test-ts
+
+clean-results:
+	rm -f "$(TC_SIDECAR)" test/results/py.xml test/results/go.xml test/results/ts.xml
+
+test: clean-results
+	mkdir -p test/results
+	$(MAKE) -k test-py test-go test-ts
+
+test-py:  ; <command of py-unit>
+test-go:  ; <command of go-unit>
+test-ts:  ; <command of ts-unit>
+```
+
+With `-k`, the other stacks still run when one of them fails. Without it, make stops at the
+first stack that fails, and the results of the others are missing from the report.
 
 ## Template
 
@@ -127,8 +184,11 @@ SHELL := /bin/bash
 # Defaults to the copy of the script committed in this project (docs/auto-test-manual.md §1.0 puts it there).
 # Override with GEN_REPORT=... if you keep the script elsewhere.
 GEN_REPORT    ?= test/scripts/gen_report.py
+# Keep the config at this path: the test helpers look for it there to find the folder of the unit.
 REPORT_CONFIG ?= test/.report-config.json
-TC_SIDECAR    ?= test/results/tc-map.jsonl
+# The file in which the tests record their links. A relative path starts in the folder of
+# this unit. An empty value from the environment counts as none.
+TC_SIDECAR    := $(or $(TC_SIDECAR),test/results/tc-map.jsonl)
 export TC_SIDECAR
 
 .PHONY: help clean-results test ci report report-run report-init report-orphans
@@ -141,7 +201,7 @@ help: ## List the available targets
 # List every file that the test command writes. This stays the first prerequisite of `test`:
 # the old files must be gone even if the tests, or a build step before them, fail.
 clean-results: ## Delete the sidecar and the results of the last run
-	rm -f $(TC_SIDECAR) <result-files>
+	rm -f "$(TC_SIDECAR)" <result-files>
 
 test: clean-results ## Run the tests and write JUnit XML to test/results/
 	mkdir -p test/results
@@ -204,10 +264,13 @@ pr-summary: ## Print a short PR comment (for CI)
 
 ## .gitignore
 
+Add this line to the `.gitignore` in the folder of each unit:
+
 ```
 test/results/
 ```
 
-This covers JUnit XML output **and** `tc-map.jsonl` (the sidecar).
+This covers JUnit XML output **and** `tc-map.jsonl` (the sidecar). In the root folder of a
+monorepo, the line would not cover `web/test/results/`.
 `test/.report-config.json` should be committed (resource IDs only, no secrets).
 The per-stack `tc.{py,go,ts,dart}` helper file is committed too — it is project source.

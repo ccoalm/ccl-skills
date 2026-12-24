@@ -34,9 +34,10 @@ and posting a PR/MR comment with the regression delta.
 3. Add CI secrets:
    - `LARK_BOT_APP_ID`
    - `LARK_BOT_APP_SECRET`
-4. Keep or add the stack setup that matches your unit; remove unrelated setup
-5. Adjust `path:` filters so the workflow only runs when this unit's files change
-6. Never install `@larksuiteoapi/lark-cli`. Earlier versions of these templates did, but npm has no such package, so the job fails and anyone could register the name. `lark-cli` comes from `@larksuite/cli`
+4. If the jobs run without containers, as on a GitLab shell runner, projects with different Feishu apps must not share a CI machine, unless each has its own user account there. `lark-cli` keeps one login per account, so a job could go on with the bot of another project
+5. Keep or add the stack setup that matches your unit; remove unrelated setup
+6. Adjust `path:` filters so the workflow only runs when this unit's files change
+7. Never install `@larksuiteoapi/lark-cli`. Earlier versions of these templates did, but npm has no such package, so the job fails and anyone could register the name. `lark-cli` comes from `@larksuite/cli`
 
 These are CI-provider scaffolds, not per-stack test adapters. They do not create
 the project's test command, JUnit reporter, or TC sidecar wiring. Before use,
@@ -143,6 +144,8 @@ Older copies can report wrong results:
 | The comment never lists a fixed test | The CI file did not keep the snapshot of a failed run |
 | The tests crash or do not start, but the run shows the results of the run before it, and may even pass | `make test` did not delete the old result files |
 | A pull request gets the comment of another build (Jenkins, GitLab) | Both builds ran on one machine and wrote their comments to the same file in `/tmp` |
+| Go tests, or tests that a command starts in a subfolder (`cd web && …`), name their test case, but the report lists them as not linked (`未链接 TC 的测试`) | The helper wrote the links into the folder in which the tests ran. For Go, that is the folder of each package |
+| The blocking matrix check of a unit with several stacks fails in a fresh checkout, although all tests pass | Each stack had a sidecar of its own, and only `make test` joined them |
 
 Change these files together:
 
@@ -160,8 +163,21 @@ Change these files together:
    - Jenkins: `rm -rf test/results pr-summary.md` at the start of the setup stage, inside
      `dir("${UNIT}")`; `selector: lastWithArtifacts()`; and the path of `pr-summary.md`,
      which is now in the unit directory
-
-`test/.report-config.json` stays as it is.
+4. **The test helper** (`tc.py`, `tc.go`, `tc.ts` or `tc.dart`): replace your copy with the
+   current one from `../tc_helpers/`. Keep changes of your own, such as the wrapper for widget
+   tests in `tc.dart`.
+   - The current helper looks for `test/.report-config.json` to find the folder of the unit. If
+     your config is elsewhere, or if the unit runs tests from outside its folder, read
+     "Overriding the sidecar path" in `../tc-marker-conventions.md`
+   - The old helper left files in the folders in which the tests ran. Run
+     `find . -path '*/test/results/tc-map*.jsonl' -not -path './test/results/*'` in the unit's
+     folder to list them, and delete them
+5. **Commands that set `TC_SIDECAR`**, in the Makefile or in `test/.report-config.json`: remove
+   the variable from them. All tests of the unit now write to one file, and a relative path
+   starts in the unit's folder. If the unit has several stacks, also remove the step that joins
+   their files. "Several stacks in one unit" in `../makefile-template.md` has an example.
+6. **Go commands**, in the Makefile and in `test/.report-config.json`: add `-count=1`. Without
+   it, Go can reuse the result of an earlier run, and the test records no link.
 
 ## Concurrent runs
 
