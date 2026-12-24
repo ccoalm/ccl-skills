@@ -264,10 +264,13 @@ pr-summary: ## Print a short PR comment (for CI)
 
 ## .gitignore
 
+Add this line to the `.gitignore` in the folder of each unit:
+
 ```
 test/results/
 ```
 
-This covers JUnit XML output **and** `tc-map.jsonl` (the sidecar).
+This covers JUnit XML output **and** `tc-map.jsonl` (the sidecar). In the root folder of a
+monorepo, the line would not cover `web/test/results/`.
 `test/.report-config.json` should be committed (resource IDs only, no secrets).
 The per-stack `tc.{py,go,ts,dart}` helper file is committed too — it is project source.
