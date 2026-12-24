@@ -9,6 +9,7 @@
 | Claude Code and Codex Git marketplaces | After activation both plugin sources use `stable`. Pinned installs keep their chosen ref. |
 | OpenCode native Git package | The same `stable` commit as the Git marketplaces. The private root manifest exports the TypeScript entry and carries no release version. |
 | Antigravity Marketplace | Each tag publishes a [CCL catalogue](#antigravity-marketplace) and an archive. Google reviews and hosts partner listings separately. |
+| Orca plugin directory | The [Orca plugin](#orca-plugin) under the tag `vX.Y.Z`. Orca lists the newest one by itself. |
 | dsh Discover | The [custom index](../packages/ccl-skills-npm/README.md#dsh-plugin-index) ships in the npm package. It lists one exact version with the release commit timestamp. |
 
 For a repeatable installation select an exact npm version or the release tag. Never move a published tag. No moving Git tag named `latest` is required.
@@ -34,7 +35,7 @@ Trusted Publisher settings live on the npm package settings page. If npm does no
 
 - The version in `packages/ccl-skills-npm/package.json` and `package-lock.json` is the source of truth. Releases currently accept only stable `MAJOR.MINOR.PATCH` versions; prerelease identifiers fail before build and publish.
 - Once the user or a user-approved release plan establishes npm release intent, preparing the patch version and synchronizing both files are part of implementation and need no separate confirmation. Before editing versions, check any explicit version or freeze, declared and published versions, and existing release tags. Honor the explicit constraint; otherwise reuse an already-prepared, untagged and unpublished version for the same release batch, or choose the next available patch version. A change that alters a shared gate's verdict for every host — when the Stop or continuation hooks let a turn end, or the always-on `agent-context/session-start.md` contract — takes the next minor version instead; patch stays the default for everything else. Changed source bytes require fresh candidate review and a rebuilt, verified tarball; reusing a version never reuses stale evidence.
-- The release tag is exactly `ccl-skills-v<version>` and points to the reviewed commit on the protected default branch.
+- The release tag is exactly `ccl-skills-v<version>` and points to the reviewed commit on the protected default branch. Never push a `vX.Y.Z` tag yourself: the workflow creates it for Orca.
 - The tagged commit carries the release notes as exactly one `<round>/release-notes-<version>.md` under `specs/`: a committed regular file, non-empty, UTF-8, at most 125,000 characters. The release body is the committed file, not the working copy. `bash scripts/create-github-release.sh notes ccl-skills-v<version>` checks HEAD locally.
 - Keep all three source plugin manifests versionless. The builder writes the version to the packaged Antigravity manifest and its release catalogue. Both archives come from the verified npm snapshot and tagged packaging inputs.
 - The [publish workflow](../.github/workflows/npm-publish.yml) serializes both jobs across tags. The protected `npm` environment grants the publish job OIDC access. Only `github-release` can write repository contents. It checks the manifest hash from the first job, remote tag, npm integrity, page and every attachment before advancing `stable`.
@@ -92,6 +93,16 @@ The release job publishes `marketplace.json` alongside `antigravity.zip`. The ca
    Check the same file via `releases/latest/download/marketplace.json` only for the latest release. Confirm the plugin name, version, skill count and hooks. A missing or conflicting asset follows the recovery procedure below.
 3. For [Google partner intake](https://antigravity.google/docs/build-plugins/), resolve all errors and outstanding warnings before submitting. Use the tagged source, versioned archive, catalogue, release notes and digest. Check the update process with Google for each version. The workflow sends no form and never assumes approval.
 4. The release summary and daily audit read the [Google partner catalogue](https://www.gstatic.com/antigravity/plugins-partners/marketplace.json). A missing entry may still be awaiting review. For an older version, follow up on ingestion. If the lookup fails or the publisher cannot be verified, inspect the official listing. Google can repackage the ZIP, so a matching version alone does not verify the installed bytes. Once the listing is confirmed, test `agy plugin install ccl-skills@antigravity-plugins-partners` in a fresh signed-in profile and verify `agy plugin list --json` after restart. Record that result separately.
+
+## Orca plugin
+
+Orca installs a plugin from the newest `vX.Y.Z` tag of a repository, and accepts at most 2,000 files. This repository has more, so the release job builds a commit that holds only the [plugin](../packages/orca-plugin/README.md), the skills and the hooks, and tags that commit. It has no parent and does not appear on any branch. Its message names the release commit.
+
+The job creates the tag last, once npm `latest`, GitHub Latest and `stable` all show the new version. `npm test` builds the same commit before anything is published, so a missing file or an exceeded limit stops the release early. It does not check the manifest against Orca's schema: after changing `packages/orca-plugin/orca-plugin.json`, run `orca plugin inspect` on a built tree.
+
+Orca lists a repository only if it has the `orca-plugin` topic, and it records the first commit it sees for each version. Never move or reuse a `vX.Y.Z` tag. To protect these tags, add a separate rule for `v*` that blocks updates and deletion. Do not restrict creation: the workflow must still create the tag.
+
+After a release, `https://orca.dev/plugins/ccoalm/ccl-skills` shows the listing or the reason it is missing. If the job fails with `already points to`, the tag was pushed by hand: find out what it holds, then publish a new version.
 
 ## Test a branch before release
 
