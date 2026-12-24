@@ -1,104 +1,104 @@
-# Platform infrastructure (connectivity · observability · release and rollback)
+# Platform infrastructure: connectivity, observability, release and rollback
 
-> **When to come here**: you want to know how services call each other, how to observe them, how to release and roll back safely, or whether a release needs a gradual rollout and which gates it must pass. Three platform skills cover this, plus one risk gate that applies to all of them.
+> **When to come here**: you want to know how services call each other, how to see what they do in production, how to release and roll back safely, or whether a release needs a gradual rollout and which gates it must pass.
 >
-> The boundary in one sentence: **architecture inside a service (HTTP/RPC/DB/queues) belongs to the backend architecture skill; the runtime between services (connectivity / observability / release) belongs to the platform skills.**
+> **Architecture inside a service (HTTP, RPC, database, queues) belongs to the backend architecture skill. What happens between services at run time belongs to the three platform skills on this page.**
 
-## What each of the three skills owns
+## The three platform skills
 
-| Skill | The question it owns |
+| Skill | The question it answers |
 |---|---|
-| [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) | How does a request reach another service safely, across services and environments: mesh, service discovery, mTLS, retries/timeouts/circuit breaking, request budgets, traffic shaping across environments (lane/canary/shadow), client and server middleware that propagates correlation |
-| [`platform-observability`](../skills/platform-observability/SKILL.md) | Can you see the change in production: logs, metrics, distributed traces, linking logs and traces, dashboards, alerts, on-call, SLI/SLO, error budgets; which fields must be passed through and which middleware must be connected automatically |
-| [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) | Can the change go safely from build to traffic, and can you take it back when something goes wrong: environment/lane matrix, gradual rollout, blue-green, mirror/shadow, promotion gates, rollback playbook, secret distribution, dynamic and static config, image builds, several clusters or regions |
+| [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) | How does a request reach another service safely, across service and environment boundaries? Mesh, service discovery, mTLS, retries, timeouts, circuit breaking, request budgets (how much time a request has left, retries included), routing traffic across environments (by lane, canary or shadow traffic; lanes are explained below), and the client and server middleware that propagates correlation IDs |
+| [`platform-observability`](../skills/platform-observability/SKILL.md) | Can you see the change in production? Logs, metrics, distributed traces, links between logs and traces, dashboards, alerts, on-call, SLI/SLO, error budgets, which fields must be propagated, and which middleware must be wired in automatically |
+| [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) | Can the change go safely from build to live traffic, and can you take it back? Environments and lanes, gradual rollout, blue-green, mirror/shadow, promotion gates, the rollback playbook, secret distribution, dynamic and static config, image builds, multi-cluster and multi-region setups |
 
-One gate applies to all three. Before a release, [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) decides the risk tags, whether the release needs a gradual rollout, and which gates must run. It names the gates; it does not run them.
+Before any release, [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) sets the risk tags, says whether the release needs a gradual rollout, and names the gates that must run. It does not run them itself.
 
-**One owner designs how releases work; another ships a particular release**:
+**Designing how releases work is a different job from shipping one:**
 
 - How to roll out gradually, how to roll back, how to design promotion gates → `platform-release-engineering`
-- Actually shipping this version (release scope, merge to main, tag, production build, pipeline evidence, handoff to the watcher, reset afterwards) → [`release-coordination`](../skills/release-coordination/SKILL.md)
-- The text of the launch document or release notes → [`release-doc-writer`](../skills/release-doc-writer/SKILL.md)
+- Shipping this version: the release scope, the merge to main, the tag, the production build, the evidence from the pipeline, the handoff of long waits to a watcher (a read-only check with a time limit that follows a build or rollout), and the reset of dev, test and similar branches afterwards → [`release-coordination`](../skills/release-coordination/SKILL.md)
+- Writing the launch document or release notes → [`release-doc-writer`](../skills/release-doc-writer/SKILL.md)
 
-## The boundary: what belongs to the platform, what to service architecture
+## Inside a service or between services
 
-People most often mix up "inside a service" and "between services". Find the owner with this chart:
+This is what people most often mix up. Use the chart to find the right skill:
 
 ```mermaid
 flowchart TD
-  Q["A question"] --> D{"Inside a service, or the runtime between services?"}
-  D -->|"inside: layers / DB tables / how to use queues"| ARCH["software-architecture"]
-  D -->|"between services"| W{"Which side?"}
-  W -->|"how to reach another service safely: discovery / mTLS / timeout, retry, circuit breaking / request budget"| CONN["platform-service-connectivity"]
-  W -->|"is the change visible in production: logs / metrics / traces / alerts / SLO"| OBS["platform-observability"]
-  W -->|"can you ramp up traffic safely and roll back: gradual rollout / promotion gates / rollback / config"| REL["platform-release-engineering"]
+  Q["Your question"] --> D{"Is it about the inside of a service, or about what happens between services?"}
+  D -->|"inside: layers, tables, how to use queues"| ARCH["software-architecture"]
+  D -->|"between services"| W{"Which part?"}
+  W -->|"reaching another service safely: discovery, mTLS, timeouts, retries, circuit breaking, request budget"| CONN["platform-service-connectivity"]
+  W -->|"seeing the change in production: logs, metrics, traces, alerts, SLO"| OBS["platform-observability"]
+  W -->|"increasing traffic safely and rolling back: gradual rollout, promotion gates, rollback, config"| REL["platform-release-engineering"]
 ```
 
-Contracts across languages: use `software-architecture`. The side whose boundary changes owns the contract.
+For a contract that crosses languages, between services or between a service and a client, use `software-architecture`.
 
-## The flow at a glance (releasing a change)
+## Releasing a change
 
-| Stage | What to do | Owner |
+| Step | What to do | Skill |
 |---|---|---|
-| Risk level | Risk tags + required gates + gradual rollout or not | feature-risk-router |
-| Connectivity | A new service or call: discovery, mTLS, timeout/retry/circuit breaking, request budget | service-connectivity |
-| Observability | Before launch, confirm that logs/metrics/traces are complete, key fields are passed through, and alerts and SLOs are in place | observability |
-| Rollout | Environment/lane, rollout share, promotion gates, rollback plan, config distribution | release-engineering |
-| Rollback | Pause or roll back as soon as a threshold is hit, following the playbook | release-engineering |
-| Shipping | Confirm the release scope, merge to main, tag, production build, pipeline evidence, reset afterwards | release-coordination |
+| Risk level | Set the risk tags and the required gates, and decide whether to roll out gradually | feature-risk-router |
+| Connectivity | For a new service or call, set up discovery, mTLS, timeouts, retries, circuit breaking and the request budget | service-connectivity |
+| Observability | Before launch, confirm that logs, metrics and traces are complete, key fields are propagated, and alerts and SLOs are in place | observability |
+| Rollout | Decide on the environment or lane, the share of traffic, the promotion gates, the rollback plan and how config is distributed | release-engineering |
+| Rollback | Pause or roll back as soon as a threshold is crossed, following the playbook | release-engineering |
+| Shipping | Confirm the release scope, merge to main, tag, build for production, collect the evidence from the pipeline, reset dev, test and similar branches afterwards | release-coordination |
 | Launch document | Write down the release scope, the list of changes and the verification evidence | release-doc-writer |
 
-The table lists the steps in order. The chart below adds the two **blocking gates**:
+The chart shows the same path with the two gates that **stop the release**:
 
 ```mermaid
 flowchart TD
-  C["A change is about to launch"] --> G0["Risk level with feature-risk-router: risk tags + required gates + gradual rollout or not"]
-  G0 --> CONN["Connectivity: a new call gets discovery / mTLS / timeout, retry, circuit breaking / request budget"]
-  CONN --> OBS{"Observability in place? Logs / metrics / traces / key fields passed through / alerts + SLO"}
-  OBS -->|"no"| STOP1["Not released: if you cannot see it, it does not go out"]
-  OBS -->|"yes"| RB{"Rollback plan in place?"}
-  RB -->|"no"| STOP2["No gradual rollout: without a way back, traffic does not grow"]
-  RB -->|"yes"| REL["Release: environment / lane → rollout share → promotion gate (looks at SLIs, not at time) → config distribution"]
-  REL --> MON{"Rollback threshold hit?"}
-  MON -->|"yes"| ROLL["Pause / roll back, following the playbook"]
+  C["A change is about to launch"] --> G0["Set the risk level with feature-risk-router: tags, required gates, whether to roll out gradually"]
+  G0 --> CONN["Connectivity: a new call gets discovery, mTLS, timeouts, retries, circuit breaking and a request budget"]
+  CONN --> OBS{"Can you see it? Logs, metrics, traces, key fields propagated, alerts and SLO"}
+  OBS -->|"no"| STOP1["Do not release what you cannot see"]
+  OBS -->|"yes"| RB{"Is there a rollback plan?"}
+  RB -->|"no"| STOP2["Do not start the rollout: without a way back, do not add traffic"]
+  RB -->|"yes"| REL["Release: environment or lane → share of traffic → promotion gate (looks at SLIs, not at a timer) → config distribution"]
+  REL --> MON{"Rollback threshold crossed?"}
+  MON -->|"yes"| ROLL["Pause or roll back, following the playbook"]
   MON -->|"no"| DONE["Promote to full traffic"]
 ```
 
-## Platform defaults: this is how it already works, so you do not build it yourself
+## What the platform already does for you
 
-People get this wrong in two ways. Some build inside a service what the platform already provides. Others assume that something "should be there" when it has to be declared.
+People go wrong here in two ways. Some build into a service what the platform already provides. Others assume that something is there when they have to declare it.
 
-| What | The default | What you do |
+| Topic | How it works by default | What you do |
 |---|---|---|
-| Is a service in the mesh? | **Yes, by default** (opt-out, not opt-in); pods get the sidecar automatically | To leave it, state it explicitly with a reason; doing nothing does not keep you out |
-| Encryption between services | **The mesh enforces mTLS**; an application cannot turn it off | No plaintext HTTP/gRPC between services. Local development may skip the mesh, but build and staging paths always test with it |
-| How service discovery works | **There is no default**: the platform explicitly chooses one and writes it down (registry / native k8s / a mix) | Use the one that was chosen; do not set up another |
-| Logs / metrics / traces | **The framework connects them by default**; a new service writes **zero** lines of observability boilerplate | If something is missing, add it to the framework, not to your own service |
-| Sensitive information | Logs are redacted **when they are emitted**, not scrubbed after they are stored | Logs are durable; a secret that has been emitted is leaked forever. Token-like request headers are redacted by default |
-| Where secrets come from | From the secret store, at deploy time or run time | **Never commit them to the source repository** |
-| Build outputs | The same `source@commit + version` → the same image | In production, **never use a floating tag** (`latest`, a branch name); use an immutable version or digest |
-| Everyday deployment | The declarative path (control plane API or GitOps) | `bash deploy.sh` is allowed only for the one-time bootstrap of a cluster. If a service still relies on a script for everyday releases, that is an audit and rollback risk; mark the service for migration |
-| Rollback | **The same control plane** as a forward release: one command, back to a steady state in minutes | The target is the last known good version (image digest + config snapshot). If you need a separate rollback tool, something is wrong with the release model itself |
-| High-impact changes | The approval record is **part of the release path**, not a step before it | Create the approval record first; the deployment interface requires it for production deployments, schema migrations, mesh policy and IAM changes. It names the reviewers, the risk level, the rollback plan and the observability evidence they looked at |
+| Joining the mesh | **Every service is in it** unless it opts out. Pods get the sidecar automatically | To leave, say so explicitly and give a reason. Doing nothing does not keep you out |
+| Encryption between services | **The mesh enforces mTLS**, and an application cannot turn it off | No plaintext HTTP or gRPC between services. Local development may skip the mesh, but build and staging pipelines always test with it |
+| Service discovery | **There is no default.** The platform chooses one explicitly (a registry, native k8s or a mix) and writes it down | Use the one that was chosen; do not set up another |
+| Logs, metrics and traces | **The framework wires them in.** A new service writes **no** observability boilerplate | If something is missing, add it to the framework, not to your own service |
+| Sensitive information | Logs are redacted **when they are written**, not cleaned up after they are stored. Request headers that look like tokens are redacted by default | Remember that logs are kept. A secret that was logged once is leaked for good |
+| Secrets | They come from the secret store, at deploy time or run time | **Never commit them to the source repository** |
+| Build outputs | The same `source@commit + version` always gives the same image | In production, **never use a floating tag** (`latest`, a branch name). Use an immutable version or digest |
+| Routine deployment | Declarative, through the control plane API or GitOps | Use `bash deploy.sh` only for the one-time bootstrap of a cluster. If a service still needs a script for routine releases, that is a risk for audit and rollback; mark it for migration |
+| Rollback | Through **the same control plane** as a release: one command, back to a steady state within minutes | Go back to the last known good version (image digest + config snapshot). If you need a separate tool to roll back, something is wrong with how you release |
+| High-impact changes | Approval is **part of the release path**, not a step before it. The deployment API does not run a production deployment, a schema migration, or a change to mesh policy or IAM without an approval record | Create the approval record first. It names the reviewers, the risk level, the rollback plan and the observability evidence they looked at |
 
-> A `lane` is more than another name for an environment. Traffic is routed across environments **by lane**, and **a release goes out by lane**. A real platform runs far more lanes than prod / staging / dev. Each person's development lane, the lane for each test run, canary slices and shadow traffic are all lanes, and each has an owner and an expiry time.
+> **What a lane is.** A lane is a label that keeps traffic apart, such as `prod` or `test`. A request keeps its lane through every hop, and the platform routes by it. So a lane is more than another name for an environment: traffic is routed across environments **by lane**, and **releases go out by lane**. A real platform has far more lanes than prod, staging and dev. Each developer's own lane, the lane for each test run, canary slices and shadow traffic are all lanes, and each has an owner and an expiry time.
 
-The table shows only the rules that newcomers miss most. For the full set, read the Non-Negotiable Rules section of each skill's SKILL.md.
+These are only the rules that newcomers miss most. For all of them, read the Non-Negotiable Rules section in each skill's SKILL.md.
 
-## Key discipline
+## Rules to follow
 
-- **You must be able to see a change before you release it**: if observability is missing and you cannot see how the change behaves in production, do not let it through.
-- **The rollback plan comes before the gradual rollout**: if there is no way back, do not start one.
-- **Keep dynamic and static config apart**: if a default changes behavior, or if there is a migration, go through release-engineering.
-- **Timeout budgets shrink along the call chain**: timeout of a downstream call, including its retries and backoff = the caller's remaining time − a safety margin. Each hop further downstream gets less and never starts again with the full budget, so that one slow service does not bring down the whole chain.
-- **Pass the lane through every hop** (including queue boundaries): do not hard-code a cluster URL to get around lane routing, or traffic from different environments will mix.
-- **Promote on SLIs, not on time**: connect the SLI query to the promotion gate and refuse promotion when the SLI is not met. "Wait 30 minutes, then add traffic" is a guess.
-- **The edge does not trust external routing or correlation headers**: the gateway derives lane and routing keys from the **authenticated identity** and does not trust values from outside (otherwise anyone outside could forge a lane header and slip into the gradual rollout). It checks the shape of an incoming log-id and creates a new one if it is missing or malformed. Every later hop passes the log-id on unchanged.
-- **Retries need idempotence**: each retry of a cross-service call or write can repeat its side effects, so writes must be idempotent.
-- **High-risk changes** (money / permissions / data isolation / writes to a final state): once feature-risk-router has tagged them, do the scenario matrix and the drill that the high-risk resilience gate of `product-rd-workflow` asks for.
+- **Do not release what you cannot see.** If observability is missing and you could not tell how the change behaves in production, do not let it through.
+- **Plan the rollback before the gradual rollout.** Without a way back, do not start.
+- **Keep dynamic and static config apart.** Static config is built into the image. Dynamic config comes from a config center and can change without a restart. If a default changes behavior, or if there is a migration, use `platform-release-engineering`.
+- **Shrink the timeout at every hop.** The timeout of a downstream call, including its retries and backoff, is the time the caller has left minus a safety margin. No hop resets it to the full budget. Otherwise one slow service can bring down the whole chain.
+- **Propagate the lane through every hop**, including queues. Do not hard-code a cluster URL to get around lane routing, or traffic from different environments will mix.
+- **Promote on SLIs, not on a timer.** Connect the SLI query to the promotion gate, and refuse to promote when the SLI is not met. "Wait 30 minutes, then add traffic" is a guess.
+- **At the edge, do not trust routing or correlation headers from outside.** The gateway derives lane and routing keys from the **authenticated identity**. Otherwise anyone could forge a lane header and send themselves into a gradual rollout. It checks the format of an incoming log-id, the correlation ID of the platform, and creates a new one if it is missing or malformed. Every later hop propagates the log-id unchanged.
+- **Retries need idempotence.** Each retry of a call or write to another service can repeat its side effects, so writes must be idempotent.
+- **For high-risk changes** (money, permissions, data isolation, writes that set a final state), first run `feature-risk-router` to get the risk tags. Then write the scenario matrix and run the drill that the high-risk resilience gate of `product-rd-workflow` asks for.
 
 ## Further reading
 
-- The SKILL.md of the three skills (links above) + [`feature-risk-router`](../skills/feature-risk-router/SKILL.md)
+- The SKILL.md of the three skills above and [`feature-risk-router`](../skills/feature-risk-router/SKILL.md)
 - [Backend service development](backend-dev-handbook.md) (architecture inside a service)
 - [Delivering features and refactors](feature-delivery-handbook.md)

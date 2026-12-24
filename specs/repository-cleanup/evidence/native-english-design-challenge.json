@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Do not restrict canary lanes to percentage traffic splits",
+      "file": "docs/platform-infra-handbook.md",
+      "line": 84,
+      "body": "The newly added sentence states that \"Canary and shadow lanes get their traffic another way: a canary lane takes a share of the parent's traffic\", which excludes label/header-based routing for canaries. Neither the old page nor the skills impose that restriction: `skills/platform-release-engineering/SKILL.md` defines both percentage canaries and header-lane canaries and recommends header-lane canaries for high-risk changes, and line 96 of this same handbook warns that forging a lane header can send an external caller into a gradual rollout. A reader preparing a high-risk rollout can follow line 84 and configure only a percentage split instead of a header-gated canary, or treat line 96's lane-header forgery warning as inapplicable."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve strict-503 fallback in the lane routing definition",
+      "file": "docs/platform-infra-handbook.md",
+      "line": 84,
+      "body": "The newly added sentence states unconditionally that when a service has no instances in a requested lane, \"the request falls back to the parent lane.\" Neither the old page nor the connectivity skill makes parent fallback universal: `skills/platform-service-connectivity/references/multi-env-routing.md` requires choosing and documenting the fallback strategy per environment—including `Strict (fail with 503)` when a lane is mandatory for safety such as a canary—and warns that silent fall-through causes traffic to leak into `prod`. An engineer configuring a mandatory canary or isolated test lane from this handbook can leave parent fallback active instead of failing closed with 503, silently routing requests to `prod` whenever lane instances are missing."
+    },
+    {
+      "severity": "P2",
+      "title": "Fix inverted trigger direction for implementation-driving design",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 74,
+      "body": "Expanding the old page's \"or implementation-driven design\" into \"and when the implementation drives the design\" reverses the trigger in `skills/product-ui-ux-design/references/delivery-contract.md`, which requires the full Design brief for \"implementation-driving design\" (design work that code will follow). A designer or agent editing a design artifact or visual rule on an existing single-client, low-risk screen before creating a branch or MR—specifically to drive upcoming implementation—can read \"when the implementation drives the design\", conclude the trigger applies only when code came first, and skip the full Design brief required by the contract."
+    },
+    {
+      "severity": "P3",
+      "title": "Avoid narrowing cross-language contracts to service-to-service only",
+      "file": "docs/platform-infra-handbook.md",
+      "line": 37,
+      "body": "Changing \"Contracts across languages: use `software-architecture`\" to \"For a contract between services in different languages, use `software-architecture`\" narrows the rule compared to the old page, `docs/backend-dev-handbook.md`, and `skills/software-architecture/SKILL.md`, which also cover server contracts consumed by web, mobile, and mini-program clients across languages. A team modifying a Go or Python backend API contract consumed by a TypeScript web client or Flutter app can read this sentence and skip `software-architecture` because the other side is a client rather than another backend service."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep non-visual runtime-visible changes inside the early contract triggers",
+      "file": "docs/uiux-design-handbook.md",
+      "line": 13,
+      "body": "Replacing \"visible at run time\" with \"If users can see the change in the running product\" (and at line 32, \"For any change that users can see in the running product\") narrows the early entry triggers to visual appearance before lines 52–55 enumerate accessibility, plain CLI output, and backend decision-path changes. An implementer making a settled keyboard-focus, screen-reader `aria-label`, component-semantics, or non-visual CLI contract change can read lines 13 and 32, conclude nothing changes visually on screen, and skip loading `delivery-contract.md` and recording design conformance, test layers, and client evidence."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "17170fb43d86908a0cebd976c2efd88be2c70840",
+  "head": "0b23fbee70bea3b57255aadc8de2a2ac9d6a6304",
+  "candidate_digest": "6f5043f1a4b84008167f25907a3fb99af105cdcfa297d49082b0d1bd7af5a00b",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "908906c3de3ca46ed736c27adc9840146d15044ccb44e10486e8e6996cf8bd2a",
+  "elapsed_seconds": 377.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 377.1,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T08:55:30+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T085530Z-challenge-3634763.txt"
+}
