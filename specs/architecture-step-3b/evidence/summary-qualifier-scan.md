@@ -1,23 +1,25 @@
-# 入口摘要与阶段参考文件的括注对照
+# Parenthetical notes of the stage references compared with the entry summaries
 
-做法：在三个阶段参考文件里找出含 treat、count、including、even、also、any、or 的括注，取其中的实词，到入口里查；一半以上的实词在入口里找不到就列出来人工判断。判断标准：入口摘要有没有因为缺了这条括注而**放宽**规则，也就是让本该触发的情况看起来不触发。缺了只会让入口更严的（收窄了豁免），或者括注只是举例的，不算。
+Method: in the three stage references of `product-rd-workflow`, find every parenthetical note that contains treat, count, including, even, also, any or or. Take its content words and look for them in the entry. If half or more of them are missing there, list the note and judge it by hand.
 
-| 参考文件 | 括注 | 判断 |
+The question is whether the entry summary **loosens** the rule because the note is missing, so that a case that should trigger looks as if it does not. A missing note that only makes the entry stricter (by narrowing an exemption) or that only gives examples does not count.
+
+| Reference | Note | Judgment |
 | --- | --- | --- |
-| `stage-plan-and-design.md` | treat two or more accountable teams, deployable clients, or contract/API consumers as triggering | **放宽**：只出设计的会话不读这个文件，入口摘要缺这条就看不出两个团队也算触发。已补回入口 |
-| `stage-plan-and-design.md` | one bug fix, implementation-only, or visible-UI-only change | 豁免条件；入口没写豁免，按入口执行只会更严 |
-| `stage-plan-and-design.md` | a CI/merge gate, pre-commit hook, schema/signature/checksum validator, evidence or attestation apparatus, migration guard | 举例；入口写的是总称 new mechanical enforcement or verification machinery |
-| `stage-plan-and-design.md` | restating, freezing, or quoting | 举例 |
-| `stage-plan-and-design.md` | or separate clone | 隔离方式的替代项；入口要求 worktree，更严 |
-| `stage-classify-and-route.md` | `local status`, `MR-ready`, `landed`, `release-ready`, or `shared-status-ready` | 状态词表，在多仓交付账本的引用文件里；入口指向该文件 |
-| `stage-classify-and-route.md` | → `skill-extraction-workflow` first — only a resulting lifecycle-routing or gate policy change comes back here | 回流条件；入口已把复盘和技能修改直接路由到 `skill-extraction-workflow` |
-| `stage-classify-and-route.md` | including a listed entry skill's own self-invocation mandate | 举例；入口写的是可选包的技能不替代本入口 |
-| `stage-classify-and-route.md` | immediately after any genuine host-mandated preflight | 入口写的是 only a host-authored preflight runs first，同义 |
-| `stage-classify-and-route.md` | Feishu/Bitable writeback, shared/public docs, MR/issue body or review comment, external trackers | 外发面举例，规则本身在引用文件里 |
-| `stage-quality-and-landing.md` | output-only changes may use a PTY transcript or cell-buffer snapshot … | 终端证据的细则，在实现和验收阶段加载 |
-| `stage-quality-and-landing.md` | code ready for named runtime/device handoff but not merge-ready, release-ready, or complete | 状态措辞细则，在完成声明之前加载 |
-| `stage-quality-and-landing.md` | workspace verifier, conformance script, contract-coverage gate … | 举例 |
+| `stage-plan-and-design.md` | treat two or more accountable teams, deployable clients, or contract/API consumers as triggering | **Loosened.** A design-only session does not read this file, and without this note the entry summary does not show that two teams are already enough. Restored in the entry |
+| `stage-plan-and-design.md` | one bug fix, implementation-only, or visible-UI-only change | An exemption. The entry states none, so following the entry is only stricter |
+| `stage-plan-and-design.md` | a CI/merge gate, pre-commit hook, schema/signature/checksum validator, evidence or attestation apparatus, migration guard | Examples. The entry has the general term "new mechanical enforcement or verification machinery" |
+| `stage-plan-and-design.md` | restating, freezing, or quoting | Examples |
+| `stage-plan-and-design.md` | or separate clone | An alternative way to isolate. The entry requires a worktree, which is stricter |
+| `stage-classify-and-route.md` | `local status`, `MR-ready`, `landed`, `release-ready`, or `shared-status-ready` | A list of status words, in the reference about the ledger for deliveries across repositories; the entry points to it |
+| `stage-classify-and-route.md` | → `skill-extraction-workflow` first — only a resulting lifecycle-routing or gate policy change comes back here | A condition for coming back. The entry already sends retrospectives and skill changes straight to `skill-extraction-workflow` |
+| `stage-classify-and-route.md` | including a listed entry skill's own self-invocation mandate | An example. The entry says that skills of optional packages do not replace this entry |
+| `stage-classify-and-route.md` | immediately after any genuine host-mandated preflight | The entry says "only a host-authored preflight runs first", which means the same |
+| `stage-classify-and-route.md` | Feishu/Bitable writeback, shared/public docs, MR/issue body or review comment, external trackers | Examples of outward-facing surfaces; the rule itself is in the reference |
+| `stage-quality-and-landing.md` | output-only changes may use a PTY transcript or cell-buffer snapshot … | Details about terminal evidence, loaded for implementation and acceptance |
+| `stage-quality-and-landing.md` | code ready for named runtime/device handoff but not merge-ready, release-ready, or complete | Details about status wording, loaded before a claim of completion |
+| `stage-quality-and-landing.md` | workspace verifier, conformance script, contract-coverage gate … | Examples |
 
-后两个参考文件在第一处实现改动和任何完成声明之前加载（入口触发点表，以及 `hooks/skill-loading.py` 的首次改源码检查点），所以它们的细则在需要时够得着。`stage-plan-and-design.md` 的技术设计闸会在只出设计的会话里触发，而这类会话不读该文件，所以只有这一处需要在入口补全。
+The other two references are loaded before the first implementation change and before any claim of completion, by the entry's trigger table and by the checkpoint on the first source edit in `hooks/skill-loading.py`. Their details are therefore in reach when they are needed. The technical design gate in `stage-plan-and-design.md` also triggers in design-only sessions, which do not read that file, so its note was the only one that had to be restored in the entry.
 
-这个扫描按关键词取候选，不保证穷尽：不含这些词的括注、不在括号里的限定都没有覆盖到。
+The scan finds candidates by keyword and may not be exhaustive. It does not cover notes without those words or qualifiers outside parentheses.

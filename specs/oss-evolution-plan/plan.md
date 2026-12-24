@@ -1,151 +1,158 @@
-# `ccl-skills` 演进提案：规则下沉、入口瘦身与跨宿主补缺
+# Evolution of `ccl-skills`: more rules in scripts, smaller entries, gaps between hosts
 
-状态：提案，待拍板（不代表已发布能力）。现状基线：`main` `bc158a94`。机制编号用 `OE-*`，与已落地的 `specs/wp1-hazard-cards-and-slim` 等瘦身轮次区分。每个批次开工时另开本轮 spec，按该轮的章程、测试和评审交付。
+**Status:** a proposal that needs decisions (section 3). It does not describe released capabilities. The state it describes is `main` `bc158a94`. Mechanisms are numbered `OE-*` to keep them apart from earlier rounds that shrank skill entries, such as `specs/wp1-hazard-cards-and-slim`. Each batch opens its own folder under `specs/`, named `oe-…`, when it starts and is delivered with its own charter, tests and reviews.
 
-依据与核实状态见 [evidence/external-sources.md](evidence/external-sources.md)；方案评审发现与处置见 [evidence/plan-review.md](evidence/plan-review.md)；本方案的验证记录见 [evidence/validation.md](evidence/validation.md)。执行某个批次前先读第九节。
+Outside sources and how far each was checked: [evidence/external-sources.md](evidence/external-sources.md). Review findings: [evidence/plan-review.md](evidence/plan-review.md). Checks of this document: [evidence/validation.md](evidence/validation.md). Read section 9 before you start a batch.
 
-## 一、要解决的问题
+## 1. Problems
 
-| # | 问题 | 证据 |
+| # | Problem | Evidence |
 | --- | --- | --- |
-| P1 | 10 个技能入口超过 `24,000 B`，7 个超过 `30,000 B`。`24,000 B` 是 Antigravity 技能激活上限：超过时 `agy plugin validate` 告警，内容仍能完整读取 | `skills/skill-extraction-workflow/scripts/check-size-budget.sh` 实测；`specs/wp1-hazard-cards-and-slim/plan.md:164` |
-| P2 | P0/P1 评审发现中失败与异常路径占 42%，编辑期微卡没有这一类；`hooks/hazard_cards.py` 未映射 `nodejs-service-dev` | `specs/product-rd-usage-audit/proposal.md:67`；`hooks/hazard_cards.py:23-37` |
-| P3 | OpenCode 2.x 的 Stop 检查拿不到当轮最终回复，续行与交接检查在 OpenCode 上不生效 | `packages/opencode-plugin/ccl-skills.ts:982`；`skills/product-rd-workflow/references/pre-final-continuation-gate.md:112` |
-| P4 | 合并授权的 `target-goal` 只绑定一个编号，一次批准多个 PR 要逐个重新授权。`-h/--help` 已在扣减前拒绝且不消耗授权（保持） | `hooks/merge-authorization-prompt.sh:180`；`hooks/guard-merge-authorization.sh:217` |
-| P5 | `make test \| tail` 这类管道吞掉退出码、`test ; git push` 在测试失败后照样推送 | 仅维护者本机会话记录（仓外），实现前须补仓内复现 |
-| P6 | “只加强测试可免复审”靠实现者自判，没有机械检查删断言、加 `skip`、放宽容差 | `skills/code-review/references/development-completion.md:28` |
-| P7 | 评审器对纯内部调用假设外部恶意输入，诱发多轮防御性包装 | 仅维护者本机会话记录（仓外），实现前须补仓内回放 |
-| P8 | 本仓 `make test` 中位 22 分钟，占活跃时间 28.7% | `specs/daily-dev-review-budget/plan.md:59` |
-| P9 | `review_gate` 的 `--base <分支>` 不按 merge-base 解析；评审期间主树任何改动都使结果作废 | `skills/code-review/scripts/review_diff.py:178-191` 已有该解析，`review_gate.py` 没有；维护者评审记录 |
+| P1 | 10 skill entries are over `24,000 B` and 7 are over `30,000 B`. `24,000 B` is Antigravity's activation limit: above it `agy plugin validate` warns, but the content can still be read in full | Measured with `skills/skill-extraction-workflow/scripts/check-size-budget.sh`; `specs/wp1-hazard-cards-and-slim/plan.md:164` |
+| P2 | Failure and error paths make up 42% of the P0/P1 review findings, and the hazard cards (short hints shown while editing) have no such class. `hooks/hazard_cards.py` does not map `nodejs-service-dev` | `specs/product-rd-usage-audit/proposal.md:67`; `hooks/hazard_cards.py:23-37` |
+| P3 | In OpenCode 2.x the Stop check cannot get the final reply of the turn, so the continuation and hand-off checks have no effect there | `packages/opencode-plugin/ccl-skills.ts:982`; `skills/product-rd-workflow/references/pre-final-continuation-gate.md:112` |
+| P4 | The `target-goal` of a merge authorization holds one PR number, so approving several PRs at once means authorizing each. `-h/--help` is already refused before anything is deducted and uses up no authorization; that stays | `hooks/merge-authorization-prompt.sh:180`; `hooks/guard-merge-authorization.sh:217` |
+| P5 | A pipe such as `make test \| tail` hides the exit code, and `test ; git push` pushes even when the test fails | Only session records on the maintainer's machine, outside the repository. Reproduce it in the repository before implementing |
+| P6 | "No second review if you only strengthened tests" relies on the implementer's own judgment. Nothing mechanical checks for deleted assertions, added `skip` or looser tolerances | `skills/code-review/references/development-completion.md:28` |
+| P7 | Reviewers assume hostile outside input for purely internal calls, which leads to rounds of defensive wrapping | Only session records on the maintainer's machine. Replay it in the repository before implementing |
+| P8 | The median `make test` in this repository takes 22 minutes, 28.7% of active time | `specs/daily-dev-review-budget/plan.md:59` |
+| P9 | `review_gate --base <branch>` does not resolve to the merge base, and any change in the main tree during a review voids the result | `skills/code-review/scripts/review_diff.py:178-191` resolves it, `review_gate.py` does not; the maintainer's review records |
 
-已有先例：`go`、`python`、`web-react` 三个入口已压到 `< 15,000 B`，另 4 个压到 `< 24,000 B`。配对评测在天花板任务上没有测出差异，挪到 `references/` 的规则很少被打开（`specs/wp1-hazard-cards-and-slim/evidence/validation.md`、`specs/wp2a-client-entrypoints-slim/evidence/validation.md`）。所以瘦身的确定收益只有消除 Antigravity 校验告警，行为收益还没有证据。
+Earlier rounds already brought the Go, Python and React entries under `15,000 B` and four others under `24,000 B`. Paired evaluation found no difference, on tasks where the baseline was already at the ceiling, and rules moved to `references/` were rarely opened (`specs/wp1-hazard-cards-and-slim/evidence/validation.md`, `specs/wp2a-client-entrypoints-slim/evidence/validation.md`). The only certain benefit of a smaller entry is that Antigravity's warning goes away. There is no evidence yet that behavior improves.
 
-## 二、机制
+## 2. Mechanisms
 
-“仓内证据”列为“否”的机制，实现前须先补一条仓内可复现的证据（复现脚本、回放结果或测试），否则不排进批次。
+If "In repo" says no, first add evidence that can be reproduced in the repository (a script, a replay result or a test). Without it the mechanism does not go into a batch.
 
-| 编号 | 机制 | 问题 | 仓内证据 | 主要改动 | 验收 |
+| ID | Mechanism | Problem | In repo | Main change | Acceptance |
 | --- | --- | --- | --- | --- | --- |
-| OE-1.1 | OpenCode idle 读取当轮最终回复 | P3 | 是 | 先做 Spike S1：对照 OpenCode 2.4.x 源码并在隔离 `HOME` 实跑，确认 idle 时是否有有序、按会话绑定、能取当轮最终 `assistant` 文本的接口（`specs/opencode-2-plugin/plan.md:52-60` 的实测接口表里没有）。有则填入 `last_assistant_message`；没有则保持 `null` 与“未验证”表述，只修 `hooks/host-input.py` 的早停分支 | S1 记录含命令与输出；端到端用例：同会话连续两轮只取当轮回复、超长回复保留结尾的交接行、取不到时明确报未验证 |
-| OE-1.3 | 合并授权多编号 | P4 | 是 | `target-goal` 支持 1–10 个编号，沿用现有仓库、平台和命令语法绑定；每放行一个编号在会话锁内原子移除，保持原到期时间。删源分支策略和默认分支快进策略不变 | 见第五节 TC-SEC-01..03 |
-| OE-1.4a | 测试管道吞码守卫 | P5 | 否 | 新增 PreToolUse 守卫：命令不含 `\|` 和 `;` 时零 `jq` 直接放行；命中时提示未设 `pipefail` 的测试/Lint 命令接 `tail/head/grep/tee`，以及 `;` 直连 `git push`/合并命令。是否拒绝执行见 D5；内部异常放行；四宿主同步注册 | 正反用例覆盖每种命令形态；热路径延迟门禁通过 |
-| OE-1.4b | `ccl-skills doctor` 补诊断 | 采用摩擦 | 否 | 只读：Codex 钩子全部 `untrusted` 时给出恢复指令；列出可用评审客户端及其模型家族 | 隔离 `HOME` 下各状态一条用例 |
-| OE-2.1 | 微卡补第 5 类与 Node 消歧 | P2 | 是 | `hazard_cards.py` 新增“失败与超时”卡（静默吞异常、外部调用缺超时、拼接型注入汇点）；在仓库根内读就近 `package.json` 区分 Node 服务、React、移动端，读法沿用 `hooks/skill-loading.py:275-278`（`O_NONBLOCK`，只读普通文件，`<= 32 KiB`），并拒绝软链父目录；检查点之后首次碰到新语言文件时补推一行技能提示 | TC-SEC-05a；`p95 < 2 ms`（先测现基线） |
-| OE-2.3 | 测试弱化检测 | P6 | 是 | 新增检测器，判断“只改测试”的增量是否删断言、加 `skip/xfail/only`、放宽容差或状态码集合、让测试脱离收集或改夹具使断言路径不执行；只有检测器能正面证明受影响测试仍运行且只增强时才适用免复审条款，判断不了按需复审；挑刺清单加“硬编码测试输入特判” | TC-SEC-05b；端到端验证检出弱化后完成流程确实要求复审 |
-| OE-3.2 | 评审按外部输入可达性定级 | P7 | 否 | 只针对“假设外部恶意输入”类发现：评审器须指出不可信输入的可达路径，指不出时该类发现最高 `P2`。已确认的内部缺陷（如事务或重试契约破坏导致数据丢失）保持原严重度 | 落地前回放历史 P0/P1 抽样：被降级的发现中真实缺陷数须为 `0`，否则收窄规则后重放 |
-| OE-3.4 | 评审运行摩擦 | P9 | 是 | 只对 `--cwd`、`--out` 等定位参数做 `realpath`，`--paths` 保持仓库相对写法、受保护文件读取前不展开软链；`review_gate --base <分支>` 按 merge-base 解析；`review_diff.py` 支持对已提交候选建只读快照树评审 | 各项一条回归用例。快照：冻结后、评审器启动前改动活树中的哨兵文件，断言评审器读到的是冻结版本、保存的 patch 等于冻结提交对冻结基线的 diff，活树变动后仍欠评审。`--base`：用分叉历史分别以分支名和它的 tip SHA 作基线，断言两者得到不同的预期 patch（分支取 merge-base，显式 SHA 直接比较） |
-| OE-4.1 | 10 个大入口瘦身 | P1 | 是 | 零义务丢失压到 `< 24,000 B`，`name`/`description` 字节不变；精确格式、数值阈值和跟进轮红线留在入口，分步配方移入 `references/` | `governing-chain-diff.py` 100% `carrier_count == 1` 并入库义务台账；触发加载顺序检查（同 `specs/wp2b-doc-release-entrypoints-slim/evidence/verify_wp2b_firing_order.py`）；`make eval-routing` 零阻断。压到 `< 15,000 B` 须另有配对评测：至少一个基线未到天花板的任务，候选无回退 |
-| OE-4.2 | 低风险快速通道 | 流程开销 | 否 | 准入：机器可核三项（控制面检查退出码 `0`、微卡零命中、改动源码文件 `<= 2`）加 Agent 判定两项（无高风险标签、无公开契约变更，收尾写明依据）；命中后压缩方案与流程，评审次数见 D2 | 准入谓词单测；一次真实小改动走通 |
-| OE-4.3 | 本仓纯 Markdown 快测通道 | P8 | 是 | 见 D3 | 见 D3 |
-| OE-6.1 | 配对评测脚本修限流字段 | 评测可用性 | 是 | 修 `skill-behavior-eval.py` 读不到的限流字段 | `specs/163-paired-behavior-eval/plan.md:25-27` 的后续项关闭 |
+| OE-1.1 | OpenCode reads the turn's final reply when idle | P3 | yes | First a spike, S1: compare with the OpenCode 2.4.x source and run it in an isolated `HOME`, to find out whether some interface gives the final `assistant` text of the turn at idle time, in order and bound to the session. The measured interface table in `specs/opencode-2-plugin/plan.md:52-60` has none. If there is one, fill `last_assistant_message`. If not, keep `null` and the "not verified" wording, and fix only the early-stop branch of `hooks/host-input.py` | The S1 record has commands and output. End-to-end cases: two turns in one session use only the current reply, an overlong reply keeps its closing hand-off line, and a missing reply is reported as not verified |
+| OE-1.3 | Several numbers in one merge authorization | P4 | yes | `target-goal` takes 1 to 10 numbers and keeps the present binding to repository, platform and command syntax. Each allowed merge removes its number atomically under the session lock and keeps the original expiry. The policies for deleting source branches and fast-forwarding the default branch do not change | TC-SEC-01 to 03 in section 5 |
+| OE-1.4a | Guard for test pipes that hide the exit code | P5 | no | A new PreToolUse guard. A command without `\|` and `;` passes at once, without starting `jq`. Otherwise it points out test or lint commands piped to `tail/head/grep/tee` without `pipefail`, and `;` straight before `git push` or a merge command. D5 decides whether it refuses them. If the guard itself fails, the command passes. Register it on all four hosts | Positive and negative cases for every command form; the hot-path latency gate passes |
+| OE-1.4b | More diagnosis in `ccl-skills doctor` | Adoption friction | no | Read-only: give the recovery command when all Codex hooks are `untrusted`; list the available review clients and their model families | One case per state in an isolated `HOME` |
+| OE-2.1 | A fifth class of hazard card, and telling Node.js apart | P2 | yes | `hazard_cards.py` gets a card for failure and timeout (swallowed errors, outside calls without a timeout, strings concatenated into an injection sink). Inside the repository root it reads the nearest `package.json` to tell a Node.js service, React and mobile apart, the way `hooks/skill-loading.py:275-278` reads (`O_NONBLOCK`, regular files only, `<= 32 KiB`), and refuses symlinked parent directories. After the checkpoint, the first file in a new language gets a one-line skill hint | TC-SEC-05a; `p95 < 2 ms`, after measuring the present baseline |
+| OE-2.3 | Detect weakened tests | P6 | yes | A new detector decides whether a tests-only change deletes assertions, adds `skip/xfail/only`, loosens tolerances or accepted status codes, takes tests out of collection, or changes a fixture so that an assertion is never reached. The no-second-review clause applies only if the detector can positively show that the affected tests still run and only got stronger; if it cannot tell, a review is required. The challenge checklist gains "special cases hard-coded for test input" | TC-SEC-05b; end to end, the completion flow really asks for a review once weakening is found |
+| OE-3.2 | Severity depends on whether outside input can reach the code | P7 | no | Only for findings that assume hostile outside input: the reviewer must name the path by which untrusted input arrives, otherwise the finding is at most `P2`. Confirmed internal defects, such as a broken transaction or retry contract that loses data, keep their severity | Before landing, replay a sample of historical P0/P1 findings. The number of real defects among the downgraded ones must be `0`; otherwise narrow the rule and replay again |
+| OE-3.4 | Friction when running reviews | P9 | yes | Apply `realpath` only to locating arguments such as `--cwd` and `--out`. `--paths` stays relative to the repository, and symlinks are not expanded before protected files are read. `review_gate --base <branch>` resolves to the merge base. `review_diff.py` can review a committed candidate in a read-only snapshot tree | One regression case each. Snapshot: change a sentinel file in the live tree after freezing and before the reviewer starts; assert that the reviewer reads the frozen version, that the saved patch equals the diff of the frozen commit against the frozen base, and that a review is still owed once the live tree changes. `--base`: on a forked history, use the branch name and then the SHA of its tip, and assert that the two give the different patches expected (merge base for the branch, direct comparison for the SHA) |
+| OE-4.1 | Shrink the 10 large entries | P1 | yes | Under `24,000 B` without losing an obligation and with `name` and `description` unchanged byte for byte. Exact formats, numeric thresholds and hard rules for follow-up turns stay in the entry; step-by-step recipes move to `references/` | `governing-chain-diff.py` shows `carrier_count == 1` for 100%, with the obligation ledger committed. A check that rules still load at their trigger, like `specs/wp2b-doc-release-entrypoints-slim/evidence/verify_wp2b_firing_order.py`. No blocking item in `make eval-routing`. Going under `15,000 B` also needs a paired evaluation with at least one task whose baseline is below the ceiling, and no regression in the candidate |
+| OE-4.2 | Fast lane for low-risk changes | Process overhead | no | To enter: three machine-checked conditions (control-plane check exits `0`, no hazard card hit, `<= 2` source files changed) and two the agent judges and justifies at closeout (no high-risk label, no change to a public contract). Then the plan and process are shorter; D2 decides the number of reviews | Unit tests of the entry conditions; one real small change goes through |
+| OE-4.3 | Fast test lane for Markdown-only changes in this repository | P8 | yes | See D3 | See D3 |
+| OE-6.1 | Rate-limit field in the paired-evaluation script | Usable evaluation | yes | Fix the rate-limit field that `skill-behavior-eval.py` cannot read | Closes the follow-up in `specs/163-paired-behavior-eval/plan.md:25-27` |
 
-OE-1.2（长会话 JSON 验收账本与接力）、OE-5.1（多会话交接尾标与防踩踏约定）、OE-5.4（收尾披露未确认假设、验收映射与未实测边界）属于流程文本调整，证据只有仓外会话记录，同样先补仓内证据再排期。OE-1.2 的接力阈值按窗口比例（默认 `35%`），自动开新会话默认关闭；OE-5.4 不覆盖用户个人 `handoff-style.md`。
+Three more mechanisms adjust process text and have evidence only in session records outside the repository, so they too need evidence in the repository before they are scheduled: OE-1.2 (a JSON ledger of acceptance items for long sessions, and handing over to a new one), OE-5.1 (a closing line for hand-offs between sessions, and conventions against sessions getting in each other's way) and OE-5.4 (closeout names unconfirmed assumptions, maps acceptance to evidence and states what was not measured). The hand-over threshold of OE-1.2 is a share of the context window, `35%` by default, and **opening a new session automatically is off by default**. OE-5.4 does not override a user's personal `handoff-style.md`.
 
-## 三、开放决策
+## 3. Open decisions
 
-以下各项会改变已定规则或现有默认行为，需维护者拍板。未拍板时按“默认”列执行。
+Each of these would change a settled rule or a present default, so the maintainer decides. Until then, the "Default" column applies.
 
-| 编号 | 决策 | 默认（未拍板时） | 备选 | 影响 |
+| ID | Decision | Default until decided | Alternative | What it affects |
 | --- | --- | --- | --- | --- |
-| D1 | Hook 提示默认语言 | 保持当前语言，新增 `CCL_LOCALE=en` | 英文默认，`CCL_LOCALE=zh` 切回 | 现有用户看到的全部拒绝和提醒文案；断言中文文案的 hook 测试 |
-| D2 | 快速通道的外部评审次数 | 保持 review 后对修复版跑 challenge，共两次 | 只跑一次 `review_diff.py` | 现行“每个改动先 review 再 challenge”规则 |
-| D3 | 纯 Markdown 改动把 `test-code-review` 移出本地必跑、交 CI | 不移；先实测该分片占时 | 移到 CI 阻断执行 | 根 `AGENTS.md`「验证与完成」契约 |
-| D4 | 降低评审独立性或扩大自主范围的配置 | 不引入，等需求信号 | 引入第四节 B-1、B-2 | 评审独立性下限；无人确认时 Agent 的推进范围 |
-| D5 | 管道守卫是否拒绝执行 | 只提示，不拒绝 | 默认拒绝，`CCL_DISABLE_PIPE_GUARD=1` 临时关闭 | 四宿主所有 Agent 的 Bash 调用 |
+| D1 | Default language of hook messages | Keep the present language and add `CCL_LOCALE=en` | English by default, `CCL_LOCALE=zh` to switch back | Every refusal and reminder that present users see; hook tests that assert Chinese text |
+| D2 | External reviews in the fast lane | Keep both: a review, then a challenge of the fixed version | One run of `review_diff.py` | The rule that every change gets a review and then a challenge |
+| D3 | Move `test-code-review` out of the required local checks for Markdown-only changes and leave it to CI | Do not move it; first measure how long that shard takes | A blocking run in CI | "Verification and completion" in the root `AGENTS.md` |
+| D4 | Settings that make reviews less independent or let agents do more alone | Not introduced until someone needs them | B-1 and B-2 in section 4 | The minimum independence of a review; how far an agent goes without confirmation |
+| D5 | Whether the pipe guard refuses commands | It only warns | It refuses by default; `CCL_DISABLE_PIPE_GUARD=1` turns it off temporarily | Every Bash call of every agent on four hosts |
 
-其余机制不改既有契约：OE-1.3 只把单编号扩为多编号，绑定与撤销规则沿用现状；OE-3.4 的 merge-base 解析与 `review_diff.py` 现有语义对齐。
+The other mechanisms change no existing contract. OE-1.3 only goes from one number to several, with the present binding and revocation rules. The merge-base resolution of OE-3.4 follows what `review_diff.py` already does.
 
-## 四、待需求信号的机制
+## 4. Mechanisms waiting for demand
 
-以下机制面向假设中的外部用户，仓内没有需求信号。出现 issue、外部使用者请求或本仓自用缺口前不实现：
+These serve external users who are only assumed; nothing in the repository shows a need. Do not build them until there is an issue, a request from an outside user or a gap in our own use:
 
-- B-1 单订阅同家族隔离评审：配置只从候选与实际合并目标分支（PR 的目标分支，不取调用方给的 `--base`）的 merge-base 上已提交的仓库文件读取，收据标 `isolated-same-family`。所有正式收据消费方（跨家族门禁、PR 前评审覆盖提醒等）都须拒收，独立性元数据缺失或不一致按未覆盖处理；它只解除“无评审器”卡死，不等价于跨家族评审。
-- B-2 分支自主档位：`Conservative` / `Balanced`（与现行为一致）/ `Autonomous-Dev`（仅对显式配置的非生产集成分支），任何档位都不授予合并或推送默认分支的权限。
-- B-3 `scripts/install-gates.sh` 的 GitHub Actions 模板与框架中立架构门（依赖方向、事务内禁外部调用、禁静默吞错、行数棘轮）。
-- B-4 `scripts/verify-sandbox/` 扩展到 Node.js / TypeScript。
-- B-5 每 Worktree 独立运行环境脚本与跨仓随机序列差分测试配方。
-- B-6 本机离线会话纠偏聚类器、三宿主配对评测、`AGENTS.md` 漂移扫描与模型换代消融。
+- **B-1: isolated review by the same model family, for people with one subscription.** Its setting is read only from committed files at the merge base of the candidate and the real merge target (the target branch of the PR, not a `--base` the caller gives), and its receipts say `isolated-same-family`. Everything that consumes a formal receipt, such as the cross-family gate and the review reminder before a PR, must reject them, and treat missing or inconsistent independence data as not covered. It only unblocks a user who has no reviewer; it is not equivalent to a cross-family review.
+- **B-2: levels of autonomy per branch**, `Conservative`, `Balanced` (today's behavior) and `Autonomous-Dev` (only for a non-production integration branch that was configured explicitly). No level allows merging or pushing to the default branch.
+- **B-3:** a GitHub Actions template in `scripts/install-gates.sh`, and framework-neutral architecture gates (dependency direction, no external calls inside a transaction, no swallowed errors, a ratchet on file length).
+- **B-4:** `scripts/verify-sandbox/` for Node.js and TypeScript.
+- **B-5:** a script for a separate runtime environment per worktree, and a recipe for differential tests with random sequences across repositories.
+- **B-6:** local offline clustering of the corrections users make in sessions, paired evaluation on three hosts, a scan for drift in `AGENTS.md`, and ablation when the model generation changes.
 
-## 五、安全约束与负向用例
+## 5. Security limits and negative test cases
 
-OE-1.3 改变合并授权语义，OE-3.4 改变评审证据与候选的绑定，两者按 `feature-risk-router` 定级 `shared-gate` + `permission-access` + `security-review`（OE-1.3 另加 `write-finality`），批次须过专门的安全评审。OE-2.1、OE-2.3 定级 `shared-gate`。
+OE-1.3 changes what a merge authorization means, and OE-3.4 changes how review evidence is bound to a candidate. `feature-risk-router` classes both as `shared-gate`, `permission-access` and `security-review`, and OE-1.3 also as `write-finality`. Their batches need a dedicated security review. OE-2.1 and OE-2.3 are `shared-gate`.
 
-可被调用方控制的输入：
+A caller can control these inputs:
 
-- `UserPromptSubmit` 的提示文本：宿主不区分 `<task-notification>` 与人工输入，见 `hooks/test_merge_authorization_prompt.sh:216-225`。
-- Agent 提交的命令串，含 `VAR=1 cmd` 前缀与参数。
-- 工作树内文件：软链父目录、FIFO 等非普通文件、`package.json`、测试文件、本地可写的 `refs/remotes/*`。
+- The text of `UserPromptSubmit`. The host does not tell a `<task-notification>` from human input; see `hooks/test_merge_authorization_prompt.sh:216-225`.
+- The command string an agent submits, including a `VAR=1 cmd` prefix and the arguments.
+- Files in the worktree: symlinked parent directories, FIFOs and other special files, `package.json`, test files, and `refs/remotes/*`, which can be written locally.
 
-信任根：
+What is trusted:
 
-- 合并授权只来自人工输入，新消息按现规则撤销。
-- 默认分支快进只放行字面 `origin/<default>`。它解析的是本地跟踪引用，Agent 用 `git update-ref` 篡改该引用不在守卫防护范围内，与伪造授权文件同属 `hooks/guard-merge-authorization.sh` 头注释声明的蓄意绕过类；本提案不改变这一边界。
-- 仓库文件读取止于仓库根，只读普通文件，拒绝软链父目录。
+- Only human input authorizes a merge, and a new message revokes it by the present rules.
+- Fast-forwarding the default branch allows only the literal `origin/<default>`, which resolves a local tracking ref. An agent that rewrites that ref with `git update-ref` is outside what the guard protects against. The header of `hooks/guard-merge-authorization.sh` puts it, like a forged authorization file, in the class of deliberate bypass. This proposal does not move that limit.
+- Reading repository files stops at the repository root, accepts only regular files and refuses symlinked parent directories.
 
-负向用例是各批次的最低要求（每条从一个合法命令或输入出发只改一个字段，并断言授权或收据的剩余状态）。批次开工时在本轮 spec 里从第六节的不变量推出完整负向用例，并覆盖 [evidence/plan-review.md](evidence/plan-review.md)「增量复查」节列出的已知边界：
+The cases below are the minimum for each batch. Each starts from a legal command or input, changes one field only, and asserts what is left of the authorization or receipt. When a batch starts, its own spec derives the full set of negative cases from the invariants in section 6 and covers the known boundaries listed in [evidence/plan-review.md](evidence/plan-review.md) under "Boundaries each batch must cover":
 
-| 编号 | 场景 | 期望 |
+| ID | Scenario | Expected |
 | --- | --- | --- |
-| TC-SEC-01 | 武装 `批量合并 3` 后收到含 `<summary>先别合并</summary>` 的通知；授权 `123`、`124` 后：放行 `123` 再重放 `123`；对从未授权的 `125` 发合法命令；同编号换仓库、换平台、换不支持的命令 | 计数授权立即清零；重放、`125` 与三种越界均被拒，剩余编号不受影响；合法的 `124` 放行一次后授权删除 |
-| TC-SEC-02 | 多编号授权部分消耗后：到原到期时间；撤销消息在一次消耗进行中到达（沿用现有单编号回归的交错方式）；两个并发请求同一编号 | 剩余编号在原到期时间失效；进行中的命令被拒且剩余编号不可用；并发只放行一次 |
-| TC-SEC-03 | `--ff-only <未审提交>` 合入默认分支；`-h/--help` | 被拒；帮助参数被拒且授权保留（现有行为的保持性用例） |
-| TC-SEC-04 | 仅 B-1 落地时适用：环境变量、未合入配置、只提交在主题分支上的配置配合调用方自选 `--base` 开启同家族评审；同家族收据、缺独立性标记的收据、标记与记录家族矛盾的收据分别送每个正式收据消费方，另附一份合法跨家族收据作对照 | 均不开启；前三类收据各消费方均不认，对照收据照常通过 |
-| TC-SEC-05a（批次 1b） | 工作树内软链父目录指向仓外 `package.json`；`package.json` 本身是指向仓外普通文件的软链；检查后、打开前把父目录换成软链；仓库内名为 `package.json` 的 FIFO | 仓外文件始终不被读取；FIFO 不阻塞、不读取 |
-| TC-SEC-05b（批次 2） | 挑战后测试增量删断言、加 `skip`、让测试脱离收集、改夹具使测试仍被收集但断言路径不执行；另加一个只增强断言的对照 | 前四种检测器命中、完成流程要求复审；对照不命中、免复审适用 |
+| TC-SEC-01 | After `批量合并 3` (merge 3 in bulk) is armed, a notification arrives that contains `<summary>先别合并</summary>` (do not merge yet). With `123` and `124` authorized: allow `123`, then replay `123`; send a legal command for `125`, which was never authorized; use an authorized number with another repository, another platform and an unsupported command | The counted authorization is cleared at once. The replay, `125` and the three out-of-bounds commands are refused, and the remaining number is not affected. A legal `124` is allowed once, and then the authorization is deleted |
+| TC-SEC-02 | After part of a multi-number authorization is used: the original expiry is reached; a revoking message arrives while a number is being used (interleaved as in the present single-number regression); two concurrent requests use the same number | The remaining numbers expire at the original time. The command in progress is refused and the remaining numbers are unusable. Only one of the concurrent requests is allowed |
+| TC-SEC-03 | `--ff-only <unreviewed commit>` into the default branch; `-h/--help` | Refused. The help argument is refused and the authorization kept (this preserves present behavior) |
+| TC-SEC-04 | Only if B-1 is built. An environment variable, a setting that is not merged, or one committed only on the topic branch, with a `--base` chosen by the caller, tries to enable same-family review. A same-family receipt, one without the independence mark, and one whose mark contradicts the recorded family go to every consumer of formal receipts, with a legal cross-family receipt as a control | None of them enables it. Every consumer rejects the first three receipts and accepts the control |
+| TC-SEC-05a (batch 1b) | A symlinked parent directory in the worktree leads to a `package.json` outside the repository; `package.json` itself is a symlink to a regular file outside; the parent directory is replaced by a symlink between the check and the open; a FIFO in the repository is named `package.json` | Files outside the repository are never read. The FIFO neither blocks nor is read |
+| TC-SEC-05b (batch 2) | A test change after the challenge deletes an assertion, adds `skip`, takes a test out of collection, or changes a fixture so that the test is collected but its assertion is never reached; plus a control that only strengthens assertions | The detector finds the first four and the completion flow asks for a review. It does not flag the control, which needs no second review |
 
-## 六、质量检查
+## 6. Quality checks
 
-| 检查项 | 适用 | 目标与验证 |
+| Check | Applies to | Goal and how to verify it |
 | --- | --- | --- |
-| 领域模型 | 适用：`target-goal` 授权状态 | `active` → 逐个移除 → 删除；不变量“同一编号只放行一次、到期时间不随消耗刷新、撤销对剩余编号生效”；TC-SEC-01、02 覆盖 |
-| 可观测性 | 适用：新增守卫 | 提示、拒绝与异常放行各输出可区分的一行信息；`doctor` 报告守卫是否注册；不引入联网遥测 |
-| 用户体验 | 适用：提示文案、`doctor` 输出 | 每条拒绝或提示文案带一行可执行修复命令；在 Claude Code 与 Codex 各实际触发一次 |
-| 性能 | 适用：PreToolUse 热路径 | 沿用 `hooks/test_hook_field_reads.py` 延迟与内存门禁；微卡先测现基线再定是否收紧 `p95 < 2 ms` |
+| Domain model | The `target-goal` authorization state | `active`, then numbers removed one by one, then deleted. Invariants: a number is allowed only once, using one does not refresh the expiry, and a revocation covers the remaining numbers. Covered by TC-SEC-01 and 02 |
+| Observability | The new guard | A warning, a refusal and a pass after an internal error each print one line that can be told apart. `doctor` reports whether the guard is registered. No telemetry over the network |
+| User experience | Messages, `doctor` output | Every refusal or warning has one line with a command that fixes it. Trigger each once in Claude Code and once in Codex |
+| Performance | The PreToolUse hot path | Keep the latency and memory gate in `hooks/test_hook_field_reads.py`. Measure the present baseline of the hazard cards before deciding whether to tighten them to `p95 < 2 ms` |
 
-## 七、批次与验证
+## 7. Batches and verification
 
-每批都须满足根 `AGENTS.md`「验证与完成」的本地要求：`make test`；改共享技能文本或校验器时加跑 `test_check_ccl_regressions.sh --heavy-only`；改 `packages/` 时跑 `npm --prefix packages/ccl-skills-npm test` 与 `run test:pack`；改 `skills/` 或 `hooks/` 时把评审结果提交进本轮 `evidence/`，推送前先 `git fetch origin <target>`，再以 `--base origin/<target>` 跑 `check_review_evidence_present.py`。D3 若被采纳，只在它批准的纯 Markdown 范围内例外。下表只列各批额外的完成判据。
+Every batch meets the local requirements of "Verification and completion" in the root `AGENTS.md`, as they stood when this was written:
 
-| 批次 | 内容 | 额外完成判据 |
+- `make test`.
+- `test_check_ccl_regressions.sh --heavy-only` when shared skill text or a validator changes.
+- `npm --prefix packages/ccl-skills-npm test` and `run test:pack` when `packages/` changes.
+- When `skills/` or `hooks/` changes, commit the review results to the round's `evidence/`. Before pushing, run `git fetch origin <target>` and then `check_review_evidence_present.py` with `--base origin/<target>`.
+
+If D3 is accepted, the only exception is the Markdown-only scope it approves. The table lists what each batch needs in addition.
+
+| Batch | Content | Also required |
 | --- | --- | --- |
-| 1a | OE-1.3 | TC-SEC-01..03 先红后绿；安全评审；跨家族 review + challenge |
-| 1b | Spike S1 → OE-1.1；OE-1.4a/b（补齐仓内证据后）；OE-2.1 | S1 记录；OE-1.1 端到端用例；TC-SEC-05a；四宿主测试；跨家族 review + challenge |
-| 2 | OE-2.3、OE-3.4、OE-6.1 | TC-SEC-05b；OE-3.4 安全评审；跨家族 review + challenge |
-| 2r | OE-3.2（只能在有维护者会话记录访问权的主机上执行，见第九节） | 回放统计结果入 evidence；跨家族 review + challenge |
-| 3 | OE-4.1 前 5 个入口、OE-4.2，以及 D3 拍板结果 | 5 个入口 `< 24,000 B`；义务台账与加载顺序检查 |
-| 4 | OE-4.1 其余 5 个入口；OE-1.2、OE-5.1、OE-5.4（补齐仓内证据后） | 全仓入口 `> 24,000 B` 计数归 `0`；`agent-context/session-start.md` 净增长 `<= 0` |
+| 1a | OE-1.3 | TC-SEC-01 to 03 failing first, then passing; security review; cross-family review and challenge |
+| 1b | Spike S1, then OE-1.1; OE-1.4a and b once the evidence is in the repository; OE-2.1 | The S1 record; the end-to-end cases of OE-1.1; TC-SEC-05a; tests on four hosts; cross-family review and challenge |
+| 2 | OE-2.3, OE-3.4, OE-6.1 | TC-SEC-05b; security review of OE-3.4; cross-family review and challenge |
+| 2r | OE-3.2, only on a host with access to the maintainer's session records (section 9) | Replay statistics in `evidence/`; cross-family review and challenge |
+| 3 | The first 5 entries of OE-4.1, OE-4.2, and whatever D3 decides | 5 entries `< 24,000 B`; obligation ledger and load-order check |
+| 4 | The other 5 entries of OE-4.1; OE-1.2, OE-5.1 and OE-5.4 once the evidence is in the repository | No entry in the repository `> 24,000 B`; net growth of `agent-context/session-start.md` `<= 0` |
 
-1a、1b、2、2r 互不依赖；建议在瘦身批次（3、4）之前落地，避免与 `code-review` 文本改动冲突。每批独立 worktree、独立 PR，任一批可单独 revert。
+Batches 1a, 1b, 2 and 2r do not depend on each other. Land them before the shrinking batches 3 and 4 if possible, to avoid conflicts in the `code-review` text. Each batch has its own worktree and PR and can be reverted alone.
 
-## 八、落选备选
+## 8. Rejected alternatives
 
-| 议题 | 落选方案 | 原因 |
+| Topic | Rejected | Why |
 | --- | --- | --- |
-| OpenCode 取最终回复 | 订阅事件流拼接 | 事件流与工具调用无序，且混入所有项目的会话（`specs/opencode-2-plugin/plan.md:200`） |
-| 合并命令失败退还授权 | 命令非零退出后恢复授权 | 客户端超时时远端可能已合并 |
-| 放宽删源分支 | 本地分支非保护且 `--sha` 等于本地 `HEAD` 时放行删源分支 | 本地分支名与平台上 MR 源分支可以不同名、受不同保护规则，本地检查证明不了被删的是哪个远端分支 |
-| 默认分支快进 | 放行任何是 `origin/<default>` 祖先的提交 | 扩大放行面；本地跟踪引用可被改写 |
-| 首次编辑摩擦 | 无 `.owner-dispatch.json` 的仓库取消首编检查点 | 该检查点无人工弹窗，且是本仓首编加载 `skill-extraction-workflow` 的唯一前置门 |
-| 子代理缺 `required_skills` | 在派发钩子加机械提示 | 该检查建过又删掉：提示档失效、拒绝档诱发空列表（`skills/multi-agent-delegation/SKILL.md:24`） |
-| 单订阅评审开关 | 环境变量或命令行参数开启 | Agent 可自行设置，绕过跨家族评审 |
+| Getting OpenCode's final reply | Assemble it from the event stream | The stream is not ordered against tool calls and mixes the sessions of all projects (`specs/opencode-2-plugin/plan.md:200`) |
+| Giving an authorization back when the merge command fails | Restore it after a non-zero exit | If the client times out, the remote may already have merged |
+| Relaxing the rule on deleting source branches | Allow it if the local branch is not protected and `--sha` equals the local `HEAD` | The local branch and the source branch of the MR can have different names and different protection rules. A local check cannot prove which remote branch gets deleted |
+| Fast-forwarding the default branch | Allow any commit that is an ancestor of `origin/<default>` | It allows more, and the local tracking ref can be rewritten |
+| Friction at the first edit | Drop the first-edit checkpoint in repositories without `.owner-dispatch.json` | It shows no prompt to people, and in this repository it is the only gate that gets `skill-extraction-workflow` loaded before the first edit |
+| Subagents without `required_skills` | A mechanical hint in the dispatch hook | That check was built and removed: the hint had no effect, and refusing led to empty lists (`skills/multi-agent-delegation/SKILL.md:24`) |
+| Turning on review with one subscription | An environment variable or command-line argument | An agent could set it and bypass cross-family review |
 
-## 九、交给执行者
+## 9. For whoever takes a batch
 
-### 分派与完成判据
+### Assignment and completion
 
-- 批次由维护者分派给执行者，同一批次同一时间只分派一个执行者；改派由维护者决定，原执行者未推送的工作先推到其分支保存。
-- 执行者开工前查重：`origin` 上没有以 `oe-<批次>` 开头的分支，`gh pr list --state open` 里没有该批次的 PR，`main` 的 `specs/` 下也没有以 `oe-<批次>` 开头的目录。任一项命中或查询失败，先向维护者确认，不开工。
-- 分支和本轮 spec 目录都以批次号开头，如 `oe-1a-multi-target-merge-grants`。
-- 批次完成以对应 PR 合入 `main` 为准；`main` 上的本轮 spec 目录与其 `evidence/` 即完成记录。
+- The maintainer assigns each batch, to one person or agent at a time, and decides on any reassignment. Unpushed work is pushed to its branch first, so that it is kept.
+- Before starting, check for duplicates: no branch on `origin` starts with `oe-<batch>`, `gh pr list --state open` shows no PR for the batch, and no folder under `specs/` on `main` starts with `oe-<batch>`. If any of them matches or a query fails, ask the maintainer before starting.
+- The branch and the spec folder of the round start with the batch number, as in `oe-1a-multi-target-merge-grants`.
+- A batch is complete when its PR is merged into `main`. Its spec folder on `main`, with `evidence/`, is the record.
 
-### 材料可得性
+### Which material can be obtained
 
-| 材料 | 在哪 | 其他执行者能否取得 |
+| Material | Where | Available to others |
 | --- | --- | --- |
-| P1–P4、P6、P8 的证据，以及 P9 的 `--base` 解析差异 | 第一节所列仓库文件与行号 | 能 |
-| P9 中“评审期间改动使结果作废”的部分 | 维护者评审记录（仓外） | 不能，开工时先在仓内复现 |
-| 外部论文与文章 | [evidence/external-sources.md](evidence/external-sources.md) 中的链接 | 能，需联网重新获取 |
-| 已有瘦身轮次的工具与先例 | `specs/wp1-hazard-cards-and-slim`、`specs/wp2b-doc-release-entrypoints-slim` 等 | 能 |
-| OE-3.2 回放用的历史 P0/P1 发现 | 由维护者本机会话记录统计（`specs/product-rd-usage-audit/plan.md` 的证据计划），仓库内只有汇总数字 | 只有对维护者会话记录有访问权的执行者能取得；接受 `oe-2r` 分派前先确认这一点。重建时每条发现保留发现原文、对应 diff 片段与人工判定，足以单独复核其降级是否正确。这份数据集可能含专有代码，只存放在维护者主机上的受控位置；仓库 `evidence/` 只放统计脚本、汇总结果和数据集的摘要哈希。独立复核由同样有访问权的评审者在该主机上进行，先核对摘要哈希，再抽查被降级的条目 |
-| P5、P7 及 OE-1.2、OE-5.1、OE-5.4 的依据 | 只有初稿引用的会话统计，统计脚本与结果没有留存 | 不能。按第二节规则先补仓内可复现的证据 |
-| [evidence/external-sources.md](evidence/external-sources.md) 中标 `[仓外私档]` 的数字 | 未留存 | 不能，不作为任何验收依据 |
+| Evidence for P1 to P4, P6 and P8, and for the `--base` difference in P9 | The files and lines named in section 1 | Yes |
+| The part of P9 about changes during a review voiding the result | The maintainer's review records, outside the repository | No. Reproduce it in the repository first |
+| Papers and articles | Links in [evidence/external-sources.md](evidence/external-sources.md) | Yes, fetched again over the network |
+| Tools and precedents of the earlier shrinking rounds | `specs/wp1-hazard-cards-and-slim`, `specs/wp2b-doc-release-entrypoints-slim` and others | Yes |
+| Historical P0/P1 findings for the OE-3.2 replay | Counted from session records on the maintainer's machine (evidence plan in `specs/product-rd-usage-audit/plan.md`); the repository has only totals | Only with access to those records. Confirm it before accepting `oe-2r`. When rebuilding the set, keep the text of each finding, its diff fragment and the human judgment, enough to check each downgrade on its own. The set may contain proprietary code, so it stays in a controlled place on the maintainer's host. The repository's `evidence/` holds only the counting script, the totals and a digest of the set. An independent reviewer with the same access works on that host, checks the digest first and then samples the downgraded findings |
+| Basis for P5, P7, OE-1.2, OE-5.1 and OE-5.4 | Session statistics cited in the first draft; neither script nor results were kept | No. Add evidence in the repository first (section 2) |
+| Numbers marked `[private archive]` in [evidence/external-sources.md](evidence/external-sources.md) | Not kept | No. They are not a basis for any acceptance |

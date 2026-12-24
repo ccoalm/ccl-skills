@@ -1,71 +1,71 @@
-# 评审与验证记录
+# Checks and reviews
 
-## 路由 RED → GREEN
+## Routing, failing first and then passing
 
-- 命令：`ruby skills/skill-extraction-workflow/scripts/eval-routing-bank.rb . --bank <十条 route-typescript-* 行> --model claude-haiku-4-5 --replicas 10 --json <报告>`，每条 10 个副本，达到行动分辨率下限。
-- RED：改动前的技能树（`origin/main` e0a0568 的技能目录），报告 `routing-red.json`，逐条摘要 `routing-summary.txt`。4/10 通过，6 失败；clarify 8/100，低置信 8/100，副本 top1 一致 7/10。
-  - 六条正例全部失败：库发布被 `nodejs-service-dev` 吸走；bundler tsconfig 与 Deno 类型设计判为无负责技能；monorepo 项目引用、外部输入边界、strict 迁移在 `nodejs-service-dev`、`product-rd-workflow`、`requirement-scope` 和无负责技能之间分裂。
-  - 四条边界例（Node 服务、React 组件、CI 类型错误定位、测试分层）通过。
-- GREEN：改动后的技能树，报告 `routing-green.json`。10/10 通过；clarify 0/100，低置信 0/100，副本 top1 一致 10/10。
-- F41–F44 行为任务只冻结了任务与评分标准，本轮没有运行，结论类别仍是证据不足。
+- Command: `ruby skills/skill-extraction-workflow/scripts/eval-routing-bank.rb . --bank <the ten route-typescript-* rows> --model claude-haiku-4-5 --replicas 10 --json <report>`. Ten replicas per case is the minimum needed to act on a result.
+- **RED**, on the skills of `origin/main` e0a0568 before the change (report `routing-red.json`, per-case summary `routing-summary.txt`): 4/10 passed and 6 failed; clarify 8/100, low confidence 8/100, replicas agreed on the top choice in 7/10.
+  - All six positive cases failed. Library publishing went to `nodejs-service-dev`. The bundler tsconfig and the Deno type design were judged to have no owner. Project references in a monorepo, the boundary for outside input and the strict migration were split between `nodejs-service-dev`, `product-rd-workflow`, `requirement-scope` and no owner.
+  - The four boundary cases passed: Node.js service, React component, locating type errors in CI, test layers.
+- **GREEN**, on the changed skills (report `routing-green.json`): 10/10 passed; clarify 0/100, low confidence 0/100, replicas agreed in 10/10.
+- **Behavior tasks F41–F44:** in this round only the tasks and rubrics were frozen. They were not run, and the conclusion stayed "insufficient evidence". The follow-up round at the end of this file ran them.
 
-## `tc.ts` 严格配置编译
+## `tc.ts` under strict settings
 
-- 环境：typescript 6.0.3、`@types/node` 24、`"type": "module"` 的临时目录。
-- RED（`tc-red.txt`）：基线 `tc.ts` 在 `--strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --verbatimModuleSyntax --module nodenext --moduleResolution nodenext` 下 exit 2，第 108 行 TS18048 两处、TS2322 一处。
-- GREEN（`tc-green.txt`）：修复后同一配置 exit 0；`--module esnext --moduleResolution bundler --erasableSyntaxOnly` 下 exit 0。
-- 运行时行为：捕获组 `([^():\s]+…)` 至少匹配一个字符，匹配成功时 `f` 一定是非空字符串，与原代码同路径。
+- Environment: typescript 6.0.3, `@types/node` 24, a temporary directory with `"type": "module"`.
+- RED (`tc-red.txt`): the baseline `tc.ts` exits with 2 under `--strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --verbatimModuleSyntax --module nodenext --moduleResolution nodenext`, with two TS18048 and one TS2322 on line 108.
+- GREEN (`tc-green.txt`): after the fix, exit 0 under the same configuration and under `--module esnext --moduleResolution bundler --erasableSyntaxOnly`.
+- Runtime behavior: the capture group `([^():\s]+…)` matches at least one character, so after a match `f` is always a non-empty string and the path is the same as in the old code.
 
-## 确定性检查
+## Deterministic checks
 
-- `check-ccl-skills.sh`（设置 `ALIAS_AUDIT_CMD` 跑私有别名审计，结论行见 `check-ccl-skills.txt`）：`ccl_skill_check_clean_ok`，`r0_status=private-ok`；`eval_routing_ok`，阻断项无；入口字数与字节预算、reference 行数预算通过；七个变更的决策负责技能的 impact-chain 行全部解析。
-- `make test-repo-gates`（测试依赖装在虚拟环境里）：在 f21b487 上 exit 0。首次运行因本机缺 pytest 在最后一步失败，属环境问题，装依赖后重跑通过。
-- CI 独有的 `check-public-sanitization.py`、`check-markdown-links.py`、`check-spec-references.py`、`check-skill-count.py` 及其回归测试：通过。
+- `check-ccl-skills.sh`, with `ALIAS_AUDIT_CMD` set for the private alias audit (output in `check-ccl-skills.txt`): `ccl_skill_check_clean_ok`, `r0_status=private-ok`, `eval_routing_ok` with no blocking item. The word and byte budgets of the entries and the line budgets of the references pass, and the impact-chain rows of all seven changed decision owners resolve.
+- `make test-repo-gates`, with test dependencies in a virtual environment: exit 0 on f21b487. The first run failed at its last step because pytest was missing on the machine; it passed once pytest was installed.
+- The checks that only CI runs (`check-public-sanitization.py`, `check-markdown-links.py`, `check-spec-references.py`, `check-skill-count.py`) and their regression tests passed.
 
 ## Review pass
 
-- Reviewed commit: 6b26a18（相对 `origin/main` 的整条分支；推送前已与修复合成一个提交）
-- Reviewer: codex（`extraction_review_gate.sh --mode review`），结果 `review-R1.json`
+- Reviewed commit: 6b26a18, the whole branch against `origin/main`. It was combined with the fixes into one commit before the push.
+- Reviewer: codex (`extraction_review_gate.sh --mode review`); result in `review-R1.json`.
 - Findings: 4 total (0 P0 / 0 P1 / 4 P2)
 - Dispositions:
-  - P2 `type-design-and-boundaries.md`：Vitest 不开 `--typecheck` 不检查 `*.test-d.ts`。按 Vitest 文档核实属实（"To enable typechecking, just add `--typecheck` flag"）。fixed：写明开启方式、用一条故意写错的断言确认命令会失败、检查这些文件的 tsconfig 要包含测试文件。
-  - P2 `modules-and-publishing.md`：`isolatedDeclarations` 写成了另有工具产出 JS 时的必选项。属实，`tsc` 跨整个程序推断声明。fixed：只在声明由不经类型检查器、逐文件产出的工具生成，或仓库自己采用该约束时才开；`compiler-config-and-checking.md` 表格同步。
-  - P2 `validation.md`：评审时本文件是占位。fixed：本文件；同时 source register 第一行改为写明 F41–F44 本轮未运行。
-  - P2 `source-map.md`：评审包里没有冻结的来源摘录。fixed：`source-excerpts.md` 按断言列出带日期的原文短句，`source-map.md` 指向它。
+  - P2 `type-design-and-boundaries.md`: without `--typecheck`, Vitest does not check `*.test-d.ts`. True by its documentation ("To enable typechecking, just add `--typecheck` flag"). fixed: the text says how to turn it on, to confirm with a deliberately wrong assertion that the command fails, and that the tsconfig for these files must include the test files.
+  - P2 `modules-and-publishing.md`: `isolatedDeclarations` was described as required whenever another tool emits the JS. True: `tsc` infers declarations across the whole program. fixed: turn it on only if a tool without the type checker emits declarations file by file, or if the repository adopts the constraint itself. The table in `compiler-config-and-checking.md` says the same.
+  - P2 `validation.md`: it was a placeholder at the time. fixed: this file. The first row in the source register also says now that F41–F44 did not run in this round.
+  - P2 `source-map.md`: the package had no frozen source excerpts. fixed: `source-excerpts.md` lists dated short quotations by claim, and `source-map.md` points to it.
 
 ## Challenge pass
 
-- Reviewed commit: f21b487（review 修复合入后的单一提交）
-- Reviewer: codex（`extraction_review_gate.sh --mode challenge`，focus 为错误或过时的编译器事实、类型检查闸被绕过、模块与 `exports` 运行时失败、路由抢占、React 迁移丢义务、`tc.ts` 行为变化、项目信息泄漏），结果 `challenge-C1.json`
-- 评审包：排除了 `evidence/` 下的三个 JSON 报告，否则超过 200 KB 上限；第一次未排除时控制器返回 `invalid_input`，没有评审。
+- Reviewed commit: f21b487, a single commit that includes the review fixes.
+- Reviewer: codex (`extraction_review_gate.sh --mode challenge`); result in `challenge-C1.json`. Focus: wrong or outdated compiler facts, ways around the type-check gate, runtime failures of modules and `exports`, requests taken from other skills, obligations lost in the React move, changed behavior of `tc.ts`, leaked project information.
+- Package: the three JSON reports under `evidence/` were left out, because with them it exceeded 200 KB. The first attempt included them, and the controller returned `invalid_input` without a review.
 - Findings: 3 total (0 P0 / 0 P1 / 3 P2)
 - Dispositions:
-  - P2 `compiler-config-and-checking.md`：`skipLibCheck: true` 也跳过一方声明，手写 `types/` 里的错误会假绿。按 TSConfig Reference（"Skip type checking of declaration files"）属实。fixed：表格写明它跳过所有 `.d.ts`，仓库发布或手写声明时闸必须另跑一次 `skipLibCheck: false`；`modules-and-publishing.md` 的手写声明一条同步。
-  - P2 `react-architecture.md`：迁移时丢了「shipped code 不用 `any`」。属实，是零损失映射的遗漏。fixed：React 侧保留这条禁令，边界解析仍指向新技能。
-  - P2 `validation.md`：路由报告和编译输出不在评审包里。部分属实：JSON 报告因包大小上限被排除。fixed：加入小体积的 `routing-summary.txt`（逐条副本选择）、`tc-red.txt`、`tc-green.txt`、`check-ccl-skills.txt`。
+  - P2 `compiler-config-and-checking.md`: `skipLibCheck: true` also skips first-party declarations, so errors in hand-written `types/` pass unseen. True by the TSConfig Reference ("Skip type checking of declaration files"). fixed: the table says that it skips every `.d.ts`, and that a repository that publishes or hand-writes declarations must run the gate again with `skipLibCheck: false`. The item on hand-written declarations in `modules-and-publishing.md` says the same.
+  - P2 `react-architecture.md`: the move lost "no `any` in shipped code". True, and missed by the zero-loss map. fixed: React keeps the ban, and boundary parsing still points to the new skill.
+  - P2 `validation.md`: routing reports and compiler output were not in the package. Partly true: the JSON reports were left out for size. fixed: the small files `routing-summary.txt` (the choice of every replica), `tc-red.txt`, `tc-green.txt` and `check-ccl-skills.txt` were added.
 
 ## Delta pass
 
-- Reviewed commit: 3fb0369；packet: `git diff f21b487..3fb0369`（排除 `evidence/` 下的 JSON）
-- Reviewer: codex（通用 `review_gate.sh --mode review --base f21b487`；增量里没有提炼流程自己的文件，按评审门规定走通用控制器），结果 `delta-D1.json`
+- Reviewed commit: 3fb0369; packet: `git diff f21b487..3fb0369` without the JSON under `evidence/`.
+- Reviewer: codex, with the general controller (`review_gate.sh --mode review --base f21b487`), as the review rules require when the change contains no file of the extraction process itself; result in `delta-D1.json`.
 - Findings: 2 total (0 P0 / 0 P1 / 2 P2)
 - Dispositions:
-  - P2 `validation.md`：`make test-repo-gates` 的结果绑定在 challenge 修复之前的提交上。属实。fixed：合成最终提交后在该提交上跑完整本地 lane 与 CI 独有检查，结果见下文「最终候选」。
-  - P2 `react-architecture.md`：评审包里没有 `web-react-dev/SKILL.md`，无法核对恢复的规则。不改：恢复的是 `origin/main` 原文里的同一句（`No \`any\` in shipped code`，基线中出现 1 次），没有新增义务。
+  - P2 `validation.md`: the result of `make test-repo-gates` belonged to a commit before the challenge fixes. True. fixed: the full local lanes and the CI-only checks ran again on the final commit; see "Final candidate".
+  - P2 `react-architecture.md`: the package did not contain `web-react-dev/SKILL.md`, so the restored rule could not be compared. Not changed: it is the same sentence as in `origin/main` (`No \`any\` in shipped code`, which occurs once in the baseline) and adds no obligation.
 
-这是最后一次外部评审。之后只有本文件的结果记录和把分支合成一个提交，不改实现。
+This was the last external review. After it, only the results in this file were recorded and the branch was combined into one commit; the implementation did not change.
 
-## 最终候选
+## Final candidate
 
-- 第一次在合成后的提交上跑 `make test-regressions-fast`，`test_obligation_ledger_repo_audit.sh` 报 `STALE_LEDGER`（`specs/065-uiux-evidence-delivery/obligation-preservation.md`）。对照：同一套件在 `origin/main` 上 exit 0、在本分支 exit 1。原因已核实：该台账按工作区解析承载行的行号，本轮在 `web-react-dev/SKILL.md`、`defect-diagnosis/SKILL.md`、`mobile-quality-release.md` 插入的行让十个承载位置的行号各后移一行，义务和映射内容不变。用台账工具的 `render` 重新生成，差异只有行号；重跑审计 exit 0。门禁按设计生效，不需要改规则。
-- 台账重新生成属于生成型记录，审计本身逐字节校验它与工具输出一致，没有另做外部评审。
-- 在 47b5ee7 上全部通过（exit 0）：`check-ccl-skills.sh`（私有别名审计 `r0_status=private-ok`）、`check-public-sanitization.py` 及其回归、`check-markdown-links.py`、`check-spec-references.py`、`check-skill-count.py` 及其回归、`check_review_evidence_present.py`、`make test-repo-gates`、`make test-regressions-fast`、`make test-code-review-1`、`make test-code-review-2`、`make test-code-review-abort-leak-1`、`-2`（在独立 PID 命名空间里跑，见本机环境说明）、`test_check_ccl_regressions.sh --heavy-only`。
-- 之后只在本文件追加了这一段结果记录。
+- On the combined commit, `make test-regressions-fast` first failed: `test_obligation_ledger_repo_audit.sh` reported `STALE_LEDGER` for `specs/065-uiux-evidence-delivery/obligation-preservation.md`. The same suite exits with 0 on `origin/main` and 1 on this branch. The ledger resolves the line numbers of its carriers in the working tree, and lines inserted in `web-react-dev/SKILL.md`, `defect-diagnosis/SKILL.md` and `mobile-quality-release.md` moved ten of them down by one. Obligations and mapping did not change. Generated again with the ledger tool's `render`, the file differs only in line numbers and the audit exits with 0. The gate worked as designed and needs no change.
+- The regenerated ledger had no external review of its own, because the audit checks byte by byte that it equals the tool's output.
+- All of these passed (exit 0) on 47b5ee7: `check-ccl-skills.sh` (private alias audit `r0_status=private-ok`), `check-public-sanitization.py` and its tests, `check-markdown-links.py`, `check-spec-references.py`, `check-skill-count.py` and its tests, `check_review_evidence_present.py`, `make test-repo-gates`, `make test-regressions-fast`, `make test-code-review-1`, `make test-code-review-2`, `make test-code-review-abort-leak-1` and `-2` (in a PID namespace of their own), and `test_check_ccl_regressions.sh --heavy-only`.
+- After that, only this section was added to this file.
 
-## 后续轮：F41–F44 配对评测（2026-11-13 追加）
+## Follow-up round: paired evaluation of F41–F44 (added 2026-11-13)
 
-第 10 行的「证据不足」记的是本轮落地时的状态。后续轮按冻结的任务和评分标准跑了配对评测（改前 e0a0568、改后 51b32dd 的整个插件树，每臂每任务 10 个有效样本）：
+"Insufficient evidence" in the first section is the state when this round landed. A follow-up round ran the frozen tasks with the frozen rubrics on whole plugin trees, e0a0568 before and 51b32dd after, with 10 valid samples per task and arm:
 
-- 结论类别改为**稳定成功，附一处已修复的缺陷**。四个任务的评分标准覆盖率都提高（+0.09 到 +0.19，置换检验 p ≤ 0.002）。
-- 缺陷：升级步骤没说在哪里压制报错，改后回答 4/10 建议用 `@ts-expect-error` 压弃用选项报错；第 4 步已改为按报错位置压制，修复后 0/10。
-- 摘要、原始回答、评分、评测工具隔离问题和本轮的评审记录见 `behavior-eval/summary.md`、`behavior-eval/validation.md`。
+- The conclusion changed to **stable success, with one defect that was fixed**. Rubric coverage rose in all four tasks (+0.09 to +0.19, permutation test p ≤ 0.002).
+- The defect: the upgrade step did not say where to suppress an error, and 4/10 answers with the new skill recommended `@ts-expect-error` for errors about deprecated options. Step 4 now says to suppress an error where it is reported; after that, 0/10.
+- `behavior-eval/summary.md` and `behavior-eval/validation.md` have the summary, raw answers, scoring, the isolation problems of the evaluation tool, and the reviews of that round.
