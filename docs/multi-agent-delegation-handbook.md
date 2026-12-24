@@ -23,7 +23,9 @@ flowchart TD
   P["A clear plan, or the middle of a delivery"] --> Q1{"Can the agent already name the change, or is it needed right now?"}
   Q1 -->|"yes"| NO["Do it directly"]
   Q1 -->|"no"| Q2{"Two or more pieces that can finish without each other?"}
-  Q2 -->|"no"| ONE["One worker, or one at a time"]
+  Q2 -->|"no"| Q4{"A broad search, a fresh view, or separate pieces in a chain?"}
+  Q4 -->|"no"| NO
+  Q4 -->|"yes"| ONE["One worker, or one at a time"]
   Q2 -->|"yes"| Q3{"Do they write to the same files, state, migrations or contracts?"}
   Q3 -->|"yes"| ONE
   Q3 -->|"no"| PAR["A few workers in parallel"]

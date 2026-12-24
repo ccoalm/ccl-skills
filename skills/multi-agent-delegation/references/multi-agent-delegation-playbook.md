@@ -1,14 +1,12 @@
 # Multi-Agent Delegation Playbook
 
-`SKILL.md` covers every delegation from start to finish. This file adds three things you need only sometimes: what splitting work costs, how to land a diff a worker wrote, and the edge cases of handing work to another session.
+`SKILL.md` covers every delegation from start to finish. This file adds three things you need only sometimes: what splitting work costs, how to land a diff a worker wrote, and the edge cases of handing work to another session. The landing part starts before dispatch, so read it then.
 
 ## Is multi-agent worth the cost?
 
 For the same task, several agents in parallel use about 3–10× the tokens of one agent, plus the time to coordinate them and combine their results. These are rough orders of magnitude, not cutoffs: model, context size, retries and tool output all move them.
 
 Splitting pays when the work is broad: many independent questions, more material than one context can hold, or many complex tools and surfaces at once. Each agent explores in its own context and brings back only the findings, so yours stays clear. Building software usually has fewer truly independent parts than research does. When "parallel" tasks share state, contracts or an order, the breadth is not real, and one worker at a time is cheaper and safer.
-
-Do not run workers in parallel when several failures probably share one cause, or before the shared setup is stable.
 
 What the public evidence says. Read every number as a sign of direction, not as a threshold:
 
