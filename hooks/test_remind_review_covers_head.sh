@@ -45,26 +45,26 @@ probe() {
   fi
 }
 
-probe "no receipt" remind 'glab mr create --title x' "$repo" '没有记录到任何结论性的 code-review 结果'
+probe "no receipt" remind 'glab mr create --title x' "$repo" 'No finished code review was found'
 probe "no receipt names the path it checked" remind 'glab mr create --title x' "$repo" 'ccl-code-review/last-review.json'
 head1=$(git -C "$repo" rev-parse HEAD)
 write_receipt "$head1" true
 probe "covered head" quiet 'glab mr create --title x'
 probe "covered head, gh" quiet 'gh pr create --fill'
-probe "commit in the same command" remind 'git add -A && git commit -m fix && gh pr create --fill' "$repo" '会先改动 HEAD'
+probe "commit in the same command" remind 'git add -A && git commit -m fix && gh pr create --fill' "$repo" 'This command changes HEAD'
 probe "HEAD moves only after the PR opens" quiet 'gh pr create --fill && git checkout main'
-probe "draft, commit, then ready" remind 'gh pr create --draft --fill && git add -A && git commit -m fix && git push && gh pr ready' "$repo" '会先改动 HEAD'
+probe "draft, commit, then ready" remind 'gh pr create --draft --fill && git add -A && git commit -m fix && git push && gh pr ready' "$repo" 'This command changes HEAD'
 
 # Coverage is not disposition: findings on the covered HEAD still remind.
 write_receipt "$head1" true findings
-probe "findings on the covered head" remind 'glab mr merge 8 --yes' "$repo" '结论是 findings，不是 passed'
+probe "findings on the covered head" remind 'glab mr merge 8 --yes' "$repo" 'it ended with findings, not passed'
 probe "findings reminder names the receipt it read" remind 'gh pr ready 12' "$repo" 'ccl-code-review/last-review.json'
-probe "findings after the final delta go to disposition, not another pass" remind 'gh pr ready 12' "$repo" '这次增量复查已经跑过的，它的发现不再送评审'
+probe "findings after the final delta go to disposition, not another pass" remind 'gh pr ready 12' "$repo" 'If that delta review has already run, do not send its findings back to a reviewer'
 write_receipt "$head1" true none
 [ "$(jq -r 'has("status")' "$repo/.git/ccl-code-review/last-review.json")" = false ] \
   || { echo "FAIL: fixture still carries a status" >&2; exit 1; }
-probe "a receipt without a status is not a pass" remind 'glab mr create --title x' "$repo" '不是 passed'
-probe "a missing status is not reported as findings" remind 'glab mr create --title x' "$repo" '没有记录可识别的结论'
+probe "a receipt without a status is not a pass" remind 'glab mr create --title x' "$repo" 'not passed'
+probe "a missing status is not reported as findings" remind 'glab mr create --title x' "$repo" 'does not say how the review ended'
 write_receipt "$head1" true
 probe "passed on the covered head" quiet 'glab mr merge 8 --yes'
 
@@ -82,8 +82,8 @@ spaced="$WORK/space repo"
 mkdir -p "$spaced"
 git -C "$spaced" init -q
 git -C "$spaced" -c user.email=t@example.invalid -c user.name=t commit -q --allow-empty -m init
-probe "double-quoted cd with a space" remind "cd \"$spaced\" && gh pr create --fill" "$WORK/elsewhere" '没有记录到任何结论性的 code-review 结果'
-probe "single-quoted cd with a space" remind "cd '$spaced' && gh pr create --fill" "$WORK/elsewhere" '没有记录到任何结论性的 code-review 结果'
+probe "double-quoted cd with a space" remind "cd \"$spaced\" && gh pr create --fill" "$WORK/elsewhere" 'No finished code review was found'
+probe "single-quoted cd with a space" remind "cd '$spaced' && gh pr create --fill" "$WORK/elsewhere" 'No finished code review was found'
 
 probe "unrelated glab" quiet 'glab mr list'
 probe "plain push" quiet 'git push -u origin fix'
@@ -98,23 +98,23 @@ write_receipt "$head2" true
 git -C "$repo" commit -q --amend -m "reworded message only"
 probe "message-only amend keeps the reviewed tree" quiet 'glab mr create --title x'
 write_receipt "$head2" true findings
-probe "message-only amend keeps the findings too" remind 'glab mr create --title x' "$repo" '结论是 findings，不是 passed'
+probe "message-only amend keeps the findings too" remind 'glab mr create --title x' "$repo" 'it ended with findings, not passed'
 
 # Rewritten history with different content: the reviewed commit is gone.
 git -C "$repo" reset -q --hard "$head1"
 commit other.txt diverged "diverged content"
-probe "rewritten history" remind 'glab mr create --title x' "$repo" '已不在当前 HEAD 的历史里'
+probe "rewritten history" remind 'glab mr create --title x' "$repo" 'no longer contains the reviewed commit'
 
 # The review saw uncommitted changes and HEAD has not moved since.
 head3=$(git -C "$repo" rev-parse HEAD)
 write_receipt "$head3" false
-probe "review covered a dirty worktree" remind 'glab mr create --title x' "$repo" '评审时工作区有未提交改动'
+probe "review covered a dirty worktree" remind 'glab mr create --title x' "$repo" 'had uncommitted changes during the review'
 
 # A linked receipt is not trusted.
 write_receipt "$head3" true
 mv "$repo/.git/ccl-code-review/last-review.json" "$WORK/receipt.json"
 ln -s "$WORK/receipt.json" "$repo/.git/ccl-code-review/last-review.json"
-probe "linked receipt counts as missing" remind 'glab mr create --title x' "$repo" '没有记录到任何结论性的 code-review 结果'
+probe "linked receipt counts as missing" remind 'glab mr create --title x' "$repo" 'No finished code review was found'
 
 # Target-only integration keeps coverage (Gerrit TRIVIAL_REBASE /
 # MERGE_FIRST_PARENT_UPDATE); any author change in it does not. The target is
@@ -148,7 +148,7 @@ fresh; must git -C "$ir" merge --no-edit main
 ireceipt "$reviewed"
 probe "A1 clean merge of the target" quiet 'gh pr merge 3 --merge' "$ir"
 ireceipt "$reviewed" findings
-probe "A6 clean merge-in keeps findings" remind 'gh pr merge 3 --merge' "$ir" '结论是 findings'
+probe "A6 clean merge-in keeps findings" remind 'gh pr merge 3 --merge' "$ir" 'it ended with findings'
 ireceipt "$reviewed"
 
 # Programs configured for the repository (merge driver, external diff,
@@ -172,23 +172,25 @@ rm -f "$ir/.git/hooks/post-index-change"
 
 # Without a known target nothing is exempt.
 must git -C "$ir" symbolic-ref --delete refs/remotes/origin/HEAD
-probe "A14 no remote default branch" remind 'gh pr merge 3 --merge' "$ir" '评审之后又有这些提交'
+probe "A14 no remote default branch" remind 'gh pr merge 3 --merge' "$ir" 'These commits were made after the review'
 must git -C "$ir" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 
 fresh; must git -C "$ir" merge --no-commit main
 printf 'sneaked\n' >"$ir/feature.txt"; must git -C "$ir" commit -qam "merge with an edit"
-probe "A2 merge commit carrying an edit" remind 'gh pr merge 3 --merge' "$ir" '评审之后又有这些提交'
+probe "A2 merge commit carrying an edit" remind 'gh pr merge 3 --merge' "$ir" 'These commits were made after the review'
 # The reminder carries the daily two-pass budget, not the retired five-rerun rule.
-probe "A2 reminder names the challenge budget" remind 'gh pr merge 3 --merge' "$ir" 'review + challenge 两次用完后，不再调评审器'
-probe "A2 reminder exempts high-risk and extraction work" remind 'gh pr merge 3 --merge' "$ir" '高风险改动和技能提炼线按各自的闸走'
-probe "A2 reminder sends new scope back to review" remind 'gh pr merge 3 --merge' "$ir" '新增的行为或范围算新改动'
-probe "A2 reminder keeps behavior-governing docs under review" remind 'gh pr merge 3 --merge' "$ir" '技能文本、agent 指令、prompt、runbook 不算'
-probe "A2 reminder excludes loosened assertions" remind 'gh pr merge 3 --merge' "$ir" '删除、跳过或放宽断言不在此列'
-probe "A2 reminder sends every post-challenge fix to one delta" remind 'gh pr merge 3 --merge' "$ir" '不论修的是几级发现），攒齐后对这些修复跑一次增量复查'
-probe "A2 reminder sends behavior-governing doc fixes to the delta" remind 'gh pr merge 3 --merge' "$ir" '本提醒末尾列的可忽略情形除外，会影响行为的文档也算'
-probe "A2 reminder treats untagged high-risk shapes as high-risk" remind 'gh pr merge 3 --merge' "$ir" '没打风险标签、但属于删除/迁移数据、鉴权、计费这类高风险形态的也算高风险'
+probe "A2 reminder names the challenge budget" remind 'gh pr merge 3 --merge' "$ir" 'once the review and the challenge have both run, do not call a reviewer again'
+probe "A2 reminder exempts high-risk and extraction work" remind 'gh pr merge 3 --merge' "$ir" 'High-risk changes and skill extraction follow their own gates'
+probe "A2 reminder sends new scope back to review" remind 'gh pr merge 3 --merge' "$ir" 'Behavior or scope added after the challenge is a new change'
+probe "A2 reminder keeps behavior-governing docs under review" remind 'gh pr merge 3 --merge' "$ir" 'skill text, agent instructions, prompts and runbooks do affect it'
+probe "A2 reminder excludes loosened assertions" remind 'gh pr merge 3 --merge' "$ir" 'deleting, skipping or loosening an assertion is not strengthening'
+probe "A2 reminder sends every post-challenge fix to one delta" remind 'gh pr merge 3 --merge' "$ir" 'collect those fixes, whatever their severity'
+probe "A2 reminder allows one delta review only" remind 'gh pr merge 3 --merge' "$ir" 'run one delta review of them, with --base at the commit the challenge reviewed.'
+probe "A2 reminder makes that delta review the last" remind 'gh pr merge 3 --merge' "$ir" 'That review is the last one: mark any P0/P1 that is still open as blocking'
+probe "A2 reminder sends behavior-governing doc fixes to the delta" remind 'gh pr merge 3 --merge' "$ir" 'Documents that affect behavior count; the cases listed at the end of this reminder do not'
+probe "A2 reminder treats untagged high-risk shapes as high-risk" remind 'gh pr merge 3 --merge' "$ir" 'A change that deletes or migrates data, or touches authentication or billing, is high-risk even without a risk label'
 out_retired=$(jq -nc --arg d "$ir" '{tool_input:{command:"gh pr merge 3 --merge"},cwd:$d}' | bash "$HOOK")
-if printf '%s' "$out_retired" | grep -qF -e '重审最多 5 次' -e '只有修了已确认 P0/P1 的'; then
+if printf '%s' "$out_retired" | grep -qF -e 'at most 5' -e 'only if a confirmed P0/P1'; then
   fail=$((fail+1)); printf 'FAIL  [A2 reminder restores a retired rerun rule]\n' >&2
 else
   pass=$((pass+1))
@@ -197,7 +199,7 @@ fi
 must git -C "$ir" checkout -q -b other "$reviewed~1"
 ic other.txt other "another author branch"
 fresh; must git -C "$ir" merge --no-edit main; must git -C "$ir" merge --no-edit other
-probe "A12 another branch merged in" remind 'gh pr merge 3 --merge' "$ir" '评审之后又有这些提交'
+probe "A12 another branch merged in" remind 'gh pr merge 3 --merge' "$ir" 'These commits were made after the review'
 
 fresh; must git -C "$ir" rebase main
 probe "A3 rebase with the same patch" quiet 'gh pr create --fill' "$ir"
@@ -208,16 +210,16 @@ probe "A5 rebase plus an extra commit" remind 'gh pr create --fill' "$ir"
 must git -C "$ir" checkout -q feature; must git -C "$ir" reset -q --hard main
 ic between.txt between "unreviewed commit below the replay"
 must git -C "$ir" cherry-pick "$reviewed"
-probe "A11 unreviewed commit below the replay" remind 'gh pr create --fill' "$ir" '已不在当前 HEAD 的历史里'
+probe "A11 unreviewed commit below the replay" remind 'gh pr create --fill' "$ir" 'no longer contains the reviewed commit'
 
 fresh; must git -C "$ir" rebase main
 printf 'amended\n' >"$ir/feature.txt"; must git -C "$ir" commit -qa --amend --no-edit
-probe "A4 rebase with an amended patch" remind 'gh pr create --fill' "$ir" '已不在当前 HEAD 的历史里'
+probe "A4 rebase with an amended patch" remind 'gh pr create --fill' "$ir" 'no longer contains the reviewed commit'
 
 # Whitespace is code in some languages: a whitespace-only amend is a change.
 fresh; must git -C "$ir" rebase main
 printf 'feature \n' >"$ir/feature.txt"; must git -C "$ir" commit -qa --amend --no-edit
-probe "A7 rebase with a whitespace-only amend" remind 'gh pr create --fill' "$ir" '已不在当前 HEAD 的历史里'
+probe "A7 rebase with a whitespace-only amend" remind 'gh pr create --fill' "$ir" 'no longer contains the reviewed commit'
 
 # A submodule pointer added in the replay stays visible even when the user's
 # configuration hides submodule changes.
@@ -225,7 +227,7 @@ fresh; must git -C "$ir" rebase main
 must git -C "$ir" update-index --add --cacheinfo "160000,$reviewed,vendored"
 must git -C "$ir" commit -q --amend --no-edit
 git -C "$ir" config diff.ignoreSubmodules all
-probe "A13 gitlink hidden by diff.ignoreSubmodules" remind 'gh pr create --fill' "$ir" '已不在当前 HEAD 的历史里'
+probe "A13 gitlink hidden by diff.ignoreSubmodules" remind 'gh pr create --fill' "$ir" 'no longer contains the reviewed commit'
 git -C "$ir" config --unset diff.ignoreSubmodules
 
 # Run from a subdirectory with diff.relative set, a change outside it must
@@ -240,7 +242,7 @@ relreviewed=$(git -C "$ir" rev-parse HEAD)
 must git -C "$ir" checkout -q feature
 ireceipt "$relreviewed"
 git -C "$ir" config diff.relative true
-probe "A16 change outside a relative diff view" remind 'gh pr create --fill' "$ir/sub" '已不在当前 HEAD 的历史里'
+probe "A16 change outside a relative diff view" remind 'gh pr create --fill' "$ir/sub" 'no longer contains the reviewed commit'
 git -C "$ir" config --unset diff.relative
 ireceipt "$reviewed"
 
@@ -248,10 +250,10 @@ ireceipt "$reviewed"
 # transport while diffing; nothing is exempt there.
 fresh; must git -C "$ir" rebase main
 git -C "$ir" config extensions.partialClone origin
-probe "A19 partial clone is never exempt" remind 'gh pr create --fill' "$ir" '已不在当前 HEAD 的历史里'
+probe "A19 partial clone is never exempt" remind 'gh pr create --fill' "$ir" 'no longer contains the reviewed commit'
 git -C "$ir" config --unset extensions.partialClone
 git -C "$ir" config remote.origin.promisor true
-probe "A22 promisor remote is never exempt" remind 'gh pr create --fill' "$ir" '已不在当前 HEAD 的历史里'
+probe "A22 promisor remote is never exempt" remind 'gh pr create --fill' "$ir" 'no longer contains the reviewed commit'
 git -C "$ir" config --unset remote.origin.promisor
 
 # The same patch on an unrelated root is not an update of the reviewed branch.
@@ -261,7 +263,7 @@ rm -f "$ir"/*.txt
 ic base.txt unrelated "unrelated root"
 must git -C "$ir" cherry-pick "$reviewed"
 [ "$(cat "$ir/feature.txt")" = feature ] || { echo "FAIL: A9 fixture did not replay the patch" >&2; exit 1; }
-probe "A9 same patch on an unrelated base" remind 'gh pr create --fill' "$ir" '已不在当前 HEAD 的历史里'
+probe "A9 same patch on an unrelated base" remind 'gh pr create --fill' "$ir" 'no longer contains the reviewed commit'
 
 # Conflicts: the target edits the same line the feature changed.
 must git -C "$ir" checkout -q main
@@ -269,11 +271,11 @@ ic feature.txt target-side "target edits the same line"
 publish
 fresh; git -C "$ir" merge --no-edit main >/dev/null 2>&1
 printf 'resolved\n' >"$ir/feature.txt"; must git -C "$ir" commit -qam "resolve conflict"
-probe "A8 merge with a resolved conflict" remind 'gh pr merge 3 --merge' "$ir" '评审之后又有这些提交'
+probe "A8 merge with a resolved conflict" remind 'gh pr merge 3 --merge' "$ir" 'These commits were made after the review'
 fresh; git -C "$ir" merge --no-edit main >/dev/null 2>&1
 grep -q '^<<<<<<<' "$ir/feature.txt" || { echo "FAIL: fixture lost its conflict markers" >&2; exit 1; }
 must git -C "$ir" commit -qam "commit conflict markers"
-probe "A10 merge committed with conflict markers" remind 'gh pr merge 3 --merge' "$ir" '评审之后又有这些提交'
+probe "A10 merge committed with conflict markers" remind 'gh pr merge 3 --merge' "$ir" 'These commits were made after the review'
 
 # An edit moved to a look-alike block has the same hunk text at another line;
 # only replaying the reviewed patch tells them apart, also when the user's
@@ -303,9 +305,9 @@ mkdir -p "$dr/.git/ccl-code-review"
 jq -nc --arg h "$dreviewed" \
   '{schema_version:1,head:$h,worktree_clean:true,mode:"review",status:"passed",recorded_at:"2026-01-01T00:00:00Z"}' \
   >"$dr/.git/ccl-code-review/last-review.json"
-probe "A17 edit moved to a look-alike block" remind 'gh pr create --fill' "$dr" '已不在当前 HEAD 的历史里'
+probe "A17 edit moved to a look-alike block" remind 'gh pr create --fill' "$dr" 'no longer contains the reviewed commit'
 dg config diff.context 0
-probe "A18 look-alike block under diff.context=0" remind 'gh pr create --fill' "$dr" '已不在当前 HEAD 的历史里'
+probe "A18 look-alike block under diff.context=0" remind 'gh pr create --fill' "$dr" 'no longer contains the reviewed commit'
 dg config --unset diff.context
 # Control: the same reviewed edit replayed in place stays covered.
 dg reset -q --hard main; dg cherry-pick "$dreviewed"
@@ -319,9 +321,9 @@ sed -i.bak '8s/value/target-value/' "$dr/block.txt"; rm -f "$dr/block.txt.bak"; 
 dg update-ref refs/remotes/origin/main main
 dg checkout -q feature; dg reset -q --hard main
 sed -i.bak '15s/value/changed/' "$dr/block.txt"; rm -f "$dr/block.txt.bak"; dg commit -qam "edit the second block"
-probe "A21 target rewrote the reviewed block" remind 'gh pr create --fill' "$dr" '已不在当前 HEAD 的历史里'
+probe "A21 target rewrote the reviewed block" remind 'gh pr create --fill' "$dr" 'no longer contains the reviewed commit'
 dg config diff.relative true
-probe "A25 A21 from a subdirectory with diff.relative" remind 'gh pr create --fill' "$dr/sub" '已不在当前 HEAD 的历史里'
+probe "A25 A21 from a subdirectory with diff.relative" remind 'gh pr create --fill' "$dr/sub" 'no longer contains the reviewed commit'
 dg config --unset diff.relative
 # Stricter than Gerrit by design: any target change to a file the branch
 # changes owes a review, even far from the branch's edit.
@@ -329,7 +331,7 @@ dg checkout -q main; dg reset -q --hard "$dreviewed~1"
 printf 'appended\n' >>"$dr/block.txt"; dg commit -qam "target appends to the same file"
 dg update-ref refs/remotes/origin/main main
 dg checkout -q feature; dg reset -q --hard main; dg cherry-pick "$dreviewed"
-probe "A23 target changed the same file elsewhere" remind 'gh pr create --fill' "$dr" '已不在当前 HEAD 的历史里'
+probe "A23 target changed the same file elsewhere" remind 'gh pr create --fill' "$dr" 'no longer contains the reviewed commit'
 dg checkout -q main; dg reset -q --hard "$dreviewed~1"
 printf 'moved\n' >"$dr/target.txt"; dg add -A; dg commit -q -m "target moves on"
 dg update-ref refs/remotes/origin/main main
@@ -372,7 +374,7 @@ jq -nc --arg h "$previewed" \
   '{schema_version:1,head:$h,worktree_clean:true,mode:"review",status:"passed",recorded_at:"2026-01-01T00:00:00Z"}' \
   >"$pr/.git/ccl-code-review/last-review.json"
 pg config diff.noprefix true
-probe "A24 nested edit moved to the root under diff.noprefix" remind 'gh pr create --fill' "$pr" '已不在当前 HEAD 的历史里'
+probe "A24 nested edit moved to the root under diff.noprefix" remind 'gh pr create --fill' "$pr" 'no longer contains the reviewed commit'
 
 # The target changed a reviewed file and the merge kept the reviewed version,
 # silently dropping the target's change: an author decision nobody reviewed.
@@ -384,7 +386,7 @@ git -C "$pr" merge --no-commit main >/dev/null 2>&1
 must git -C "$pr" checkout "$previewed" -- nested/file.txt
 must git -C "$pr" commit -q --no-edit
 git -C "$pr" config --unset diff.noprefix
-probe "A27 merge drops the target's change to a reviewed file" remind 'gh pr merge 3 --merge' "$pr" '评审之后又有这些提交'
+probe "A27 merge drops the target's change to a reviewed file" remind 'gh pr merge 3 --merge' "$pr" 'These commits were made after the review'
 
 # A reviewed file whose name looks like a glob must not exclude other files
 # from the comparison.
@@ -409,7 +411,7 @@ mkdir -p "$gr/.git/ccl-code-review"
 jq -nc --arg h "$greviewed" \
   '{schema_version:1,head:$h,worktree_clean:true,mode:"review",status:"passed",recorded_at:"2026-01-01T00:00:00Z"}' \
   >"$gr/.git/ccl-code-review/last-review.json"
-probe "A28 glob-like reviewed name excludes nothing else" remind 'gh pr create --fill' "$gr" '已不在当前 HEAD 的历史里'
+probe "A28 glob-like reviewed name excludes nothing else" remind 'gh pr create --fill' "$gr" 'no longer contains the reviewed commit'
 
 # A bracketed name is a glob that does not match itself: without literal
 # pathspecs the reviewed file would drop out of the comparison, so dropping
@@ -435,7 +437,7 @@ mkdir -p "$br/.git/ccl-code-review"
 jq -nc --arg h "$breviewed" \
   '{schema_version:1,head:$h,worktree_clean:true,mode:"review",status:"passed",recorded_at:"2026-01-01T00:00:00Z"}' \
   >"$br/.git/ccl-code-review/last-review.json"
-probe "A29 bracketed reviewed name stays compared" remind 'gh pr create --fill' "$br" '已不在当前 HEAD 的历史里'
+probe "A29 bracketed reviewed name stays compared" remind 'gh pr create --fill' "$br" 'no longer contains the reviewed commit'
 
 printf 'test_remind_review_covers_head: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

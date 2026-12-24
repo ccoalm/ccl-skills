@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 安装/刷新 OpenCode 使用的 skills、commands 和本地 plugin。
-# 默认安装全局 OpenCode 原生路径，同时保留 ~/.agents/skills 兼容路径；传 --project 同步到当前项目 .opencode/。
+# Install or refresh the skills, commands and local plugin that OpenCode uses.
+# By default it installs into the global native OpenCode path and also keeps the ~/.agents/skills compatibility path; --project syncs into .opencode/ of the current project.
 
 set -u
 
@@ -111,7 +111,7 @@ finish_backups() {
       [ -d "$previous" ] && [ ! -L "$previous" ] || continue
       rm -rf -- "$previous" || return 1
     done
-    echo "  ⓘ 恢复副本保留于 $root/$BACKUP_STAMP"
+    echo "  ⓘ Recovery copies kept in $root/$BACKUP_STAMP"
   done
 }
 
@@ -185,10 +185,10 @@ migrate_retired_skills() {
       && [ -f "$legacy_dir/$marker" ] \
       && { [ "$proof" = marker ] || shipped_skill_md "$name" "$legacy_dir/SKILL.md"; }; then
       preserve_replaced_dir "$legacy_dir" "$backup_dir" || return 2
-      echo "  ⓘ 旧 ${name} 已迁出 skill 扫描目录；现由 ${replacement} 替代"
+      echo "  ⓘ The old ${name} was moved out of the skill scan directory; ${replacement} replaces it"
       moved=0
     else
-      echo "  ⚠ 保留未识别的同名目录：${legacy_dir}（未按 CCL 旧 skill 结构自动迁移）"
+      echo "  ⚠ Kept an unrecognized directory with the same name: ${legacy_dir} (it does not have the structure of an old CCL skill, so it was not migrated)"
     fi
   done
   return "$moved"
@@ -215,7 +215,7 @@ sync_skill_set() {
     copy_dir_replace "$src" "$dst_root/$(basename "$src")" "$backup_dir" || return "$?"
   done
   if [ "$replaced_any" = 1 ]; then
-    echo "  ⓘ 安装完成前保留原目录副本：${backup_dir}"
+    echo "  ⓘ Keeping a copy of the original directory until the install finishes: ${backup_dir}"
   fi
 }
 
@@ -316,30 +316,30 @@ if [ "$ONLY_AGENT_SKILLS" = 0 ] && command -v opencode >/dev/null 2>&1; then
 fi
 
 if [ "$ONLY_AGENT_SKILLS" = 1 ]; then
-  note "[Agent Skills] 安装/刷新兼容路径"
+  note "[Agent Skills] Install or refresh the compatibility path"
   sync_skill_set "$AGENT_SKILLS_DIR" || exit "$?"
-  finish_backups || { echo "安装内容已更新，备份整理失败；请保留恢复副本" >&2; exit 1; }
-  echo "  ✔ 通用 Agent Skills 兼容路径已同步：$AGENT_SKILLS_DIR"
+  finish_backups || { echo "The installed files were updated, but tidying the backups failed; keep the recovery copies" >&2; exit 1; }
+  echo "  ✔ Shared Agent Skills compatibility path synced: $AGENT_SKILLS_DIR"
   exit 0
 fi
 
 if [ "$PROJECT_MODE" = 0 ]; then
-  note "[OpenCode] 安装/刷新全局 skills"
+  note "[OpenCode] Install or refresh the global skills"
 
   sync_skill_set "$OPENCODE_SKILLS_DIR" || exit "$?"
-  echo "  ✔ OpenCode 原生全局 skills 已同步：$OPENCODE_SKILLS_DIR"
+  echo "  ✔ Native global OpenCode skills synced: $OPENCODE_SKILLS_DIR"
 
   if [ "$SKIP_AGENT_SKILLS" = 0 ]; then
     sync_skill_set "$AGENT_SKILLS_DIR" || exit "$?"
-    echo "  ✔ 通用 Agent Skills 兼容路径已同步：$AGENT_SKILLS_DIR"
+    echo "  ✔ Shared Agent Skills compatibility path synced: $AGENT_SKILLS_DIR"
   else
     if migrate_retired_skills "$AGENT_SKILLS_DIR"; then
-      echo "  ⓘ --no-agent 仅完成已退役 skill 的迁出，未同步其他兼容 skills"
+      echo "  ⓘ --no-agent only moved retired skills out; the other compatibility skills were not synced"
     else
       migration_rc=$?
       [ "$migration_rc" -eq 1 ] || exit "$migration_rc"
     fi
-    echo "  ⓘ --no-agent：跳过 ~/.agents/skills 兼容同步（${AGENT_SKILLS_DIR}）"
+    echo "  ⓘ --no-agent: skipped the ~/.agents/skills compatibility sync (${AGENT_SKILLS_DIR})"
   fi
 fi
 
@@ -352,24 +352,24 @@ if [ "$PROJECT_MODE" = 0 ]; then
     cp "$OPENCODE_POLICY_SRC" "$OPENCODE_DATA_DIR/session-policy.md" || exit "$?"
     sync_runtime "$OPENCODE_DATA_DIR" || exit 1
     write_manifest "$OPENCODE_DATA_DIR" "global" || exit "$?"
-    echo "  ✔ OpenCode plugin 已安装：$OPENCODE_PLUGIN_DST"
-    echo "  ✔ OpenCode bootstrap 已安装：$OPENCODE_BOOTSTRAP_DST"
-    echo "  ✔ OpenCode hooks runtime 已安装：$OPENCODE_RUNTIME_DIR"
-    echo "  ✔ OpenCode install manifest 已写入：$OPENCODE_DATA_DIR/$OPENCODE_MANIFEST_NAME"
-    echo "  ✔ OpenCode commands 已安装：$OPENCODE_COMMANDS_DIR/ccl-*.md"
-    echo "    - 注入本仓 agent-context/session-start.md"
-    echo "    - 拦截主检出 edit/write/apply_patch（.worktree-only 标记仓不分分支；有并行活动 worktree 时也拦截）"
+    echo "  ✔ OpenCode plugin installed: $OPENCODE_PLUGIN_DST"
+    echo "  ✔ OpenCode bootstrap installed: $OPENCODE_BOOTSTRAP_DST"
+    echo "  ✔ OpenCode hooks runtime installed: $OPENCODE_RUNTIME_DIR"
+    echo "  ✔ OpenCode install manifest written: $OPENCODE_DATA_DIR/$OPENCODE_MANIFEST_NAME"
+    echo "  ✔ OpenCode commands installed: $OPENCODE_COMMANDS_DIR/ccl-*.md"
+    echo "    - Injects agent-context/session-start.md from this repository"
+    echo "    - Blocks edit/write/apply_patch in the main checkout (on every branch of a repository marked .worktree-only, and also while parallel worktrees are active)"
   else
-    echo "  ⚠ 未找到 OpenCode plugin 源文件：$OPENCODE_PLUGIN_SRC" >&2
+    echo "  ⚠ OpenCode plugin source file not found: $OPENCODE_PLUGIN_SRC" >&2
     exit 1
   fi
 fi
 
 if [ "$PROJECT_MODE" = 1 ]; then
-  note "[OpenCode] 同步项目级 .opencode/"
+  note "[OpenCode] Sync the project-level .opencode/"
   install_opencode_assets "$REPO_ROOT/.opencode" "$REPO_ROOT/.opencode/ccl-skills" || exit "$?"
-  echo "  ✔ 项目级 skills/commands/plugin 已同步到：$REPO_ROOT/.opencode"
+  echo "  ✔ Project-level skills, commands and plugin synced to: $REPO_ROOT/.opencode"
 fi
 
-finish_backups || { echo "安装内容已更新，备份整理失败；请保留恢复副本" >&2; exit 1; }
-echo "  ⓘ 重启 OpenCode 或开新会话后生效"
+finish_backups || { echo "The installed files were updated, but tidying the backups failed; keep the recovery copies" >&2; exit 1; }
+echo "  ⓘ Restart OpenCode or open a new session for this to take effect"

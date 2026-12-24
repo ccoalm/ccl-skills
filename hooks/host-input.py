@@ -992,9 +992,8 @@ def style_note(lead='If the hand-back stands'):
     span = None if path else policy_style_lines(policy)
     where = str(path) if path else (
         str(policy) + (' lines %d-%d' % span if span else '') + ' ("' + STYLE_BULLET + '")')
-    return (' ' + lead + ', write it in the handoff style, in your reply language: read ' + where +
-            ' unless it is already in this context, and put everything the user needs to decide in this one '
-            'message.')
+    return (' ' + lead + ', use the handoff style, in your reply language: read ' + where +
+            ' if not in context, and put everything needed to decide in one message.')
 
 
 # The default handoff style names its sections; a hand-back that skips them leaves the user
@@ -1011,8 +1010,8 @@ MR_SECTION = re.compile(SECTION_LEAD + r'(?:【B】|(?:\[B\][ \t]*)?(?:(?:MR/PR|
 FENCE_OPEN = re.compile(r'^[ \t]*(`{3,}|~{3,})')
 MR_MENTION = re.compile(r'(?<![A-Za-z0-9_])(?:PR|MR)\s*[#!]\s*\d+|\bpull/\d+|\bmerge_requests/\d+')
 SECTION_TEMPLATE = (
-    ': 【A】当前进展 (标题写任务和目的); 【B】MR/PR 摘要 if any; 【C】遗留问题; 【D】需要你定 (选项与代价, 推荐在前); '
-    'numbered items')
+    ': 【A】Progress (title: task, purpose); 【B】MR/PR summary if any; 【C】Open issues; '
+    '【D】Your decision (options, costs, best first); numbered')
 
 
 SECTIONS_LACK = 'This hand-back lacks'
@@ -1042,9 +1041,9 @@ def missing_sections(final):
         return []
     no_fences = _strip_fences(final)
     text = blank_code_spans(no_fences)
-    missing = [] if PROGRESS_SECTION.search(text) else ['【A】当前进展']
+    missing = [] if PROGRESS_SECTION.search(text) else ['【A】']
     if MR_MENTION.search(no_fences) and not MR_SECTION.search(text):
-        missing.append('【B】MR/PR 摘要')
+        missing.append('【B】')
     return missing
 
 
@@ -1163,7 +1162,7 @@ def sections_note(final, values=None, language=True):
         return ''
     missing, faults = format_gaps(final, handoff_values(final) if values is None else values)
     fault_note = (' ' + FAULTS_LEAD + ' ' + ' and '.join(faults) +
-                  '; keep them only if the user asked.') if faults else ''
+                  '; keep only if the user asked.') if faults else ''
     if not missing:
         # The sections are there: name the faults alone, which keeps every reminder short.
         return fault_note
@@ -1516,9 +1515,10 @@ def context_notice(payload):
     reached = [band for band in CONTEXT_BANDS if tokens is not None and tokens >= band]
     if not reached:
         return None
-    message = ('本会话上下文约 {} 万 token：之后每次请求都会重读这些内容，长会话的 token 主要花在这里。'
-               '当前交付收口后可先写好交接再 /clear 开新会话；或用 /autocompact 把自动压缩提前'
-               '（如 /autocompact 400k）。此提示只显示给你，不影响当前任务。').format(tokens // 10000)
+    message = ('This session holds about {}0k tokens of context, and every later request reads them all again. That is '
+               'where most tokens of a long session go. Once the current work is delivered, write a handoff and start '
+               'fresh with /clear, or make automatic compaction run earlier with /autocompact (for example '
+               '/autocompact 400k). Only you see this message; it does not affect the current task.').format(tokens // 10000)
     # Optional information: without the state helper it stays quiet rather than
     # repeating on every stop.
     return message if claim_notice(payload, 'context-{}k'.format(reached[-1] // 1000)) is True else None
@@ -1663,7 +1663,7 @@ GIT_BUDGET_SECONDS = 1.5
 POST_MERGE_CLEANUP = (
     'Post-merge cleanup: a merge command succeeded in this turn, and the worktree it points to, {targets}, is '
     'still registered. If that merge integrated this worktree\'s branch, worktree-isolation '
-    '(references/merge-and-teardown.md, 收尾) makes its cleanup part of finishing the merge. First confirm '
+    '(references/merge-and-teardown.md, the teardown section) makes its cleanup part of finishing the merge. First confirm '
     'that this branch is what merged and that it is integrated: for a '
     'PR/MR, the platform shows it merged from this worktree\'s origin repository and branch at that head SHA; '
     'for a '

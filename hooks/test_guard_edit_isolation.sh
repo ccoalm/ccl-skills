@@ -102,9 +102,9 @@ assert_deny() { # assert_deny <label> <reason-substring> [branch]
     | grep -q -- "$want" || { note "$label: reason missing '$want': $OUT"; return; }
   # anti-static: a single canned reason carrying BOTH deny categories must fail
   case "$want" in
-    *共享仓库*) other_cat="并发隔离闸" ;;
-    *并发隔离闸*) other_cat="共享仓库" ;;
-    *"is the main checkout"*) other_cat="并发隔离闸" ;;
+    *"shared repository"*) other_cat="other work is in progress" ;;
+    *"other work is in progress"*) other_cat="shared repository" ;;
+    *"is the main checkout"*) other_cat="other work is in progress" ;;
     *) other_cat="" ;;
   esac
   if [ -n "$other_cat" ]; then
@@ -129,15 +129,15 @@ assert_degrade() { # assert_degrade <label> <tool-name> <other-tool> — visible
   [ -n "$OUT" ] || { note "$label: expected degrade systemMessage, got quiet"; return; }
   printf '%s' "$OUT" | jq -e '.systemMessage | type == "string" and length > 0' >/dev/null 2>&1 \
     || { note "$label: degrade is not a visible systemMessage: $OUT"; return; }
-  # attribution contract (locale-flexible): the message attributes absence to
-  # the missing tool ("<tool> not found/未安装/缺失/..."), and does NOT attribute
+  # attribution contract: the message attributes absence to
+  # the missing tool ("<tool> not found/missing/..."), and does NOT attribute
   # absence to the present one. A static both-names text attributes nothing and
-  # fails the positive arm; a legit "jq 未安装，跳过 git 仓库检测" passes.
+  # fails the positive arm; a legit "jq not installed; skipping git repository detection" passes.
   printf '%s' "$OUT" | jq -r '.systemMessage' | grep -qw "$tool" \
     || { note "$label: degrade message does not name missing tool '$tool': $OUT"; return; }
-  printf '%s' "$OUT" | jq -r '.systemMessage' | grep -qE "not found|not installed|missing|is required|未安装|缺失" \
+  printf '%s' "$OUT" | jq -r '.systemMessage' | grep -qE "not found|not installed|missing|is required" \
     || { note "$label: degrade message carries no absence marker for '$tool': $OUT"; return; }
-  printf '%s' "$OUT" | jq -r '.systemMessage' | grep -qE "$other (not found|not installed|is required|未安装|缺失)|(未安装|缺失)[^，。；,;]{0,6}$other" \
+  printf '%s' "$OUT" | jq -r '.systemMessage' | grep -qE "$other (not found|not installed|is required)|missing[^,.;]{0,6}$other" \
     && { note "$label: degrade message also blames present tool '$other' (static text, not per-tool detection): $OUT"; return; }
   ok "$label"
 }
@@ -202,19 +202,19 @@ run "$ROOT/home/code/app" "$(payload_for "$ROOT/home/code/app/x.py")" HOME="$ROO
 assert_deny "p1g ordinary repo under HOME denies edit" "is the main checkout" "main"
 touch "$ROOT/home/.config/.worktree-only"
 run "$ROOT/home/.config" "$(payload_for "$ROOT/home/.config/tool.conf")" HOME="$ROOT/home"
-assert_deny "p1h the marker outranks the personal-configuration exception" "共享仓库" "main"
+assert_deny "p1h the marker outranks the personal-configuration exception" "shared repository" "main"
 
 # P2: primary checkout of a .worktree-only repo -> deny (shared-repo branch)
 d2="$ROOT/p2"; mk_repo "$d2" || { note "p2 fixture: mk_repo failed"; exit 1; }; touch "$d2/.worktree-only"
 run "$d2" "$(payload_for "$d2/src/x.py")"
-assert_deny "p2 .worktree-only primary denies edit" "共享仓库" "main"
+assert_deny "p2 .worktree-only primary denies edit" "shared repository" "main"
 
 # P3: another LIVE worktree exists (no marker) -> deny with concurrency count
 d3="$ROOT/p3"; mk_repo "$d3" || { note "p3 fixture: mk_repo failed"; exit 1; }
 git -C "$d3" worktree add -q -b side "$ROOT/p3-side" || { note "p3 fixture: worktree add failed"; exit 1; }
 git -C "$d3" worktree list --porcelain | grep -q "p3-side" || note "p3 fixture: sibling worktree missing"
 run "$d3" "$(payload_for "$d3/src/x.py")"
-assert_deny "p3 live sibling worktree denies primary edit" "并发隔离闸" "main"
+assert_deny "p3 live sibling worktree denies primary edit" "other work is in progress" "main"
 
 # P4: edit INSIDE the linked worktree -> allow (already isolated)
 d4="$ROOT/p3-side"
@@ -276,7 +276,7 @@ case "$(git -C "$d4c" rev-parse --absolute-git-dir 2>/dev/null)" in
   *) note "p4c fixture: git-dir lacks the worktrees/ path component, probe proves nothing" ;;
 esac
 run "$d4c" "$(payload_for "$d4c/src/x.py")"
-assert_deny "p4c primary checkout under a path named worktrees/ still denies" "共享仓库" "main"
+assert_deny "p4c primary checkout under a path named worktrees/ still denies" "shared repository" "main"
 
 # P4d: a MARKED submodule initialized inside a linked superproject worktree is
 # already isolated from the superproject's main checkout -> allow. Its git-dir
@@ -329,28 +329,28 @@ assert_deny "p5 deleted-dir worktree excluded from the live count (omitted or pr
 mkdir -p "$d2/src" && touch "$d2/src/x.py"
 ln -s "$d2/src/x.py" "$ROOT/p6-link"
 run "$ROOT" "$(payload_for "$ROOT/p6-link")"
-assert_deny "p6 symlink into .worktree-only repo denies edit" "共享仓库" ""
+assert_deny "p6 symlink into .worktree-only repo denies edit" "shared repository" ""
 
 # P6b: symlink INSIDE a .worktree-only primary checkout pointing outside -> deny
 touch "$ROOT/p6-outside.txt"
 ln -s "$ROOT/p6-outside.txt" "$d2/out-link.txt"
 run "$d2" "$(payload_for "$d2/out-link.txt")"
-assert_deny "p6b symlink inside .worktree-only primary pointing outside denies" "共享仓库" "main"
+assert_deny "p6b symlink inside .worktree-only primary pointing outside denies" "shared repository" "main"
 
 # P6c: dangling symlink INSIDE a .worktree-only primary checkout -> deny
 ln -s "$ROOT/no-such-dir/missing.txt" "$d2/dangling-link.txt"
 run "$d2" "$(payload_for "$d2/dangling-link.txt")"
-assert_deny "p6c dangling symlink inside .worktree-only primary denies" "共享仓库" "main"
+assert_deny "p6c dangling symlink inside .worktree-only primary denies" "shared repository" "main"
 
 # P6d: symlink INSIDE a multi-worktree primary checkout pointing outside -> deny
 ln -s "$ROOT/p6-outside.txt" "$d3/out-link.txt"
 run "$d3" "$(payload_for "$d3/out-link.txt")"
-assert_deny "p6d symlink inside multi-worktree primary pointing outside denies" "并发隔离闸" "main"
+assert_deny "p6d symlink inside multi-worktree primary pointing outside denies" "other work is in progress" "main"
 
 # P6e: dangling symlink outside repo pointing into deep uncreated subdir of .worktree-only primary -> deny
 ln -s "$d2/uncreated-a/uncreated-b/new.py" "$ROOT/p6e-dangling"
 run "$ROOT" "$(payload_for "$ROOT/p6e-dangling")"
-assert_deny "p6e dangling symlink into uncreated subdir of .worktree-only repo denies" "共享仓库" ""
+assert_deny "p6e dangling symlink into uncreated subdir of .worktree-only repo denies" "shared repository" ""
 
 # P6f: precision/spare — symlink inside a linked worktree pointing outside -> quiet allow
 ln -s "$ROOT/p6-outside.txt" "$ROOT/p4b-side/out-link.txt"
@@ -371,7 +371,7 @@ assert_quiet "p6h symlink cycle outside repo terminates cleanly and allows"
 # P6i: new file under a dangling parent directory symlink pointing into an uncreated subdir of .worktree-only primary -> deny
 ln -s "$d2/uncreated-parent" "$ROOT/p6i-dangling-dir"
 run "$ROOT" "$(payload_for "$ROOT/p6i-dangling-dir/sub/new.py")"
-assert_deny "p6i file under dangling parent symlink into .worktree-only repo denies" "共享仓库" ""
+assert_deny "p6i file under dangling parent symlink into .worktree-only repo denies" "shared repository" ""
 
 # P6j & P6k: jq-only fallback (no python3 on PATH) still enforces both dangling-parent and target-resolution symlink checks
 shim_nopy="$ROOT/shim-no-python"; mkdir "$shim_nopy"
@@ -380,12 +380,12 @@ for t in jq git dirname realpath readlink cat wc awk basename bash sed grep tr u
   ln -s "$tp" "$shim_nopy/$t"
 done
 run "$ROOT" "$(payload_for "$ROOT/p6i-dangling-dir/sub/new.py")" PATH="$shim_nopy"
-assert_deny "p6j jq-only fallback denies file under dangling parent symlink into .worktree-only repo" "共享仓库" ""
+assert_deny "p6j jq-only fallback denies file under dangling parent symlink into .worktree-only repo" "shared repository" ""
 run "$ROOT" "$(payload_for "$ROOT/p6e-dangling")" PATH="$shim_nopy"
-assert_deny "p6k jq-only fallback denies dangling symlink into .worktree-only repo" "共享仓库" ""
+assert_deny "p6k jq-only fallback denies dangling symlink into .worktree-only repo" "shared repository" ""
 ln -s "$ROOT/p6i-dangling-dir/sub/new.py" "$ROOT/p6l-chain"
 run "$ROOT" "$(payload_for "$ROOT/p6l-chain")" PATH="$shim_nopy"
-assert_deny "p6l jq-only fallback denies chained symlink into dangling parent of .worktree-only repo" "共享仓库" ""
+assert_deny "p6l jq-only fallback denies chained symlink into dangling parent of .worktree-only repo" "shared repository" ""
 shim_norealpath="$ROOT/shim-no-realpath"; mkdir "$shim_norealpath"
 for t in jq git dirname readlink cat wc awk basename bash sed grep tr uname mktemp env find head sort; do
   ln -s "$shim_nopy/$t" "$shim_norealpath/$t"
@@ -393,20 +393,20 @@ done
 printf '#!/bin/sh\nexit 1\n' >"$shim_norealpath/realpath"
 chmod +x "$shim_norealpath/realpath"
 run "$ROOT" "$(payload_for "$ROOT/p6e-dangling")" PATH="$shim_norealpath"
-assert_deny "p6m jq-only fallback with BSD-like failing realpath denies dangling symlink into .worktree-only repo" "共享仓库" ""
+assert_deny "p6m jq-only fallback with BSD-like failing realpath denies dangling symlink into .worktree-only repo" "shared repository" ""
 
 # P7: not-yet-existing file below an existing protected dir (walk-up) -> deny
 run "$d2" "$(payload_for "$d2/newdir/newfile.py")"
-assert_deny "p7 non-existent file under protected repo denies edit" "共享仓库" ""
+assert_deny "p7 non-existent file under protected repo denies edit" "shared repository" ""
 
 # P7b: other edit-tool shapes hit the same deny path (Write / NotebookEdit /
 # generic path field) — a regression narrowing the gated tool set turns these red
 run "$d2" "$(payload_for "$d2/src/y.py" Write)"
-assert_deny "p7b Write tool on protected repo denies" "共享仓库" ""
+assert_deny "p7b Write tool on protected repo denies" "shared repository" ""
 run "$d2" "$(payload_for "$d2/src/nb.ipynb" NotebookEdit notebook_path)"
-assert_deny "p7c NotebookEdit notebook_path on protected repo denies" "共享仓库" ""
+assert_deny "p7c NotebookEdit notebook_path on protected repo denies" "shared repository" ""
 run "$d2" "$(payload_for "$d2/src/z.py" SomeEdit path)"
-assert_deny "p7d generic path field on protected repo denies" "共享仓库" ""
+assert_deny "p7d generic path field on protected repo denies" "shared repository" ""
 # The guard is intentionally tool-agnostic (host matcher scopes it to edit
 # tools): a Bash-shaped payload carries no file_path so it is a quiet no-op.
 # This pins the CURRENT contract boundary as a DOCUMENTED SCOPE LIMIT — the

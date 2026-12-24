@@ -1,155 +1,155 @@
-# 自动化测试方案
+# Automated testing scheme
 
-> 用例在飞书多维表格，测试代码用辅助库标记 `tc("TC-XX")`，CI 自动出飞书报告，失败时退非零。<br>
-> 一条命令：`make report-run`。
+> Cases live in a Feishu Bitable, test code marks `tc("TC-XX")` through a helper library, and CI produces the Feishu report and exits non-zero on failure.<br>
+> One command: `make report-run`.
 
-## 按角色找
+## Find your part by role
 
-| 你是谁 | 看哪段 |
+| Who you are | What to read |
 | --- | --- |
-| 产品 / 写用例的人 | 输入源 → 六个组件 |
-| 写测试代码的人 | 4 端辅助库 + 配套手册 §3 |
-| CI 维护 | CI 与本地差异 + 硬规则 |
-| 新人通读 | 从头看到尾，约 5 分钟 |
+| Product people and case writers | Input sources → the six components |
+| Test code writers | Helper libraries for 4 stacks + §3 of the [manual](auto-test-manual.md) |
+| CI maintainers | How CI differs from local runs + hard rules |
+| Newcomers reading everything | Start to end, about 5 minutes |
 
-## 适用边界
+## When it applies
 
-| 适用 | 不适用 |
+| Applies | Does not apply |
 | --- | --- |
-| 需要用例库 + 自动化测试 + 报告的项目（web / 小程序 / app / 运营后台 / 后端服务） | 一次性脚本 / 研究 spike / 总测试数 < 10 / 个人项目不跨人协作 |
+| Projects that need a case library, automated tests and reports (web / mini-program / app / operations console / backend service) | One-off scripts / research spikes / fewer than 10 tests in total / personal projects with nobody else working on them |
 
 ---
 
-## 六个组件
+## The six components
 
-> 用例数据分散在 6 处，分工明确才不会改错地方。
+> Case data sits in 6 places. Clear roles keep people from editing the wrong one.
 
-| 组件 | 作用 | 谁说了算 |
+| Component | Purpose | Who decides |
 | --- | --- | --- |
-| 飞书多维表格 | 用例库（状态、信息流转、跟进人） | **用例状态唯一权威** |
-| `test/cases/all.md` | 多维表格的本地镜像（仅定义字段） | 人读视图，供 review / 对比 |
-| `test/cases/test-matrix.md` | 模块 × 测试层（单元 / 契约 / 集成 / 端到端 / 人工 / 阻塞） | 编排计划 |
-| `test/results/tc-map.jsonl` | 测试代码 → 用例 ID 映射文件 | 关联 JUnit 用 |
-| `test/results/last-run.json` | 上次跑的快照 | 与上次跑对比 |
-| 飞书报告文档 | 自动生成的报告 | 展示层 |
+| Feishu Bitable | Case library (status, activity log, owner) | **The only authority on case status** |
+| `test/cases/all.md` | Local mirror of the Bitable (definition fields only) | A view for people, for review and comparison |
+| `test/cases/test-matrix.md` | Module × test layer (unit / contract / integration / end-to-end / manual / blocked) | The plan |
+| `test/results/tc-map.jsonl` | Mapping file from test code to case IDs | Used to join with JUnit |
+| `test/results/last-run.json` | Snapshot of the last run | Compared with the last run |
+| Feishu report document | The generated report | Presentation |
 
-> 测试用例 Base、字段语义、内容和记录写回都归 `test-artifact-management`，具体表操作使用 `lark-base`。已有 Base 时复用；通用 Wiki 或其他业务表按需使用 `lark-wiki` / `lark-base`，不要顺带初始化整套项目空间。
+> The test case Base, the meaning of its fields, its content and writing records back all belong to `test-artifact-management`; the table operations themselves use `lark-base`. Reuse a Base that exists. Use `lark-wiki` / `lark-base` for a general Wiki or other business tables when needed; do not set up a whole project space along the way.
 
 ---
 
-## 输入源（5 种）
+## Input sources (5 kinds)
 
-> 用例从哪儿来？任意组合，多源时按规则仲裁。
+> Where do cases come from? Any combination; with several sources, settle conflicts by the rule below.
 
-| 源 | 用途 | 提取重点 |
+| Source | Used for | What to extract |
 | --- | --- | --- |
-| **A 需求文档**（飞书） | 产品意图、范围、优先级 | 功能列表、验收、角色权限 |
-| **B Figma 设计稿** | 可见状态、交互路径 | 状态家族、设计 token、可恢复性提示 |
-| **C 仓库代码** | 当前真实行为 | API 契约、业务规则、错误路径 |
-| **D API 契约**（OpenAPI / proto / GraphQL / IDL） | 服务接口 | 接口→功能点；必填字段→负例；oneOf 分支；流式 RPC |
-| **E bug 报告**（先 defect-diagnosis 出 RCA） | 回归用例 | 报告字段→用例字段（标 `[回归]` + P0） |
+| **A Requirement document** (Feishu) | Product intent, scope, priority | Feature list, acceptance, roles and permissions |
+| **B Figma design** | Visible states, interaction paths | State families, design tokens, hints about recovery |
+| **C Repository code** | What it really does now | API contracts, business rules, error paths |
+| **D API contract** (OpenAPI / proto / GraphQL / IDL) | Service interfaces | Interface → feature point; required field → negative case; oneOf branches; streaming RPC |
+| **E Bug report** (RCA from defect-diagnosis first) | Regression cases | Report fields → case fields (marked `[回归]`, regression, + P0) |
 
-> ⚠️ **多源冲突仲裁**<br>
-> 代码赢"当前行为"。Figma 赢"可见状态"。文档赢"业务意图"。契约赢"已发布契约"。bug 报告 > 任何源（回归内容）。**冲突要记录，不能默默对齐。**
+> ⚠️ **Settling conflicts between sources**<br>
+> Code wins on "current behavior". Figma wins on "visible states". The document wins on "business intent". The contract wins on "published contract". A bug report beats every source (for the content of a regression case). **Record the conflict; do not align it silently.**
 
 ---
 
-## 数据流
+## Data flow
 
 ```
-源（A/B/C/D/E）
+Sources (A/B/C/D/E)
    │
    ▼  test-artifact-management
-多维表格 + test/cases/all.md + test/cases/test-matrix.md
+Bitable + test/cases/all.md + test/cases/test-matrix.md
    │
-   ▼  各端开发技能写测试代码（用辅助库标记 tc("TC-XX")）
+   ▼  each stack's dev skill writes test code (marked tc("TC-XX") through the helper library)
 JUnit XML + test/results/tc-map.jsonl
    │
    ▼  make report-run → gen_report.py
-   ├─ 同步多维表格状态
-   ├─ 写飞书报告文档
-   ├─ 保存 last-run.json
-   └─ 退出码（失败时非零）
+   ├─ syncs the Bitable status
+   ├─ writes the Feishu report document
+   ├─ saves last-run.json
+   └─ exit code (non-zero on failure)
 ```
 
 ---
 
-## CI 与本地差异
+## How CI differs from local runs
 
-> 命令、报告内容一致；CI 多三件事：strict mode、并发序列化、自动发 MR 评论。
+> The command and the report are the same. CI adds three things: strict mode, serialized concurrency, and automatic MR comments.
 
-| 维度 | 本地 | GitLab CI |
+| Aspect | Local | GitLab CI |
 | --- | --- | --- |
-| 命令 | `make report-run` | `make report-run`（同） |
-| lark-cli 身份 | user | bot（CI 环境自动检测） |
-| 映射文件写失败 | 默认尽力而为 | `TC_SIDECAR_STRICT=1`，失败即 fail |
-| MR 评论 | 无 | `after_script` 自动发（红、绿都发） |
-| last-run | 本地文件 | GitLab cache 按 (unit, branch) 稳定 key + 默认分支兜底 |
-| 测试失败 | 开发自己决定 | 卡 MR 合入 |
-| 并发同 (unit, branch) | 单进程 | `resource_group` 序列化 |
+| Command | `make report-run` | `make report-run` (same) |
+| lark-cli identity | user | bot (detected automatically in CI) |
+| Failure to write the mapping file | Best effort by default | `TC_SIDECAR_STRICT=1`, the run fails |
+| MR comment | None | Posted by `after_script` (red and green) |
+| last-run | Local file | GitLab cache with a stable key per (unit, branch), default branch as fallback |
+| Test failure | The developer decides | Holds up the MR |
+| Concurrent runs of the same (unit, branch) | One process | Serialized by `resource_group` |
 
 ---
 
-## 4 端辅助库
+## Helper libraries for 4 stacks
 
-> 4 个栈各一个辅助库。API 形态不同但做同一件事：**在测试注册时**把用例 ID 写映射文件。<br>
-> 注册时（不是运行时）是关键——这样 skip 的测试也能挂上用例。
+> One helper library per stack. The APIs look different but do the same thing: write the case ID to the mapping file **when the test is registered**.<br>
+> Registration (not run time) is the point: it lets a skipped test keep its case too.
 
-| 栈 | API | 注册时机 | skip 是否记录 |
+| Stack | API | When it registers | Records a skip |
 | --- | --- | --- | --- |
-| Python (pytest) | `@pytest.mark.tc("TC-XX")` | 收集阶段 | ✅ |
-| Go | `tc.Mark(t, "TC-XX")` 首行；包装层用 `tc.MarkAt(t, n, "TC-XX")` | 运行时（`t.Skip` 之前） | ✅（前置约定） |
-| Vitest / Jest | `createTcSuite(test, describe)` 工厂；配 `tcTest` / `tcDescribe` | 注册阶段 | ✅（含 `.skip` / `.skipIf` / `.todo` / `.each` / `.concurrent`） |
-| Dart / Flutter | `tcTest([...], desc, fn, skip: '...')` 包装层 | 注册阶段 | ✅ |
+| Python (pytest) | `@pytest.mark.tc("TC-XX")` | Collection | ✅ |
+| Go | `tc.Mark(t, "TC-XX")` on the first line; a wrapper uses `tc.MarkAt(t, n, "TC-XX")` | Run time (before `t.Skip`) | ✅ (by the first-line convention) |
+| Vitest / Jest | the `createTcSuite(test, describe)` factory, with `tcTest` / `tcDescribe` | Registration | ✅ (including `.skip` / `.skipIf` / `.todo` / `.each` / `.concurrent`) |
+| Dart / Flutter | the `tcTest([...], desc, fn, skip: '...')` wrapper | Registration | ✅ |
 
-详见 `test-artifact-management/references/tc-marker-conventions.md`。
+Details: `test-artifact-management/references/tc-marker-conventions.md`.
 
 ---
 
-## 相关技能分工
+## Which skill does what
 
-| 技能 | 职责 |
+| Skill | Responsibility |
 | --- | --- |
-| `test-artifact-management` | 源 → 用例 → 多维表格 → 测试矩阵 → 报告（本方案主体） |
-| `testing-strategy` | 用例落到哪一层 / 怎么验证 / 夹具与替身 |
-| 各端开发技能 | 实际测试代码（pytest / go test / vitest / flutter test） |
+| `test-artifact-management` | Sources → cases → Bitable → test matrix → report (the main part of this scheme) |
+| `testing-strategy` | Which layer a case belongs to / how to verify it / fixtures and test doubles |
+| Each stack's dev skill | The test code itself (pytest / go test / vitest / flutter test) |
 
 ---
 
-## 硬规则
+## Hard rules
 
-> ⚠️ 违反会导致报告错误或 CI 误判，不是建议。
+> ⚠️ Breaking these causes wrong reports or wrong CI verdicts. They are not suggestions.
 
-**设计前提**
-- 用例 ID 在单个多维表格内唯一；跨部署单元不要求唯一
-- 每个部署单元独立配置（web / 小程序 / app / 运营后台 / 每个后端服务），各一份配置 + 各一个多维表格 + 各一份飞书报告
-- `废弃` 是永久终态，自动化不修改；误标用 `--unfreeze` + 必填 `--unfreeze-reason`
+**Design premises**
+- A case ID is unique within one Bitable; it does not have to be unique across deployment units
+- Each deployment unit is configured separately (web / mini-program / app / operations console / each backend service), with its own config, Bitable and Feishu report
+- `废弃` (retired) is a permanent final state that automation does not change; undo a mistake with `--unfreeze` plus the required `--unfreeze-reason`
 
-**使用纪律**
-- 用例 ID 不要内嵌测试函数名；用辅助库注册保持函数名干净
-- CI 必须 `TC_SIDECAR_STRICT=1`；映射文件写失败即 fail（防多维表格静默过期）
-- `report-run` 目标不能写成 `report-run: test` 前置依赖（make 会被红测试短路）；用 `-$(MAKE) test` 写在 body 里
-- 信息流转默认保留最近 100 条（`TC_INFO_KEEP=0` 改无限）
-
----
-
-## 报告内容（按顺序）
-
-1. **总览** — 通过 / 失败 / 阻塞 / 跳过 / 代码覆盖率 / 与上次跑对比
-2. **按模块统计**
-3. **P0 未通过明细**
-4. **P1 / P2 失败明细**
-5. **未链接 TC 的测试统计** — 没标记 `tc(...)` 的测试集合
-6. **孤儿用例 ID** — 测试标了 ID 但多维表格没记录 / 已废弃的
-7. **📋 覆盖与残余风险** — 弱模块 / P0 未测 / 基础设施失败 / 未关联但失败的测试
-8. **发布建议** — ✅ 全过 / ⚠ 仅非 P0 失败 / ❌ P0 未通过或未测试
+**Rules of use**
+- Do not embed a case ID in a test function name; register it through the helper library and keep the function name clean
+- CI must set `TC_SIDECAR_STRICT=1`; failing to write the mapping file fails the run (so the Bitable cannot go stale silently)
+- The `report-run` target must not have a prerequisite, as in `report-run: test` (a red test stops make early); write `-$(MAKE) test` in the body
+- The activity log keeps the latest 100 entries by default (`TC_INFO_KEEP=0` makes it unlimited)
 
 ---
 
-## 配套文档
+## What the report contains (in order)
 
-> 本方案是**自动化测试用例 + 报告 harness**这一片。"测试落哪层、自动化 e2e 怎么做"见 [写测试与测试用例手册](testing-handbook.md)（总览三种自动化）+ `testing-strategy`。
+1. **Overview**: passed / failed / blocked / skipped / code coverage / comparison with the last run
+2. **Statistics by module**
+3. **Details of P0 cases that did not pass**
+4. **Details of P1 / P2 failures**
+5. **Statistics of tests not linked to a TC**: tests without `tc(...)`
+6. **Orphan case IDs**: the test carries the ID, but the Bitable has no record or the case is retired
+7. **📋 Coverage and residual risk**: weak modules / untested P0 / infrastructure failures / unlinked tests that failed
+8. **Release recommendation**: ✅ all passed / ⚠ only non-P0 failures / ❌ a P0 did not pass or was not tested
 
-- **日常用法**：见《自动化测试使用手册》
-- **模板源（参考用，复制到项目即可）**：ccl-skills 仓库的 `skills/test-artifact-management/` —— `SKILL.md`（完整规则）、`references/tc-marker-conventions.md`（辅助库接入）、`references/ci_templates/gitlab-ci.yml`（GitLab CI 示例）
-- 实际项目使用时所有脚本与辅助库**复制到仓库本地**（推荐 `test/scripts/` 和 `test/tc.{py,go,ts,dart}`）；CI 不依赖任何全局路径
+---
+
+## Related documents
+
+> This scheme covers **automated test cases and the report harness**. For "which layer a test belongs to and how to do automated e2e", see [writing tests and test cases](testing-handbook.md) (an overview of the three kinds of automation) and `testing-strategy`.
+
+- **Daily use**: see the [automated testing manual](auto-test-manual.md)
+- **Template source (for reference; copy it into your project)**: `skills/test-artifact-management/` in the ccl-skills repository: `SKILL.md` (the full rules), `references/tc-marker-conventions.md` (connecting the helper library), `references/ci_templates/gitlab-ci.yml` (GitLab CI example)
+- In a real project, **copy every script and helper library into the repository** (`test/scripts/` and `test/tc.{py,go,ts,dart}` recommended); CI depends on no global path

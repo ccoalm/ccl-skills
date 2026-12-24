@@ -133,10 +133,10 @@ git_dir=$(g rev-parse --absolute-git-dir 2>/dev/null) || exit 0
 head=$(g rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null) || exit 0
 receipt="$git_dir/ccl-code-review/last-review.json"
 
-walk='code-review development-completion「Before a pull request or a ready report」'
+walk='code-review development-completion "Before a pull request or a ready report"'
 if [ ! -f "$receipt" ] || [ -L "$receipt" ]; then
-  note="⚠️ 已注入 code-review 覆盖检查：这个 worktree 没有结论性评审记录。"
-  message="⚠️ code-review 覆盖检查（自动）：这个 worktree 没有记录到任何结论性的 code-review 结果（检查的收据：${receipt}），就要开 / 就绪 / 合并 PR。别处保存的评审结果文件不算收据，也不说明链已处置——打开它看 status 与 next_action。若本次改了代码或可执行测试，先按 ${walk} 由你自己跑评审，不交给人工 review；确实不需要评审（纯文档且不属共享技能改动等）就在报告里写明理由。"
+  note="⚠️ No finished code review was found for this worktree."
+  message="⚠️ No finished code review was found for this worktree (looked in ${receipt}), and this command opens, readies or merges a pull request. A review result saved somewhere else does not count, because it does not show that its findings were dealt with; open it and read status and next_action. If this change touches code or executable tests, run the review yourself first, following ${walk}; do not hand it to a human reviewer. If it really needs no review (for example, documentation only and not a shared-skill change), say why in your report."
 else
   unset receipt_fields receipt_read hf_reviewed hf_clean hf_mode hf_status hf_at hf_informal hf_snapshot
   receipt_fields=$(jq -rs '
@@ -208,40 +208,47 @@ else
   short_reviewed=$(printf '%.12s' "$reviewed")
   short_head=$(printf '%.12s' "$head")
   if [ "$covered" = 1 ]; then
-    note="⚠️ 已注入 code-review 覆盖检查：最后一次评审覆盖了当前 HEAD，但结论不是 passed。"
+    note="⚠️ The last code review covers the current HEAD but did not pass."
     if [ -n "$informal" ]; then
-      situation="这次评审不是以 --host local 运行的（Orca 宿主，或记录宿主之前的旧收据），runner 看不到评审者是否读了 diff，不算正式通过：用 --host local 重跑一次。"
+      situation="This review was not run with --host local (it ran on the Orca host, or before the host was recorded), so nothing shows that the reviewer read the diff, and it does not count as a formal pass. Run it again with --host local. "
     elif [ "$status" = "findings" ]; then
-      situation="有发现未处置就要开 / 就绪 / 合并 PR：先逐条对照实际调用路径核验——确认的缺陷修掉（review 之后的修复由接着跑的 challenge 覆盖；challenge 之后的修复配先红后绿的测试或从源码驳回；challenge 之后又改了豁免以外内容的（会影响行为的文档也算），攒齐后再跑一次只看这些修复的增量复查；这次增量复查已经跑过的，它的发现不再送评审，只配先红后绿的测试或从源码驳回）；全部源头驳回的，按 code-review staged contract 跑 --mode complete，成功后收据记为 passed。"
+      situation="The pull request is about to be opened, readied or merged with findings still open. First check each finding against the actual call path. Fix the confirmed ones: the challenge that runs next covers fixes made after the review; for a fix made after the challenge, use a test that fails before it and passes after, or refute the finding from the source. If anything outside the exemptions changed after the challenge (documents that affect behavior count), collect the fixes and run one delta review of those fixes only. If that delta review has already run, do not send its findings back to a reviewer; settle them with a test that fails first and then passes, or refute them from the source. If every finding is refuted from the source, run --mode complete as the code-review staged contract describes; when it succeeds, the review record says passed. "
     else
-      situation="收据没有记录可识别的结论，无法确认这条评审链已处置：打开对应的评审结果看 status 与 next_action，必要时重跑评审。"
+      situation="The review record does not say how the review ended, so nothing shows that it was finished. Open the review result, read status and next_action, and run the review again if needed. "
     fi
-    verdict="但结论是 ${status}，不是 passed。"
-    [ -n "$informal" ] && verdict="但它不是以 --host local 运行的正式评审。"
-    message="⚠️ code-review 覆盖检查（自动）：收据 ${receipt} 记录的最后一次评审（${mode}, ${status}, ${at}）覆盖了当前 HEAD ${short_head}，${verdict}
-${situation}按 ${walk}，未处置的 P0/P1 不能报告就绪，也不交给人工 review。"
+    verdict="but it ended with ${status}, not passed."
+    [ -n "$informal" ] && verdict="but it was not run with --host local, so it is not a formal review."
+    message="⚠️ Code review check: the last review recorded in ${receipt} (${mode}, ${status}, ${at}) covers the current HEAD ${short_head}, ${verdict}
+${situation}Follow ${walk}. While a P0/P1 is still open, do not report the change as ready and do not hand it to a human reviewer."
   elif [ "$moves_head" = 1 ]; then
-    detail="这条命令会先改动 HEAD（commit / rebase / reset 等）再开 / 就绪 / 合并 PR，本 hook 看不到新产生的提交，无法确认它们被评审过；拆开执行，先提交，再让评审覆盖新 HEAD。"
+    detail="This command changes HEAD (commit, rebase, reset or similar) and then opens, readies or merges the pull request, so nothing can show that the new commits were reviewed. Split it: commit first, then have a review cover the new HEAD."
   elif [ "$snapshot_dirty" = 1 ]; then
-    detail="快照只覆盖已评审的提交，当前工作区有改动或无法确认干净。提交改动后按完成流程复审。"
+    detail="The review covers only the commit, and the worktree now has other changes or cannot be confirmed clean. Commit the changes, then review again as the completion procedure describes."
   elif [ "$reviewed" = "$head" ]; then
-    detail="评审时工作区有未提交改动，之后 HEAD 没动；确认那批改动就是现在要提交的内容。"
+    detail="The worktree had uncommitted changes during the review, and HEAD has not moved since. Confirm that what you are submitting now is exactly those changes."
   elif g merge-base --is-ancestor "$reviewed" "$head" 2>/dev/null; then
     commits=$(g log --oneline --no-decorate -n 20 "${reviewed}..${head}" 2>/dev/null)
     stat=$(g diff --stat "$reviewed" "$head" 2>/dev/null | tail -n 1)
-    detail="评审之后又有这些提交（最多列 20 条）：
+    detail="These commits were made after the review (up to 20 are listed):
 ${commits}
 ${stat}"
     [ "$clean" = "true" ] || detail="${detail}
-（评审时工作区还有未提交改动：若这些提交正是那批改动，内容可能已被评审过，逐条核对。）"
+(The worktree also had uncommitted changes during the review. If these commits are those changes, their content may already have been reviewed; check them one by one.)"
   else
-    detail="评审过的提交 ${short_reviewed} 已不在当前 HEAD 的历史里（rebase / amend / 换了分支），无法证明现在的内容被评审过。"
+    detail="The current HEAD no longer contains the reviewed commit ${short_reviewed} (after a rebase, an amend or a branch switch), so nothing shows that the current code was reviewed."
   fi
   if [ "$covered" != 1 ]; then
-    note="⚠️ 已注入 code-review 覆盖检查：当前 HEAD 没有被最后一次评审覆盖。"
-    message="⚠️ code-review 覆盖检查（自动）：收据 ${receipt} 记录的最后一次结论性评审（${mode}, ${status}, ${at}）覆盖的是 ${short_reviewed}，当前 HEAD 是 ${short_head}。
+    note="⚠️ The last code review does not cover the current HEAD."
+    message="⚠️ Code review check: the last finished review recorded in ${receipt} (${mode}, ${status}, ${at}) covers ${short_reviewed}, but HEAD is now ${short_head}.
 ${detail}
-按 ${walk}（高风险改动和技能提炼线按各自的闸走，不适用下面的日常预算；没打风险标签、但属于删除/迁移数据、鉴权、计费这类高风险形态的也算高风险）：评审后改了实现代码的，若还没跑 challenge，就由你对修复后的版本跑 challenge；日常开发 review + challenge 两次用完后，不再调评审器，由你逐条处置（修复要有先红后绿的测试，或从源码驳回，或写明理由挂账）；challenge 之后又改了东西的（本提醒末尾列的可忽略情形除外，会影响行为的文档也算；不论修的是几级发现），攒齐后对这些修复跑一次增量复查（--base 指向 challenge 时的提交），那是最后一次，未处置的 P0/P1 在报告和 PR 里标为阻塞（只写理由的挂账不算处置）；challenge 之后新增的行为或范围算新改动，对该增量重走 review 和 challenge。不交给人工 review，也不能说 HEAD 已评审。只多了评审记录文件、日常开发中只改了不影响 agent 或运行行为的文档/changelog/注释（技能文本、agent 指令、prompt、runbook 不算）时可忽略本提醒。日常开发仅改测试时，按完成流程运行 check_test_delta.py；只有它对挑战提交与当前 HEAD 正面证明测试仍运行、只增强且跑绿才免复审（删除、跳过或放宽断言不在此列）。未运行、失败或判断不了都要复审。"
+Follow ${walk}:
+- High-risk changes and skill extraction follow their own gates, not the steps below. A change that deletes or migrates data, or touches authentication or billing, is high-risk even without a risk label.
+- If implementation code changed after the review and the challenge has not run, run the challenge yourself on the fixed version.
+- In everyday development, once the review and the challenge have both run, do not call a reviewer again. Settle each finding yourself: a fix with a test that fails first and then passes, a refutation from the source, or a recorded deferral with its reason.
+- If anything changed after the challenge, collect those fixes, whatever their severity, and run one delta review of them, with --base at the commit the challenge reviewed. Documents that affect behavior count; the cases listed at the end of this reminder do not. That review is the last one: mark any P0/P1 that is still open as blocking in the report and the pull request. A deferral with only a reason does not settle a P0/P1.
+- Behavior or scope added after the challenge is a new change: run review and challenge again for that part.
+- Do not hand the change to a human reviewer, and do not say that HEAD has been reviewed.
+You can ignore this reminder when only review record files were added, or when everyday development changed only documents, changelogs or comments that do not affect agent or runtime behavior (skill text, agent instructions, prompts and runbooks do affect it). When everyday development changed only tests, run check_test_delta.py as the completion procedure describes. You can skip another review only if it proves that, between the challenged commit and the current HEAD, the tests still run, were only strengthened, and pass; deleting, skipping or loosening an assertion is not strengthening. If it did not run, failed or could not decide, review again."
   fi
 fi
 

@@ -1,77 +1,79 @@
-# 自动化测试使用手册
+# Automated testing manual
 
-配套《自动化测试方案》。本手册讲怎么用。
+How to use the setup described in the [automated testing scheme](auto-test-scheme.md).
+
+> Some names below are in Chinese because the script writes and matches them literally: the Bitable field names, the status values, the `[回归]` label and the messages of `gen_report.py`. Copy them exactly.
 
 ---
 
-## 0 速查表
+## 0 Quick reference
 
-> 8 条命令覆盖 90% 日常。第一次接入看 §1，写代码看 §3，跑测试看 §4。
+> 8 commands cover 90% of daily work. Read §1 for a first setup, §3 to write code, §4 to run tests.
 
-| 操作 | 命令 | 何时用 |
+| Task | Command | When |
 | --- | --- | --- |
-| 初始化 | `make report-init [BITABLE_URL=...]` | 项目装好 Makefile 后首次接入 |
-| 跑测试 + 出报告 | `make report-run` | 日常每次 |
-| 看现有用例 | `make inventory` | 写新用例前 |
-| 查下一个可用 ID | `gen_report.py --next-id` | 多人并行加用例避免撞号 |
-| 校验编排 | `make report-validate-matrix MATRIX=...` | matrix 改后 |
-| 改用例后查漂移 | `make report-diff-md MD=...` | 直接在多维表格改后 |
-| 找孤儿用例 | `make report-orphans` | 周期性检查 |
-| 误标恢复 | `gen_report.py --unfreeze IDs --unfreeze-reason "..."` | 误标废弃后 |
+| Initialize | `make report-init [BITABLE_URL=...]` | First setup, once the project has the Makefile |
+| Run tests and produce the report | `make report-run` | Every day, every time |
+| List existing cases | `make inventory` | Before writing new cases |
+| Get the next free ID | `gen_report.py --next-id` | When several people add cases in parallel, to avoid ID clashes |
+| Check the plan | `make report-validate-matrix MATRIX=...` | After the matrix changes |
+| Check drift after editing cases | `make report-diff-md MD=...` | After editing directly in the Bitable |
+| Find orphan cases | `make report-orphans` | Periodic check |
+| Undo a mistaken retirement | `gen_report.py --unfreeze IDs --unfreeze-reason "..."` | After a case was marked `废弃` (retired) by mistake |
 
-## 按角色找
+## Find your part by role
 
-| 你是谁 | 看哪些段 |
+| Who you are | What to read |
 | --- | --- |
-| 第一次接入项目（开发） | §1 全部 → §3 写测试代码 → §4 跑+报告 |
-| 写测试用例的（QA / PM） | §2.5 QA / PM 工作流 + §0 速查表 |
-| 日常开发 | §0 速查表 + §3 + §4 |
-| 维护 | §5 维护 + §6 FAQ |
-| CI 维护 | §1.0 路径与依赖 + §4.2 GitLab + §6.1 CI 类 |
+| First setup of a project (developer) | All of §1 → §3 write test code → §4 run and report |
+| Writing test cases (QA / PM) | §2.5 QA / PM workflow + §0 quick reference |
+| Daily development | §0 quick reference + §3 + §4 |
+| Maintenance | §5 maintenance + §6 FAQ |
+| CI maintenance | §1.0 paths and dependencies + §4.2 GitLab + §6.1 CI |
 
 ---
 
-## 1. 新项目初始化
+## 1. Setting up a new project
 
-> 6 步：装依赖 → 决定路径 → 初始化配置 → 装辅助库 → 配 suite → 跑一次。第一次接入约 30 分钟。
+> 6 steps: install dependencies → decide the path → initialize the config → install the helper library → configure the suites → run once. The first setup takes about 30 minutes.
 
-### 1.0 装依赖（Step 0，必做）
+### 1.0 Install dependencies (step 0, required)
 
-> 原则：所有脚本与辅助库**复制到项目仓库**，不依赖任何全局路径。仓库版本就是真相，CI runner 不用装 ccl-skills。
+> Principle: **copy every script and helper library into the project repository** and depend on no global path. The version in the repository is the truth, and a CI runner does not need ccl-skills.
 
-**标准 layout**（除非项目用 `GEN_REPORT` / `TC_SIDECAR` / pytest pythonpath 覆盖，默认按这个放）：
+**Standard layout** (the default, unless the project overrides it with `GEN_REPORT` / `TC_SIDECAR` / the pytest pythonpath):
 
 ```
-项目根/
-├── Makefile                         # 包含 report-init / report-run 等 target
-├── .gitlab-ci.yml                   # CI 模板
+project root/
+├── Makefile                         # contains targets such as report-init / report-run
+├── .gitlab-ci.yml                   # CI template
 └── test/
-    ├── scripts/gen_report.py        # ← 从 ccl-skills 复制
-    ├── tc.{py,go,ts,dart}           # ← 按栈选一个复制
-    ├── .report-config.json          # 配置（commit）
-    ├── cases/all.md                 # 用例 md 镜像
-    ├── cases/test-matrix.md         # 测试矩阵
-    └── results/                     # JUnit + tc-map.jsonl + last-run.json（.gitignore）
+    ├── scripts/gen_report.py        # ← copied from ccl-skills
+    ├── tc.{py,go,ts,dart}           # ← copy the one for your stack
+    ├── .report-config.json          # config (commit it)
+    ├── cases/all.md                 # md mirror of the cases
+    ├── cases/test-matrix.md         # test matrix
+    └── results/                     # JUnit + tc-map.jsonl + last-run.json (.gitignore)
 ```
 
-**3 件事**：
+**Three things to do**:
 
-1. **复制脚本与辅助库到项目**（一次性）。模板源是 ccl-skills 仓库检出，下面用 `$CS` 指它的根目录（只装了 plugin、手上没有检出时，按[贡献指南](CONTRIBUTING.md)的「找源仓库」段先克隆）：
+1. **Copy the script and helper library into the project** (once). The templates come from a checkout of the ccl-skills repository; `$CS` below is its root. (If you installed only the plugin and have no checkout, clone it first as the [contributing guide](CONTRIBUTING.md) describes.)
 
    ```
-   源：$CS/skills/test-artifact-management/references/
+   Source: $CS/skills/test-artifact-management/references/
        gen_report.py             → test/scripts/gen_report.py
-       tc_helpers/tc.{py,go,ts,dart}  → 按栈选一个，复制到 test/tc.{py,go,ts,dart}
-       makefile-template.md      → 按内容生成 / 追加项目 Makefile
-       bitable-setup.md          → 参考用
-       ci_templates/gitlab-ci.yml → .gitlab-ci.yml（或 include）
+       tc_helpers/tc.{py,go,ts,dart}  → pick one for your stack, copy to test/tc.{py,go,ts,dart}
+       makefile-template.md      → generate the project Makefile from it, or append to it
+       bitable-setup.md          → for reference
+       ci_templates/gitlab-ci.yml → .gitlab-ci.yml (or include it)
    ```
 
-   模板默认 `GEN_REPORT ?= test/scripts/gen_report.py`，开箱即用。
+   The template defaults to `GEN_REPORT ?= test/scripts/gen_report.py`, so it works as is.
 
-2. **复制 Makefile target**。如果项目已有 `Makefile`，按 `makefile-template.md` 的 5 态矩阵增量追加 `# Report` 区段；如果项目没 Makefile，直接生成完整版。
+2. **Copy the Makefile targets**. If the project already has a `Makefile`, append the `# Report` section following the 5-state matrix in `makefile-template.md`; if it has none, generate the full version.
 
-3. **装 lark-cli + 登录飞书**（首次或换机器）：
+3. **Install lark-cli and log in to Feishu** (first time, or on a new machine):
 
    ```bash
    npm install -g @larksuiteoapi/lark-cli
@@ -79,54 +81,54 @@
    lark-cli auth login --domain docs --scope "docx:document:create docx:document:update"
    ```
 
-**怎么拉模板更新**：ccl-skills 后续会修 bug / 加功能。拉取节奏：
+**How to pull template updates**: ccl-skills keeps fixing bugs and adding features. To pull them:
 
 ```bash
-CS=/path/to/ccl-skills          # 你本地的 ccl-skills 检出
-# 看新版与项目副本的差异
+CS=/path/to/ccl-skills          # your local ccl-skills checkout
+# See how the new version differs from the project's copy
 diff -u test/scripts/gen_report.py "$CS"/skills/test-artifact-management/references/gen_report.py
 diff -u test/tc.py "$CS"/skills/test-artifact-management/references/tc_helpers/tc.py
-# 觉得需要：直接 cp -i 覆盖；在 commit 里说明拉了什么
+# If you want it: overwrite with cp -i, and say in the commit what you pulled
 ```
 
-约定：每 1-2 个迭代周期由测试 owner 跑一次 diff，决定是否拉更新；CI 不自动拉（避免 supply-chain 风险）。
+Convention: every 1-2 iterations the test owner runs the diff once and decides whether to pull. CI does not pull automatically (to avoid supply-chain risk).
 
-### 1.1 决定路径
+### 1.1 Decide the path
 
-| 你的情况 | 走哪条 |
+| Your situation | Path |
 | --- | --- |
-| 需要跨人协作 + 用例管理 + 飞书报告 | **多维表格模式** |
-| 只想要 JUnit 摘要报告（无需 TC 管理） | **简化模式** |
+| Several people work together, cases are managed, and you want a Feishu report | **Bitable mode** |
+| You only want a JUnit summary report (no TC management) | **Simple mode** |
 
-### 1.2 初始化配置
+### 1.2 Initialize the config
 
-**简化模式**：
+**Simple mode**:
 ```bash
-make report-init                # 不传 BITABLE_URL
+make report-init                # without BITABLE_URL
 ```
 
-**多维表格模式**：由 `test-artifact-management` 使用 `lark-base` 复用或初始化一张测试用例 Base，再 init。已有 Base URL 或 `.feishu/project.yaml` 中有可用标识时优先复用；缺失时只创建测试用例资源，不顺带创建项目 Wiki 或其他业务表。
+**Bitable mode**: `test-artifact-management` uses `lark-base` to reuse or set up a test case Base, then you run init. Reuse a Base when you already have its URL or when `.feishu/project.yaml` holds a usable identifier. When there is none, create only the test case resources; do not create a project Wiki or other business tables along the way.
 
-> ⚠️ `make report-init BITABLE_URL=...` 只解析 URL 写入 `base_token` / `table_id`，**不会自动创建多维表格、字段、视图**。<br>
-> 第一次用多维表格模式前，照 `test-artifact-management/references/bitable-setup.md` 装好：复用或创建测试用例 Base → 加 12 个字段（用例ID、模块、功能点、优先级、测试层级、测试类型、前置条件、操作步骤、预期结果、状态、跟进人、信息流转）→ 改默认视图名 → 加分组视图。完成后再：
+> ⚠️ `make report-init BITABLE_URL=...` only parses the URL and writes `base_token` / `table_id`. It **does not create the Bitable, the fields or the views**.<br>
+> Before you use Bitable mode for the first time, set it up as `test-artifact-management/references/bitable-setup.md` describes: reuse or create the test case Base → add 12 fields (`用例ID` case ID, `模块` module, `功能点` feature point, `优先级` priority, `测试层级` test layer, `测试类型` test type, `前置条件` preconditions, `操作步骤` steps, `预期结果` expected result, `状态` status, `跟进人` owner, `信息流转` activity log) → rename the default view → add the grouped views. Then run:
 > ```bash
 > make report-init BITABLE_URL="https://xxx.feishu.cn/base/BASxxx?table=tblxxx"
 > ```
 
-### 1.3 装辅助库
+### 1.3 Install the helper library
 
-按栈把 `tc_helpers/tc.{py,go,ts,dart}` 复制到项目里。
+Copy the `tc_helpers/tc.{py,go,ts,dart}` for your stack into the project.
 
-Python 还要在 `pyproject.toml` 加：
+Python also needs this in `pyproject.toml`:
 ```toml
 [tool.pytest.ini_options]
 pythonpath = ["test"]
 addopts = ["-p", "tc"]
 ```
 
-### 1.4 配 `test_suites`
+### 1.4 Configure `test_suites`
 
-`test/.report-config.json`：
+`test/.report-config.json`:
 
 ```json
 {
@@ -146,10 +148,10 @@ addopts = ["-p", "tc"]
 }
 ```
 
-> ⚠️ **隐性契约**：`test_suites[].command` 必须按 `results_file` 列的路径输出 JUnit XML。Makefile 里的 `test` target 跑的命令产出的 XML 路径，必须和这里一致。否则 `make report-run` 会报"基础设施失败"。
-> `test_suites[].layer` 用于矩阵验证，`test_suites[].test_type` 用于按执行形态出报告统计；推荐从第一版配置就写上，避免后面补录。
+> ⚠️ **Implicit contract**: `test_suites[].command` must write its JUnit XML to the path in `results_file`. The XML path produced by the `test` target in the Makefile must match it too. Otherwise `make report-run` reports an infrastructure failure (`基础设施失败`).
+> `test_suites[].layer` is used to validate the matrix, and `test_suites[].test_type` to group the report's statistics by how the tests run. Write both from the first version of the config, so you do not have to add them later.
 
-**多栈单仓库（Python + Go + TS 在一个 unit 里）**：每栈一个 suite，每栈一个独立的 sidecar（`TC_SIDECAR` 指向不同文件），跑完 cat 起来给 gen_report.py。例子：
+**Several stacks in one repository (Python + Go + TS in one unit)**: one suite per stack, each with its own sidecar (`TC_SIDECAR` points to a different file), joined with cat before gen_report.py reads them. Example:
 
 ```json
 {
@@ -179,7 +181,7 @@ addopts = ["-p", "tc"]
 }
 ```
 
-Makefile 加一步合并 sidecar（gen_report.py 只读单文件）：
+Add a step to the Makefile that merges the sidecars (gen_report.py reads only one file):
 
 ```makefile
 test:
@@ -193,83 +195,83 @@ test-go:  ; TC_SIDECAR=test/results/tc-map.go.jsonl go test ...
 test-ts:  ; TC_SIDECAR=test/results/tc-map.ts.jsonl npx vitest run ...
 ```
 
-**单仓库多 unit**（monorepo）走另一条路：一 unit 一份配置 + 一个多维表格 + 一份飞书报告，根 Makefile `$(MAKE) -C <unit> ...` 委派，不合并报告。
+**Several units in one repository** (a monorepo) goes another way: one config, one Bitable and one Feishu report per unit. The root Makefile delegates with `$(MAKE) -C <unit> ...` and does not merge reports.
 
-### 1.5 第一次跑
+### 1.5 First run
 
 ```bash
 make report-run
 ```
 
-- **多维表格模式**：自动创建飞书报告文档，URL 写回配置
-- **简化模式**：报告打 stdout（设了 `report_doc_url` 时写到该飞书文档）
+- **Bitable mode**: creates the Feishu report document automatically and writes its URL back into the config
+- **Simple mode**: prints the report to stdout (if `report_doc_url` is set, writes it to that Feishu document)
 
 ---
 
-## 2. 日常：写用例
+## 2. Every day: writing cases
 
-### 2.1 新功能（从 0 新建）
+### 2.1 A new feature (from zero)
 
-1. 选源（需求 / Figma / 代码 / API 契约）
-2. test-artifact-management 拉源 → 写用例表 → 入多维表格 + `test/cases/all.md`
-3. 同时写 `test/cases/test-matrix.md`：模块 × 测试层，每格列用例 ID，阻塞格写原因 + owner
+1. Choose the sources (requirement / Figma / code / API contract)
+2. test-artifact-management pulls the sources → writes the case table → stores it in the Bitable and `test/cases/all.md`
+3. Write `test/cases/test-matrix.md` at the same time: module × test layer, with case IDs in each cell; a blocked cell states the reason and an owner
 
-> 写每条用例时不确定该用什么经典方法（EP / BVA / 决策表 / 状态转移 / Pairwise / Exploratory+SBTM / Soap Opera / CRUD / Visual Regression / Error Guessing / Checklist / Syntax）？看 `test-artifact-management/references/classical-test-design-techniques.md` — 11 个经典 / 常用方法 + 何时用 / 何时不用 + 在本 scheme 怎么落 + 例子。
+> Not sure which classic method fits a case (EP / BVA / decision table / state transition / pairwise / Exploratory+SBTM / Soap Opera / CRUD / Visual Regression / Error Guessing / Checklist / Syntax)? See `test-artifact-management/references/classical-test-design-techniques.md`: 11 classic and common methods, when to use each and when not to, how to apply it in this scheme, and examples.
 
-### 2.2 迭代（增量）
+### 2.2 An iteration (incremental)
 
-> ⚠️ 先 `make inventory` 看现有用例，否则会重复造。
+> ⚠️ Run `make inventory` first to see the existing cases, or you will write duplicates.
 
-按文档说法分类：
+Sort by what the document says:
 
-| 文档说 | 现有用例 | 操作 |
+| The document says | Existing case | Action |
 | --- | --- | --- |
-| 新增 | 无 | NEW：续编 ID 入多维表格 |
-| 调整 | 有 | UPDATE：改操作步骤/预期结果，追加信息流转 |
-| 下线 | 有 | DEPRECATE：状态改 `废弃` + 触发测试代码级联 |
-| 已有未变 | 有 | NO-OP：跳过 |
+| Added | None | NEW: continue the ID sequence and add it to the Bitable |
+| Adjusted | Exists | UPDATE: change the steps or expected result, and append to the activity log |
+| Taken offline | Exists | DEPRECATE: set the status to `废弃` (retired) and trigger the cascade in the test code |
+| Exists, unchanged | Exists | NO-OP: skip |
 
-### 2.3 bug 回归
+### 2.3 Bug regression
 
-1. 先 `defect-diagnosis` 出 RCA
-2. test-artifact-management 写 P0 `[回归]` 用例（操作步骤抄 bug 复现 / 预期结果 = expected / 信息流转留 RCA 链接）
-3. 写测试代码标 `tc("TC-XX")`
+1. Get an RCA from `defect-diagnosis` first
+2. test-artifact-management writes a P0 `[回归]` (regression) case (steps copied from the bug's reproduction, expected result = expected, a link to the RCA in the activity log)
+3. Write the test code and mark it `tc("TC-XX")`
 
-### 2.4 竞态 / 不可稳定复现
+### 2.4 Race conditions and bugs that do not reproduce reliably
 
-| 字段 | 内容 |
+| Field | Content |
 | --- | --- |
-| 功能点 | `[回归][race]` + 标签 |
-| 前置条件 | 触发包络（并发数 / 缓存冷 / 网络延迟 / db pool） |
-| 操作步骤 | 压力参数（M 轮 × K 并发 + seed） |
-| 预期结果 | 不变式断言（不是单一输出） |
-| 信息流转 | RCA 链接 + flake budget（容忍重试比例） + 重现 seed |
+| Feature point | `[回归][race]` + a label |
+| Preconditions | Trigger envelope (concurrency / cold cache / network latency / db pool) |
+| Steps | Stress parameters (M rounds × K concurrent + seed) |
+| Expected result | An invariant assertion (not a single output) |
+| Activity log | RCA link + flake budget (tolerated retry ratio) + seed that reproduces it |
 
-### 2.5 QA / PM 工作流（不写代码）
+### 2.5 QA / PM workflow (no code)
 
-不写测试代码也能用这套，做下面 4 件事：
+You can use this setup without writing test code. Do these 4 things:
 
-1. **接需求 → 写用例**：参照 §2.1，把功能拆成用例填多维表格的 12 个字段（用例ID 续编 / 模块 / 功能点 / 优先级 P0/P1/P2 / 测试层级 / 测试类型 / 前置条件 / 操作步骤 / 预期结果；状态默认"未测试"；跟进人 / 信息流转初始化 `[姓名 日期] 用例初始化`）
-2. **预占用例 ID**：跟开发并行写用例时，先 `make inventory` 看每个模块当前最大 ID，再续编，避免撞号
-3. **执行后改状态**：手动 / 自动跑完后，直接在多维表格 UI 改状态（通过 / 失败 / 阻塞 / 跳过），信息流转追加 `[姓名 日期] 测试结论`
-4. **配合开发挂钩**：QA 写完用例 → 通知开发在测试代码里标 `tc("TC-XX")`（开发看 §3）
+1. **Take a requirement → write cases**: follow §2.1, break the feature into cases and fill in the 12 Bitable fields (case ID continues the sequence / module / feature point / priority P0/P1/P2 / test layer / test type / preconditions / steps / expected result; status defaults to `未测试`, not tested; set the owner, and start the activity log with `[姓名 日期] 用例初始化`, that is, `[name date] case created`)
+2. **Reserve case IDs**: when you write cases in parallel with development, run `make inventory` first to see each module's highest ID, then continue from it, to avoid clashes
+3. **Update the status after a run**: after a manual or automated run, change the status in the Bitable UI (`通过` passed / `失败` failed / `阻塞` blocked / `跳过` skipped), and append `[name date] result` to the activity log
+4. **Help development link the tests**: when QA has written the cases, tell development to mark `tc("TC-XX")` in the test code (developers read §3)
 
-PM 主要看的：发布建议（飞书报告底部，✅/⚠/❌）+ "P0 未通过明细" + "📋 覆盖与残余风险"。
+What a PM mainly reads: the release recommendation (bottom of the Feishu report, ✅/⚠/❌), the details of P0 cases that did not pass, and "📋 coverage and residual risk".
 
-**QA / PM 的"我完成了"清单**（不必等开发确认）：
+**The QA / PM "I am done" list** (no need to wait for development to confirm):
 
-- [ ] 这次需求里所有功能点都有用例 ID 入了多维表格
-- [ ] 每条用例 12 个字段填齐（用例ID / 模块 / 功能点 / 优先级 / 测试层级 / 测试类型 / 前置条件 / 操作步骤 / 预期结果 / 状态=未测试 / 跟进人 / 信息流转初始化）
-- [ ] `test/cases/test-matrix.md` 这次涉及的模块至少有一格列了用例 ID；阻塞格写了 reason + owner
-- [ ] 已通知开发"需要在测试代码里挂这些 TC ID"（列清单或评论 @ 到 PR）
-- [ ] 下次报告出来后，回看 "P0 未通过明细" + "📋 覆盖与残余风险"，没遗漏自己的用例
+- [ ] Every feature point of this requirement has a case ID in the Bitable
+- [ ] All 12 fields of each case are filled in (case ID / module / feature point / priority / test layer / test type / preconditions / steps / expected result / status = `未测试` / owner / activity log started)
+- [ ] In `test/cases/test-matrix.md`, every module this requirement touches has a case ID in at least one cell; blocked cells state a reason and an owner
+- [ ] Development knows which TC IDs to attach in the test code (send a list, or @ them in a PR comment)
+- [ ] When the next report comes out, you check the P0 details and "📋 coverage and residual risk" and none of your cases is missing
 
 ---
 
-## 3. 日常：写测试代码
+## 3. Every day: writing test code
 
-> 原则：所有栈都用辅助库挂用例 ID，**不要内嵌函数名**。<br>
-> 注册时（标记 / 包装）写映射文件，**跑代码时不丢 skip**。
+> Principle: every stack attaches case IDs through the helper library; **do not embed them in function names**.<br>
+> The mapping file is written at registration (marking / wrapping), so **a skipped test is not lost when the code runs**.
 
 ### 3.1 Python (pytest)
 
@@ -285,7 +287,7 @@ def test_login_success():
 @pytest.mark.tc("TC-SY-002")
 @pytest.mark.skipif(sys.platform != "linux", reason="requires linux")
 def test_env_only():
-    ...                          # skip 也会记录到映射文件
+    ...                          # a skip is recorded in the mapping file too
 ```
 
 ### 3.2 Go
@@ -295,20 +297,20 @@ def test_env_only():
 import "yourrepo/internal/testkit/tc"
 
 func TestLoginSuccess(t *testing.T) {
-    tc.Mark(t, "TC-SY-001")      // ⚠️ 必须第一行
+    tc.Mark(t, "TC-SY-001")      // ⚠️ must be the first line
     if runtime.GOOS != "linux" {
-        t.Skip("requires linux")  // Mark 之后才 Skip
+        t.Skip("requires linux")  // Skip only after Mark
     }
     // ...
 }
 ```
 
-> ⚠️ **包装层用 `MarkAt`**：项目把 `Mark` 又包了一层？必须改 `tc.MarkAt(t, 1, ids...)`，否则包名解析到包装层的包，永远不会关联 JUnit。<br>
+> ⚠️ **A wrapper uses `MarkAt`**: does the project wrap `Mark` in another layer? Then it must call `tc.MarkAt(t, 1, ids...)`. Otherwise the package name resolves to the wrapper's package and never links to JUnit.<br>
 > ```go
 > // internal/testkit/tcsmoke/smoke.go
 > func Smoke(t *testing.T, ids ...string) {
 >     t.Helper()
->     tc.MarkAt(t, 1, ids...)    // 1 = 包装层自己占 1 层
+>     tc.MarkAt(t, 1, ids...)    // 1 = the wrapper itself takes 1 layer
 > }
 > ```
 
@@ -328,7 +330,7 @@ tcDescribe('Auth', () => {
 })
 ```
 
-> ⚠️ **必须用 `createTcSuite(test, describe)` 工厂**（要传 describe），不要只用 `createTcTest(test)`；否则嵌套 describe 的路径丢失。
+> ⚠️ **You must use the `createTcSuite(test, describe)` factory** (pass describe), not only `createTcTest(test)`; otherwise the path of nested describes is lost.
 
 ### 3.4 Dart / Flutter
 
@@ -342,64 +344,64 @@ void main() {
 }
 ```
 
-> ⚠️ **`flutter test --machine` 输出 JSON 不是 JUnit XML**：要装 `dart pub global activate junitreport`，Makefile 里管道转换：<br>
+> ⚠️ **`flutter test --machine` prints JSON, not JUnit XML**: install `dart pub global activate junitreport` and convert it through a pipe in the Makefile:<br>
 > `flutter test --machine | tojunit --output test/results/flutter.xml`
 
-### 3.5 e2e / 浏览器 / 真机测试
+### 3.5 e2e / browser / real-device tests
 
-e2e 测试（Playwright / Cypress / Appium / Espresso / 小程序自动化等）**和上面一样在注册时挂 `tc()`**，产出 JUnit XML 后进同一份报告、同样卡 MR——harness 层无关，不用为 e2e 单独搭。
+e2e tests (Playwright / Cypress / Appium / Espresso / mini-program automation and so on) **attach `tc()` at registration just as above**. Once they produce JUnit XML, they go into the same report and hold up the MR in the same way. The harness does not care about the layer, so e2e needs no separate setup.
 
-只要：测试框架能出 JUnit XML（不能就像 Flutter 那样管道转换），并在 `test_suites` 里配成一个 suite（可标 `blocking`，或用 opt-in marker 与快测试分开跑）。
+All it takes: the test framework can produce JUnit XML (or a pipe can convert it, as for Flutter), and `test_suites` has a suite for it (mark it `blocking`, or run it apart from the fast tests with an opt-in marker).
 
-**怎么写 e2e、断言什么、各端 smoke、blocking 与 unavailable 补救** → 见 [写测试与测试用例手册 §自动化 e2e](testing-handbook.md) + `testing-strategy`。本手册只管它怎么挂进 harness。
+**How to write e2e, what to assert, smoke tests per client, and what to do about blocking and unavailable** → see the automated e2e part of [writing tests and test cases](testing-handbook.md) and `testing-strategy`. This manual only covers how e2e plugs into the harness.
 
 ---
 
-## 4. 跑 + 看报告
+## 4. Running and reading the report
 
-### 4.1 本地
+### 4.1 Locally
 
 ```bash
 make report-run
 ```
 
-行为：跑 `test_suites` → 关联映射文件 → 写多维表格状态 + 飞书报告 → 保存 `last-run.json` → 退出码（失败 / 基础设施缺失 → 1）
+What it does: runs `test_suites` → joins the mapping file → writes the Bitable status and the Feishu report → saves `last-run.json` → sets the exit code (a failure or missing infrastructure → 1)
 
 ### 4.2 GitLab CI
 
-模板：`test-artifact-management/references/ci_templates/gitlab-ci.yml`
+Template: `test-artifact-management/references/ci_templates/gitlab-ci.yml`
 
-**接入两步**：
-1. 替换所有 `<unit>` 占位符为单元目录名（web / app / services/auth ...）
-2. 加 CI/CD 变量（masked + protected）：
+**Two steps to connect it**:
+1. Replace every `<unit>` placeholder with the name of the unit's directory (web / app / services/auth ...)
+2. Add the CI/CD variables (masked + protected):
    - `LARK_BOT_APP_ID`
    - `LARK_BOT_APP_SECRET`
-   - `GITLAB_API_TOKEN`（scope = api，发 MR 评论用）
+   - `GITLAB_API_TOKEN` (scope = api, used to post MR comments)
 
-**模板已配好**：
-- `resource_group` 序列化同 (unit, branch)
-- cache 按 (unit, branch) 稳定 key + 默认分支兜底
-- `after_script` 红 / 绿都发 MR 评论
-- `TC_SIDECAR_STRICT=1` 默认开
+**Already in the template**:
+- `resource_group` serializes runs of the same (unit, branch)
+- The cache has a stable key per (unit, branch), with the default branch as fallback
+- `after_script` posts an MR comment whether the run is red or green
+- `TC_SIDECAR_STRICT=1` is on by default
 
-> ⚠️ **不要把 `report-run` 写成 `report-run: test` 前置依赖**！red `make test` 会短路 make，gen_report 不跑，`--fail-on` 失效。模板用 `-$(MAKE) test` 写在 body 里。
+> ⚠️ **Do not write `report-run` with a prerequisite, as in `report-run: test`**! A red `make test` stops make early, gen_report does not run, and `--fail-on` has no effect. The template writes `-$(MAKE) test` in the body.
 
-### 4.3 报告内容
+### 4.3 What the report contains
 
-1. 总览（含代码覆盖率 + 与上次跑对比）
-2. 按模块统计
-3. P0 未通过明细
-4. P1 / P2 失败明细
-5. 未链接 TC 的测试统计（没标 `tc(...)` 的测试集合）
-6. 孤儿 TC ID（测试标了 ID 但多维表格没记录 / 已废弃）
-7. 📋 覆盖与残余风险
-8. 发布建议（✅ / ⚠ / ❌）
+1. Overview (including code coverage and a comparison with the last run)
+2. Statistics by module
+3. Details of P0 cases that did not pass
+4. Details of P1 / P2 failures
+5. Statistics of tests not linked to a TC (tests without `tc(...)`)
+6. Orphan TC IDs (the test carries the ID, but the Bitable has no record or the case is retired)
+7. 📋 Coverage and residual risk
+8. Release recommendation (✅ / ⚠ / ❌)
 
-### 4.4 MR 评论格式
+### 4.4 Format of the MR comment
 
-评论正文由 `make pr-summary` 产出（`gen_report.py --pr-summary`）：打印一段短摘要到 stdout，含总览 + 与上次跑的对比，CI 里把它贴成评论即可，不用自己拼字符串。
+`make pr-summary` (`gen_report.py --pr-summary`) produces the comment body: it prints a short summary to stdout with the overview and a comparison with the last run. In CI, post that as the comment; you do not need to build the string yourself.
 
-红、绿都发：
+It posts for both red and green runs. The script writes the comment in Chinese (automated test results, passed / total, failed, coverage, then new failures or blocks in this run):
 ```
 ### 🧪 自动化测试结果
 
@@ -410,153 +412,153 @@ make report-run
 - `TC-AU-003`
 ```
 
-基础设施失败时顶部加 🚨 banner。
+When the infrastructure fails, a 🚨 banner is added at the top.
 
 ---
 
-## 5. 维护
+## 5. Maintenance
 
-### 5.1 改用例步骤
+### 5.1 Changing the steps of a case
 
 ```bash
-# 直接在多维表格 UI 改 → 查本地 md 是否漂移
+# Change it directly in the Bitable UI → check whether the local md has drifted
 make report-diff-md MD=test/cases/all.md
 ```
 
-### 5.2 废弃用例
+### 5.2 Retiring a case
 
 ```
-1. 多维表格状态改 `废弃`，信息流转留废弃原因
-2. grep 该用例关联的测试：
+1. Set the Bitable status to `废弃` (retired) and leave the reason in the activity log
+2. grep the tests linked to the case:
    grep -rn 'tc(.*"TC-XX-001"\|tc\.Mark.*"TC-XX-001"\|tcTest.*"TC-XX-001"' .
-3. 用各端导入图命令判断业务代码是否还在用：
-   - Python: grep "from <pkg>" 找 caller
-   - Go:     go list -f '{{.Imports}}' ./...  找 importer
+3. Use each stack's import graph command to see whether business code still uses it:
+   - Python: grep "from <pkg>" to find callers
+   - Go:     go list -f '{{.Imports}}' ./...  to find importers
    - TS:     npx madge --dependents src/path/Module.tsx
    - Dart:   dart analyze + grep imports
-4. 业务代码已删 → 同 commit 删测试；仍在用 → 不动
+4. Business code already deleted → delete the test in the same commit; still in use → leave it
 ```
 
-### 5.3 误标恢复（废弃 → 未测试）
+### 5.3 Undoing a mistaken retirement (`废弃` retired → `未测试` not tested)
 
-> ⚠️ `废弃` 是永久终态，自动化不会动。误标只能用 `--unfreeze`：
+> ⚠️ `废弃` is a permanent final state, and automation never changes it. A mistake can be undone only with `--unfreeze`:
 
 ```bash
 python test/scripts/gen_report.py \
   --config test/.report-config.json \
   --unfreeze "TC-SY-001,TC-SY-003" \
-  --unfreeze-reason "误标恢复：功能未下线"
+  --unfreeze-reason "Marked by mistake: the feature is still online"
 ```
 
-`--unfreeze-reason` 必填。
+`--unfreeze-reason` is required.
 
-### 5.4 校验编排
+### 5.4 Checking the plan
 
 ```bash
 make report-validate-matrix MATRIX=test/cases/test-matrix.md
 ```
 
-报 3 类漂移：matrix 列了多维表格没的 / 多维表格有但 matrix 没列的 / matrix 列了 `废弃` 的。
+It reports 3 kinds of drift: the matrix lists a case the Bitable does not have / the Bitable has a case the matrix does not list / the matrix lists a case marked `废弃` (retired).
 
-**这个 target 只打印、退出码 0、不挡 CI / merge**（模板里它自己会打印 `NOT A GATE`）。要让 CI 真的挡，用阻断变体，别自己 grep stdout：
+**This target only prints, exits with 0, and does not block CI or a merge** (in the template it prints `NOT A GATE` itself). To make CI really block, use the blocking variant; do not grep stdout yourself:
 
 ```bash
 make report-validate-matrix-gate MATRIX=test/cases/test-matrix.md
 ```
 
-它跑测试 + 阻断式校验。注意它的门是分层的：**用例存在性和多维表格同步一直是阻断的；层级覆盖只有在给测试套件配了层级元数据之后才阻断**。`report-validate-matrix-report` 是非阻断版的别名，跟不带后缀的那个等价。
+It runs the tests and a blocking check. Note that its gate has levels: **the existence of cases and the Bitable sync always block; layer coverage blocks only after the test suites carry layer metadata**. `report-validate-matrix-report` is an alias of the non-blocking version and equals the target without a suffix.
 
-### 5.5 检测孤儿用例
+### 5.5 Finding orphan cases
 
 ```bash
 make report-orphans
 ```
 
-找测试代码标了 ID 但多维表格没记录 / 已废弃的。
+Finds IDs that the test code marks but the Bitable has no record of, or has retired.
 
-### 5.6 看下一个可用 ID
+### 5.6 Seeing the next free ID
 
 ```bash
 python test/scripts/gen_report.py --config test/.report-config.json --next-id
 ```
 
-打印每个模块下个可用 TC-XX-NNN，多人并行加用例避免撞号。
+Prints the next free TC-XX-NNN for each module, so that people adding cases in parallel do not clash.
 
 ---
 
 ## 6. FAQ
 
-### 6.1 CI 行为
+### 6.1 CI behavior
 
-**Q: CI 显示绿，但测试明明红了？**
+**Q: CI is green, but the tests clearly failed?**
 
-A: Makefile 是不是用了 `report-run: test`（错的前置依赖）？必须 `-$(MAKE) test` 写在 body 里，否则 make 被红测试短路，gen_report 不跑，`--fail-on` 失效。
+A: Does the Makefile use `report-run: test` (the wrong prerequisite)? `-$(MAKE) test` must be in the body. Otherwise a red test stops make early, gen_report does not run, and `--fail-on` has no effect.
 
-**Q: PR 上想看回归差异但 CI 红时不发评论？**
+**Q: I want to see the regression difference on the PR, but no comment is posted when CI is red?**
 
-A: 看 GitLab runner log 里 after_script 的 stderr。缺工具（python / curl / jq）会跳过；MR token 没 `api` scope 也会失败。模板已加 `command -v` 探针 + `|| true` 保证不再 fail，但缺工具会直接 skip。
+A: Look at the stderr of after_script in the GitLab runner log. A missing tool (python / curl / jq) makes it skip, and an MR token without the `api` scope makes it fail. The template has a `command -v` probe and `|| true`, so it no longer fails, but a missing tool makes it skip.
 
-### 6.2 首次跑就 fail（按发生频率排）
+### 6.2 The first run fails (most frequent first)
 
-**Q: `lark-cli: command not found`？**
+**Q: `lark-cli: command not found`?**
 
-A: §1.0 第 3 件事没做。`npm install -g @larksuiteoapi/lark-cli`。
+A: The third thing in §1.0 was not done. `npm install -g @larksuiteoapi/lark-cli`.
 
-**Q: `lark-cli` 报 `missing_scope` / `unauthorized`？**
+**Q: `lark-cli` reports `missing_scope` / `unauthorized`?**
 
-A: §1.0 的 `auth login` 没跑全。base 与 docs 两次都要。验证：`lark-cli auth check --scope "base:record:read"`。
+A: The `auth login` steps in §1.0 were not all run. You need both, base and docs. To verify: `lark-cli auth check --scope "base:record:read"`.
 
-**Q: `make report-run` 报 `gen_report.py: No such file`？**
+**Q: `make report-run` reports `gen_report.py: No such file`?**
 
-A: §1.0 没复制脚本到项目。把 `gen_report.py` 复制到 `test/scripts/gen_report.py`。模板默认 `GEN_REPORT ?= test/scripts/gen_report.py` 找这个路径。
+A: The script was not copied into the project in §1.0. Copy `gen_report.py` to `test/scripts/gen_report.py`; the template looks there by default (`GEN_REPORT ?= test/scripts/gen_report.py`).
 
-**Q: 多维表格 `+record-upsert` 报 `field not found` / 创建记录失败？**
+**Q: The Bitable `+record-upsert` reports `field not found`, or creating a record fails?**
 
-A: `make report-init BITABLE_URL=...` 只解析 URL，不创建字段。先按 `bitable-setup.md` 装好 12 个字段（用例ID / 模块 / 功能点 / 优先级 / 测试层级 / 测试类型 / 前置条件 / 操作步骤 / 预期结果 / 状态 / 跟进人 / 信息流转）再 init。
+A: `make report-init BITABLE_URL=...` only parses the URL and creates no fields. First add the 12 fields as `bitable-setup.md` describes (`用例ID` / `模块` / `功能点` / `优先级` / `测试层级` / `测试类型` / `前置条件` / `操作步骤` / `预期结果` / `状态` / `跟进人` / `信息流转`), then run init.
 
-**Q: `make report-run` 报"基础设施失败：N 个测试套件未产出 JUnit XML"？**
+**Q: `make report-run` reports `基础设施失败` (infrastructure failure): N test suites produced no JUnit XML?**
 
-A: `test_suites[].command` 跑出来的 XML 路径和 `test_suites[].results_file` 不一致。检查 `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...` 的输出路径。
+A: The XML path that `test_suites[].command` writes does not match `test_suites[].results_file`. Check the output path of `pytest --junit-xml=...` / `go-junit-report > ...` / `tojunit --output ...`.
 
-**Q: 所有测试都报"未链接 TC"？**
+**Q: Every test is reported as not linked to a TC?**
 
-A: 映射文件没关联到 JUnit。检查：
-- Python：`pyproject.toml` 有没有 `addopts = ["-p", "tc"]`
-- Go：用包装层时改 `tc.MarkAt(t, n, ids...)`，n = 你在测试和 `MarkAt` 之间包了几层函数（直接调 1 层包装函数 → n=1；再包一层 → n=2）
-- Vitest：必须用 `createTcSuite(test, describe)`（要传 describe），不要只 `createTcTest(test)`
-- 通用：Makefile `test` target 有没有 `rm -f $(TC_SIDECAR)`？上次跑的 stale entries 会让本次 join 不上
+A: The mapping file did not join with JUnit. Check:
+- Python: does `pyproject.toml` have `addopts = ["-p", "tc"]`?
+- Go: with a wrapper, use `tc.MarkAt(t, n, ids...)`, where n = how many function layers you put between the test and `MarkAt` (one wrapper function → n=1; one more → n=2)
+- Vitest: you must use `createTcSuite(test, describe)` (pass describe), not only `createTcTest(test)`
+- All stacks: does the `test` target in the Makefile have `rm -f $(TC_SIDECAR)`? Stale entries from the last run stop this run from joining
 
-### 6.3 项目结构
+### 6.3 Project structure
 
-**Q: monorepo 多 unit 怎么办？**
+**Q: What about a monorepo with several units?**
 
-A: 一 unit 一份 `.report-config.json` + 一个多维表格 + 一份飞书报告。根 Makefile 用 `$(MAKE) -C <unit> ...` 委派；不要合并报告。
+A: One `.report-config.json`, one Bitable and one Feishu report per unit. The root Makefile delegates with `$(MAKE) -C <unit> ...`; do not merge the reports.
 
-**Q: 测试不需要关联用例 ID 可以吗？**
+**Q: Can a test go without a case ID?**
 
-A: 可以。不进多维表格报告，但会进"未链接 TC 的测试"段。单元 / 边界 / 内部不变式测试默认就这样，不强求关联。
+A: Yes. It does not appear in the Bitable report, but it does appear in the section of tests not linked to a TC. Unit, boundary and internal-invariant tests are like this by default; linking is not required.
 
-### 6.4 状态映射
+### 6.4 Status mapping
 
-**Q: 同一个用例被多个测试 cover，报告状态怎么算？**
+**Q: Several tests cover the same case. How is its status computed?**
 
-A: 悲观合并：`失败 > 阻塞 > 跳过 > 通过`。任何一个测试失败就标整个用例失败。跨套件同理。
+A: Pessimistically: `失败 > 阻塞 > 跳过 > 通过` (failed > blocked > skipped > passed). If any one test fails, the whole case is marked failed. The same applies across suites.
 
-**Q: pytest `@skip` 我想让它映射到 `阻塞` 还是 `跳过`？**
+**Q: Should a pytest `@skip` map to `阻塞` (blocked) or `跳过` (skipped)?**
 
-A: 看 reason 关键词。含 `requires / needs / no driver / no device / service unavailable / platform / linux / windows / darwin / fixture not ready / environment / credential` → `阻塞`（环境性）；其他 → `跳过`（人工排除）。
+A: The keywords in the reason decide. A reason containing `requires / needs / no driver / no device / service unavailable / platform / linux / windows / darwin / fixture not ready / environment / credential` → `阻塞` (caused by the environment); anything else → `跳过` (excluded by a person).
 
-**Q: 用例越来越多，信息流转字段会爆吗？**
-A: 默认保留最近 100 条，更早的丢。要全保留设 `TC_INFO_KEEP=0`（受多维表格单字段字数上限约束）。
+**Q: The number of cases keeps growing. Will the activity log field overflow?**
+A: By default the latest 100 entries are kept and older ones are dropped. To keep them all, set `TC_INFO_KEEP=0` (still limited by the maximum length of one Bitable field).
 
-**Q: `last-run.json` 报告全是"新失败"？**
+**Q: Every failure in the `last-run.json` report is "new"?**
 
-A: Schema 升级了，冷启动一次后正常。`load_last_run` 见 schema_version 不一致就当冷启动。
+A: The schema was upgraded; it returns to normal after one cold start. When `load_last_run` sees a different schema_version, it treats the run as a cold start.
 
 ---
 
-## 配套文档
+## Related documents
 
-- **设计原理**：见《自动化测试方案》
-- **模板源（参考用，复制到项目即可）**：ccl-skills 仓库的 `skills/test-artifact-management/` —— 包含 `SKILL.md`（完整规则）、`references/` 下的 `tc-marker-conventions.md`（辅助库详解）、`bitable-setup.md`（多维表格初始化）、`makefile-template.md`、`ci_templates/`（CI 模板）、`gen_report.py`（脚本源）、`tc_helpers/`（4 端 helper 源）
-- 多源融合、Source A-E、测试矩阵、残余风险段：test-artifact-management SKILL.md 对应章节
+- **Design**: see the [automated testing scheme](auto-test-scheme.md)
+- **Template source (for reference; copy it into your project)**: `skills/test-artifact-management/` in the ccl-skills repository. It holds `SKILL.md` (the full rules) and, under `references/`, `tc-marker-conventions.md` (the helper library in detail), `bitable-setup.md` (Bitable setup), `makefile-template.md`, `ci_templates/` (CI templates), `gen_report.py` (the script source) and `tc_helpers/` (helper sources for the 4 stacks)
+- Merging several sources, Source A-E, the test matrix, the residual risk section: the matching sections of test-artifact-management's SKILL.md

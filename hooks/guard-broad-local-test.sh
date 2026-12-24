@@ -192,7 +192,7 @@ if [ -n "$after_run" ]; then
   selects="$selects|make($sp+$tok+)*$sp+(-n|--dry-run|--just-print|--recon)([[:space:];&|)]|\$)"
   selects="$selects|(^|$sp)(--collect-only|--co|--list)([[:space:];&|)=]|\$)"
   printf '%s' "$scan" 2>/dev/null | grep -Eq -- "$selects" 2>/dev/null && exit 0
-  note="刚跑完的是一整条测试 lane。下一步按时点选：某个用例失败而它和这次改动无关时，只重跑那个用例（Go 用 -run，pytest 用 -k 或文件路径，Node 用文件路径），代码没改就不要把整条 lane 再跑一遍，要看结果就读这次的输出；失败打断了 lane 的后续步骤时把没跑到的步骤补上；修完一处先跑这处改动碰到的检查，仓库要求的 lane 在要落地的候选上再跑一次。仓库契约要求每次改动都跑、或要求整条 lane 成功才能提交时，按契约来。"
+  note="That ran a whole test lane. What to do next depends on the result. If a case failed for a reason unrelated to this change, rerun only that case (Go: -run; pytest: -k or a file path; Node: a file path). If no code changed, do not run the whole lane again; the result is already in this run's output. If the failure kept later steps of the lane from running, run the steps that were missed. After a fix, run the checks that fix touches first, then run the lane the repository requires once more on the version you will merge. If the repository requires the lane on every change, or requires the whole lane to pass before a commit, do what it requires."
   jq -nc --arg c "$note" --arg e "$event" '{hookSpecificOutput:{hookEventName:$e,additionalContext:$c}}'
   exit 0
 fi
@@ -211,8 +211,8 @@ printf '%s\n' "$words" 2>/dev/null | grep -Ev '[*]|\.\.\.$' 2>/dev/null \
 st=("${PIPESTATUS[@]}")
 [ "${st[2]}" -eq 1 ] && [ "${st[1]}" -le 1 ] || exit 0
 
-reason="这条命令会跑一整组测试，已拦下，命令没有执行。全量通常由 CI 跑，本地按改动选用例：Go 用 -run，pytest 用 -k 或文件路径，Node 与前端用文件路径或 --test-name-pattern。仓库有 RUN= 这类入口时用它。
-确实要跑这一组时，在命令前写明原因再执行：CCL_BROAD_TEST_REASON=user-request（用户要求）、ci-failure（排查 CI 失败）、repo-wide（改动波及全仓）、repo-required（仓库约定本地必跑）。"
+reason="Blocked: this runs a whole group of tests. Nothing was run. CI usually runs the full set, so run only the tests your change affects: -run for Go, -k or a file path for pytest, a file path or --test-name-pattern for Node and front-end tests. If the repository has an entry such as RUN=, use it.
+If you do need the whole group, run the command again with the reason in front: CCL_BROAD_TEST_REASON=user-request (the user asked for it), ci-failure (investigating a CI failure), repo-wide (the change affects the whole repository) or repo-required (the repository requires this run locally)."
 
 jq -nc --arg r "$reason" \
   '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'

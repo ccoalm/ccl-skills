@@ -1,194 +1,194 @@
-# 写测试与测试用例手册
+# Writing tests and test cases
 
-> **何时找它**：怎么测、测试方案、覆盖、回归、CI gate、写测试代码、把用例放飞书。这块是**两个技能的同生态**：
-> - [`testing-strategy`](../skills/testing-strategy/SKILL.md)：用例落到哪一层 + 怎么验证。
-> - [`test-artifact-management`](../skills/test-artifact-management/SKILL.md)：用例从哪来 + 怎么管 + 怎么报告。
+> **When to come here**: how to test something, test plans, coverage, regressions, CI gates, writing test code, putting cases in Feishu. **Two skills share this ground**:
+> - [`testing-strategy`](../skills/testing-strategy/SKILL.md): which layer a case belongs to, and how to verify it.
+> - [`test-artifact-management`](../skills/test-artifact-management/SKILL.md): where cases come from, how to manage them, and how to report on them.
 
-## 三种「自动化」，别混
+## Three kinds of "automation": do not mix them up
 
-团队常说的"自动化测试"其实是三件事，owner 和文档不同：
+When a team says "automated testing", it can mean three different things, each with its own owner and documents:
 
-| 说的是 | 指什么 | owner | 文档 |
+| What people say | What it means | Owner | Documents |
 |---|---|---|---|
-| 自动化测试**用例** | 用例从源生成、进多维表格、挂 `tc()`、出 CI 报告的 harness | `test-artifact-management` | [自动化测试方案](auto-test-scheme.md) · [使用手册](auto-test-manual.md) |
-| 自动化测试（**分层**）| unit / 契约 / 集成 自动跑、当 gate | `testing-strategy` + 栈 dev 技能 | 本手册 + `testing-strategy` |
-| 自动化 **e2e** | 浏览器/真机/小程序端到端自动跑关键链路 | `testing-strategy`（策略）+ 客户端技能（执行）| 本手册下方「自动化 e2e」节 + [客户端开发手册](client-dev-handbook.md) |
+| Automated test **cases** | The harness that generates cases from sources, stores them in a Bitable, attaches `tc()` and produces the CI report | `test-artifact-management` | [Automated testing scheme](auto-test-scheme.md) · [manual](auto-test-manual.md) |
+| Automated testing (**by layer**) | Unit / contract / integration tests that run automatically and act as gates | `testing-strategy` + the stack's dev skill | This handbook + `testing-strategy` |
+| Automated **e2e** | Key flows run end to end automatically on a browser, real device or mini-program | `testing-strategy` (strategy) + the client skill (execution) | [Automated e2e](#automated-e2e) below + [client development handbook](client-dev-handbook.md) |
 
-三者是一条链上的不同环：用例（写哪些）→ 分层（落哪层）→ e2e（关键链路端到端验）。harness 本身**层无关**——任何带 `tc()` 的测试（含 e2e）都进同一套报告。
+The three are links in one chain: cases (what to write) → layers (where each belongs) → e2e (key flows verified end to end). The harness itself **does not care about layers**: any test with `tc()`, e2e included, goes into the same report.
 
-## ownership 边界（先分清）
+## Who owns what (sort this out first)
 
-| 你的问题 | owner |
+| Your question | Owner |
 |---|---|
-| 这个测试写在 unit / 集成 / E2E 哪一层？用什么 mock？CI gate 怎么设？怎么算验证过？ | `testing-strategy` |
-| 测试用例从需求/代码/bug 怎么生成？怎么进多维表格？怎么挂 `tc()`？自动化测试报告怎么出？ | `test-artifact-management` |
-| pytest/Jest/Espresso 的命令和 config 怎么写？ | 对应栈 dev 技能 |
-| 测试用例 Base 没建、字段不全、用例记录或报告链路没接？ | `test-artifact-management`（具体表操作用 `lark-base`） |
+| Does this test belong in unit, integration or E2E? What do I mock? How do I set the CI gate? What counts as verified? | `testing-strategy` |
+| How do I generate cases from a requirement, code or a bug? How do they get into the Bitable? How do I attach `tc()`? How is the automated test report produced? | `test-artifact-management` |
+| How do I write the commands and config for pytest/Jest/Espresso? | The dev skill of that stack |
+| The test case Base does not exist, fields are missing, or the case records or report flow are not connected | `test-artifact-management` (`lark-base` for the table operations) |
 
-`test-artifact-management` 内部会先借 `testing-strategy` 出场景/风险矩阵，不绕开它。测试用例 Base 初始化、字段、内容和记录全生命周期都归 `test-artifact-management`；通用 Wiki 和其他业务 Base 直接使用 `lark-wiki` / `lark-base`。
+`test-artifact-management` first uses `testing-strategy` to get the scenario/risk matrix; it does not go around it. The whole life of the test case Base (setup, fields, content, records) belongs to `test-artifact-management`. For a general Wiki or another business Base, use `lark-wiki` / `lark-base` directly.
 
-## testing-strategy：选层与验证
+## testing-strategy: choosing a layer and verifying
 
-| 层 | 测什么 | 何时必须 |
+| Layer | What it tests | When it is required |
 |---|---|---|
-| unit | 纯逻辑、窄改动 | 几乎总要 |
-| 集成/契约 | 跨边界、接口契约 | 改了跨服务/跨模块边界 |
-| E2E / host smoke | 真实运行链路、渲染 | 碰平台 API/生命周期/流式/权限/导航/存储/渲染状态 |
-| 手动/探索 | 难自动化的 | 补充，不替代自动化 |
+| unit | Pure logic, narrow changes | Almost always |
+| Integration/contract | Across a boundary, interface contracts | When a boundary between services or modules changes |
+| E2E / host smoke | The real runtime path, rendering | When you touch platform APIs / lifecycle / streaming / permissions / navigation / storage / rendered state |
+| Manual/exploratory | What is hard to automate | As an addition; it does not replace automation |
 
 ```mermaid
 flowchart TD
-  C["要测的改动"] --> U["unit：纯逻辑（几乎总要）"]
-  U --> Q1{"跨服务 / 跨模块边界 or 接口契约?"}
-  Q1 -->|"是"| I["加 集成 / 契约 层"]
-  Q1 -->|"否"| Q2
-  I --> Q2{"碰平台 API / 生命周期 / 流式 / 权限 / 导航 / 存储 / 渲染状态?"}
-  Q2 -->|"是"| E["加 E2E / host smoke（blocking：lower 层证明不了就必须跑）"]
-  Q2 -->|"否"| OK["够了"]
+  C["A change to test"] --> U["unit: pure logic (almost always)"]
+  U --> Q1{"Crosses a service or module boundary, or an interface contract?"}
+  Q1 -->|"yes"| I["Add the integration / contract layer"]
+  Q1 -->|"no"| Q2
+  I --> Q2{"Touches platform APIs / lifecycle / streaming / permissions / navigation / storage / rendered state?"}
+  Q2 -->|"yes"| E["Add E2E / host smoke (blocking: must run when lower layers cannot prove it)"]
+  Q2 -->|"no"| OK["Enough"]
 ```
 
-核心纪律：
+Core discipline:
 
-- **先复用再新写**：动手前先 grep 同一个函数 / 接口 / 场景已有的测试，能扩就扩，别平行造一份。
-- **别写变更检测器**：给"本来就会变"的数据打快照（供应商目录、配置版本号、枚举全集）不是测试，是每次改动都要手动同步的噪音。
-- **test-case-first**：行为改动先写用例、跑 RED，再写实现。
-- **代码改动必须测**：build/grep/typecheck/lint/review 都只是支持证据，不替代测试；至少跑一个相关层、当轮执行新加的测试。
-- **mock 不证明运行时集成**：UI 接 API/生成内容要有真实渲染状态 + 契约/错误处理证据。
-- **可见 UI 用同一交付记录**：按 [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) 的 Phase 0 先把完整 brief 或低风险纯文案轻量记录的 criterion 映射到断言层、渲染层、case 和 oracle；每个受影响端/宿主层在首笔实现前写 canonical `client_entry`，实跑后回传完整 client member，每个 changed/claim-bearing producer 只写一次自己的 record/binding member。Phase 1 引用完整集合、补测试自有命令/artifact，再给 criterion 结果、聚合充分性、覆盖边界和缺口；缺 `client_entry`、client member 不完整、绑定不一致/过期或 producer 未被该客户端实跑都要阻断，测试 owner 不代替设计 verdict。
-- **按层报告验证**：真不适用的 criterion 标 `not-applicable` 并写理由；应测但缺环境/数据/owner 的标 `blocked` 并写 remediation/owner，不 collapse 成“build 过了”。
-- **blocking 层失败 = 不能完成**：`accepted + complete`、`rejected + design-rejected`、`pending + pre-runtime-test-ready|blocked`、`candidate + blocked` 是契约允许的终态组合；其余组合无效。`accepted + complete` 还要求绑定的 Phase 1 为 `sufficient` 且没有 required evidence gap；`insufficient` / `blocked` 不会因设计 owner 写了 accepted 而变绿。不许把缺的 blocking 层重述成“残余风险/ready”。
-- **planned/unavailable 不是空标签**：`planned` 要带具体命令并在 final verdict、MR-ready 或普通 MR 前解决；`unavailable-*` 要有实际尝试、观察到的失败、残余风险和解阻动作。用户只可在当前线程、针对这个具体改动、看过风险后接受 handoff 缺口；它仍不是测试通过或设计接受。
-- **证据分三档**：强=确定性+断言；中=有断言但依赖固定 DB/缓存/网络态；弱=只 log/sleep/随机/调真实模型/非阻断 CI。**弱证据只能提示风险，不能证明正确**。
-- **冻结回归集、每次发布都跑**：每个修过的 bug / 事故 / 确认的坏 case 都进一个冻结集，**每次发布跑**（"测过一次"不算回归覆盖）。分层养得起：确定性 case 进阻断发布门；要 live 基建/模型/真索引的进发布前门，带 marker + owner + 超时，别塞进快门变 flaky。
-- **覆盖看怎么跑，不看有几个文件**：按跑它的命令、marker、依赖、CI 里的位置来分类，别数测试文件个数或看文件名推断覆盖。
-- **skip ≠ 跑过**：条件跳过（缺可选依赖就 importorskip、平台 marker）叠上分 job 选择，会出现"哪个 job 都没真跑它"但全绿——绿的是没跑，不是过了。
-- **用仓库自带的 test wrapper**：它往往编码了必需的 env、代码生成、fixture、超时和 CI 对齐行为，绕过去自己拼命令等于换了一套跑法。
+- **Reuse before you write**: first grep for tests that already cover the same function, interface or scenario. Extend one if you can; do not build a parallel copy.
+- **Do not write change detectors**: a snapshot of data that is meant to change (a vendor catalog, a configuration version, a full list of enum values) is not a test. It is noise that has to be synced by hand on every change.
+- **Test case first**: for a change in behavior, write the case and see it RED before you write the implementation.
+- **A code change must be tested**: build, grep, typecheck, lint and review only support the evidence; they do not replace tests. Run at least one relevant layer, and run the new tests in the same round.
+- **A mock does not prove runtime integration**: when UI connects to an API or shows generated content, you need evidence of the real rendered states, plus the contract and error handling.
+- **Visible UI uses one shared delivery record**: following [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md), Phase 0 first maps each criterion of the full brief, or of the light record for a low-risk copy-only change, to an assertion layer, a render layer, a case and an oracle. Each affected client or host layer writes the canonical `client_entry` before its first implementation edit and returns the complete client member after the real run. Each changed or claim-bearing producer writes its own record/binding member only once. Phase 1 references the complete set, adds the commands and artifacts the tests own, then gives the result per criterion, the combined sufficiency, the limits of coverage and the gaps. A missing `client_entry` or an incomplete client member blocks, and so does a binding that is inconsistent or stale, or a producer that the client did not really run. The testing owner does not give the design verdict for the design owner.
+- **Report verification by layer**: mark a criterion that truly does not apply as `not-applicable` with a reason. Mark one that should be tested but lacks an environment, data or an owner as `blocked`, with the remediation and an owner. Do not collapse it into "the build passed".
+- **A failed blocking layer means the work cannot be complete**: the contract allows these final combinations: `accepted + complete`, `rejected + design-rejected`, `pending + pre-runtime-test-ready|blocked`, `candidate + blocked`. Every other combination is invalid. `accepted + complete` also requires that the bound Phase 1 is `sufficient` with no required evidence gap; `insufficient` / `blocked` does not turn green because the design owner wrote accepted. Do not restate a missing blocking layer as "residual risk" or "ready".
+- **planned and unavailable are not empty labels**: `planned` needs the exact command and must be resolved before the final verdict, before the MR is marked ready and before an ordinary MR. `unavailable-*` needs a real attempt, the failure you saw, the residual risk and what would unblock it. Only the user can accept a handoff gap, in the current thread, for this specific change, after seeing the risk; it still counts neither as a passed test nor as design acceptance.
+- **Evidence comes in three grades**: strong = deterministic with assertions; medium = with assertions, but dependent on a fixed DB, cache or network state; weak = only logs, sleeps, random input, calls to a real model, or non-blocking CI. **Weak evidence can only point to a risk; it cannot prove that something is correct**.
+- **Freeze the regression set and run it on every release**: every fixed bug, incident and confirmed bad case goes into a frozen set that **runs on every release** ("we tested it once" is not regression coverage). Layers keep it affordable: deterministic cases go into the blocking release gate; cases that need live infrastructure, a model or a real index go into the pre-release gate with a marker, an owner and a timeout. Do not push them into the fast gate, where they turn flaky.
+- **Judge coverage by how tests run, not by how many files there are**: classify by the command that runs a test, its markers, its dependencies and its place in CI. Do not count test files or infer coverage from file names.
+- **A skip is not a run**: a conditional skip (importorskip for a missing optional dependency, a platform marker) combined with splitting tests across jobs can end with no job really running a test while everything is green. That green means it did not run, not that it passed.
+- **Use the repository's own test wrapper**: it often encodes the required env, code generation, fixtures, timeouts and alignment with CI. Building your own command around it means running something else.
 
-### 八个跨栈测试工程模式
+### Eight test engineering patterns for every stack
 
-这八项属于 `testing-strategy` 内部的测试代码方法，不是八种技能关系：
+These eight are test code methods inside `testing-strategy`, not eight kinds of relationship between skills:
 
-| 模式 | 核心作用 |
+| Pattern | What it does |
 |---|---|
-| AAA / Given-When-Then | 把准备、行为和断言分开，让失败原因可定位 |
-| 测试命名约定 | 名称写清行为、条件和结果；名称里的每个主张都欠一个能让它变红的 mutation |
-| Test smells | 识别脆弱、晦涩、重复、过度 mock 或无有效断言的测试 |
-| Object Mother / Test Data Builder | 复用默认 fixture，只让当前场景的差异显眼 |
-| 行为验证与状态验证 | 按契约选择观察最终状态还是必要交互，避免把实现细节写死 |
-| Coverage：floor 非 goal | 覆盖率是最低信号，不是正确性的替代品；先看风险是否被有效断言 |
-| Test isolation | 隔离数据、时间、环境和副作用，使结果可重复、可并行 |
-| 参数化 / 表驱动测试 | 用同一行为契约覆盖有区分度的输入、边界与错误类 |
+| AAA / Given-When-Then | Separates setup, behavior and assertion, so a failure points to its cause |
+| Test naming conventions | The name states behavior, condition and result; every claim in the name owes a mutation that turns it red |
+| Test smells | Spots tests that are fragile, obscure, duplicated, over-mocked or without a real assertion |
+| Object Mother / Test Data Builder | Reuses default fixtures so that only the difference in the current scenario stands out |
+| Behavior and state verification | Chooses by contract between observing the final state and observing the necessary interaction, so implementation details are not nailed down |
+| Coverage: a floor, not a goal | Coverage is the lowest signal, not a substitute for correctness; first see whether the risks are really asserted |
+| Test isolation | Isolates data, time, environment and side effects, so results repeat and tests can run in parallel |
+| Parameterized / table-driven tests | Covers distinct inputs, boundaries and error classes with one behavior contract |
 
-当前 reference 另有“跨栈移植测试”和“行为纠正时的断言清扫”两项维护扩展；它们沿用上述方法处理移植与契约纠正，不改变这八个基础模式。
+The reference also has two maintenance extensions, "porting tests across stacks" and "sweeping assertions when a behavior is corrected". They apply the methods above to porting and contract corrections and do not change these eight basic patterns.
 
-### 选层之后，还要选 oracle 和验证强度
+### After the layer, choose the oracle and the strength of verification
 
-unit、集成和 E2E 回答的是“**在哪一层观察风险**”；oracle 回答“**凭什么判定对错**”；变异测试再追问“**这套断言真的能发现错误吗**”。只选了测试层、没有设计 oracle，仍可能得到一套运行稳定却什么也没证明的测试。
+Unit, integration and E2E answer "**at which layer do we observe the risk**". The oracle answers "**how do we decide right from wrong**". Mutation testing then asks "**can these assertions really find an error**". If you choose only the layer and design no oracle, you can still end up with tests that run stably and prove nothing.
 
 ```mermaid
 flowchart LR
-  R["场景 / 风险"] --> L["选择最低充分测试层"]
-  L --> O{"选择 oracle"}
-  O --> EX["示例断言"]
-  O --> PF["属性 / fuzz"]
-  O --> DF["差分 / 等价"]
-  O --> CC["闭合契约"]
-  EX --> M["变异测试：挑战套件敏感度"]
+  R["Scenario / risk"] --> L["Choose the lowest sufficient test layer"]
+  L --> O{"Choose the oracle"}
+  O --> EX["Example assertion"]
+  O --> PF["Property / fuzz"]
+  O --> DF["Differential / equivalence"]
+  O --> CC["Closed contract"]
+  EX --> M["Mutation testing: challenge how sensitive the suite is"]
   PF --> M
   DF --> M
   CC --> M
-  A["ADR / 架构承诺"] --> F["架构适应度函数"]
+  A["ADR / architecture commitment"] --> F["Architecture fitness function"]
   F --> G["CI gate"]
   M --> G
 ```
 
-| 技术 | 它回答什么 | 适合什么场景 | 合格证据与常见假绿 |
+| Technique | What it answers | When it fits | Valid evidence and common false greens |
 |---|---|---|---|
-| **差分 / 等价测试** | 两个实现或两条路径是否保持同一契约 | 迁移、重构、跨语言移植、双路径灰度、供应商或模型切换 | 同一输入和依赖状态进入两边，比较业务契约而不是易漂移的原始文本；已知差异必须显式列出并限制清单大小，不能让豁免无限增长 |
-| **变异测试** | 现有测试能否抓住它声称保护的错误 | 高风险纯逻辑、关键门禁、历史上出现过“测试绿但断言没生效”的位置 | 未变异 control 通过；变异体（mutant）仍能解析、构建和完成 fixture；所属断言因正确原因失败，非所属断言不跟着失败。变异体崩溃或整套测试一起红，不算有效归因 |
-| **属性测试 / fuzz** | 一组输入是否始终满足不变量，而不是只过几个例子 | 解析器、序列化、状态机、边界组合、数值和集合逻辑 | 先写独立不变量，再生成输入；失败样本可收缩、可用 seed 重放。只有随机输入、没有不变量和可复现样本，只是在制造噪音 |
-| **闭合契约 oracle** | “只允许这些”是否真的被完整约束 | 权限、安全、allowlist、协议字段、状态终态和输出 schema | 独立列出允许面，并覆盖值的形状、来源、数量、语义和必要时的顺序；同时保留合法 near-miss，防止门禁只顾召回、误伤正常输入 |
-| **架构适应度函数** | 架构承诺是否在持续演进中漂移 | 依赖方向、模块边界、数据访问、破坏性契约变更、性能或安全预算 | 把 ADR 中可机械判定的不变量接进 CI；它保护结构承诺，不替代用户行为、接口结果和运行时链路测试 |
+| **Differential / equivalence testing** | Do two implementations or two paths keep the same contract? | Migrations, refactoring, porting between languages, gradual rollout on two paths, switching vendor or model | Both sides get the same input and dependency state, and you compare the business contract, not raw text that drifts easily. Known differences are listed explicitly and the size of the list is capped; exemptions must not grow without limit |
+| **Mutation testing** | Can the existing tests catch the error they claim to protect against? | High-risk pure logic, key gates, places where "the test was green but the assertion did nothing" has happened | The unmutated control passes. The mutant still parses, builds and completes the fixture. The assertion that owns the claim fails for the right reason, and the assertions that do not own it do not fail with it. A mutant that crashes, or a whole suite that turns red together, is not valid attribution |
+| **Property testing / fuzz** | Does a range of inputs always satisfy an invariant, and not just a few examples? | Parsers, serialization, state machines, combinations of boundaries, numeric and set logic | Write an independent invariant first, then generate inputs. Failing samples can shrink and can be replayed from a seed. Random input with no invariant and no reproducible sample is only noise |
+| **Closed-contract oracle** | Is "only these are allowed" really enforced in full? | Permissions, security, allowlists, protocol fields, final states and output schemas | List the allowed set independently, and cover the shape, origin, number, meaning and, where needed, order of the values. Keep legal near-misses too, so that the gate does not chase recall and hurt normal input |
+| **Architecture fitness function** | Do the architecture commitments drift as the system evolves? | Dependency direction, module boundaries, data access, breaking contract changes, performance or security budgets | Connect the invariants in an ADR that a machine can check to CI. This protects structural commitments; it does not replace tests of user behavior, interface results and the runtime path |
 
-这些是**跨层的验证技术**，不是五个新测试层，也不把 mutation score 变成统一 KPI。按风险选择：差分测试强化“实现是否漂移”的 oracle，变异测试检验“测试是否有牙齿”，属性 / fuzz 扩大输入空间，闭合契约补全边界，适应度函数守住架构承诺。
+These are **verification techniques that work across layers**. They are not five new test layers, and the mutation score is not a KPI for everything. Choose by risk: differential testing strengthens the oracle for "did the implementation drift"; mutation testing checks whether the tests have teeth; property tests and fuzzing widen the input space; closed contracts complete the boundary; fitness functions hold the architecture commitments.
 
-#### 一次变异走查怎样才算完成
+#### When a mutation walk is complete
 
-1. **从主张出发。** 枚举本次改动涉及的测试名称、说明、参数 ID 和子用例标签；其中每个行为主张都要能说出一个会让它失败的具体变异。只从现有断言反推，会漏掉“名字声称了、代码却没检查”的部分。
-2. **先跑控制组。** 未变异版本必须通过；随后确认变异体仍能解析、构建、完成 fixture 并到达目标路径。
-3. **看归因，不只看红绿。** 负责该主张的断言要因预期原因失败，不负责它的断言应保持通过。若期望值和实现都从同一来源计算，两边会一起漂移，这只是变化探测器，不是独立 oracle。
-4. **反向查漏并恢复。** 从被保护的规则、脚本或契约反向检查：每条义务是否都能指向一个删除它就会变红的测试；然后恢复变异并重新跑绿，确认工作树回到变异前状态。
+1. **Start from the claims.** List the test names, descriptions, parameter IDs and subtest labels this change touches. For every behavior they claim, you must be able to name a specific mutation that makes it fail. If you work backwards from the existing assertions only, you miss what a name claims and the code never checks.
+2. **Run the control first.** The unmutated version must pass. Then confirm that the mutant still parses, builds, completes the fixture and reaches the target path.
+3. **Look at attribution, not only red and green.** The assertion that owns the claim must fail for the expected reason, and the assertions that do not own it should still pass. If the expected value and the implementation come from the same source, both drift together: that is only a change detector, not an independent oracle.
+4. **Check backwards for gaps, then restore.** Start from the rule, script or contract being protected: does every obligation point to a test that turns red when you delete it? Then undo the mutation, run green again, and confirm that the working tree is back to its state before the mutation.
 
-破坏性或不可逆对象不能靠一次手工走查结案：应把变异探针固化进测试套件，并在隔离副本或临时环境运行。探针只有非零退出码还不够，仍需证明是正确断言因正确原因失败，并防住探针递归调用自身或打到错误目标。
+One manual walk cannot close the matter for destructive or irreversible objects. Build the mutation probes into the test suite and run them on an isolated copy or in a temporary environment. A non-zero exit code from the probe is not enough: you still have to prove that the right assertion failed for the right reason, and keep the probe from calling itself recursively or hitting the wrong target.
 
-> **非功能 / 专项测试**（性能、安全、可访问性等）要不要进门禁、要什么证据，也归 `testing-strategy` 判；具体怎么测由对应领域 owner 负责。
+> **Non-functional and specialized testing** (performance, security, accessibility and so on): `testing-strategy` also decides whether it goes into a gate and what evidence it needs. The owner of each domain decides how to test it.
 
-## 场景/风险矩阵（动手写测试前先列）
+## Scenario/risk matrix (write it before the tests)
 
-高风险 / 产品可见改动，动手写一堆测试前先列一张小矩阵：按**风险**裁剪，不是每个排列都测。每行 = 一个有区分度的风险场景，标它在最便宜够用的那层证。
+For a change that is high-risk or visible in the product, write a small matrix before you write a pile of tests. Cut it by **risk**; do not test every permutation. Each row is one distinct risk scenario, marked with the cheapest layer that can prove it.
 
-| 场景 | 风险 | 落哪层 | 断言（pass / fail）|
+| Scenario | Risk | Layer | Assertion (pass / fail) |
 |---|---|---|---|
-| 主成功路径 | 功能不通 | 集成 | 返回契约 + 落库正确 |
-| 参数非法 | 脏数据入库 | unit | 拒绝且不写库 |
-| 越权访问 | 数据泄露 | 集成 | 无权限 = 拒绝 |
-| 并发重复提交 | 重复副作用 | 集成 | 幂等 / 去重 |
-| 大数据量 / 中途失败 | 资损 / 截断 | E2E smoke | 可重试、不交付截断结果 |
+| Main success path | The feature does not work | Integration | The response contract and the stored data are correct |
+| Invalid parameters | Bad data gets stored | unit | Rejected, nothing written |
+| Unauthorized access | Data leak | Integration | No permission = rejected |
+| Concurrent duplicate submission | Repeated side effect | Integration | Idempotent / deduplicated |
+| Large data volume / failure halfway | Financial loss / truncation | E2E smoke | Can be retried; no truncated result is delivered |
 
-> 矩阵小而准：覆盖不同**风险**，不是穷举排列。它**上游接**需求成形的覆盖矩阵（功能点+风险点×验收，见 [做需求手册](feature-delivery-handbook.md)）——需求覆盖 → 这里决定在哪层怎么证；**下游**决定测试代码写哪些。
+> Keep the matrix small and accurate: it covers different **risks**, not every permutation. **Upstream**, it takes the coverage matrix from requirement shaping (feature points + risk points × acceptance; see the [feature delivery handbook](feature-delivery-handbook.md)): the requirement says what to cover, and this matrix decides at which layer to prove it and how. **Downstream**, it decides which test code to write.
 
-## 自动化 e2e
+## Automated e2e
 
-e2e 策略归 `testing-strategy`，执行归客户端技能（浏览器/真机/小程序）。要点：
+`testing-strategy` owns the e2e strategy, and the client skills (browser / real device / mini-program) own the execution. Key points:
 
-- **只测关键链路**：关键用户/调用旅程 + 发布信心，不要每个分支都走浏览器。
-- **断言可见结果，不只点控件**：前端 API 页面要验 loading / success / failure / disabled-retry，并抓 console error 和失败网络请求。
-- **覆盖一条真实成功路径 + 一条真实失败路径**，失败路径要可读、不崩。
-- **各端 smoke 形态**：
-  - Web → 浏览器打开真实页面 + 受控数据/稳定后端。
-  - App → 设备/模拟器。
-  - 小程序 → 开发者工具编译/预览或真机，验 route/scene 参数、状态、host 能力（分享/支付/订阅/扫码/webview bridge）。
-- **运行时依赖的 host smoke 是 blocking**：碰平台请求/分块、流式终态、前后台恢复、host 导航、权限/能力弹窗、bridge 回调、存储/会话恢复、host 渲染错误态——lower 层证明不了就必须跑。
-- **标 unavailable 前先补救**：起 emulator/browser/server、等就绪、重启 client daemon、跑仓库 setup 脚本、重跑发现命令；设备类先确认 `adb devices -l` + 就绪。仍不可用才记 `pre-runtime-test-ready`（有 owner 交接，非 merge-ready）或 `blocked`。
-- **组合链路三层验收**：module-level（改动模块自身）+ chain-level（上下游契约、端到端恢复回滚）+ product-level（用户可见结果不退）。一个子模块只看局部指标不够。
-- e2e 测试同样挂 `tc()`，进同一套报告。
+- **Test only the key flows**: key user and caller journeys, plus confidence to release. Do not send every branch through a browser.
+- **Assert visible results, do not just click controls**: a frontend page on an API must verify loading / success / failure / disabled-retry, and catch console errors and failed network requests.
+- **Cover one real success path and one real failure path**; the failure must be readable and must not crash.
+- **What a smoke test looks like on each client**:
+  - Web → open the real page in a browser with controlled data or a stable backend.
+  - App → a device or simulator.
+  - Mini-program → compile and preview in the developer tools or on a real device; verify route/scene parameters, states and host capabilities (share / pay / subscribe / scan / webview bridge).
+- **A host smoke that depends on the runtime is blocking**: when you touch platform requests or chunking, the final state of a stream, background and foreground recovery, host navigation, permission or capability dialogs, bridge callbacks, storage or session recovery, or host-rendered error states, it must run if lower layers cannot prove it.
+- **Try to remedy before you mark something unavailable**: start the emulator/browser/server, wait until it is ready, restart the client daemon, run the repository's setup script, rerun the discovery command. For devices, first confirm `adb devices -l` and that they are ready. Only if it still does not work, record `pre-runtime-test-ready` (a handoff with an owner, not merge-ready) or `blocked`.
+- **Accept a combined flow at three levels**: module-level (the changed module itself) + chain-level (upstream and downstream contracts, end-to-end recovery and rollback) + product-level (what users see does not get worse). Local metrics of one submodule are not enough.
+- e2e tests also carry `tc()` and go into the same report.
 
-## test-artifact-management：源 → TC → 代码 → 报告
+## test-artifact-management: source → TC → code → report
 
-这条链：
+The chain:
 
 ```mermaid
 flowchart LR
-  SRC["需求 / Figma / 代码 / API 契约 / bug"] --> TC["结构化 TC（多维表格，分组视图 + 信息流转日志）"]
-  TC --> HOOK["测试代码挂 tc('TC-XX')（4 端 helper）"]
-  HOOK --> RPT["CI 自动化测试报告（残余风险 + vs 上次跑 diff + MR 评论）"]
+  SRC["Requirement / Figma / code / API contract / bug"] --> TC["Structured TCs (Bitable, grouped views + activity log)"]
+  TC --> HOOK["Test code attaches tc('TC-XX') (helpers for 4 stacks)"]
+  HOOK --> RPT["CI automated test report (residual risk + diff against the last run + MR comment)"]
 ```
 
-4 端 helper：pytest marker / Go `tc.Mark` / Vitest `tcTest` / Dart `tcTest`。
+Helpers for 4 stacks: pytest marker / Go `tc.Mark` / Vitest `tcTest` / Dart `tcTest`.
 
-- TC 在 多维表格，测试代码用 marker/wrapper 挂 `tc("TC-XX")`，sidecar `test/results/tc-map.jsonl` 维护映射。
-- bug → 回归 TC：`defect-diagnosis` 出 RCA → `test-artifact-management` 生成 P0 [回归] TC → 栈技能写测试挂钩。
-- 需求变更/功能下线：TC 标 `废弃`（不是 `跳过`），走 product-rd-workflow 的 Feature Deprecation 级联。
+- TCs live in the Bitable. Test code attaches `tc("TC-XX")` with a marker or wrapper, and the sidecar `test/results/tc-map.jsonl` keeps the mapping.
+- Bug → regression TC: `defect-diagnosis` produces the RCA → `test-artifact-management` generates a P0 `[回归]` (regression) TC → the stack skill writes the test and links it.
+- Requirement changed or feature taken offline: mark the TC `废弃` (retired), not `跳过` (skipped), and follow the Feature Deprecation cascade in product-rd-workflow.
 
-团队落地细节（辅助库标记、make 目标、飞书报告、CI/本地差异、孤儿检测）见 [自动化测试使用手册](auto-test-manual.md) 和 [自动化测试方案](auto-test-scheme.md)。
+For how a team sets this up (helper markers, make targets, the Feishu report, CI and local differences, orphan detection), see the [automated testing manual](auto-test-manual.md) and the [automated testing scheme](auto-test-scheme.md).
 
-## 走查示例：给一个新接口补测试
+## Worked example: adding tests to a new interface
 
-1. `testing-strategy` 选层：纯参数校验 → unit；落库 + 返回契约 → 集成。
-2. `test-artifact-management` 从接口契约生成 TC 到多维表格：正常、参数非法、并发重复提交。
-3. 写测试代码挂 `tc("TC-XX")`，先 RED。
-4. 实现接口 → 测试转绿。
-5. CI 报告自动评论到 MR，带 vs 上次跑 diff。
+1. `testing-strategy` chooses the layers: pure parameter validation → unit; storage + response contract → integration.
+2. `test-artifact-management` generates TCs from the interface contract into the Bitable: normal, invalid parameters, concurrent duplicate submission.
+3. Write the test code with `tc("TC-XX")` and see it RED first.
+4. Implement the interface → the tests turn green.
+5. The CI report is posted on the MR automatically, with a diff against the last run.
 
-## 常见坑
+## Common pitfalls
 
-- **先跑了测试才补用例**：已发生就停下补用例、如实报告，不声称走了 TDD。
-- **删/跳过失败测试求绿**：修代码或纠正无效测试，不是把测试跳过。
-- **TC 标"跳过"代替"废弃"**：功能下线要走废弃级联，否则孤儿测试腐烂。
+- **Running the tests first and adding the cases afterwards**: if it has already happened, stop, add the cases and report it as it was. Do not claim TDD.
+- **Deleting or skipping a failing test to get green**: fix the code or correct the invalid test; do not skip it.
+- **Marking a TC as skipped instead of retired**: a feature that goes offline must go through the retirement cascade, or orphan tests rot.
 
-## 延伸阅读
+## Further reading
 
-- [`testing-strategy` 技能](../skills/testing-strategy/SKILL.md) · [`test-artifact-management` 技能](../skills/test-artifact-management/SKILL.md)
-- [变异测试与归因](../skills/testing-strategy/references/run-killing-mutation-walk.md) · [属性测试与确定性](../skills/testing-strategy/references/test-data-and-determinism.md) · [闭合契约 oracle](../skills/testing-strategy/references/design-closed-contract-oracles.md) · [架构适应度函数](../skills/testing-strategy/references/fitness-functions.md)
-- [自动化测试方案](auto-test-scheme.md) · [自动化测试使用手册](auto-test-manual.md)
-- [排查与修复 bug 手册](defect-diagnosis-handbook.md)
+- [`testing-strategy` skill](../skills/testing-strategy/SKILL.md) · [`test-artifact-management` skill](../skills/test-artifact-management/SKILL.md)
+- [Mutation testing and attribution](../skills/testing-strategy/references/run-killing-mutation-walk.md) · [property tests and determinism](../skills/testing-strategy/references/test-data-and-determinism.md) · [closed-contract oracles](../skills/testing-strategy/references/design-closed-contract-oracles.md) · [architecture fitness functions](../skills/testing-strategy/references/fitness-functions.md)
+- [Automated testing scheme](auto-test-scheme.md) · [automated testing manual](auto-test-manual.md)
+- [Finding and fixing bugs](defect-diagnosis-handbook.md)

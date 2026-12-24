@@ -66,8 +66,8 @@ GRANT_CALL = re.compile(r'\s*ccl-merge-grant(?:\s|\Z)')
 SCOPES = {'--mr': 'mr', '--pr': 'mr', '--all': 'all',
           '--target-branch': 'target', '--source-branch': 'source'}
 USAGE = ("ccl-merge-grant add --project host/owner/repo (--mr N | --all | --target-branch B | "
-         "--source-branch B) --quote '<用户原话整句>'；ccl-merge-grant revoke [--project host/owner/repo]；"
-         "ccl-merge-grant list。整条命令只能写这一个调用。")
+         "--source-branch B) --quote '<whole sentence the user typed>'; ccl-merge-grant revoke [--project host/owner/repo]; "
+         "ccl-merge-grant list. The command may contain only this one call.")
 
 
 class Refused(Exception):
@@ -313,16 +313,17 @@ def record(payload):
             append(path, *events)
             return
     except ExpiredTimeline:
-        print(json.dumps({'systemMessage': '合并授权记录已过期，清理失败。本次发言未记录，请检查临时目录权限后重试。'},
-                         ensure_ascii=False))
+        print(json.dumps({'systemMessage': 'The merge authorization record has expired and could not be removed, so this '
+                                           'message was not recorded. Check the permissions of the temporary directory '
+                                           'and try again.'}, ensure_ascii=False))
         return
     except OSError:
         return  # nothing recorded means nothing to quote; the user can say it again
     try:
         revoke(path, *events, {'at': at, 'kind': 'revoke', 'project': '*'})
     except OSError:
-        print(json.dumps({'systemMessage': '⚠️ 合并授权未能撤销：会话授权文件无法写入也无法删除。'
-                                           '请手动删除 ' + str(path)}, ensure_ascii=False))
+        print(json.dumps({'systemMessage': '⚠️ The merge authorization could not be revoked, because its file can be '
+                                           'neither written nor deleted. Delete it by hand: ' + str(path)}, ensure_ascii=False))
 
 
 # --- ccl-merge-grant -------------------------------------------------------
@@ -334,32 +335,32 @@ def project_of(text):
     text = text[:-len('.git')] if text.endswith('.git') else text
     text = re.sub(r'\A([^/:]+):443/', r'\1/', text)
     if not PROJECT.match(text) or '..' in text:
-        raise Refused('--project 要写完整的 host/owner/repo，例如 github.com/owner/repo。')
+        raise Refused('--project needs the full host/owner/repo, for example github.com/owner/repo.')
     return text.casefold()
 
 
 def grant_words(command):
     """The arguments of a `ccl-merge-grant` call."""
     if len(command) > MAX_CALL_CHARS:
-        raise Refused('登记命令太长。用法：' + USAGE)
+        raise Refused('The registration command is too long. Usage: ' + USAGE)
     lexer = shlex.shlex(command, posix=True, punctuation_chars='();<>|&\n')
     lexer.whitespace, lexer.whitespace_split, lexer.commenters = ' \t\r', True, ''
     try:
         words = list(lexer)
     except ValueError:
-        raise Refused('命令的引号没有配对。用法：' + USAGE) from None
+        raise Refused('The command has an unmatched quote. Usage: ' + USAGE) from None
     while words and not words[-1].strip('\n'):
         words.pop()
     if any(word and not word.strip('();<>|&\n') for word in words):
-        raise Refused('登记命令要单独执行，不能和别的命令拼在一起。用法：' + USAGE)
+        raise Refused('Run the registration command on its own, not joined with other commands. Usage: ' + USAGE)
     return words[1:]
 
 
 def describe(grant):
     scope, value = grant['scope'], grant['value']
-    covered = {'mr': f'编号 {value} 的 PR/MR', 'all': '全部 PR/MR',
-               'target': f'目标分支为 {value} 的 PR/MR', 'source': f'源分支为 {value} 的 PR/MR'}[scope]
-    return f"{grant['project']}：{covered}"
+    covered = {'mr': f'PR/MR {value}', 'all': 'every PR/MR',
+               'target': f'PRs/MRs into {value}', 'source': f'PRs/MRs from {value}'}[scope]
+    return f"{grant['project']}: {covered}"
 
 
 def options(words):
@@ -369,54 +370,55 @@ def options(words):
         word = words.pop(0)
         name, equals, value = word.partition('=')
         if name not in SCOPES and name not in ('--project', '--quote'):
-            raise Refused(f'不认识参数 {name[:40]}。用法：{USAGE}')
+            raise Refused(f'Unknown option {name[:40]}. Usage: {USAGE}')
         if name == '--all':
             if equals:
-                raise Refused('--all 不带值。用法：' + USAGE)
+                raise Refused('--all takes no value. Usage: ' + USAGE)
         elif not equals:
             if not words:
-                raise Refused(f'{name} 缺少值。用法：{USAGE}')
+                raise Refused(f'{name} needs a value. Usage: {USAGE}')
             value = words.pop(0)
         key = SCOPES.get(name, name)
         if key in found:
-            raise Refused(f'{name} 重复。用法：{USAGE}')
+            raise Refused(f'{name} is given twice. Usage: {USAGE}')
         found[key] = value
     return found
 
 
 def grant_call(words, payload):
     if not words or words[0] not in ('add', 'revoke', 'list'):
-        raise Refused('用法：' + USAGE)
+        raise Refused('Usage: ' + USAGE)
     path, given = timeline_path(payload, create=True), options(words[1:])
     project = project_of(given.pop('--project')) if '--project' in given else None
     if words[0] == 'list':
         if given or project:
-            raise Refused('list 不带参数。')
+            raise Refused('list takes no arguments.')
         grants = list(dict.fromkeys(describe(grant) for grant in held(load(path))))
-        return '当前有效的合并授权：\n' + '\n'.join(f'- {line}' for line in grants) if grants else '当前没有合并授权。'
+        return 'Merge authorizations in effect:\n' + '\n'.join(f'- {line}' for line in grants) if grants else 'No merge authorization is in effect.'
     if words[0] == 'revoke':
         if given:
-            raise Refused('revoke 只接受 --project。用法：' + USAGE)
+            raise Refused('revoke accepts only --project. Usage: ' + USAGE)
         revoke(path, {'at': now(), 'kind': 'revoke', 'project': project or '*'})
-        return f"已撤销合并授权：{project or '全部仓库'}。"
+        return f"Merge authorization revoked: {project or 'all repositories'}."
     quote = given.pop('--quote', None)
     if project is None or quote is None or len(given) != 1:
-        raise Refused('add 需要 --project、--quote 和一个范围参数。用法：' + USAGE)
+        raise Refused('add needs --project, --quote and one scope option. Usage: ' + USAGE)
     (scope, value), = given.items()
     if scope == 'mr' and not NUMBER.match(value):
-        raise Refused('--mr 要写一个 PR/MR 编号，例如 --mr 12；多个编号逐个登记。')
+        raise Refused('--mr needs one PR/MR number, for example --mr 12; register several numbers one at a time.')
     if scope in ('target', 'source') and (not BRANCH.match(value) or '..' in value):
-        raise Refused('分支名不合法；不支持通配符。')
+        raise Refused('The branch name is not valid; wildcards are not supported.')
     moment = said_at(load(path), quote)
     if moment is None:
-        raise Refused('本会话的用户发言里没有这句完整的话。--quote 要逐字引用用户自己说过的完整一句，'
-                      '或弹窗里的完整回答；粘贴内容、代码块和引用行不算。用户没有说过时直接问用户，不要改写原话再试。')
+        raise Refused('The user has not said this exact sentence in this session. --quote must be, word for word, one whole '
+                      'sentence the user typed or one whole answer from a dialog. Pasted text, code blocks and quoted '
+                      'lines do not count. If the user never said it, ask them; do not reword the quote and try again.')
     grant = {'at': now(), 'kind': 'grant', 'said_at': moment, 'project': project, 'scope': scope, 'value': value}
     append(path, grant)
     if grant not in held(load(path)):  # read back: the user may have revoked while this ran
-        raise Refused('用户说这句话之后，授权已经撤销。需要重新问用户。')
-    return (f'已登记合并授权：{describe(grant)}。本会话内有效，用户可以随时撤销。'
-            '告诉用户登记了什么范围，然后重新执行合并命令。')
+        raise Refused('The authorization was revoked after the user said this. Ask the user again.')
+    return (f'Merge authorization registered: {describe(grant)}. It lasts for this session, and the user can revoke '
+            'it at any time. Tell the user what it covers, then run the merge command again.')
 
 
 # --- one platform merge ----------------------------------------------------
@@ -428,10 +430,11 @@ def merge_target(command):
     unproven, however the scanner classified them.
     """
     refuse = Refused(
-        '合并命令的目标没有核实，授权不受影响。整条命令只写一个合并，并写明编号和仓库：'
-        'gh pr merge <编号> --repo host/owner/repo --squash（或 --merge、--rebase），可加 --match-head-commit <完整 SHA>、'
-        '--delete-branch；glab mr merge <编号> --repo https://host/group/repo --auto-merge=false --yes，'
-        '可加 --sha <完整 SHA>、--squash、--rebase、--remove-source-branch。不接受 API 合并、拼接命令和其他参数。')
+        'The guard could not verify what this command would merge. The authorization still stands. Run one merge on its '
+        'own, with the number and the repository: gh pr merge <number> --repo host/owner/repo --squash (or '
+        '--merge, --rebase), optionally with --match-head-commit <full SHA> and --delete-branch; or glab mr merge '
+        '<number> --repo https://host/group/repo --auto-merge=false --yes, optionally with --sha <full SHA>, --squash, '
+        '--rebase and --remove-source-branch. API merges, joined commands and other options are not accepted.')
     command = command.rstrip('\n')
     if not re.match(r'[A-Za-z0-9./:_= -]+\Z', command):
         raise refuse
@@ -487,17 +490,20 @@ def branches(cli, number, repository, cwd):
             raise ValueError(found)
         return ('' if foreign else source), target
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
-        raise Refused('授权按分支登记，但没能从平台查到这个 PR/MR 的分支，所以没有放行。授权不受影响，'
-                      '确认命令行已登录、编号正确后重试。') from None
+        raise Refused('The authorization is for a branch, but the platform did not return the branches of this PR/MR, so '
+                      'the merge was not allowed. The authorization still stands. Check that the command-line tool is '
+                      'logged in and the number is right, then retry.') from None
 
 
 def merge_call(command, payload):
     cli, number, project, repository = merge_target(command)
     missing = Refused(
-        f"本会话没有覆盖 {project} 编号 {number} 的合并授权。用户已经说过要合并时，先登记再重试："
-        f"ccl-merge-grant add --project {project} --mr {number} --quote '<用户原话整句>'；"
-        '用户授权了整个仓库或某个分支时，把 --mr 换成 --all、--target-branch 或 --source-branch。'
-        '用户没有说过就直接问，说明仓库、编号、源分支和目标分支，得到回答后再登记。不要自行写授权文件或换写法绕过。')
+        f'No merge authorization in this session covers {project} number {number}. If the user has already asked for '
+        f"this merge, register it and retry: ccl-merge-grant add --project {project} --mr {number} --quote "
+        "'<whole sentence the user typed>'. If they authorized the whole repository or a branch, use --all, "
+        '--target-branch or --source-branch instead of --mr. If they have not said so, ask: name the repository, the '
+        'number, the source branch and the target branch, and register their answer. Do not write the authorization '
+        'file yourself or reword the command to get past the guard.')
     try:
         path = timeline_path(payload)
     except FileNotFoundError:
@@ -517,7 +523,7 @@ def merge_call(command, payload):
         found = match({('target', target), ('source', source)} - {('source', '')})
         if found is None:
             raise missing
-    return f'✅ 合并授权闸：放行 {project} 编号 {number}，依据本会话授权（{describe(found)}）。'
+    return f'✅ Merge-authorization guard: {project} number {number} is covered by an authorization in this session ({describe(found)}).'
 
 
 def claude_host(payload):
@@ -531,11 +537,11 @@ def registration(command, payload):
     try:
         done = grant_call(grant_words(command), payload)
     except Refused as error:
-        return f'未登记：{error}'
+        return f'Not registered: {error}'
     except OSError:
-        failed = '撤销没有生效' if command.split()[1:2] == ['revoke'] else '未登记'
-        return failed + '：会话授权文件读写失败，或宿主没有提供会话编号。'
-    return done + '（这条命令由闸门代办，不会真正执行，显示为拒绝是正常的。）'
+        failed = 'Not revoked' if command.split()[1:2] == ['revoke'] else 'Not registered'
+        return failed + ': the session authorization file could not be read or written, or the host gave no session ID.'
+    return done + ' (The guard handles this command itself and never runs it, so seeing it as denied is normal.)'
 
 
 def guard(payload, merge):
@@ -547,7 +553,7 @@ def guard(payload, merge):
         try:
             decision, text = 'allow', merge_call(command, payload)
         except Refused as error:
-            text = f'合并授权闸：{error}'
+            text = f'Merge-authorization guard: {error}'
     else:
         return 3
     if decision == 'deny' or claude_host(payload):
@@ -556,7 +562,7 @@ def guard(payload, merge):
         if decision == 'allow':
             output['systemMessage'] = text
     else:
-        output = {'systemMessage': text + '（本宿主按自己的审批流程继续。）'}
+        output = {'systemMessage': text + ' (This host continues with its own approval flow.)'}
     print(json.dumps(output, ensure_ascii=False, separators=(',', ':')))
     return 0
 

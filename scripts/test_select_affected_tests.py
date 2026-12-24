@@ -2282,6 +2282,10 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             self.assertNotIn("hooks/test_hook_remaining_field_reads.py", plan["parallel_suites"], msg=rem_target)
             self.assertNotIn("hooks/test_hook_field_reads.py", plan["parallel_suites"], msg=rem_target)
 
+        # This suite runs the hook and checks its text, so a change to the hook must select it.
+        plan = mod.build_test_plan(["hooks/remind-review-covers-head.sh"], repo_root=REPO_ROOT)
+        self.assertIn("skills/code-review/scripts/test_review_reliability.py", plan["parallel_suites"])
+
         for orig_target in (
             "hooks/test_hook_field_reads.py",
             "hooks/test_hook_field_reads.expected.json",

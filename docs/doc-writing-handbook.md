@@ -1,106 +1,106 @@
-# 写文档与润色手册
+# Writing and polishing documents
 
-> **何时找它**：文档怎么写、表达、结构、润色、去废话、AI 味、成文交付。文字质量这一层归 [`tighten-doc`](../skills/tighten-doc/SKILL.md)；文档的**实质内容**仍先走 owner。
+> **When to come here**: how to write a document, its wording, structure and polish, removing filler and AI tone, and finishing it for delivery. The quality of the text belongs to [`tighten-doc`](../skills/tighten-doc/SKILL.md); the **substance** of the document still goes to its owner first.
 >
-> 一句话：**实质先走 owner，文字层走 tighten-doc，发布前再扫一遍。**
+> In one sentence: **substance goes to its owner first, the text goes through tighten-doc, and you read it once more before you publish.**
 
-## 先分清：实质 vs 文字
+## First separate substance from text
 
-`tighten-doc` 只做发布前的文字质量这一层，不替你定实质——按下图分流：
+`tighten-doc` only handles the quality of the text before you publish. It does not settle the substance for you. Route with this chart:
 
 ```mermaid
 flowchart TD
-  D["要写 / 改一份文档"] --> Q{"改的是实质 还是 文字?"}
-  Q -->|"纯格式（对齐/表格/围栏）"| FMT["直接改，不用挂"]
-  Q -->|"架构 / 范围 / 规则 / 事实"| OWN["先走 owner（见下表）"]
-  Q -->|"表达 / 结构 / 长度 / 语气"| T["tighten-doc"]
+  D["Write / change a document"] --> Q{"Are you changing substance or text?"}
+  Q -->|"format only (alignment / tables / fences)"| FMT["Edit directly, no skill needed"]
+  Q -->|"architecture / scope / rules / facts"| OWN["Go to the owner first (see the table below)"]
+  Q -->|"wording / structure / length / tone"| T["tighten-doc"]
   OWN --> T
-  T --> WHEN["每次文本/结构落定就挂（新增·拆合·转 bullet·重排·术语）"]
-  WHEN --> PUB["发布前：离开生成态，按缺陷类独立扫一遍 → 记证据行"]
+  T --> WHEN["Use it whenever text or structure has settled (added · split or merged · turned into bullets · reordered · terms)"]
+  WHEN --> PUB["Before you publish: stop writing, then read once more for each class of defect → record one line of evidence"]
 ```
 
-## 实质归谁
+## Who owns the substance
 
-`tighten-doc` 接手之前，文档的实质得有 owner：
+Before `tighten-doc` takes over, the substance of the document needs an owner:
 
-| 要写的东西 | 实质 owner |
+| What you are writing | Owner of the substance |
 |---|---|
-| PRD / 需求文档 / 用户故事 / 验收标准 | `requirement-doc-writer`（需求还没澄清先走 `requirement-intent`）|
-| 上线文档 / 发布说明 / 发布证据 | `release-doc-writer` |
-| 技术方案 / spec / 计划 / 跨阶段交付材料 | `product-rd-workflow` |
-| 测试用例文档 | `test-artifact-management` |
-| 复盘 / 沉淀 / 技能改动 | `skill-extraction-workflow` |
-| 调研简报 | `multi-perspective-research` |
+| PRD / requirement document / user story / acceptance criteria | `requirement-doc-writer` (if the requirement is not clear yet, `requirement-intent` first) |
+| Launch document / release notes / release evidence | `release-doc-writer` |
+| Technical solution / spec / plan / material for a delivery across stages | `product-rd-workflow` |
+| Test case document | `test-artifact-management` |
+| Retrospective / lasting lessons / skill changes | `skill-extraction-workflow` |
+| Research brief | `multi-perspective-research` |
 
-## 什么时候挂 tighten-doc
+## When to use tighten-doc
 
-owner 把实质定了之后，**每次交付文本/结构落定就挂**——不是只初稿挂、也不是每个 turn 机械挂。触发：
+Once the owner has settled the substance, use it **every time a piece of text or structure to deliver has settled**: not only on the first draft, and not mechanically on every turn. Triggers:
 
-- 新增/删/拆/合并段落或列表项。
-- 加标题/callout。
-- prose ↔ bullet/编号 互转。
-- 重排章节。
-- 引入/重命名术语。
+- Adding, deleting, splitting or merging paragraphs or list items.
+- Adding a heading or callout.
+- Turning prose into bullets or a numbered list, or back.
+- Reordering sections.
+- Introducing or renaming a term.
 
-**免挂**：纯错字/链接/格式；以及同一工作流内已过 rubric、受众/发布面没变的搬运。
+**Not needed**: pure typos, links or format; and moving text that already passed the rubric in the same workflow, with the same readers and the same place of publication.
 
-## tighten-doc 为了什么
+## What tighten-doc is for
 
-目的只有一个：让读者花最少的力气，准确明白作者的意思，并能照着用。它按顺序回答五问，下面“去什么”和“怎么成文”都是其中的一部分：
+It has one purpose: let the reader understand exactly what the author means with the least effort, and be able to act on it. It answers five questions in order; "what it removes" and "how it shapes the text" below are both part of them:
 
-1. 读者是谁，他最想问什么？
-2. 逻辑立得住吗？先用一句判断回答他的问题，再用 2–5 条撑住它，每条都有依据。不照自己做事的顺序写。平铺的指标和事项先分清哪个是结果、哪些可能是原因、哪些是明细，再分组；没证实的不写成因果。
-3. 他需要的都在吗，不需要的都去掉了吗？手册类文档，当自己什么都没装、没有权限，从头走一遍：每步要用的备好了吗，怎样算成了，不成怎么办、找谁。
-4. 每句话他读一遍就懂吗？
-5. 意思变了没有，东西丢了没有？改写旧文档、wiki 或压缩文字，动笔前先把要改部分的每一项列下，写完逐条去成文里找，最后一遍删过东西就再找一次；只改错字不用列。已定的事（目标、负责人、规则、阈值等）必须都在；其余不要的，告诉用户删了什么、为什么。
+1. Who is the reader, and what do they most want to know?
+2. Does the logic hold? First answer their question with one judgment, then support it with 2–5 points, each with a basis. Do not write in the order you did the work. For a flat list of metrics or items, first work out which is the result, which may be causes and which are details, then group them; do not write something unproven as cause and effect.
+3. Is everything they need there, and everything they do not need gone? For a handbook, walk through it from the start as if you had nothing installed and no permissions: is everything ready that each step uses, how do you know that it worked, and what do you do, or whom do you ask, if it did not?
+4. Does the reader understand each sentence the first time?
+5. Did the meaning change, or did anything get lost? When you rewrite an old document or a wiki, or shorten text, first list every item in the part you will change. After writing, find each one in the result, and look again if the last pass deleted anything. Fixing only typos needs no list. Everything already decided (goals, owners, rules, thresholds and so on) must still be there; for anything else you drop, tell the user what you deleted and why.
 
-更新和整理 wiki 也用它：
+Use it to update and tidy a wiki too:
 
-- **更新：** 不是把新消息加在后面。每条新消息，把页里受影响的地方都改到：开头结论、数字、风险、待办、问答。没有新数的留着旧数、注明日期，从没测过的才写“待测”。旧页让人做的事变了，写明现在该怎么做，不能只删掉；新消息没说可以做了，原来的限制照留。
-- **整理多页：** 先定每件事以哪一页为准，其他页链过去；说法打架又判不出来的，列给内容负责人；内容全部搬完、没有待定的，旧页面才标停用并链到新页，正文和评论留着；已签发的原版不改；删不删由用户定。
+- **Updating:** do not just add new information at the end. For each new fact, change every affected place on the page: the opening conclusion, numbers, risks, to-dos, and questions and answers. Where there is no new number, keep the old one with its date; write "to be measured" only for something never measured. When what the old page asks people to do has changed, write what to do now, and do not just delete it. If the new information does not say that something is now allowed, keep the old restriction.
+- **Tidying several pages:** first decide which page is authoritative for each thing, and link the other pages to it. Where statements conflict and you cannot decide, list them for the content owner. Only when all content has moved and nothing is open do you mark the old page as retired and link it to the new one, keeping its text and comments. Do not change an original that has been signed off. The user decides whether to delete anything.
 
-细则见 `skills/tighten-doc/references/wiki-upkeep.md`。
+Details are in `skills/tighten-doc/references/wiki-upkeep.md`.
 
-“精简”不是字数更少：没用的删掉，看不懂的短句写长。依据和各自的局限见 `skills/tighten-doc/references/source-evidence-map.md`。
+"Concise" does not mean fewer words: delete what is useless, and make a short sentence longer when nobody understands it. The sources and the limits of each are in `skills/tighten-doc/references/source-evidence-map.md`.
 
-## tighten-doc 去什么
+## What tighten-doc removes
 
-- 废话、填充词、套话。
-- 元叙述（"在本节中我们将…"这类自我交代）。
-- 重复、冗余。
-- AI 味（过度礼貌、排比堆砌、空洞总结）。
-- 啰嗦——在不丢决策的前提下变短、变清楚、面向读者。
+- Filler, padding and stock phrases.
+- Talk about the document itself ("In this section we will…").
+- Repetition and redundancy.
+- AI tone (excessive politeness, piled-up parallel phrases, empty summaries).
+- Wordiness: shorter, clearer and written for the reader, without losing a decision.
 
-它对协作文档（飞书/Lark）有 comment-safe 编辑规则，不破坏批注锚点。
+For collaborative documents (Feishu/Lark) it has comment-safe editing rules, so comment anchors stay intact.
 
-## tighten-doc 怎么成文（FORM）
+## How tighten-doc shapes the text (FORM)
 
-去废话是减法，下面是加法——同样是 `tighten-doc` 的一部分：
+Removing filler is subtraction; this is the addition, and it is just as much part of `tighten-doc`:
 
-- **命名超链接，不裸 URL**：`[真实文档名](url)`，别贴一长串链接。
-- **一点一行**：枚举拆成多行 bullet 或表格，别用 `；` 压成一长串。
-- **读者不认识的词换成白话**：面向读者（默认：没上下文的新同事）；内部叫法、做事时起的名字和编号不保留，光加注释不够。协议名/字段名/契约名/服务名/单号等读者要用到、要查的名称和编号保留，临时的也算，第一次出现时说明它是什么、干什么用。陌生或自造缩写要同时明显缩短且反复使用，才值得引入。
-- **结论前置（BLUF）**：供扫读的 bullet/段落默认先放结论、动作或准确的主题信息，叙事或推导按阅读目的组织；**改变结论的条件**（红线/阈值/例外）要和结论同句同屏，别后置或塞括号弱化。
-- **主动语态优先、具体优于空泛**：需要分工或行动时写清谁做什么；施动者无关的状态句可以保留，不编造主体。用数字/对象/阈值，删"全面提升/大力推进"这类空话。
+- **Named links, not bare URLs**: `[real document name](url)`, not a long string of links.
+- **One point per line**: break an enumeration into bullets or a table, not one long line joined with `;` (or `；` in Chinese).
+- **Replace words the reader does not know with plain ones**: write for the reader (by default, a new colleague without context). Do not keep internal names, or names and numbers made up during the work; a gloss alone is not enough. Keep names and numbers the reader will use or look up, such as protocol, field, contract and service names or ticket numbers, even temporary ones, and say what each is and what it is for the first time it appears. An unfamiliar or invented abbreviation is worth introducing only when it is much shorter and used again and again.
+- **Conclusion first (BLUF)**: a bullet or paragraph meant for scanning starts with the conclusion, the action or the exact topic; narrative and reasoning are organized by the purpose of reading. **A condition that changes the conclusion** (a red line, threshold or exception) stays in the same sentence and on the same screen as the conclusion; do not weaken it by moving it later or into brackets.
+- **Prefer the active voice, and the specific over the vague**: where work is divided or someone has to act, say who does what. A sentence about a state where the actor does not matter can stay; do not invent a subject. Use numbers, objects and thresholds, and delete empty phrases such as "improve across the board" or "push forward vigorously".
 
-缩写、列表换序、首句预期、代码注释与语态的具体判断见[写作判断方法](../skills/tighten-doc/references/writing-judgments.md)。
+For how to judge abbreviations, reordering lists, what a first sentence promises, code comments and voice, see [how to judge writing](../skills/tighten-doc/references/writing-judgments.md).
 
-## 发布前扫读
+## The read before you publish
 
-任何要给别人读的交付文档（spec、技术设计、SOP、模板、检查表、报告、任务卡、上线材料），在**分享/发布/同步/提 MR 前**确认这一轮过了 tighten-doc，记一行证据（模式、文档、应用或 no-op 原因），或记显式 waiver。实质评审（codex review、工程评审）可以顺带提可读性，但**不替代** tighten-doc 这道专门的可读性扫读。
+Any document for others to read (a spec, technical design, SOP, template, checklist, report, task card, launch material) must have passed tighten-doc in this round **before you share, publish, sync or open an MR**. Record one line of evidence (the mode, the document, and what was applied or why nothing was), or an explicit waiver. A review of the substance (codex review, an engineering review) may mention readability along the way, but it does **not replace** this dedicated read.
 
-> **扫读是和起草分开的一遍**：边写边顺手扫不算——离开"生成态"，把改动块当陌生人刚贴进来，按缺陷类（结构+跨节重复 / 句子精简+去夹生 / 脏扫）各扫一遍。"我跑了 tighten" 却还在生成态 = 没做这道扫读。可证伪标准：读者下一句单贴还能挑出同类残留，就是没扫到。
+> **This read is a separate pass from drafting**: reading as you write does not count. Stop writing, treat the changed block as if a stranger had just pasted it, and read it once per class of defect (structure and repetition across sections / tightening sentences and removing mixed language / a scan for leftovers). "I ran tighten" while you are still writing means that this read has not happened. The test: if a reader who gets a single sentence on its own can still find a leftover of the same class, the read was not done.
 
-## 走查示例：把一份方案初稿发出去
+## Worked example: sending out the first draft of a solution
 
-1. 实质：方案的架构/范围 → 先走 `product-rd-workflow` 或上表对应 owner 定稿。
-2. 文字：定稿后挂 `tighten-doc` 去废话、理结构、统一术语。
-3. 发布前：再扫一遍，记证据行。
-4. 同步飞书：comment-safe，不动已有批注。
+1. Substance: the architecture and scope of the solution → settle them with `product-rd-workflow` or the owner in the table above.
+2. Text: once settled, use `tighten-doc` to remove filler, put the structure in order and unify terms.
+3. Before publishing: read it once more and record the line of evidence.
+4. Sync to Feishu: comment-safe, without touching existing comments.
 
-## 延伸阅读
+## Further reading
 
-- [图与表手册](figure-and-table-handbook.md)（图种选择、记法硬约束、版式契约、可跑的检查器——本文只管文字层）
-- [`tighten-doc` 技能](../skills/tighten-doc/SKILL.md)
-- [复盘与沉淀/迭代技能手册](skill-extraction-handbook.md)（复盘成文的实质归它）
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) docs 改动段
+- [Figures and tables](figure-and-table-handbook.md) (choosing a chart type, hard rules of notation, layout contract, checkers you can run; this page covers only the text)
+- [`tighten-doc` skill](../skills/tighten-doc/SKILL.md)
+- [Retrospectives, lasting lessons and improving skills](skill-extraction-handbook.md) (it owns the substance of a written retrospective)
+- [`CONTRIBUTING.md`](CONTRIBUTING.md), the part on changing docs

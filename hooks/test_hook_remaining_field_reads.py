@@ -66,6 +66,169 @@ STALL_SECONDS = 5
 BASH_DIAGNOSTIC_LINE = re.compile(r"(\.sh): line [0-9]+: (?:/[^:\s]*/)?")
 EPOCH_TOKEN_RE = re.compile(r"\.epoch\.[A-Za-z0-9_.-]+")
 SECRET = "SECRETMARK"
+# The baseline wrote these messages in Chinese, and a few instructions changed since.
+# (baseline text, current text); {} is a value.
+TRANSLATED = (
+    ("code-review development-completion「Before a pull request or a ready report」",
+     "code-review development-completion \"Before a pull request or a ready report\""),
+    ("⚠️ 已注入 code-review 覆盖检查：这个 worktree 没有结论性评审记录。",
+     "⚠️ No finished code review was found for this worktree."),
+    ("⚠️ code-review 覆盖检查（自动）：这个 worktree 没有记录到任何结论性的 "
+     "code-review 结果（检查的收据：{}），就要开 / 就绪 / 合并 PR。别处保存的评"
+     "审结果文件不算收据，也不说明链已处置——打开它看 status 与 next_action。若本"
+     "次改了代码或可执行测试，先按 {} 由你自己跑评审，不交给人工 review；确实不需要评审（纯"
+     "文档且不属共享技能改动等）就在报告里写明理由。",
+     "⚠️ No finished code review was found for this worktree (looked in {}), and this command "
+     "opens, readies or merges a pull request. A review result saved somewhere else does not "
+     "count, because it does not show that its findings were dealt with; open it and read "
+     "status and next_action. If this change touches code or executable tests, run the review "
+     "yourself first, following {}; do not hand it to a human reviewer. If it really needs no "
+     "review (for example, documentation only and not a shared-skill change), say why in your "
+     "report."),
+    ("⚠️ 已注入 code-review 覆盖检查：最后一次评审覆盖了当前 HEAD，但结论不是 p"
+     "assed。",
+     "⚠️ The last code review covers the current HEAD but did not pass."),
+    ("有发现未处置就要开 / 就绪 / 合并 PR：先逐条对照实际调用路径核验——确认的缺陷修掉（re"
+     "view 之后的修复由接着跑的 challenge 覆盖；challenge 之后的修复配先红后"
+     "绿的测试或从源码驳回；challenge 之后又改了豁免以外内容的（会影响行为的文档也算），攒齐"
+     "后再跑一次只看这些修复的增量复查；这次增量复查已经跑过的，它的发现不再送评审，只配先红后绿的测试"
+     "或从源码驳回）；全部源头驳回的，按 code-review staged contract 跑 "
+     "--mode complete，成功后收据记为 passed。",
+     "The pull request is about to be opened, readied or merged with findings still open. First "
+     "check each finding against the actual call path. Fix the confirmed ones: the challenge "
+     "that runs next covers fixes made after the review; for a fix made after the challenge, "
+     "use a test that fails before it and passes after, or refute the finding from the source. "
+     "If anything outside the exemptions changed after the challenge (documents that affect "
+     "behavior count), collect the fixes and run one delta review of those fixes only. If that "
+     "delta review has already run, do not send its findings back to a reviewer; settle them "
+     "with a test that fails first and then passes, or refute them from the source. If every "
+     "finding is refuted from the source, run --mode complete as the code-review staged "
+     "contract describes; when it succeeds, the review record says passed. "),
+    ("收据没有记录可识别的结论，无法确认这条评审链已处置：打开对应的评审结果看 status 与 ne"
+     "xt_action，必要时重跑评审。",
+     "The review record does not say how the review ended, so nothing shows that it was "
+     "finished. Open the review result, read status and next_action, and run the review again "
+     "if needed. "),
+    ("⚠️ code-review 覆盖检查（自动）：收据 {} 记录的最后一次评审（{}, {}, "
+     "{}）覆盖了当前 HEAD {}，但结论是 {}，不是 passed。\n{}按 {}，未处置的 "
+     "P0/P1 不能报告就绪，也不交给人工 review。",
+     "⚠️ Code review check: the last review recorded in {} ({}, {}, {}) covers the current HEAD "
+     "{}, but it ended with {}, not passed.\n{}Follow {}. While a P0/P1 is still open, do not "
+     "report the change as ready and do not hand it to a human reviewer."),
+    ("这条命令会先改动 HEAD（commit / rebase / reset 等）再开 / 就绪 "
+     "/ 合并 PR，本 hook 看不到新产生的提交，无法确认它们被评审过；拆开执行，先提交，再让评"
+     "审覆盖新 HEAD。",
+     "This command changes HEAD (commit, rebase, reset or similar) and then opens, readies or "
+     "merges the pull request, so nothing can show that the new commits were reviewed. Split "
+     "it: commit first, then have a review cover the new HEAD."),
+    ("评审时工作区有未提交改动，之后 HEAD 没动；确认那批改动就是现在要提交的内容。",
+     "The worktree had uncommitted changes during the review, and HEAD has not moved since. "
+     "Confirm that what you are submitting now is exactly those changes."),
+    ("评审之后又有这些提交（最多列 20 条）：\n{}\n",
+     "These commits were made after the review (up to 20 are listed):\n{}\n"),
+    ("\n（评审时工作区还有未提交改动：若这些提交正是那批改动，内容可能已被评审过，逐条核对。）",
+     "\n(The worktree also had uncommitted changes during the review. If these commits are those "
+     "changes, their content may already have been reviewed; check them one by one.)"),
+    ("评审过的提交 {} 已不在当前 HEAD 的历史里（rebase / amend / 换了分支）"
+     "，无法证明现在的内容被评审过。",
+     "The current HEAD no longer contains the reviewed commit {} (after a rebase, an amend or a "
+     "branch switch), so nothing shows that the current code was reviewed."),
+    ("⚠️ 已注入 code-review 覆盖检查：当前 HEAD 没有被最后一次评审覆盖。",
+     "⚠️ The last code review does not cover the current HEAD."),
+    ("⚠️ code-review 覆盖检查（自动）：收据 {} 记录的最后一次结论性评审（{}, {"
+     "}, {}）覆盖的是 {}，当前 HEAD 是 {}。\n{}\n按 {}（高风险改动和技能提炼线按"
+     "各自的闸走，不适用下面的日常预算；没打风险标签、但属于删除/迁移数据、鉴权、计费这类高风险形态的"
+     "也算高风险）：评审后改了实现代码的，若还没跑 challenge，就由你对修复后的版本跑 cha"
+     "llenge；日常开发 review + challenge 两次用完后，不再调评审器，由你逐条"
+     "处置（修复要有先红后绿的测试，或从源码驳回，或写明理由挂账）；challenge 之后又改了东西"
+     "的（本提醒末尾列的可忽略情形除外，会影响行为的文档也算；不论修的是几级发现），攒齐后对这些修复跑"
+     "一次增量复查（--base 指向 challenge 时的提交），那是最后一次，未处置的 P0/"
+     "P1 在报告和 PR 里标为阻塞（只写理由的挂账不算处置）；challenge 之后新增的行为或"
+     "范围算新改动，对该增量重走 review 和 challenge。不交给人工 review，也不"
+     "能说 HEAD 已评审。只多了评审记录文件、日常开发中只改了不影响 agent 或运行行为的文档"
+     "/changelog/注释（技能文本、agent 指令、prompt、runbook 不算）、或"
+     "只新增/加强了测试且已跑绿时可忽略本提醒（删除、跳过或放宽断言不在此列）。",
+     "⚠️ Code review check: the last finished review recorded in {} ({}, {}, {}) covers {}, but "
+     "HEAD is now {}.\n{}\nFollow {}:\n- High-risk changes and skill extraction follow their own "
+     "gates, not the steps below. A change that deletes or migrates data, or touches "
+     "authentication or billing, is high-risk even without a risk label.\n- If implementation "
+     "code changed after the review and the challenge has not run, run the challenge yourself "
+     "on the fixed version.\n- In everyday development, once the review and the challenge have "
+     "both run, do not call a reviewer again. Settle each finding yourself: a fix with a test "
+     "that fails first and then passes, a refutation from the source, or a recorded deferral "
+     "with its reason.\n- If anything changed after the challenge, collect those fixes, whatever "
+     "their severity, and run one delta review of them, with --base at the commit the challenge "
+     "reviewed. Documents that affect behavior count; the cases listed at the end of this "
+     "reminder do not. That review is the last one: mark any P0/P1 that is still open as "
+     "blocking in the report and the pull request. A deferral with only a reason does not "
+     "settle a P0/P1.\n- Behavior or scope added after the challenge is a new change: run review "
+     "and challenge again for that part.\n- Do not hand the change to a human reviewer, and do "
+     "not say that HEAD has been reviewed.\nYou can ignore this reminder when only review record "
+     "files were added, or when everyday development changed only documents, changelogs or "
+     "comments that do not affect agent or runtime behavior (skill text, agent instructions, "
+     "prompts and runbooks do affect it). When everyday development changed only tests, run "
+     "check_test_delta.py as the completion procedure describes. You can skip another review "
+     "only if it proves that, between the challenged commit and the current HEAD, the tests "
+     "still run, were only strengthened, and pass; deleting, skipping or loosening an assertion "
+     "is not strengthening. If it did not run, failed or could not decide, review again."),
+    ("🧹 worktree-isolation 收尾提醒（自动）：检测到 MR/PR 合并命令。动手前"
+     "先读 worktree-isolation/references/merge-and-teard"
+     "own.md 的「收尾」节，按其「已集成判据」确认这次合并**已真正完成**（平台 MR/PR "
+     "已在当前 head SHA 上 merged；仅授权、仅排队 auto-merge、或合并失败都"
+     "不算已集成）；确认后，若源分支是临时 feature 分支就立即清理三侧，别攒：\n  git -"
+     "C <path> status --ignored -s  # 删 worktree 前必须先跑"
+     "且必须 exit 0；非空先按重算代价判定，贵的产物先救回主检出\n  git worktree "
+     "remove <path>        # 不加 --force（脏树/未合并被拒=安全网）\n"
+     "  git branch -d <branch>            # 不加 -D（未合并被"
+     "拒=安全网）\n  git push origin --delete <branch> # 远端源"
+     "分支——破坏性，务必先确认已集成再删\n  git worktree prune && git w"
+     "orktree list && git branch   # 验证三侧都没了\n不删的例外：① 源"
+     "分支本身是永久/集成分支（如 dev→main promotion，源是 dev）；② 分支名含"
+     " release 的分支（大小写不敏感，如 release/*、hotfix-release），"
+     "要删由用户显式指名。squash 合并测不到祖先则保守保留、先确认已集成；worktree 里仍"
+     "有未完成的外部副作用任务（迁移/部署等）时，等它完成再清。",
+     "🧹 You ran a merge command, so the pull request's worktree and branch may need cleaning "
+     "up. First confirm that the merge **has really completed**, using the criteria in the "
+     "teardown section of worktree-isolation/references/merge-and-teardown.md: the platform "
+     "shows the pull request merged at the current head SHA. A merge that was only authorized, "
+     "only queued for auto-merge, or that failed does not count. Once it is confirmed, handle "
+     "the remote copy of a temporary branch as authorized. If another session or process still "
+     "uses the worktree, keep the local worktree and branch. The worktree this session works in "
+     "does not count as in use; clean it up yourself. Then run the cleanup that applies:\n  git "
+     "-C <path> status --ignored -s  # run this before removing a worktree; it must exit 0. If "
+     "it lists files, judge them by the cost of recreating them and move costly ones to the "
+     "main checkout first\n  <skills root>/worktree-isolation/scripts/worktree-self-cleanup.sh "
+     "<path>  # the worktree this session works in: under Orca, run it right after the merge, "
+     "and it closes this pane and removes the workspace 3 minutes after everything is done; on "
+     "other hosts, make it the last command of this turn\n  git worktree remove <path>        # "
+     "other worktrees: without --force (a refusal for a dirty or unmerged worktree is the "
+     "safety net)\n  git branch -d <branch>            # not -D (a refusal for an unmerged "
+     "branch is the safety net)\n  git push origin --delete <branch> # the remote source branch: "
+     "this cannot be undone, so confirm the merge first\n  git worktree prune && git worktree "
+     "list && git branch   # verify that all three are gone\nDo not delete a source branch that "
+     "stays in use after the merge (such as dev when dev is merged into main); judge by use, "
+     "not by name. A squash merge leaves no ancestor to test, so keep the branch until the "
+     "merge is confirmed. If a task that affects other systems (a migration, a deploy) is still "
+     "running in the worktree, wait for it to finish before cleaning up."),
+    ("\n当前 worktrees（挑出刚合并的那个源 worktree 清理）：\n",
+     "\nCurrent worktrees (pick the source worktree that was just merged):\n"),
+    ("🧹 合并后清理提醒已注入（worktree-isolation 收尾）。",
+     "🧹 Added a reminder to clean up after the merge."),
+    ("🔎 CLI flag 核验提醒（本会话对 `{}` 只提示一次）：`{}` 的 flag 词表*"
+     "*跨版本/跨平台差异很大**，凭记忆用 flag 是本仓记录中最高频的机械失败类之一——同一个 "
+     "`glab mr list --state` 在 8 个独立会话里各踩一次，每次都只修了当次那一"
+     "条。\n这条命令里的 flag 若**本会话还没在本机确认过**，先读一次对应子命令的 help "
+     "再用。\n已确认过就照常执行，忽略本提示。命令因无法识别的 flag 失败时，先怀疑这版不支持它，"
+     "而不是先改用法之外的东西。",
+     "🔎 Check the flags of `{}` before you run this (shown once per session for `{}`). They "
+     "**differ a lot between versions and platforms**, and flags used from memory are one of "
+     "the most frequent failures on record: `glab mr list --state` alone failed in 8 separate "
+     "sessions, and each one fixed only its own command.\nIf you have **not confirmed a flag in "
+     "this command on this machine in this session**, read the help of that subcommand "
+     "first.\nIf you have, run the command and ignore this. When a command fails on an "
+     "unrecognized flag, suspect first that this version does not support it, before you change "
+     "anything else."),
+)
 MISSING = object()
 
 GIT_ENV = {
@@ -796,6 +959,19 @@ def summary(obj: dict) -> str:
     return text if len(text) <= 400 else text[:400] + "..."
 
 
+def retext(text, pairs):
+    """Turn each message written as pairs[i][0] into pairs[i][1], keeping the values in {}.
+
+    Only a whole message in its exact wording is replaced, so any other change still differs."""
+    for old, new in pairs:
+        old, new = (json.dumps(part, ensure_ascii=False)[1:-1] for part in (old, new))
+        pattern = "(.*?)".join(re.escape(part) for part in old.split("{}"))
+        pieces = new.split("{}")
+        text = re.sub(pattern, lambda m: "".join(
+            piece + value for piece, value in zip(pieces, m.groups() + ("",))), text)
+    return text
+
+
 def main() -> int:
     for tool in ("jq", "git", "python3"):
         if not shutil.which(tool):
@@ -831,26 +1007,10 @@ def main() -> int:
             f"extra={sorted(set(cand_results) - set(ref_results))[:5]}"
         )
 
-    # Only the completion, branch-keep and host-release instructions changed. Still compare the whole
-    # output, including its exact replacement, against the pinned baseline.
+    # Compare the whole output: each baseline message must equal its exact current wording.
     if have_baseline:
         for run in walk_runs(ref_results):
-            run["stdout"] = run["stdout"].replace(
-                "确认后，若源分支是临时 feature 分支就立即清理三侧，别攒：",
-                "临时分支确认集成后，远端按授权处理。别的会话或进程仍在用该树时，保留本地树和分支；本会话所在的树不算占用，由本会话自己清理。确认集成后执行对应清理：",
-            ).replace(
-                "  git worktree remove <path>        # 不加 --force",
-                "  <skills根>/worktree-isolation/scripts/worktree-self-cleanup.sh <path>  "
-                "# 本会话所在的树：Orca 下合并后立刻运行，全部完成 3 分钟后关闭本窗格并清理工作区；其他宿主作本轮最后一个命令\\n"
-                "  git worktree remove <path>        # 其他树：不加 --force",
-            ).replace(
-                "不删的例外：① 源分支本身是永久/集成分支（如 dev→main promotion，源是 dev）；"
-                "② 分支名含 release 的分支（大小写不敏感，如 release/*、hotfix-release），要删由用户显式指名。",
-                "合并后还要继续使用的源分支不删（如把 dev 合进 main 时的 dev），按用途判断，不看分支名。",
-            ).replace(
-                "、或只新增/加强了测试且已跑绿时可忽略本提醒（删除、跳过或放宽断言不在此列）。",
-                "时可忽略本提醒。日常开发仅改测试时，按完成流程运行 check_test_delta.py；只有它对挑战提交与当前 HEAD 正面证明测试仍运行、只增强且跑绿才免复审（删除、跳过或放宽断言不在此列）。未运行、失败或判断不了都要复审。",
-            )
+            run["stdout"] = retext(run["stdout"], TRANSLATED)
 
     for case_id in sorted(set(ref_results) & set(cand_results)):
         if cand_results[case_id] != ref_results[case_id]:

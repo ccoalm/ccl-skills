@@ -10,7 +10,7 @@
 #     without checking it out or changing the working tree.
 # It exists to catch gate failures before you push so they don't reach review.
 # The authoritative, non-bypassable gate must be SERVER-SIDE (GitHub Actions /
-# protected-branch required checks). See README "启用提交闸".
+# protected-branch required checks). See docs/CONTRIBUTING.md.
 #
 # pre-push (not pre-commit) so the impact-chain check — which inspects committed
 # history (HEAD vs its merge-base with upstream/main) — sees real commits.

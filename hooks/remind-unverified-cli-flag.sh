@@ -316,9 +316,9 @@ if [ -n "$session" ]; then
   fi
 fi
 
-advisory="🔎 CLI flag 核验提醒（本会话对 \`${tool}\` 只提示一次）：\`${tool}\` 的 flag 词表**跨版本/跨平台差异很大**，凭记忆用 flag 是本仓记录中最高频的机械失败类之一——同一个 \`glab mr list --state\` 在 8 个独立会话里各踩一次，每次都只修了当次那一条。
-这条命令里的 flag 若**本会话还没在本机确认过**，先读一次对应子命令的 help 再用。
-已确认过就照常执行，忽略本提示。命令因无法识别的 flag 失败时，先怀疑这版不支持它，而不是先改用法之外的东西。"
+advisory="🔎 Check the flags of \`${tool}\` before you run this (shown once per session for \`${tool}\`). They **differ a lot between versions and platforms**, and flags used from memory are one of the most frequent failures on record: \`glab mr list --state\` alone failed in 8 separate sessions, and each one fixed only its own command.
+If you have **not confirmed a flag in this command on this machine in this session**, read the help of that subcommand first.
+If you have, run the command and ignore this. When a command fails on an unrecognized flag, suspect first that this version does not support it, before you change anything else."
 
 jq -nc --arg r "$advisory" \
   '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$r}}'

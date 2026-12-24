@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PreToolUse guard — every change is made on a feature branch in its own worktree
-# (skills/worktree-isolation, 「绝不在 main 上开发」), whatever its size.
+# (skills/worktree-isolation, "never develop on main"), whatever its size.
 # Host aliases retain raw tool names; normalize patch targets before policy.
 #
 # Denies an edit in:
@@ -79,7 +79,7 @@ deny() {
   local dir="$1" msg="$2" branch
   branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null)
   jq -nc --arg r "$msg" --arg b "$branch" \
-    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:($r + " 当前分支:" + $b)}}'
+    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:($r + " Current branch: " + $b)}}'
   exit 0
 }
 
@@ -143,7 +143,7 @@ check_one_path() {
 
   # (a) declared shared repo → require a dedicated worktree, any branch.
   if [ -e "$toplevel/.worktree-only" ]; then
-    deny "$dir" "隔离闸：[$toplevel] 标记为共享仓库（.worktree-only），禁止直接改主检出，与分支无关。先建独立 worktree 再改：git worktree add -b <new-branch> <path>，在 worktree 里编辑、提交、走 MR。（确需直接改请 /hooks 关闭）"
+    deny "$dir" "Edit-isolation guard: [$toplevel] is a shared repository (.worktree-only), so its main checkout must not be edited, whatever branch it is on. Create a worktree first: git worktree add -b <new-branch> <path>. Edit and commit there, then open a pull request. (To edit here anyway, the user can turn this guard off in /hooks.)"
   fi
 
   # (b) parallel work in progress: count LIVE (non-prunable) worktrees. >1 ⇒ another
@@ -154,7 +154,7 @@ check_one_path() {
     /^$/{ if(p && !pr) n++; p=0 }
     END{ if(p && !pr) n++; print n+0 }')
   if [ "${live:-1}" -gt 1 ]; then
-    deny "$dir" "并发隔离闸：[$toplevel] 存在 $live 个活动 worktree（有并行开发），别直接改主检出——在对应 worktree 里改，或新建：git worktree add -b <new-branch> <path>。（确需直接改请 /hooks 关闭）"
+    deny "$dir" "Edit-isolation guard: [$toplevel] has $live active worktree(s), so other work is in progress and its main checkout must not be edited. Edit in the matching worktree, or create one: git worktree add -b <new-branch> <path>. (To edit here anyway, the user can turn this guard off in /hooks.)"
   fi
 
   # (c) every other primary checkout.
