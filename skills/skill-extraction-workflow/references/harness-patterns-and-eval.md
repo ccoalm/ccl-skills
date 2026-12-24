@@ -125,8 +125,6 @@ Before every major change to a skill:
 - **Read the result of each assertion, not only the total pass rate.** Always passes in both arms: the assertion does not show the skill's value. Always fails in both: the assertion is broken, or the task is beyond the agent. Passes with the skill and fails without: the skill works here. Fails with the skill and passes without: the skill does harm here. High variance: the assertion is flaky or the behavior is not deterministic. Record every kind before you interpret it, because the total cancels them out. (Same source, the analyzer's criteria.)
 - **When the arms do not differ, never conclude at this step that the text is useless.** There are at least two possible causes: an existing rule already covers the failure class (a decision about merging, see above), or the host's baseline already behaves this way. Telling them apart needs other evidence, and **this section does not prescribe how to get it**. A low N, mixed-up arm configurations, and the extra variable you add when only the control arm gets a different fixture or permission make this attribution easy to get wrong, and the host's own system layer is always present. Without reliable evidence, call the cause **undetermined** and do not guess one. The comparison this section uses to decide whether a change works is always the before and after arms.
 
-In the case above, the zero difference came from an existing rule that already covered it, not from the sentence being useless.
-
 **Use it** for large changes of the R0 or drafting kind to `skill-extraction-workflow` itself, and for routing changes to product skills.
 
 **Where it runs**: `scripts/skill-paired-eval.py` with `eval/paired-tasks/` (`make eval-paired`). It interleaves three arms (off, base, candidate) in the same synthetic git world and grades the state of that world. It implements the frozen task bank, the start in the same turn, the cost column and the per-assertion reading above. Every check comes with a bad trajectory that turns it red (`--check-oracles`). For what its number is not, and how isolation is verified, the head of the script decides.
@@ -190,22 +188,7 @@ This follows the idea of SWE-bench. Keep a fixed set of **behavior fixtures**, e
 
 **External anchor**: OpenSSF Scorecard shows the signals of a code repository with a 0–10 value per check, a risk-weighted total and the change over time. We borrow only its **presentation**, not the reading that one total stands for overall health.
 
-**Our mapping (route, do not copy)**: `eval-health.rb` shows four signals, and keeps a weighted 0–10 value and the change on the same ruler for compatibility with the existing implementation:
-
-| Dimension | Risk / weight | Where the 0–10 comes from |
-|---|---|---|
-| `structural` | Critical 10 | `validate-skill.sh` pass → 10, fail → 0 |
-| `routing_static` | Critical 10 | Tier 1 blocking=0 → full marks, blocking → 3, a light deduction for advisory |
-| `trace` | High 7.5 | Tier 3 pass / considered |
-| `bank` | Medium 5 | Tier 2 pass / tasks |
-
-`composite = Σ(score·weight) / Σ(weight)`, over the dimensions present only (the weight of a skipped one is redistributed, as in OpenSSF and gstack). The two deterministic dimensions run automatically; Tiers 2 and 3 need their reports passed in and are skipped otherwise. The contract is in the Health roll-up section of [eval-routing.md](eval-routing.md).
-
-**Three guardrails that must stay**:
-
-1. **Advisory, never a gate** (Goodhart): once a measure becomes a target, people game it. The composite is **never wired into a gate**; the binary gates (structure and Tier-1 blocking findings) still block a merge on their own. The history file is ignored by git, so that a committed number does not invite people to tune the number instead of fixing the repository.
-2. **Corpus and version guard**: the task bank of Tier 2 and the golden traces of Tier 3 **change themselves**. Add 10 easy tasks and the pass rate rises while the repository is no better: **the ruler changed**. Each history entry records a `corpus` fingerprint (a hash of the inputs) and the `dims` present. **The trend compares only with history whose `(corpus, dims)` are both the same**; otherwise the baseline is reset and nothing is compared quietly. This is gstack-health's "when the ruler changes, start tracking from a new baseline".
-3. **Never average away a quality failure**: structure, routing, real replays and task results mean different things. Each quality or safety block is still decided by its own gate and cannot be offset by high values in other dimensions.
+**Our mapping (route, do not copy)**: `eval-health.rb` shows four signals (`structural`, `routing_static`, `trace`, `bank`) with a weighted 0–10 value and the change on the same ruler. The weights, the formula and the three guardrails that must stay (advisory and never a gate, the corpus and version guard, never average away a quality failure) are in the Health roll-up section of [eval-routing.md](eval-routing.md).
 
 **Use it** to look at the signals from time to time and go deeper where they changed. **Do not use it** as the only ground for saying that the repository got better or worse as a whole, as a passing standard, as a committed number, or to compare across corpora.
 
