@@ -1,52 +1,70 @@
 # Documentation
 
-Start with the guide that matches the work you are doing. Agent-executable rules live under `skills/`; this directory contains reader-facing explanations and task guides.
+These pages are for people. The agents follow the skills in [`skills/`](../skills/), and if a page and a skill say different things, the skill is right. Choose the page that fits what you want to do.
 
-## Project guides
+## Use CCL Skills
 
-- [Skill catalog](SKILLS.md)
-- [Architecture](ARCHITECTURE.md)
-- [Contributing](CONTRIBUTING.md)
-- [Install, update and remove](installation.md)
-- [What the full install does in a session](session-behavior.md)
-- [Work through a long checklist](long-sessions.md)
-- [What we measured, in real work and in small tests](demo.md)
-- [Skill theory foundations](skills-theory-foundations.md)
-- [Skill extraction](skill-extraction-handbook.md)
+| Page | What it tells you |
+|---|---|
+| [All skills](SKILLS.md) | What each skill is for, and which one to use instead |
+| [Install, update and remove](installation.md) | Every way to install, for each coding tool |
+| [What the full install does in a session](session-behavior.md) | Why the agent suddenly loads a skill, or goes on when it wanted to stop |
+| [Work through a long checklist](long-sessions.md) | How a plan with many parts gets a new session for each part |
+| [What we measured](demo.md) | One week of real work with the skills, and what the reviews found |
 
-## Delivery guides
+## Deliver software
 
-- [Feature delivery](feature-delivery-handbook.md)
-- [Project assessment](project-assessment-handbook.md)
-- [Technical review](technical-review-handbook.md)
-- [Testing](testing-handbook.md)
-- [Defect diagnosis](defect-diagnosis-handbook.md)
-- [Worktree isolation](worktree-isolation-handbook.md)
-- [Agentic execution](multi-agent-delegation-handbook.md)
+| Page | What it tells you |
+|---|---|
+| [Delivering features and refactors](feature-delivery-handbook.md) | The way from an idea to a release, and the checks along it |
+| [Assessing a project or codebase](project-assessment-handbook.md) | How to get to know a project, and then judge it |
+| [Reviewing a technical design](technical-review-handbook.md) | How to check a design before anybody builds it |
+| [Writing tests and test cases](testing-handbook.md) | How to test a change, and what counts as proof |
+| [Finding and fixing bugs](defect-diagnosis-handbook.md) | How to get from a failure to its cause |
+| [Isolated development and working alongside others](worktree-isolation-handbook.md) | Why every change has a worktree, and how to clean up afterwards |
+| [Delegating to AI agents and running work in parallel](multi-agent-delegation-handbook.md) | When several agents help, and how to check what they did |
 
-## Engineering guides
+## Build one part of a product
 
-- [Backend development](backend-dev-handbook.md)
-- [Client development](client-dev-handbook.md)
-- [Platform infrastructure](platform-infra-handbook.md)
-- [LLM algorithm development](llm-algorithm-handbook.md)
-- [UI and UX design](uiux-design-handbook.md)
+| Page | What it tells you |
+|---|---|
+| [UI/UX design](uiux-design-handbook.md) | How to design a page or an interaction, and how to accept it |
+| [Client development](client-dev-handbook.md) | Which skill builds a web page, an app, a mini-program or a terminal tool |
+| [Backend service development](backend-dev-handbook.md) | How to divide services, and how to build them in Go, Python or Node.js |
+| [Platform infrastructure](platform-infra-handbook.md) | How services reach each other, how you watch them, how to release and roll back |
+| [Connecting an LLM or algorithm, and launching it](llm-algorithm-handbook.md) | Prompts, RAG, tools and evaluation |
+| [Launching an algorithm service](algorithm-service-launch-handbook.md) | The steps and documents of the launch, and what the launch review looks at |
+| [Using CCL Skills for an algorithm launch](algorithm-service-launch-with-skills.md) | What to ask your agent in each of these steps |
 
-## Operational guides
+## Set up a repository
 
-- [Algorithm service launch](algorithm-service-launch-handbook.md)
-- [Algorithm service launch with skills](algorithm-service-launch-with-skills.md)
-- [Automated testing](auto-test-manual.md)
-- [Automated testing design](auto-test-scheme.md)
-- [Empty repository initialization](empty-repo-init-handbook.md)
-- [Documentation writing](doc-writing-handbook.md)
-- [Figures and tables](figure-and-table-handbook.md)
-- [Feishu integration](feishu-binding-handbook.md)
-- [Skill effectiveness harness](f4-skill-effectiveness-harness.md)
-- [Publish a release](npm-release.md)
+| Page | What it tells you |
+|---|---|
+| [Setting up an empty repository](empty-repo-init-handbook.md) | Which skills to call, and in what order |
+| [Automated testing manual](auto-test-manual.md) | How to connect your tests to test cases in Feishu, and use this every day |
+| [How the automated testing setup works](auto-test-scheme.md) | Its parts, and why they are built this way |
+| [Feishu handbook](feishu-binding-handbook.md) | Where requirements, designs, test cases and reports go in Feishu |
 
-## Maintenance rule
+## Write documents
 
-Keep executable checks, templates, and stable rules with their owning skill. Keep this directory focused on navigation, explanation, and task-oriented guidance.
+| Page | What it tells you |
+|---|---|
+| [Writing and polishing documents](doc-writing-handbook.md) | How a text becomes clear and ready to publish |
+| [Figures and tables](figure-and-table-handbook.md) | Which figure fits, and how to see what is wrong with one |
 
-Two files here are neither: `skill-taxonomy-optimization-plan.md` is a closed round record and `reviewer-lane-bootstrap-hijack.md` is a closed defect record whose root cause was disproven. They stay at these paths and stay out of the index above. Moving them is not available: 23 citations across the append-only source register, landed `specs/` round records, and `eval/evidence/*/AGENTS.md` name them by path, almost all as prose paths no link check resolves, and `specs/025-spec-reference-correction/plan.md` rules out rewriting a frozen citation. Reach them from the citation that needs them, not from this page.
+## Change CCL Skills
+
+| Page | What it tells you |
+|---|---|
+| [Contributing](CONTRIBUTING.md) | The steps of a change, from the worktree to the pull request |
+| [Architecture](ARCHITECTURE.md) | How the parts of this repository work together |
+| [Retrospectives, lasting lessons and improving skills](skill-extraction-handbook.md) | How experience becomes part of a skill |
+| [The theory behind the skills](skills-theory-foundations.md) | Which books and studies the skills rest on |
+| [How we measure whether a skill works](f4-skill-effectiveness-harness.md) | The measurements, and when to run them |
+| [Publish a release](npm-release.md) | From the version number to the installed package |
+
+## If you add or move a page
+
+Add new pages to this list. Explanations and guides for people belong here. Rules, templates and checks that an agent uses belong to the skill that owns them.
+
+Two files in this folder are not in the list, because they are records of finished work: `skill-taxonomy-optimization-plan.md` and `reviewer-lane-bootstrap-hijack.md`. Leave them where they are. About twenty places name them by their path, among them the source register and other records, and old records must not be edited ([why](../specs/025-spec-reference-correction/plan.md)).

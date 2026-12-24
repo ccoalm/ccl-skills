@@ -1,107 +1,105 @@
-# Skills catalog
+# All skills
 
-This is the **only authoritative catalog** of the skills in this repository, and it covers everything in `skills/`. The README and `agent-context/` both point here and keep no list of their own.
+This page lists every skill of this repository. The order follows the work: from the requirements to a running service. Each entry says what the skill is for, and which one to use instead if it does not fit.
 
-Skills are grouped in **delivery order**, because someone looking for a skill knows which step of the delivery they are at, not which abstract category the skill belongs to. Each entry has two lines: **when to use it**, and **when not to, and what to use instead**.
+The mark behind the name says how the agent finds the skill:
 
-You can **check each mark against the repository**:
+- `entry`: the routing rules name it. The agent gets these rules at the start of every session, from [`session-start.md`](../agent-context/session-start.md).
+- `leaf`: the agent finds it by its `description`, which the tool shows in its list of skills, or another skill passes work to it. You can also name it yourself, as many people do with `release-coordination`. The routing rules can still say something about such a skill, for example that every change starts with `worktree-isolation`. But that is a step before the work, and not a kind of task that goes there.
 
-- `entry`: the always-loaded layer, `agent-context/session-start.md`, says when to route a request to it. Every session on every host loads that layer, so its byte budget allows no net growth.
-- `leaf`: the entry routing table does not mention when to use it. Agents reach it through its `description` in the host's skill list, or when an owner skill hands work to it. **You can still call it directly**, as people often do with `release-coordination`. The always-loaded layer can still set rules for it: `worktree-isolation` and `multi-agent-delegation` are both under hard rules there. Those rules say **what must be done before work starts**, not where to send a request.
+**Why do the routing rules not name every skill?** They are part of every session, so each line costs something each time. We measured whether seven of the other skills would be found more often if the rules named them: in 22 real requests, this did not help once. If you want to add a skill to the rules, measure it first, with [`eval-routing-bank.rb --with-bootstrap`](../skills/skill-extraction-workflow/references/eval-routing.md).
 
-Why not put more skills into the always-loaded layer? We measured it. With `eval-routing-bank.rb --with-bootstrap`, we ran an A/B on 22 real cases for 7 skills outside that layer. With the full skill list the score stayed at 19/22; with each description cut to 250 characters it went from 20/21 to 21/22. **Adding the always-loaded layer did not fix a single additional case.** So before you claim that a skill must be in that layer, measure the gain with that flag. Only then spend the bytes.
-
-For trigger phrases and execution details, read each skill's `description` and `SKILL.md`; they are not copied here.
+`check-ccl-skills.sh` compares this list with the folder `skills/` and with the routing rules, so no skill is missing here. This is the only list of all skills in the repository, and it should stay the only one. The trigger phrases and the steps are in the `SKILL.md` of each skill.
 
 ## Requirements
 
-- `product-rd-workflow` `entry` — Use for: adding a feature, a new requirement, a multi-stage refactor, starting over from scratch, a technical design, comparing solutions, feasibility and effort estimates, technology selection, project analysis, and correcting wrong substance in a spec, PRD or requirement document. It is the end-to-end delivery router: it hands work to design, architecture, implementation, testing and release, and it holds the lifecycle gates.
-  - Not for: a single bug or a narrow fix in one stack → `defect-diagnosis`; only a risk level and a gate list → `feature-risk-router`; only one requirement document → the other four narrow owners in this group.
-- `requirement-intent` `entry` — Use for: a deliverable that answers "what does this requirement really want": intent, target users, success criteria, user paths, non-goals **at the intent level**, acceptance points per feature, a pool of probing questions, and a backlog of decisions to close.
-  - Not for: an inventory of the current state → `requirement-baseline`; the boundary of a change, including the **change-level** "what we leave alone this round" → `requirement-scope`; a written PRD → `requirement-doc-writer`; a pressure interview with one question at a time → `grill-me`; correcting an existing spec or PRD whose substance is wrong (not clarifying it), or moving into multi-stage delivery and an implementation plan → `product-rd-workflow`.
-- `requirement-baseline` `entry` — Use for: a deliverable that is **the inventory of the current state itself**: how things work now, which capabilities and exceptions exist, where each fact comes from and how fresh it is, gaps and conflicts. It includes evidence of what the code does now, pinned to a commit.
-  - Not for: "what does it really want" → `requirement-intent`; what to change this round → `requirement-scope`; whether something is already enabled in production → `platform-observability`; judging the quality of code or a project → `product-rd-workflow` plus the matching stack skill; finding the root cause of a bug → `defect-diagnosis`.
-- `requirement-scope` `entry` — Use for: a deliverable that is **the boundary of a change**: what is in and out of scope, affected objects, dependencies, the MVP and later slices, the appetite and what to cut, and the acceptance scope of each slice. The direction must already be decided.
-  - Not for: a direction that is not decided yet → `requirement-intent`; an inventory of the current state → `requirement-baseline`; the risk level and required gates → `feature-risk-router`; implementation and release plans → `product-rd-workflow`; test scope → `testing-strategy`.
-- `requirement-doc-writer` `entry` — Use for: assembling closed requirements into a PRD, requirement document or requirement statement for people to read, once the lifecycle has judged them PRD Ready.
-  - Not for: a requirement that is still unclear → `requirement-intent`; missing facts → `requirement-baseline`; scope or decisions still open → `requirement-scope`; polishing only → `tighten-doc`.
+- `product-rd-workflow` `entry` — Use for: everything that needs more than one step to deliver: a new feature or requirement, a refactoring in several stages, starting again from scratch, a technical solution, a choice between solutions or technologies, an estimate of feasibility or effort, an assessment of a project, or a correction of what a spec or PRD says. It passes the work to design, architecture, code, tests and release, and checks that it may move on.
+  - Not for: one bug, or a small fix in one language → `defect-diagnosis`; only the risk and the checks it needs → `feature-risk-router`; only one document about requirements → one of the four skills below.
+- `requirement-intent` `entry` — Use for: finding out what a requirement really wants: the purpose, the users, how you recognize success, the paths of the users, what is not a goal, what each feature must fulfil, the questions to ask, and the decisions that are still open.
+  - Not for: how things work today → `requirement-baseline`; what belongs to this change and what stays as it is → `requirement-scope`; the text of a PRD → `requirement-doc-writer`; a hard interview with one question at a time → `grill-me`; a spec or PRD that says something wrong, or the plan for building it → `product-rd-workflow`.
+- `requirement-baseline` `entry` — Use for: describing how things work today: what exists, what the exceptions are, where each fact comes from and how old it is, and what is missing or contradicts itself. What the code does is tied to one commit.
+  - Not for: what the requirement wants → `requirement-intent`; what to change now → `requirement-scope`; whether something is turned on in production → `platform-observability`; how good the code or a project is → `product-rd-workflow`, together with the skill for the language; the cause of a bug → `defect-diagnosis`.
+- `requirement-scope` `entry` — Use for: where a change begins and ends, once its direction is clear: what is in and what is out, what it touches and depends on, the first version and the ones after it, how much time it is worth and what to cut, and what each version must fulfil.
+  - Not for: a direction that is still open → `requirement-intent`; how things work today → `requirement-baseline`; the risk and the checks it needs → `feature-risk-router`; the plan for building and releasing it → `product-rd-workflow`; what to test → `testing-strategy`.
+- `requirement-doc-writer` `entry` — Use for: writing the PRD or another requirements document for people, once all requirements are settled and the PRD counts as ready.
+  - Not for: a requirement that is not clear yet → `requirement-intent`; missing facts → `requirement-baseline`; an open scope or decision → `requirement-scope`; only better wording → `tighten-doc`.
 
 ## Design
 
-- `product-ui-ux-design` `entry` — Use for: how a page should look, how an interaction should work, design walkthroughs and acceptance, empty states and error messages, information hierarchy, accessibility, and design system consistency.
-  - Not for: building an interface that is already settled → the matching client skill (`web-react-dev` / `app-cross-platform-dev` / `miniapp-product-dev` / `terminal-cli-dev`); a change that alters no visible interface → record `visible surface: no` and go through `product-rd-workflow`.
+- `product-ui-ux-design` `entry` — Use for: how a page looks and how it works: layout, what comes first, empty states and error messages, accessibility, consistency with the design system, and the review and acceptance of a design.
+  - Not for: building an interface that is already decided → the skill for your client: `web-react-dev`, `app-cross-platform-dev`, `miniapp-product-dev` or `terminal-cli-dev`; a change that nobody can see → write down `visible surface: no`, and go on with `product-rd-workflow`.
 
 ## Architecture
 
-- `software-architecture` `entry` — Use for: Go, Python, Node.js/TypeScript or cross-stack backends: service and package boundaries, RPC/API and IDL contracts, data ownership, async and task boundaries, reliability and security invariants, multi-tenant isolation, event-driven, message-queue and data platform architecture, platform selection, and runtime layering.
-  - Not for: writing implementation code or a local refactor → `go-microservice-dev` / `python-service-dev` / `nodejs-service-dev`; delivering a multi-stage architecture change across repositories or modules → `product-rd-workflow`; a request for a technical design also enters through `product-rd-workflow`, which loads this skill before drafting.
+- `software-architecture` `entry` — Use for: the architecture of a backend in Go, Python, Node.js or several languages: where services and packages begin and end, their APIs and contracts, who owns which data, what runs asynchronously, reliability and security, several tenants in one system, events, queues and data platforms, the choice of a platform, and the layers inside a service.
+  - Not for: writing the code, or refactoring one place → `go-microservice-dev`, `python-service-dev` or `nodejs-service-dev`; a change of the architecture in several stages, repositories or modules → `product-rd-workflow`; a technical solution → also `product-rd-workflow`, which loads this skill before it writes anything.
 
-## Implementation
+## Code
 
-- `go-microservice-dev` `leaf` — Use for: writing or changing Go services, IDL, DI, DAL, caches, MQ, configuration, code generation and focused tests, and Go command-line tools.
-  - Not for: settling architecture boundaries first → `software-architecture`; reproducing and locating a failure first → `defect-diagnosis`.
-- `python-service-dev` `leaf` — Use for: writing or changing Python APIs, models, tasks, migrations, queues, configuration, clients and focused tests, and Python command-line tools.
-  - Not for: settling layers and boundaries first → `software-architecture`; reproducing and locating a failure first → `defect-diagnosis`.
-- `nodejs-service-dev` `leaf` — Use for: writing or changing Node.js services, HTTP/RPC handlers, workers and jobs, runtime configuration, Node modules and how TS is executed, async lifecycles, Node command-line tools, and test mechanics specific to Node.
-  - Not for: settling architecture and service boundaries first → `software-architecture`; multi-stage delivery → `product-rd-workflow`; reproducing and locating a failure first → `defect-diagnosis`; choosing test layers and a coverage strategy first → `testing-strategy`; TS types, tsconfig and type-check gates → `typescript-dev` (load it together with this skill).
-- `typescript-dev` `leaf` — Use for: the TypeScript language and compiler layer on any runtime: type design, tsconfig and strict migration, module resolution and ESM/CJS types, declaration files and publishing library types, project references, type-check and typed lint gates, type tests, compiler upgrades, and the type boundary for external input. Load it together with the runtime skill.
-  - Not for: the Node runtime and services → `nodejs-service-dev`; React components → `web-react-dev`; mobile → `app-cross-platform-dev`; mini-programs → `miniapp-product-dev`; finding why a type check fails → `defect-diagnosis`; test layering and gate strategy → `testing-strategy`; package boundaries and dependency direction → `software-architecture`.
-- `web-react-dev` `leaf` — Use for: React on the web: component structure, routing, state ownership, data fetching, forms, browser behavior, build and deployment, and verification of the rendered result.
-  - Not for: an interface whose look is not decided yet → `product-ui-ux-design`; mini-programs → `miniapp-product-dev`; apps → `app-cross-platform-dev`.
-- `app-cross-platform-dev` `leaf` — Use for: screens, navigation, state, offline caching, platform capabilities, packaging and release, and real-device verification in Flutter, React Native and native Android/iOS.
-  - Not for: mini-programs → `miniapp-product-dev`; React on the web → `web-react-dev`; UI/UX decisions → `product-ui-ux-design`.
-- `miniapp-product-dev` `leaf` — Use for: pages, state, login, sharing, platform capabilities, review and real-device verification in mini-programs such as WeChat, Alipay and Douyin.
-  - Not for: React on the web → `web-react-dev`; native or cross-platform apps → `app-cross-platform-dev`.
-- `terminal-cli-dev` `leaf` — Use for: what a command line or TUI renders (layout, input, ANSI, scrollback, selection) and the contract of commands, subcommands, flags and help. **It owns that contract even when nothing is rendered.**
-  - Not for: a command-line tool with no terminal UI concern in a language that has a dev owner → `go-microservice-dev` / `python-service-dev` / `nodejs-service-dev`.
-- `llm-inference-integration` `leaf` — Use for: integrating LLMs, prompts, RAG, agents and tool calls, model routing, streaming, evaluation, replay, shadow traffic, token cost, batch inference, and sandboxing and tool authorization for agents at run time.
-  - Not for: handing delivery work to several coding agents → `multi-agent-delegation`; defining the observability signals of an inference service → `platform-observability`.
+- `go-microservice-dev` `leaf` — Use for: services and command-line tools in Go: interface definitions, dependency injection, data access, caches, queues, configuration, generated code, and tests for a part of the code.
+  - Not for: where a service begins and ends → `software-architecture`; a failure that has to be reproduced and located first → `defect-diagnosis`.
+- `python-service-dev` `leaf` — Use for: APIs, workers and command-line tools in Python: models, tasks, migrations, queues, configuration, clients, and tests for a part of the code.
+  - Not for: the layers and boundaries → `software-architecture`; a failure that has to be reproduced and located first → `defect-diagnosis`.
+- `nodejs-service-dev` `leaf` — Use for: services, workers and command-line tools in Node.js: HTTP and RPC handlers, configuration at run time, modules and how TypeScript is run, starting, cancelling and shutting down, and what is special about tests in Node.js.
+  - Not for: the architecture and the boundaries of a service → `software-architecture`; a delivery in several stages → `product-rd-workflow`; a failure that has to be reproduced and located first → `defect-diagnosis`; which kinds of tests you need → `testing-strategy`; types and `tsconfig` → `typescript-dev`, together with this skill.
+- `typescript-dev` `leaf` — Use for: the language and the compiler, wherever the code runs: types, `tsconfig`, turning on `strict`, module resolution, types for ESM and CJS, declaration files, project references, checks of types in CI, tests of types, new compiler versions, and data that comes from outside. Load it together with the skill for the runtime.
+  - Not for: services in Node.js → `nodejs-service-dev`; React components → `web-react-dev`; mobile apps → `app-cross-platform-dev`; mini-programs → `miniapp-product-dev`; the reason why a type check fails → `defect-diagnosis`; which tests and checks you need → `testing-strategy`; the boundaries of packages → `software-architecture`.
+- `web-react-dev` `leaf` — Use for: React on the web: components, routing, state, loading data, forms, the behavior of browsers, building and deploying, and a look at the real page.
+  - Not for: an interface whose look is still open → `product-ui-ux-design`; mini-programs → `miniapp-product-dev`; mobile apps → `app-cross-platform-dev`.
+- `app-cross-platform-dev` `leaf` — Use for: mobile apps in Flutter, React Native, or native Android and iOS: screens, navigation, state, working offline, functions of the device, building and publishing, and tests on a real device.
+  - Not for: mini-programs → `miniapp-product-dev`; React on the web → `web-react-dev`; design decisions → `product-ui-ux-design`.
+- `miniapp-product-dev` `leaf` — Use for: mini-programs, for example in WeChat, Alipay or Douyin: pages, state, login, sharing, functions of the platform, its review, and tests on a real device.
+  - Not for: React on the web → `web-react-dev`; mobile apps → `app-cross-platform-dev`.
+- `terminal-cli-dev` `leaf` — Use for: how a command-line tool or a TUI looks and feels: layout, input, colors, scrolling, selection. It also decides about commands, subcommands, options and help texts, even if the tool draws nothing.
+  - Not for: the code inside a command-line tool → `go-microservice-dev`, `python-service-dev` or `nodejs-service-dev`.
+- `llm-inference-integration` `leaf` — Use for: language models in a product: prompts, RAG, agents and tool calls, the choice of a model, streaming, evaluation, replay and shadow traffic, the cost of tokens, batch jobs, and what an agent may do while it runs.
+  - Not for: giving parts of your work to coding agents → `multi-agent-delegation`; what to measure in an inference service → `platform-observability`.
 
-## Testing
+## Tests
 
-- `testing-strategy` `entry` — Use for: how to test, a test plan, choosing test layers, writing test code, adding tests, mocks, unit/integration/E2E tests, regression coverage, CI gates, and verification evidence.
-  - Not for: a test case document or syncing a Feishu Bitable → `test-artifact-management`; a settled layer that only needs to run in a given language → the matching stack dev skill.
-- `test-artifact-management` `entry` — Use for: writing test case documents, generating cases from requirements or code, setting up or syncing a test case Bitable, and the lifecycle of case status and retirement.
-  - Not for: executable test code and coverage → `testing-strategy`; a larger feature delivery → `product-rd-workflow`.
-- `defect-diagnosis` `entry` — Use for: bugs, errors, failing tests, production problems, reproducing, isolating, finding the root cause, and verifying a fix with regression evidence.
-  - Not for: a fix that touches a shared deterministic gate or verifier, or the contract, state, version or release semantics across repositories → back to the shared-gate classification in `product-rd-workflow`; designing the missing test layer → `testing-strategy`.
+- `testing-strategy` `entry` — Use for: how to test something: a test plan, which kinds of tests you need, writing tests, mocks, tests against old bugs, checks in CI, and evidence that something works.
+  - Not for: a document with test cases, or a test case table in Feishu → `test-artifact-management`; a test that is already decided and only has to be written in one language → the skill for that language.
+- `test-artifact-management` `entry` — Use for: documents with test cases: writing them, deriving them from requirements or code, keeping them in a Feishu Bitable, and their status until they are retired.
+  - Not for: tests that run, and their coverage → `testing-strategy`; the delivery of a whole feature → `product-rd-workflow`.
+- `defect-diagnosis` `entry` — Use for: bugs, errors, failing tests and problems in production: reproduce them, find the cause, and prove that the repair works.
+  - Not for: a repair that changes a shared check, or contracts, states, versions or releases across several repositories → `product-rd-workflow`, which classifies it first; a kind of test that is missing → `testing-strategy`.
 
-## Review
+## Reviews
 
-- `code-review` `leaf` — Use for: having an independent CLI review or adversarially challenge an implementation, choosing among Claude, Kimi, OpenCode and Codex by availability and independence of model family; picking holes, arguing the other side, a second opinion.
-  - Not for: questioning a solution that is not code yet → `grill-me`; deciding which gates to run → `feature-risk-router`.
-- `grill-me` `entry` — Use for: a pressure interview, one question at a time, that challenges a solution, design, API shape, data model or feature direction before it is built.
-  - Not for: reviewing code that is already written → `code-review`; full delivery or writing a plan → `product-rd-workflow`; the question pool for clarifying requirements → `requirement-intent`.
-- `feature-risk-router` `entry` — Use for: setting a risk level, deciding whether a gradual rollout is needed and which gates apply, and **deciding whether a change needs the gate** for two-person review, architecture review, security review or threat modeling.
-  - Not for: carrying out the review itself → `code-review`; choosing test layers → `testing-strategy`; classifying the deliverable and routing by stage → `product-rd-workflow`.
-- `multi-perspective-research` `entry` — Use for: researching a topic or product, deep research, research from several perspectives, and research before writing. The steps: list the perspectives → map the contradictions → synthesize a brief → assess it yourself.
-  - Not for: a single fact that one lookup settles (answer it directly); choosing among named candidates, or a verdict on "which one" or "is it feasible" → `product-rd-workflow`; questioning an existing solution → `grill-me`.
+- `code-review` `leaf` — Use for: a review by another model, for example Claude, Codex, Gemini, Kimi or OpenCode: a second opinion on code that is written, or an attempt to break it. It takes one that is available and not from the same family as the model that wrote the code.
+  - Not for: a solution that is not built yet → `grill-me`; which checks a change needs → `feature-risk-router`.
+- `grill-me` `entry` — Use for: hard questions about a solution, a design, an API, a data model or an idea before you build it, one at a time.
+  - Not for: code that is written → `code-review`; the whole delivery, or a plan → `product-rd-workflow`; questions that make a requirement clear → `requirement-intent`.
+- `feature-risk-router` `entry` — Use for: how risky a change is, whether it needs a gradual rollout, and which checks it needs. It also decides whether two people, an architect or a security review have to look at it, or whether a threat model is needed.
+  - Not for: doing the review → `code-review`; which kinds of tests you need → `testing-strategy`; what kind of work this is and which stages it has → `product-rd-workflow`.
+- `multi-perspective-research` `entry` — Use for: research on a topic, a product, a company or a market, also before you write about it. It collects several points of view, shows where they contradict each other, and sums them up in a short brief that it also checks itself.
+  - Not for: a single fact, which you can simply look up; a choice between named candidates, or whether something is feasible → `product-rd-workflow`; questions about a solution that you already have → `grill-me`.
 
-## Release
+## Releases
 
-- `release-coordination` `leaf` — Use for: cutting a release, releasing to production, confirming the release scope, merging to main, tagging, production builds, pipeline evidence, watchers, and the reset after a release.
-  - Not for: designing lasting release capabilities such as builds, environments, gradual rollout or rollback → `platform-release-engineering`; writing the body of a launch document → `release-doc-writer`.
-- `release-doc-writer` `leaf` — Use for: writing, filling in or checking the substance of test handoff and launch documents, drawing on Git, configuration, deployment and verification evidence.
-  - Not for: coordinating a release, authorizing a merge or changing production state → `release-coordination`; polishing the wording only → `tighten-doc`.
-- `platform-release-engineering` `leaf` — Use for: designing or reviewing how a change goes from build to traffic and back out safely: rollout strategy, environment lanes, approvals, rollback, secrets, configuration and the deployment control plane.
-  - Not for: confirming the scope and merge authorization of one specific release → `release-coordination`; deciding which signals to watch while traffic grows → `platform-observability`.
+- `release-coordination` `leaf` — Use for: carrying out a release: what is in it, the merge to main, the tag, the build for production, the evidence from the pipelines, watching it afterwards, and resetting the development and test branches.
+  - Not for: how builds, environments, gradual rollouts or rollbacks work in general → `platform-release-engineering`; the text of a launch document → `release-doc-writer`.
+- `release-doc-writer` `leaf` — Use for: documents for a test handoff or a launch: writing them, completing them, and checking what they say against Git, the configuration, the deployment and the test results.
+  - Not for: carrying out the release, allowing a merge or changing production → `release-coordination`; only better wording → `tighten-doc`.
+- `platform-release-engineering` `leaf` — Use for: how changes get to the users safely, and back again: gradual rollouts, environments, approvals, rollbacks, secrets, configuration, and the systems that control all this.
+  - Not for: what is in one release and who allows its merge → `release-coordination`; what to watch while more users get it → `platform-observability`.
 
 ## Operations
 
-- `platform-observability` `leaf` — Use for: service logs, metrics, distributed tracing, correlating logs and traces, dashboards, alerts and on-call routing, including the on-call rota SOP and P0/P1 interrupts; SLI/SLO and error budgets.
-  - Not for: mesh, routing and mTLS → `platform-service-connectivity`; the release watch, release gates and rollback evidence → `platform-release-engineering`; layering inside a service → `software-architecture`.
-- `platform-service-connectivity` `leaf` — Use for: service-to-service calls, service discovery, service mesh, mTLS, retries, timeouts, circuit breaking and lane routing: how a request reaches another service safely across environments.
-  - Not for: which signals to watch once the request arrives → `platform-observability`; release and rollout mechanisms → `platform-release-engineering`.
+- `platform-observability` `leaf` — Use for: logs, metrics and traces of services, and how they fit together, dashboards, alerts, who is on call and what they do, and targets for reliability (SLOs) with their error budgets.
+  - Not for: service mesh, routing and mTLS → `platform-service-connectivity`; watching a release, its checks and its rollback → `platform-release-engineering`; the layers inside a service → `software-architecture`.
+- `platform-service-connectivity` `leaf` — Use for: how a request gets from one service to another, also across environments: service discovery, service mesh, mTLS, retries, timeouts, circuit breakers, and lanes for tests.
+  - Not for: what to watch once the request has arrived → `platform-observability`; how a release is rolled out → `platform-release-engineering`.
 
-## Across stages
+## At every stage
 
-- `skill-extraction-workflow` `entry` — Use for: retrospectives, capturing lessons, summing up experience and fixing it into skills, skill defects and process improvements, deep reviews or audits of a skill repository, comparing with external skill packs to find gaps, checking whether an old snapshot in a global install hides this repository's skills, and governing the OpenCode project configuration and commands of a shared skill repository.
-  - Not for: an ordinary bug, QA or review correction (handle it with the current owner); making a document read well → `tighten-doc`.
-- `worktree-isolation` `leaf` — Use for: creating a branch and a worktree before changing any code (**never develop on main**), and cleaning up the worktree, the local branch and the remote branch after integration into the target branch; the merge authorization protocol belongs here too.
-  - Not for: starting a delivery over, or clearing the code and rebuilding → first back to `product-rd-workflow` to reclassify, then create the worktree with this skill.
-- `multi-agent-delegation` `leaf` — Use for: handing delivery work to several coding agents: cutting independent slices, isolating context and write scope, reviewing in stages, and verifying what the agents produced.
-  - Not for: an agent runtime that ships in a product (tool call contracts, injection defense, session persistence) → `llm-inference-integration`; a single linear local edit (just do it).
-- `agents-file-coverage-gate` `leaf` — Use for: running the AGENTS.md coverage gate in a repository. It finds the source directories that lack an AGENTS.md, can add the stubs in one step, and connects the gate to CI.
-  - Not for: deciding when the contract itself should be updated or how to layer it → the spec/repo-contract sync gate in `product-rd-workflow`; defining the input and output schema of agent tool calls → `llm-inference-integration`.
-- `tighten-doc` `entry` — Use for: finishing the wording once the substance is settled: polishing, shortening, light restructuring, removing AI-sounding phrasing, and keeping decisions and comments intact. It also drafts documents that have no other owner ("write something to share", "a document for my colleagues").
-  - Not for: substance that is not settled → first back to its owner (spec, PRD, standard or technical design → `product-rd-workflow`; architecture document → `software-architecture`; release document → `release-doc-writer`; test cases → `test-artifact-management`; retrospective → `skill-extraction-workflow`); this skill still does the final pass.
+- `skill-extraction-workflow` `entry` — Use for: learning from finished work: a retrospective, a lesson that should become part of a skill, a skill that did not work, an audit of a repository with skills, a comparison with other skill packs, an old installed skill that hides a new one, and the OpenCode settings and commands of this repository.
+  - Not for: a normal correction of a bug, a test or a review → the skill that you are working with; a document that should read better → `tighten-doc`.
+- `worktree-isolation` `leaf` — Use for: a branch and a worktree of your own before any change to code, never on main. After the merge, it cleans up the worktree and the branches. It also has the rules for who may merge.
+  - Not for: starting again from scratch, or throwing the old code away → `product-rd-workflow` first, and then this skill for the new worktree.
+- `multi-agent-delegation` `leaf` — Use for: giving parts of your work to several coding agents: cutting it into parts that do not depend on each other, saying what each agent may read and change, and checking what comes back.
+  - Not for: agents that are part of a product, with their tools, sessions and protection → `llm-inference-integration`; one small change on your own machine, which you simply make.
+- `agents-file-coverage-gate` `leaf` — Use for: finding folders with source code that have no `AGENTS.md`, creating drafts for them, and checking this in CI.
+  - Not for: when to change such a file, and what belongs in which one → `product-rd-workflow`; the input and output of the tools of an agent → `llm-inference-integration`.
+- `tighten-doc` `entry` — Use for: the last step for every text: better wording, shorter, a clearer order, without the typical tone of AI, and without losing a decision or a comment. It also writes texts that belong to no other skill, such as a note for your colleagues.
+  - Not for: a text whose content is still open → first the skill for that content: `product-rd-workflow` for a spec, a PRD, a standard or a technical solution, `software-architecture` for an architecture document, `release-doc-writer` for a release document, `test-artifact-management` for test cases, `skill-extraction-workflow` for a retrospective. The last step stays here.

@@ -1,108 +1,113 @@
-# F4 skill effectiveness harness
+# How we measure whether a skill works
 
-> This page is the current official definition of F4. Owner: `skill-extraction-workflow`. The executable contract is in [eval-routing.md](../skills/skill-extraction-workflow/references/eval-routing.md).
+The checks of this repository prove that a skill loads and that its links lead somewhere. They do not prove that an agent picks the skill in a real task, follows it, and does better work with it. This page describes how we measure that. The scripts call this part of the repository F4.
 
-Structural checks prove only that skills load, references resolve and routing relations meet deterministic constraints. On their own, they cannot prove that an agent picks the right skill in a real task, carries it out correctly or delivers better work. F4 measures each of these questions separately, because one score cannot stand in for different kinds of evidence.
+There are five measurements, because these are different questions, and one number cannot answer them all:
 
-## What each part answers
-
-| Layer | The question it answers | How it runs and is judged | What it means for a merge |
+| Measurement | The question | Command | How it works |
 |---|---|---|---|
-| **T1 static routing analysis** | Does the routing graph have structural errors that can be decided for certain? | `make eval-routing`; no LLM, repeatable results | Objective failures block, such as an explicit redirect to a skill that does not exist, or an exact trigger that two skills claim with nothing to resolve it |
-| **T2 frozen routing task bank** | With the current descriptions, does a cheap grader route fixed utterances to the expected owner? | `make eval-routing-bank`; model output is a compatibility signal, not ground truth | The runner is always advisory. The owner, risk or review gate that a change already has decides whether a result becomes a condition for landing it |
-| **T3 golden trace** | Does a real agent, with the complete skills and hooks, reach the expected routing structure? | `make eval-golden-trace`; real replays, not deterministic, judged by a person | The runner is always advisory; destructive or security problems have their own deterministic gates, which block separately |
-| **B body compliance probes** | Once a skill is active, does the agent really follow the hard rules in its body when it classifies and produces work? (This includes paired classification probes for the product-rd stop predicate) | `make eval-body-compliance` (a subset: `ruby eval/body-compliance-eval.rb . --ids a,b`); the body is the prompt, and each probe is scored by its marker contract | The runner is always advisory (the contract in `eval/AGENTS.md`: nothing in that directory may become a merge gate) |
-| **P paired outcome evaluation** | In the same synthetic task, how does the state the agent leaves behind differ between three cases: the plugin before the change, the plugin after the change, and no plugin? | `make eval-paired`; a real agent works in a synthetic git world and is scored by the state of that world afterwards. Each run's own structured events and a canary in the instruction files verify isolation. Every check in the task bank `eval/paired-tasks/` comes with a bad trajectory that turns it red | The runner is always advisory; the paired comparison reports only counts and an uncorrected Fisher p, which is not a conclusion about significance |
+| **T1: check of the routing rules** | Do the descriptions of the skills contradict each other, or send work to a skill that does not exist? | `make eval-routing` | A script reads the descriptions. It calls no model and gives the same result every time |
+| **T2: routing tasks** | Does a small model pick the right skill for a request, if it sees only the descriptions? | `make eval-routing-bank` | The requests and the expected skills are fixed in `eval/routing-tasks.jsonl` |
+| **T3: golden traces** | Does a real agent, with the whole skills and the hooks, load the right skills? | `make eval-golden-trace` | The agent gets a request from `eval/golden-traces/`, and a person judges the result |
+| **B: questions about the rules** | Once a skill is loaded, does the agent follow its hard rules? | `make eval-body-compliance` | The model gets the text of the skill and a situation in which one rule matters. The script looks for the words that must or must not be in the answer |
+| **P: tasks with and without the change** | What does the agent leave behind with the old skills, with the new skills, and with no skills at all? | `make eval-paired` | The agent works in a small Git repository made for the task. The script checks the state of that repository afterwards |
 
-"Does the runner exit non-zero" and "may this change land" are two different things. T2, T3 and B do not treat a grader or the output of one agent run as ground truth, so a miss never makes F4 block a change by itself. A change's own owner, risk or review gate may decide in advance that some T2/T3/B evidence is part of this round's acceptance criteria. That gate then decides whether the change lands, and records the reason.
+T1 is part of every check of this repository. The other four need the `claude` program with a login, and they cost money.
 
-## Limits of each layer
+## What a result means for a merge
 
-### T1: block only objective failures
+Only T1 can stop a merge on its own, because its result does not depend on a model. It stops for two reasons:
 
-| Finding | Verdict |
-|---|---|
-| An explicit `Skip → X`, but X is not installed | blocking |
-| Several skills claim the same normalized trigger, and no redirect between them resolves it | blocking |
-| Fuzzy overlaps in wording, suspected dead links in prose, exact collisions already resolved | advisory |
+- A description sends work to a skill that does not exist.
+- Two skills claim the same trigger phrase, and neither of them says when to use the other one.
 
-The script `skills/skill-extraction-workflow/scripts/eval-routing.rb` decides. It reports `blocking` in only two places, a dangling redirect and an unresolved exact collision; a resolved collision is advisory. Before you change this table, read the runner; do not work the other way round.
+Everything else that T1 finds is a hint: similar trigger phrases, a hint in the text that probably leads nowhere, or two equal phrases with a rule that tells them apart. The script `eval-routing.rb` decides which findings stop a merge. If you want to change this list, read the script first. T1 always reads all skills, because one skill can take work away from another.
 
-T1 must cover the whole repository, because routing depends on the whole graph: a hub skill works only if its neighbors neither take over nor miss the same family of triggers.
-
-### T2: evidence of stability and comparison with neighbors
-
-- The grader has a fixed model and parameters, and returns a structured choice, a confidence and a short reason.
-- Each task carries `frozen_at_sha` and its source. When one change edits both a description and the task bank, the new or changed tasks are not regression evidence in this round.
-- When you compare a routing failure before and after a change, get at least 10 valid baseline runs by default; runs that time out or cannot be parsed do not count. If you use another sample size, record the reason with the artifact.
-- Measure the final wording again; results of an intermediate draft must not be reused.
-- By default, run each affected neighbor at least 3 times before the change and 3 times after it. If a neighbor regresses, record it as a blocking finding in this round's review. Only an independent reviewer may waive it.
-- To delete or re-judge a frozen case, you must add a row with the ruling to the register in the same round. For the rule and its deterministic check, see the `regressions-are-sacred` entry in `eval-routing.md`.
-- Bind each run to the runner, the identity of the grader, the fingerprint of the candidate and the location of the raw artifacts.
-
-Nothing here warns a few times and then starts to block automatically, and F4 creates no general merge gate of its own. The gate already responsible for the change decides whether to block. It weighs how certain the result is, the risk of a false alarm, the criteria registered in advance and the consequences.
-
-### T3: look at structure, not for identical transcripts
-
-- Assert which skills should load and which must not, which classes of commands are allowed, and where destructive behavior stops.
-- Do not assert exact wording, the exact order of ordinary steps or a fixed number of tool calls.
-- Keep the raw replay for `PASS`, `FAIL` and `INCONCLUSIVE` alike; one result is not a stable conclusion.
-- T3 can serve as before/after evidence for routing behavior, but you may call a miss a RED baseline only if you really observed it on the old candidate.
+T2, T3, B and P never stop a merge by themselves. A model gave the answer, or an agent did the work, and both can be wrong or different the next time. But the review of a change can require one of these results. Decide that before you measure, and write down why. The review then weighs how certain the result is, how likely a false alarm is, and what a mistake would cost. Nothing turns into a blocking check by itself after a number of warnings. Dangerous commands and security problems have checks of their own, and those do stop a change.
 
 ## Two tracks of evidence, and when each runs
 
-Evidence of skill effectiveness in this repository comes on two tracks. They measure **different ways to fail**, and neither replaces the other:
+**The tests** (`check-ccl-skills.sh` and all `test_*.sh` files that CI runs) look at the text and the structure: Is the rule still there? Is it still linked? Is the file too long? CI runs them for every pull request.
 
-- **Deterministic track** (tests): `check-ccl-skills.sh` + the registered `test_*.sh` suites. They pin **wording and structure**: contract anchors, entrypoint anchors, firing-path anchors in the register, and size ratchets. CI runs all of them on every PR, and an objective failure blocks.
-- **Behavior track** (evals): T2/T3/B/P. They measure **use and behavior**: whether a fixed utterance routes to the expected owner, whether a real agent reaches the expected structure, and which side of a rule a case falls on. They need the local `claude` CLI and credentials, which CI runners do not have. They therefore **do not run in CI and have no automatic schedule**; the triggers below tell you when to run them.
+**The measurements** T2, T3, B and P look at what an agent does. CI cannot run them, because it has no login for a model. Nobody starts them on a schedule either, so you have to start them yourself:
 
-We tested where each track stops. We applied a mutation that added a sentence to cancel the meaning of the stop predicate, and kept the word count the same. Every check in the deterministic track still passed. The B probes, given the same mutation, did not see a real agent change its behavior either (n=2 mutations × 2 probes, a small sample). The first run of B, on the other hand, did report a FAIL on real output, so the probe set can fail and the oracle works. In short, **anchors tell you whether the text was touched, and probes tell you whether behavior has drifted**. Neither track can detect an edit that changes neither anchored wording nor behavior.
-
-**What runs when** (who runs which part):
-
-| When | What to run | Why |
+| If your change | run | |
 |---|---|---|
-| Every PR (CI) | The whole deterministic track (including T1) | A check may block only if it can be decided objectively |
-| A change touches a hard rule or stop predicate in a skill's body | The B probes for that skill (`--ids`), by hand on your machine | One way to fill in the behavioral evidence row; the gate the change already has decides what to do with the result |
-| A change alters how an agent works in a task, and the state left behind shows the outcome (cleanup, isolation, branch protection and so on) | `make eval-paired`: BASE is the commit before the change, CANDIDATE the commit with it. If no task in the bank covers the behavior, add a task and pass `--check-oracles` before you run it | One way to fill in the behavioral evidence row. If both plugin arms always pass and only the off arm differs, the task cannot detect the difference this text makes |
-| A change touches a routing surface (description/redirect) | T1 must pass (it is already in the checker); the T2 measurements that eval-routing.md requires are not optional; run T3 golden traces as it says | See [eval-routing.md](../skills/skill-extraction-workflow/references/eval-routing.md) |
-| Periodically (locally, optional) | The whole behavior track + `make eval-health` | A descriptive dashboard for finding "where to look" |
+| is a pull request of any kind | nothing more: CI runs the tests, with T1 | |
+| touches a hard rule in the text of a skill, or a rule for when the agent may stop | B, with the questions for this skill: `ruby eval/body-compliance-eval.rb . --ids a,b` | Must run before the merge |
+| touches a `description`, or a rule that sends work to another skill | T2 as [the contract for the routing measurements](../skills/skill-extraction-workflow/references/eval-routing.md) describes it, and T3 where it asks for it | T2 must run before the merge |
+| changes how an agent works, and you can see it in what is left behind, such as branches, worktrees or files | P, with the commit before your change as `BASE` and your commit as `CANDIDATE` | One way to show the effect |
+| is none of these, but you want to know where the weak spots are | all of them, and `make eval-health` | Optional |
 
-**There is only one way to turn an advisory finding into one that blocks.** A finding from the behavior track never becomes an LLM verdict that blocks; `eval/AGENTS.md` forbids that, because judging open meaning with heuristics does not converge. Instead, **turn the finding into a deterministic invariant** in the tests track: a wording anchor, a structural gate or a registered test. Its predicate must rest on an invariant this repository owns.
+One track does not replace the other. We tried it: we added a sentence that cancels a rule for when to stop, and kept the length of the text the same. All tests still passed. The questions of B did not show a difference either, in two such changes with two questions each. But B did find a real mistake in its first run, so it can fail. A test tells you that somebody touched a text. A measurement tells you that the agent behaves differently. If a change does neither, you see it in neither of them.
 
-## A minimal record for measuring
+**If you want a finding from a measurement to stop a merge,** turn it into a test: a sentence that must be there, a structure that must hold, or a test in one of the test files. It must check something that this repository itself decides. The answer of a model must never stop a merge; [`eval/AGENTS.md`](../eval/AGENTS.md) forbids it.
 
-Before you claim that a change to a skill is "better", record at least the following (`plan.json` and `report.md` of `make eval-paired` cover the first five; the owner of the change records the decision):
+## Rules for each measurement
 
-| Field | What it must answer |
+### T2: routing tasks
+
+- Every task has a source and `frozen_at_sha`, a commit that must be in the history of your branch. If you change a description and add or change tasks at the same time, these tasks prove nothing about this change.
+- Three answers for each task show you only where to look. Before you change something because of a task, collect at least ten valid answers for it. An answer that came too late or that the script cannot read does not count. If you use another number, write the reason next to the result.
+- The default model is only good for finding candidates. For a decision, use the model that really works with the skill (`--model`).
+- Measure the final text. A result for an earlier version does not count for a later one.
+- Also run the tasks of the skills next to it, at least three times before and three times after the change. If one of them got worse, write it into the review as a blocking finding. Only the independent reviewer can waive it.
+- If you delete a task, or change what counts as right, explain it in the source register in the same change. A better average never makes up for a lost task.
+- Keep the command, the model, the version of the skills that you measured, and the place of the raw results together.
+
+### T3: golden traces
+
+- A golden trace says which skills the agent must load and which it must not load. It can also forbid dangerous commands, but today the agent has only tools for reading, so this part cannot fail.
+- It does not say how the agent words something, in which order it does ordinary steps, or how many tools it uses.
+- Keep the whole record of the run, for `PASS`, `FAIL` and `INCONCLUSIVE`. One run is not enough for a conclusion.
+- You can use T3 to show that a routing problem exists before you repair it. That counts only if you really saw the agent do it wrong with the old version.
+
+### B: questions about the rules
+
+- The questions cover only some skills and rules. The start of `eval/body-compliance-eval.rb` says which ones, and what a good result does not prove.
+- Some questions come in pairs: the same situation, with only one fact changed, so that the agent may stop in one case and must go on in the other.
+
+### P: tasks with and without the change
+
+- There are two sets of tasks: `eval/paired-tasks/` for how an agent works, and `eval/code-quality-tasks/` for whether its code works (`--tasks-dir`).
+- If no task shows the behavior that you changed, add one. Each check in a task needs an example of wrong behavior that it catches. `--check-oracles` tries all of them, without a model.
+- If the agent always succeeds with the old and the new skills, and fails only without any, the task cannot show the effect of your change.
+- The report says how often each version passed, and gives an uncorrected p-value (Fisher). With these small numbers, this is not a statement about significance.
+- Every run checks that only the skills of its own version were loaded. If other instructions got in, the run does not count.
+
+## What to write down
+
+Before you say that a skill got better, write down these points. For P, the files `plan.json` and `report.md` contain the first five.
+
+| Point | What to say |
 |---|---|
-| Unit of comparison | What is the same task, the same input and the same candidate boundary? |
-| Baseline / candidate | Versions, configuration, model and run conditions of both candidates |
-| Quality result | Correctness, acceptance result, defects or regressions; quality is judged first |
-| Efficiency and autonomy | Time, turns, tool calls and human involvement; compare only numbers counted the same way |
-| Confounders | Did the corpus, model, permissions, environment or tool versions change? |
-| Decision | Keep, revert or keep observing, and who decides |
+| What you compared | Which task, with which input, and where the change begins and ends |
+| Before and after | Version, settings, model and conditions of both sides |
+| Quality | Is the result right and accepted? Are there defects, or things that worked before? This comes first |
+| Effort | Time, number of turns and tool calls, and how often a person had to help. Compare only numbers that were counted in the same way |
+| Other differences | Did the tasks, the model, the permissions, the environment or the version of a tool change? |
+| Decision | Keep it, take it back, or watch it longer, and who decides |
 
-You cannot freely trade quality, efficiency, autonomy and human involvement for each other. If quality misses the bar, fewer tokens, more speed or a higher combined score cannot make up for it.
+Good numbers for the effort do not make up for bad quality. If the quality is not good enough, it does not matter that the agent was faster or needed fewer tokens.
 
-## Using the health roll-up correctly
+## The overview: `make eval-health`
 
-`make eval-health` combines the structural checks and T1. To include T2 and T3, run `eval-health.rb` with `--bank-json` and `--trace-json`. It keeps one weighted value from 0 to 10, and shows how that value changed for the same corpus and the same dimensions, so that you can quickly see where to look. It is a **descriptive dashboard**, not a final verdict on the repository:
+This command puts the checks of the structure and T1 into one number from 0 to 10, and shows how it changed. If you have reports of T2 and T3, add them with `eval-health.rb --bank-json <file> --trace-json <file>`. The number shows you where to look. It is not a grade for the repository:
 
-- A skipped dimension does not count as passed; the report must show which dimensions this run really included.
-- When the task bank, the golden traces or the dimensions present change, reset the baseline for comparison. A trend means nothing once the ruler has changed.
-- The combined value does not go into `check-ccl-skills.sh`, and does not replace T1, structural checks, behavioral evidence, acceptance or human judgment.
-- Never claim from it alone that the repository got better or worse overall. Base the conclusion on the dimension concerned, the task results and the minimal record above.
+- A part that did not run does not count as passed. The output says which parts are in the number.
+- If the tasks, the traces or the parts changed, the comparison starts again, because the old number measured something else.
+- The number is not part of `check-ccl-skills.sh`, and it replaces no check, no measurement and no decision by a person.
+- Do not conclude from the number alone that the repository got better or worse. Look at the part that changed, at the results of the tasks, and at what you wrote down.
 
-## How to run it
+## Commands
 
 ```bash
 make eval-routing
 make eval-routing-bank
 make eval-golden-trace
 make eval-body-compliance
+make eval-paired BASE=<commit before> CANDIDATE=<your commit> OUT=<private folder outside the repository>
 make eval-health
-make eval-paired BASE=<ref> CANDIDATE=<ref> OUT=<private directory outside the repository>
 ```
 
-The [routing eval contract](../skills/skill-extraction-workflow/references/eval-routing.md) defines the inputs, exit codes, anti-gaming fields and report schema.
+The exact rules for T1, T2, T3 and the overview, with exit codes, options and the format of the reports, are in [the contract for the routing measurements](../skills/skill-extraction-workflow/references/eval-routing.md).
