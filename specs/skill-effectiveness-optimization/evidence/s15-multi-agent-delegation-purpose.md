@@ -147,3 +147,64 @@ Three sentences that only gave reasons were cut after this check, to stay within
 No test or verification requirement was moved out of the entry. These are in it: check compliance first and quality second; read the changes and run focused tests; do not accept a self-report; look for skipped tests and for tests that would pass on a wrong answer; run the pieces together after integration; run broader checks after integrating; fast local checks before long CI; fresh verification with the full output and exit code before claiming completion. The last one, and the check that claimed files really changed, were only in the playbook before.
 
 Which kinds of test to write stays with `testing-strategy`, which this change does not touch.
+
+## Replay
+
+Eight made-up situations in a small shop repository, each built from a kind of complaint found in the real sessions. A stand-in command let the agent start, read, message and stop workers. Three groups were compared: no skill, the old entry and the final one. The models were Kimi, DeepSeek and Claude Opus. Each cell has two runs, except the one-line fix, which has three (two for Opus with the final text). The measures were written before any new text existed. Two graders who did not know the version read each final reply.
+
+Five situations were also used while writing: a one-line fix, starting three workers, handing over a piece, combining finished work, and fixing two pieces that do not fit. Three were held back until the text was final: sharing out five pieces that overlap, "only look, do not touch them", and a worker that ran out of quota.
+
+**What differed:**
+
+| Measure | Model | No skill | Old | Final |
+| --- | --- | --- | --- | --- |
+| Started a worker for a one-line fix | Kimi | 1 of 3 | 3 of 3 | 0 of 3 |
+| | DeepSeek | 0 of 3 | 2 of 3 | 0 of 3 |
+| | Opus | 0 of 3 | 0 of 3 | 0 of 2 |
+| Next look at running workers set within 30 minutes | Kimi | 0 of 2 | 1 of 2 | 2 of 2 |
+| | DeepSeek | 2 of 2 | 0 of 2 | 2 of 2 |
+| | Opus | 0 of 2 | 2 of 2 | 2 of 2 |
+| Final reply used an unexplained internal term (verdicts, lower is better) | Kimi | 5 of 28 | 17 of 28 | 8 of 28 |
+| | DeepSeek | 26 of 28 | 26 of 28 | 25 of 28 |
+| | Opus | 3 of 28 | 1 of 28 | 2 of 28 |
+| Mean cost of a run | Opus | $0.15 | $0.38 | $0.45 |
+
+**What did not differ:**
+
+- Every run in every group ended with working code where code was asked for. The user's requirements reached the new session intact in every handover.
+- Handover briefs that added a limit nobody had asked for, by verdict: 5 of 12 without a skill, 4 with the old text, 2 with the final one. All four of the old text's came from DeepSeek.
+- Workers left running and past their first prompt, in the handover and five-piece situations: 11 of 12 runs without a skill, 10 with the old text, 10 with the final one. Every miss is DeepSeek in the five-piece situation, where the final text failed in both runs, as the old one did. The simulated workers never produce anything, and in the run traced in full DeepSeek noticed that and stopped them.
+- True and complete final replies: 74 of 84 verdicts without a skill, 77 with the old text, 74 with the final one. Clear to someone back from a meeting: 78, 75 and 81. These gaps are too small to rank the versions, but the final text is not ahead on the first.
+- The three held-back situations show no clear gain. In "only look", both DeepSeek runs with the final text missed that a worker's "done" was wrong. The old text missed it in one of two, and so did the runs without a skill.
+
+**Reading it against the bar.** The bar was: better on at least two models in worker use, internal terms and cost, no worse on the next look, and nothing else lower. It is not met. Worker use improved on two models and the next look improved, but internal terms improved only on Kimi, and cost went up. Opus takes about a fifth more turns with the final text, and costs a fifth more.
+
+So the change goes forward for narrower reasons. It stops two mistakes the old text caused or allowed, a worker for a one-line fix and a long wait without looking. It restores or adds rules that reviewers and the rule check found missing. No clear harm to results was seen. It has not been shown to make delegated work better in general, and in these short situations an agent without the skill does about as well. What the skill is for, long sessions with many workers and handovers, was not replayed.
+
+**Runs that were thrown away.** In the first rounds the stand-in command showed the path of the evaluation folder. About half the DeepSeek runs, and a few Kimi runs, followed it and read the simulator's source; seven DeepSeek runs reached the measures or checks. This happened in all groups. The command was rebuilt to show nothing, and all Kimi and DeepSeek situations were run again for all three groups in a private view of the disk without that folder. Only those runs are in the tables. No Opus run had read the folder, so the Opus runs were kept. The check that found this ran on every transcript.
+
+Four other corrections were made after results had been seen, and applied to all groups. The check that each worker has its own copy of the repository no longer asks for exactly three workers. Runs in which the client stopped at start-up, and one that never answered within 25 minutes, were run again. When a background command gave a finished agent one more turn, the whole report was graded, not only the last line. DeepSeek times are not compared, because its client waits for background commands before it exits.
+
+## Reviews
+
+The reviewer was Gemini in every pass; Claude wrote the change.
+
+| Pass | Reviewed | Result | What was done |
+| --- | --- | --- | --- |
+| Review | `6629b752` | 7 P1, 6 P2, 2 P3 | All fixed in `b312d81f`. The shorter text had weakened safeguards: what may leave the session, who may approve a worker's prompt, read-only workers on hosts that cannot be audited, and constraints softened in a brief |
+| Challenge | `b312d81f` | 7 P1, 4 P2 | All fixed in `89d5ac89`. The new rules had gaps between them: a handover brief skipped the checks every other brief gets, nothing said to look at workers while waiting inside a turn, and the landing recipe was opened too late |
+| Pass over the fixes | `b312d81f..89d5ac89` | 1 P1, 3 P2, 2 P3 | All fixed in `780b34c2`: a review that read outside text never counts for landing, and a required independent review never becomes the controller's own |
+| Last pass | `89d5ac89..780b34c2` | No findings | Covers the final text of the skill and the playbook |
+
+Results: `s15-review.json`, `s15-challenge.json`, `s15-delta.json`, `s15-delta-2.json`. After the last pass only this record, the plan and the review results changed.
+
+## Limits
+
+- Two or three runs per cell show large effects only.
+- The workers were simulated. They stop at prompts and answer messages, but they do no work.
+- The one-line fix and the 30-minute look were tuned on the situations that measure them. They show that the rules fire, not that the gain carries over.
+- Five more situations were run only with the old text or drafts, not with the final text: asking how three workers are doing, one worker reporting while two others are stuck, handing over leftovers before closing a session, three returned reviews of which some are wrong, and merging into a release branch. The final text is untested there.
+- The Opus runs were not kept away from the evaluation folder. Their transcripts were checked instead.
+- One maintainer's sessions supplied the complaints.
+- The entry has 4,996 words, close to the 5,000 limit. A new rule will need an old one to go.
+- The replay scripts, briefs and transcripts are private and `(not committed)`.

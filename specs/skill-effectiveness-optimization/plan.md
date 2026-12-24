@@ -484,6 +484,8 @@ Claude Code 给技能列表的预算约为上下文窗口的 1%，超出时会�
 - **`multi-agent-delegation`（已做）：** 见 `evidence/s15-multi-agent-delegation-purpose.md`。
   - Real sessions show that the trouble comes after dispatch: the user had to ask who has the work, what it waits for, and whether it is done, and workers sat at a prompt that nobody looked at.
   - The entry is now six steps in the order of the work. Deciding whether to delegate comes first, and two parts are new: watching the work until it ends, and telling the user where each piece stands. No test requirement was moved out or shortened.
+  - Replay on three models, against measures written beforehand: the old text started a worker for a one-line fix in 5 of 9 runs, the final one in none of 8. With the final text every run looked at its workers again within 30 minutes; with the old text half did. Working code, handovers and the three held-back situations show no difference. Opus costs about a fifth more per run.
+  - The bar set beforehand is not met, because fewer internal terms showed up on one model only and cost did not fall. A general gain is not verified.
 
 按本机真实加载的用量反推，这类文字每个 token 约合 2.9 字节，5,000 token 约等于 14,300 字节正文。之前按 17,000 字节估算偏宽，`code-review` 的 11,790 字节仍在限内。引用文件平时几乎没人读：加载 `testing-strategy` 的 834 个 Claude 会话里，830 个没有再读它的任何引用文件，所以日常要用的规则必须留在入口。
 
