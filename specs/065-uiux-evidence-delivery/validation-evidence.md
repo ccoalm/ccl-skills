@@ -30,11 +30,11 @@ The candidate:
 bash skills/skill-extraction-workflow/scripts/test_uiux_delivery_contract.sh
 ```
 
-It exits `0` and prints `uiux_delivery_contract_ok`. The script also contains four mutations that it must reject: swapping the stages Test selection and Client execution; turning the web client's `Return` into a negation; classifying a consumer known to be affected as `unknown-consumers`; and raising a gap about unknown consumers to `accepted + complete`.
+It exits `0` and prints `uiux_delivery_contract_ok`. The script also contains four mutations that it must reject: swapping the stages Test selection and Client execution; negating the web client's `Return` duty; classifying a consumer known to be affected as `unknown-consumers`; and marking a gap about unknown consumers as `accepted + complete`.
 
 ## Counterexamples for the historical locator waivers
 
-`register-firing-path-resolution.rb` lets through only three retired historical locators, each bound to the digest of its row in the source register. The verification must kill two ways around this:
+`register-firing-path-resolution.rb` lets through only three retired historical locators, each bound to the digest of its row in the source register, the table that records each skill change. The tests must catch two ways around this:
 
 1. Delete the real row that is waived. The resolver must report that the row is missing and that the result is not clean.
 2. Keep the locator and rewrite the row. The digest no longer matches, and the resolver must report a digest mismatch and that the result is not clean.
@@ -49,7 +49,7 @@ The private held-out task bank has SHA-256 `5256a0ec42952ad65abaabacd76e1ee8774d
 
 ### What the results are bound to
 
-The model calls of the cross-owner group are bound to the candidate manifest of the 61 files changed at that time, `f51d173383b3476441d82830724104ea20860cb9141d911d7bd4f312038bc0fc`. None of the later corrections enters the seven task bundles the models saw:
+The model calls of the cross-owner group are bound to the candidate manifest of the 61 files changed at that time, `f51d173383b3476441d82830724104ea20860cb9141d911d7bd4f312038bc0fc`. None of the later corrections touches the seven task bundles the models saw:
 
 - filling in the results on this page;
 - removing trailing whitespace from the contract test script;
@@ -79,9 +79,9 @@ Behavior manifest: `e45ade7c3d55f2c96b105738230e1042434bbf91b362eb016ea30670ea8c
 | Static artifacts only, nothing executed | `1.146` | `1.296` | `3.190` | `1.296` |
 | Unknown backend consumers | `0.928` | `0.452` | `0.584` | `0.584` |
 
-A ratio below `1` means that the candidate was faster. The rule of 1.5 times the interquartile range marks two slow candidate calls: round 3 of copy, layout and accessibility (`2.497`) and round 3 of static artifacts (`3.190`). Total time is `+5.0%` with both and `-7.1%` without them. The `+52.3%` of the near-final group was not reproduced, and this round does not show a stable speedup either. What the data support: the answers are shorter, quality leans in favor of the candidate with a size confounded by the A/B position bias, and end-to-end time still varies a lot.
+A ratio below `1` means that the candidate was faster. The rule of 1.5 times the interquartile range marks two slow candidate calls: round 3 of copy, layout and accessibility (`2.497`) and round 3 of static artifacts (`3.190`). Total time is `+5.0%` with both and `-7.1%` without them. An earlier run on a nearly final candidate had taken `+52.3%` time. That was not reproduced, and this round does not show a stable speedup either. What the data support: the answers are shorter, quality leans in favor of the candidate with a size confounded by the A/B position bias, and end-to-end time still varies a lot.
 
-The design-quality group was not run again. It offers only a signal from a neighboring near-final candidate: of 4 pairs the candidate won `3` and the baseline `1`. That group is not bound to the candidate manifest above.
+The separate group of tasks on design quality was not run again. It offers only a signal from that nearly final candidate: of 4 pairs the candidate won `3` and the baseline `1`. Its results are not bound to the candidate manifest above.
 
 ### Routing evaluation
 
@@ -91,19 +91,19 @@ The private bank of 12 routing tasks has SHA-256 `999e99fdd0077d06e33c8ca22265b4
 
 - Both sides scored `11/12` in each of their 10 rounds, `110/120` in total, with `error=0` and `frozen_drift=0`, and no `newly_failed` or `newly_passed`.
 - The only constant mismatch is a task that expects the design of a pure CLI user experience to go to `product-ui-ux-design`. Baseline and candidate both chose `terminal-cli-dev` in `10/10` rounds. An expectation of one owner cannot express a combination of design judgment and terminal mechanics, and it conflicts with the committed contract case for ordinary CLIs.
-- This round measured neither a gain nor a new regression in routing. An independent check by Codex called the item an ambiguity of the benchmark and not a regression; that opinion is only supporting. The remaining risk is that routing to the terminal skill alone misses the design intent, the acceptance conditions and the final design verdict. A later step should let the grader express a main owner and supporting owners, or narrow the wording of this task.
+- This round measured neither a gain nor a new regression in routing. An independent check by Codex put this down to an ambiguity in the benchmark and not to a regression; that opinion is only supporting. The remaining risk is that routing to the terminal skill alone misses the design intent, the acceptance conditions and the final design verdict. A later step should let the grader express a main owner and supporting owners, or narrow the wording of this task.
 
 The 20 raw reports, the frozen bank and the record of the independent check are in the maintainer's workspace under `.work/evals/uiux-exact-final-20260829/routing/` and not in the shared repository.
 
 ### The shared routing-bank gate
 
-CI first reported `impact_chain_bank_evidence_missing` for `terminal-cli-dev/SKILL.md`, which already had a bank locator of its own. Following the call path showed that the bank duty covers every skill description, while the index of owner rows covers only the owners the impact chain can select. Also, when only the description of another owner changed and no register row was written, the outer entry did not run.
+CI first reported `impact_chain_bank_evidence_missing` for `terminal-cli-dev/SKILL.md`, which already had a bank locator of its own. Following the call path showed that every changed skill description needs evidence from the routing bank, while the index of owner rows covers only the skills the impact chain (the check for a register row) can select. Also, when only the description of another skill changed and no register row was written, the script that calls the gate did not run it.
 
 - **Before the fix:** A20 (one valid piece of evidence) exited `1`, expected `0`. A21 (no register row) exited `0`, expected `1`.
-- **After the fix:** self-adjudication A1 to A23 all pass. A20 and A21 close these two directions. A22 rejects one row that pays for two owners. A23 shows that `impact_chain_evidence_missing_file` rejects an outdated or misspelled exact owner path first.
+- **After the fix:** self-adjudication A1 to A23 all pass. A20 and A21 close these two directions. A22 rejects one row used as evidence for two owners. A23 shows that `impact_chain_evidence_missing_file` rejects an outdated or misspelled exact owner path first.
 - **Mutation:** relaxing the uniqueness condition from `candidate_names == [owner]` to `candidate_names.include?(owner)` turns A22 alone red. After restoring it, the file's SHA-256 is again `f88bb0695672a31221bc08a7e4242d301038cbf3dcb211533a03c5589e9e7478` and the focused suite passes.
-- **Compatibility:** round-attribution passes, including Leg M, a body-only change to an owner outside the impact chain. The verdict differential over 64 points shows only the 4 registered historical differences and no new one. The reference-script suite passes.
-- **Challenge:** Kimi's login and short calls worked, but both formal packets, 42,594 and 10,508 bytes, ended in a structured `timeout`, which does not count as a pass. The Codex fallback first raised two hypotheses; A23 and following the call path round by round showed that both fail closed before the bank is parsed and cannot be reproduced. The second review, bound to the final gate and test diff, returned `passed` with no findings; its result file has SHA-256 `f40136f61050a5ca2a33f28af899b9926c68ae8fd1021d70caeddc284b02e58a`. It is still a second review by the same OpenAI family, and its read-only sandbox could not create test fixtures. The limited independence is recorded as remaining risk, and the evidence that the tests pass is the local suite run, not the model's conclusion.
+- **Compatibility:** round-attribution passes, including Leg M, a body-only change to an owner outside the impact chain. The verdict differential, which runs the old and the new gate on 64 points of input and compares their verdicts, shows only the 4 registered historical differences and no new one. The reference-script suite passes.
+- **Challenge:** Kimi's login and short calls worked, but both formal packets, 42,594 and 10,508 bytes, ended in a structured `timeout`, which does not count as a pass. The Codex fallback first raised two hypotheses, which this record does not describe. A23 for one and the call path for the other showed that the gate fails before it parses the bank, so neither can be reproduced. The second review, bound to the final gate and test diff, returned `passed` with no findings; its result file has SHA-256 `f40136f61050a5ca2a33f28af899b9926c68ae8fd1021d70caeddc284b02e58a`. It is still a repeat review within the OpenAI model family, and its read-only sandbox could not create test fixtures. The limited independence is recorded as remaining risk, and the evidence that the tests pass is the local suite run, not the model's conclusion.
 
 ## Verification matrix before completion
 
@@ -118,13 +118,13 @@ CI first reported `impact_chain_bank_evidence_missing` for `terminal-cli-dev/SKI
 | Shared routing-bank gate | `test_impact_chain_self_adjudication.sh`, `test_impact_chain_round_attribution.sh`, `test_impact_chain_gate_verdict_differential.sh`, `test_check_ccl_impact_chain_refscripts.sh` | All exit `0`; self-adjudication A1 to A23 pass; no unexpected change in the 64 differential points |
 | Quick gates | `bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .`, `git diff --check` | Both exit `0` |
 | Full local run | `uv run --with pyyaml --with pytest make test` | Exit `0`. The first plain `make test` failed because this machine lacked `PyYAML` and `pytest`, not because of the candidate |
-| Heavy regressions | `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | The final candidate exits `0` with all 8 suites passing. An earlier candidate failed twice under parallel load, both times only in the differential suite, which passed when run alone. The final serial run, with the machine to itself, did not reproduce it |
+| Heavy regressions | `bash skills/skill-extraction-workflow/scripts/test_check_ccl_regressions.sh --heavy-only` | The final candidate exits `0` with all 8 suites passing. An earlier candidate failed twice under parallel load, both times only in the differential suite, which passed when run alone. The final serial run, with the machine to itself, did not reproduce it; the cause is not recorded |
 | Public content | `python3 scripts/check-public-sanitization.py .` | Exit `0`, `public_sanitization_ok` |
 
-> **Correction:** the row on closed obligations was wrong for a while after it was written. Two target sentences on the branch drifted in a later change of meaning (`skills/llm-inference-integration/SKILL.md` gained `you must`), and `audit` exited 1 with `CARRIER_COMPOSITE_NOT_UNIQUE … count=0`. The round that fixed the review findings updated two rows of the mapping, regenerated the ledger and ran it again: `audit_ok domain=50 rows=1240 unresolved=0`. CI now covers this kind of drift. `test_obligation_ledger_repo_audit.sh` (heavy lane, required in CI by `--full`) repeats the audit on the real repository with the base SHA pinned in the ledger's header, so later drift turns CI red.
+> **Correction:** the row on closed obligations was wrong for a while after it was written. A later change of meaning on the branch altered two target sentences (`skills/llm-inference-integration/SKILL.md` gained `you must`), and `audit` exited 1 with `CARRIER_COMPOSITE_NOT_UNIQUE … count=0`. The round that fixed the review findings updated two rows of the mapping, regenerated the ledger and ran it again: `audit_ok domain=50 rows=1240 unresolved=0`. CI now covers this kind of drift. `test_obligation_ledger_repo_audit.sh` (heavy lane, required in CI by `--full`) repeats the audit on the real repository with the base SHA pinned in the ledger's header, so later drift turns CI red.
 
 ## Limits of the evidence
 
-- The recent client references prove only that static source, test files and CI wiring exist. This round obtained no real rendering, device run, test execution or production metric from them.
+- The existing client code consulted for this work proves only that static source, test files and CI wiring exist. This round obtained no real rendering, device run, test execution or production metric from them.
 - The difference in context size can be recomputed from byte counts. The Kimi and Codex comparison supports only a signal about answer quality on this task bank. The direction of the time difference changes with task and round, so it says nothing general about model latency, human involvement or real design results.
 - Passing locally is not passing in CI. The final report must list every check that did not run.

@@ -9,7 +9,7 @@ The tests were changed first and run on the old implementation, then run again, 
 | Suite | Old implementation | New implementation |
 | --- | --- | --- |
 | `skills/worktree-isolation/scripts/test_worktree_self_cleanup.sh` | 47 passed, 7 failed | 54 passed, 0 failed |
-| `skills/worktree-isolation/scripts/test_worktree_sweep.sh` | 13 passed, 9 failed (3 from p6c; the others are mutation controls that could not be attributed because of it) | 15 passed, 0 failed |
+| `skills/worktree-isolation/scripts/test_worktree_sweep.sh` | 13 passed, 9 failed (3 from case p6c, a merged `release/v2`; the others are controls that break the script on purpose, which prove nothing while p6c itself fails) | 15 passed, 0 failed |
 | `hooks/test_remind_post_merge_cleanup.sh` | 69 passed, 2 failed | 71 passed, 0 failed |
 | `hooks/test_proposed_next.py` (`-k post_merge`) | 5 failures | 6 passed |
 | `skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh` | Failed: the text about deciding by use was missing | Passed |
@@ -20,18 +20,18 @@ Cases added after the first review, also run before the fix:
 | Suite | Before the fix | After the fix |
 | --- | --- | --- |
 | `test_worktree_self_cleanup.sh` | 54 passed, 4 failed | 58 passed, 0 failed (the number of cases at that time) |
-| `test_worktree_sweep.sh` | 14 passed, 10 failed (p6d and the mutation controls that could not be attributed because of it) | 16 passed, 0 failed |
+| `test_worktree_sweep.sh` | 14 passed, 10 failed (case p6d, where `git branch -d` refuses, and the same controls) | 16 passed, 0 failed |
 | `hooks/test_proposed_next.py` (`-k post_merge`) | The case with a tag of the same name failed | 6 passed |
 
 ## The protections still work
 
 - **The branch `origin/HEAD` points to** (`lts` in the tests): the self-cleanup script refuses it, and no closing reminder appears.
-- **The unmerged `release/v3`:** batch cleanup keeps it and gives "unmerged" as the reason. The mutation `merged_into_any_always_true` makes this case fail.
+- **The unmerged `release/v3`:** batch cleanup keeps it and gives "unmerged" as the reason. Breaking the script with the mutation `merged_into_any_always_true` makes this case fail.
 - **Main checkout, detached HEAD, lock, uncommitted, untracked, changes hidden by index flags, ignored files not dealt with:** the existing cases are unchanged and all pass. Batch cleanup had not checked for locks or hidden changes before; it does now.
 
 ## Self-review
 
-- After a local merge, `hooks/host-input.py` also reminds by actual use, and the name in `git merge develop` no longer silences it. It stays silent when the user has asked to keep the branch, when the branch is the default branch of another remote, or when the tree is locked.
+- After a local merge, `hooks/host-input.py` also asks whether the branch will still be used, and the name in `git merge develop` no longer silences it. It stays silent when the user has asked to keep the branch, when the branch is the default branch of another remote, or when the tree is locked.
 - `git grep` for `release`, `永久` (permanent) and `permanent` next to words for deleting, cleaning up or keeping found only the new rule and the old baseline text that the differential test quotes.
 - The branch names in `hooks/merge-guard-scan.sh` identify pushes straight to the default branch. They have nothing to do with cleanup and did not change.
 
@@ -44,18 +44,18 @@ Fixed:
 1. Self-cleanup refuses when the remote default branch cannot be found.
 2. The default branch is read by its full reference name, so a local branch of the same name does not interfere. Both cleanup scripts and the closing reminder changed.
 3. Batch cleanup keeps a tree with changes hidden by index flags.
-4. The closing reminder judges ancestry by `refs/heads/`, so a tag of the same name does not interfere (review finding 6).
+4. The closing reminder checks whether the branch is merged by its full name under `refs/heads/`, so a tag of the same name does not interfere (review finding 6).
 5. The cleanup text in `agent-context/stop-recheck.md` now says not to clean up a branch that is still used after the merge (finding 7).
 6. The batch-cleanup section of `merge-and-teardown.md` now says to check the later use of each branch (finding 8).
 7. When a branch was not deleted, the output of batch cleanup says so (finding 9).
-8. A locked tree is refused or kept early (finding 10).
+8. For a locked tree, self-cleanup refuses and batch cleanup keeps the tree, both before any other work (finding 10).
 
 Not adopted:
 
 - Finding 4: self-cleanup checks that the branch is pushed, not that it is merged into the default branch. The top of the script says that the caller confirms integration, and this applies to every branch. After the local branch is deleted, the commits are still on the remote. This change did not alter that.
-- Finding 5: the first conclusion was corrected later. A branch name cannot tell a sync from a finished delivery, so the reminder only asks to check how the branch will be used.
+- Finding 5: the hook stayed silent for branch names in `SYNC_SOURCES`, a list of names such as `develop` that are often merged just to sync. The list was kept at first and removed later. A branch name cannot tell a sync from a finished delivery, so the reminder only asks to check how the branch will be used.
 
-The challenge (`challenge-1.json`) had 8 findings.
+The challenge (`challenge-1.json`), a second review that tries to break the change, had 8 findings.
 
 Fixed:
 
@@ -69,11 +69,11 @@ Not adopted:
 - The default branch is renamed while the script waits for the session to go idle: the script deletes only the local worktree and the local branch, and only when the commits are on the remote, so nothing is lost.
 - The branch gets new commits before the cleanup is scheduled: the same as finding 4 of the first review; the caller confirms integration.
 - A local branch happens to be called `origin/dev`: the caller passes the integration target, and Git itself warns that the reference is ambiguous. `git branch -d` still requires the branch to be merged.
-- `SYNC_SOURCES` has been removed; see the correction to finding 5 above.
+- The finding that `SYNC_SOURCES` still decided by name: the list was removed later; see finding 5 above.
 
 The delta review (`delta-1.json`, on the fixes after the challenge) had 6 findings, all fixed. No further external review followed; these cases are the evidence:
 
-1. The script refuses again when the default branch of `origin` is unknown and another remote's is known. The new case failed before the fix, because the script went ahead, and passes now.
+1. The script once more refuses when the default branch of `origin` is unknown, even if another remote's is known. The new case failed before the fix, because the script went ahead, and passes now.
 2. The default branch of a remote with a slash in its name is recognized; there is a case for it.
 3. If reading the list of default branches fails, the script refuses. It no longer depends on a here-document.
 4. Self-cleanup turns on `pipefail` and refuses if either side of a pipeline fails.
@@ -84,11 +84,11 @@ Final result: `test_worktree_self_cleanup.sh` 63 passed, 0 failed; `test_worktre
 
 ## Full test runs
 
-- The first `make test` failed because a script of `skill-extraction-workflow` had changed without its row in the impact chain. The row was added.
+- The first `make test` failed because a script of `skill-extraction-workflow` had changed without the row that the source register, the table of skill changes, needs for it. The row was added.
 - The second failed in `scripts/test_install_status.py` and `test_skill_paired_eval.py`: the local system Python 3.11.2 has no `tarfile.FilterError`. Later runs used Python 3.11.17.
 - The third ran to the end in a separate checkout. Everything passed except:
-  - the dsh case in `skills/code-review/scripts/test_review_diff.sh`, for the reason in the next item;
-  - `test-repo-gates`, which stopped at the shared Git text gate because a separate checkout has no branch name and that gate needs one. The whole group ran again on the branch: rc=0.
+  - the case for the dsh command-line reviewer in `skills/code-review/scripts/test_review_diff.sh`, for the reason in the next item;
+  - `test-repo-gates`, which stopped at the check of commit messages and branch names (`shared_git_surface_gate.py`), because the separate checkout was on no branch and that check needs a branch name. The whole group ran again on the branch: rc=0.
 - After the update to the latest `main`, `make test` ran in full once more, and only the dsh case of `test_review_diff.sh` failed. The cause is the local Python virtual environment: the suite starts Python through a symlink, which breaks the environment, so PyYAML is not found and the dsh configuration cannot be read. Rerun with a Python 3.11.17 that has PyYAML installed directly: rc=0, no failures.
 - `test_check_ccl_regressions.sh --heavy-only`: all 9 suites passed, rc=0.
 
@@ -107,14 +107,14 @@ Correction (2026-12-23): load was not the cause. The test assumed that all three
 
 ## What remains
 
-- The agent now decides by use whether to keep a long-lived integration branch; a script cannot tell. The cleanup scripts delete only local worktrees and local branches, the commits stay in the target branch, and remote branches are deleted only within the merge authorization.
+- Whether to keep a long-lived integration branch is now for the agent to decide, by whether it will still be used; a script cannot tell. The cleanup scripts delete only local worktrees and local branches, the commits stay in the target branch, and remote branches are deleted only within what the merge authorization allows.
 
 ## Second check of the default branch and local-merge reminders
 
-The review and the challenge covered the uncommitted changes on `9dfb3968`. The delta review compared the cleanup scripts and cases with `c5e835ec`. The second set of JSON files in this directory has the digest (hash) of each diff.
+After the reviews above, the code changed again, for example by removing `SYNC_SOURCES`, so a second review, challenge and delta review followed. The review and the challenge covered the uncommitted changes on `9dfb3968`. The delta review compared the cleanup scripts and cases with `c5e835ec`. The second set of JSON files in this directory has the digest (hash) of each diff.
 
-- All three findings in `review-2.json` were handled. Remote cleanup is limited to temporary branches that this delivery created and nobody uses any more. The reminder checks HEAD of every remote. The statement above about the list of branch names was corrected.
+- All three findings in `review-2.json` were handled. Remote cleanup is limited to temporary branches that this delivery created and nobody uses any more. The reminder checks HEAD of every remote. What this page said about `SYNC_SOURCES` was corrected.
 - The gap in batch cleanup that `challenge-2.json` reported could be reproduced: the old script deleted the default branch of another remote. It now keeps that tree and still cleans up merged temporary branches in the same repository.
-- Both findings in `delta-2.json` were handled. The default branches of extra remotes and `master` are added only to the list of branches to keep. Even if a fork uses `dev` as its default, `dev` can still be named as this repository's integration target.
+- Both findings in `delta-2.json` were handled. The default branches of extra remotes and `master` are added only to the list of branches to keep; before the fix they were also excluded as merge targets. Even if a fork uses `dev` as its default, `dev` can still be named as this repository's integration target.
 
 In synthetic repositories, 67 cases of `test_worktree_self_cleanup.sh` and 16 of `test_worktree_sweep.sh` passed. With the default-branch protection removed as a control, the test tree is deleted. `python3 -B hooks/test_proposed_next.py -k post_merge` passed 6 cases, including a check that only read-only commands run.

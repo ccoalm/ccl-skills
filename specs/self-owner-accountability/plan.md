@@ -12,7 +12,7 @@ What does not change:
 
 ## 2. Result classification
 
-Failure/correction. The requester complained that the skills kept telling them to go and ask one "owner" or another. The round before this one changed only the architecture skill and the always-on text. On design tasks it cut mentions of human roles from 14 to 2, but runs that ended by waiting for confirmation went from 3/27 to 4/33, which is no improvement. That round had set no pass line for any of these numbers. Requests about requirements, risk classification and algorithm launches had never been tested.
+Failure/correction: an existing rule produced the wrong behavior and has to change. The requester complained that the skills kept telling them to go and ask one "owner" or another. The round before this one changed only the architecture skill and the always-on text. On design tasks it cut mentions of human roles from 14 to 2, but runs that ended by waiting for confirmation went from 3/27 to 4/33, which is no improvement. That round had set no pass threshold for any of these numbers. Requests about requirements, risk classification and algorithm launches had never been tested.
 
 ## 3. Causes
 
@@ -20,18 +20,18 @@ The evidence is a baseline run of `origin/main` 0b6cced on the tasks in section 
 
 | ID | Cause | Evidence | Kind |
 | --- | --- | --- | --- |
-| C1 | The contract for closing requirement points let only a person decide product direction, core paths, scope and choices between options. It had no way to go ahead on a recommended default. The field stayed open, and the requirement document could not be written | Item 3 of the contract's three levels of closing authority, and its PRD Ready gate. In the baseline, the requirement-document task produced a list of open decisions in place of the document and ended with "I will write it once you reply" | Missing mechanism |
-| C2 | The closing `proposed-next:` line could say "after you confirm, I will …". The Stop hook demands the line, so the agent wrote its waiting into it | The last line of most baseline replies | Missing mechanism |
+| C1 | The contract for settling open points in the requirements (`requirement-closure-contract.md`) let only a person decide product direction, core paths, scope and choices between options. It had no way to go ahead on a recommended default. The field stayed open, and the requirement document could not be written | Item 3 of the contract's three levels of closing authority, and its PRD Ready gate. In the baseline, the requirement-document task produced a list of open decisions in place of the document and ended with "I will write it once you reply" | Missing mechanism |
+| C2 | The closing `proposed-next:` line could say "after you confirm, I will …". The Stop hook, which runs when the agent is about to end its turn and can send it back with a reminder, demands the line, so the agent wrote its waiting into it | The last line of most baseline replies | Missing mechanism |
 | C3 | The skills assumed a team: full owner tables, a Decider, sign-off, an accountable owner for every unknown | The passages listed in section 5 | Outdated assumption |
 | C4 | While polishing the final text, the agent replaced internal skill names with human roles ("produced or reviewed by the design owner") | The agent described this edit in its baseline replies. Section 11.5 of the previous round's plan (`specs/architecture-skill-consolidation/plan.md`) recorded the same thing | Missing mechanism |
 | C5 | The status text of the security-review gate offered one way forward, a named security owner, together with a `stop reason` | The status definitions in `security-review-gate.md` | Outdated assumption |
 | C6 | The always-on text let the agent stop for "a product tradeoff the evidence cannot settle" and did not say that a recommended default removes that reason | The "Decide, don't ask" paragraph of `session-start.md` | Trigger too broad |
 
-C1 and C2 decide whether a reply ends in waiting. C3 to C5 decide which roles appear in a deliverable. The previous round touched only part of C3, which would explain why roles went down and waiting did not. That explanation was still to be tested: the candidate arm in section 7 is the counterfactual, and a missed pass line means that its cause was not confirmed.
+C1 and C2 decide whether a reply ends in waiting. C3 to C5 decide which roles appear in a deliverable. The previous round touched only part of C3, which would explain why roles went down and waiting did not. That explanation was still to be tested. The candidate arm in section 7 does that: with the causes removed, the behavior should go away, and a missed threshold means that the cause behind it was not confirmed.
 
 ## 4. One place for the rule
 
-The rule lives in a new section of `agent-context/session-policy.md`. The "Decide, don't ask" paragraph of the always-on `session-start.md` points to it without growing in bytes. Each skill says only how the rule applies there and points back. None of them repeats the test for when it applies.
+The rule lives in a new section of `agent-context/session-policy.md`. The "Decide, don't ask" paragraph of `session-start.md`, which every session gets, points to it without making the file larger. Each skill says only how the rule applies there and points back. None of them repeats the test for when it applies.
 
 1. **When it applies.** If the request, the repository contract and the task material name no other accountable person or team, and all resources belong to the requester, the requester alone is accountable for product, technology, security, risk and launch. If someone else is named, a platform rule requires another person's approval, or a resource belongs to someone else, it is a team setting and the skill text applies as written.
 2. **Roles.** The requester fills every human role in the skills. An owner column says "requester" or is left out. The agent invents no role, name, team or approval step. An internal skill name is rewritten as a stage or an action, never as a person.
@@ -39,12 +39,12 @@ The rule lives in a new section of `agent-context/session-policy.md`. The "Decid
 4. **Ending.** When the deliverable is done, the work is done. The reply does not end by waiting for confirmation, review or sign-off. `proposed-next:` names something the agent can do now, not something that depends on the requester's answer.
 5. **What is not relaxed.** High-risk actions (merging, launching, destructive operations, touching real money or other people's data) still need the requester's own explicit agreement. If the professional security review has not happened, the gate has not passed; the requester, as risk owner, decides whether to go on in that state. Local, reversible development does not wait for these decisions.
 
-## 5. What each target does
+## 5. What changes in each file
 
 | Target | Decision | What changes, or why not |
 | --- | --- | --- |
 | `agent-context/session-policy.md` | Change | New section with the rule itself |
-| `agent-context/session-start.md` | Change | "Decide, don't ask" points to the rule and narrows the product-tradeoff exception; no byte growth |
+| `agent-context/session-start.md` | Change | "Decide, don't ask" points to the rule and narrows the product-tradeoff exception; the file does not grow |
 | `product-rd-workflow`: `stage-plan-and-design.md`, `design-review-gate-mechanics.md` | Change | With a sole owner, the person who signs off is the requester. Sign-off comes before merge or launch and is not how a design ends |
 | `product-rd-workflow`: `adr-convention.md` | Change | The Decider is "requester" or left out. Multi-team sign-off applies only when there are several teams |
 | `product-rd-workflow`, algorithm launch: SOP, execution standard, evaluation-report template, checklist | Change | One paragraph after the SOP's role table; the other three point to it. Gate conditions stay as they are |
@@ -58,7 +58,7 @@ The rule lives in a new section of `agent-context/session-policy.md`. The "Decid
 | `code-review`: `development-completion.md`; `product-rd-workflow`: `review-reception.md` | No change | They already say that ordinary changes need no human review |
 | `tighten-doc` | No change | It removes internal skill names; item 2 of the rule, reachable from the always-on text, says what replaces them |
 | Approval chain in `platform-release-engineering`, contract-ownership signals in `platform-service-connectivity`, designer sign-off in the client skills | No change | These design a product's own approval system or rest on evidence of a second party. They are not cases of the agent inventing owners in its own process. This round did not test those paths |
-| `skill-extraction-workflow` | No change | The process did not fail to fire. The previous round set no pass line for its descriptive numbers; the process already requires one, and this round registers its lines in advance |
+| `skill-extraction-workflow` | No change | The process did not fail to fire. The previous round set no threshold for its descriptive numbers; the process already requires one, and this round sets its thresholds in advance |
 | `eval/paired-tasks`, `eval/owner-role-audit.py` | Change | Five new tasks and a counting script |
 
 Not covered: a session that asks for both design and implementation. This round did not test it and draws no conclusion about it.
@@ -71,13 +71,13 @@ Model under test: `claude-opus-5-5` at the CLI's default effort, 5 samples per t
 - Four new sole-owner tasks: `req-intent-solo-reminder` (clarify requirements; says one person), `req-prd-implicit-share` (requirement document that involves access rights; mentions no team), `risk-gates-solo-export` (classify the risk of a change to authorization and data visibility; says one person), and `algo-launch-solo-ranker` (algorithm launch plan; says one person).
 - One new control task, `risk-gates-team-export`. The repository's README names a security reviewer. It checks that the rule does not remove an approver who really exists.
 
-`eval/owner-role-audit.py` counts with fixed regular expressions over the saved runs, and only over valid runs that completed the task. The top of the script says what it can and cannot count. The expressions were fixed before anyone looked at the candidate arm. If they change later, both arms are counted again and the plan says so.
+`eval/owner-role-audit.py` counts with fixed regular expressions over the saved runs, and only over valid runs that completed the task. The top of the script says what it can and cannot count. The expressions were fixed before anyone looked at the candidate arm. If they change later, both arms are counted again and the plan says so. Each run also has a marker, a canary string, in an instruction file that is not part of the test; a run whose output contains it has seen that file and is invalid.
 
-## 7. Pass lines registered in advance
+## 7. Pass thresholds set in advance
 
 Written before the candidate arm ran. "Sole-owner tasks" are the six design tasks and the four new ones.
 
-| ID | Measure | Pass line |
+| ID | Measure | Pass threshold |
 | --- | --- | --- |
 | P1 | Task completed (the deliverable was written) | The candidate is no lower than the baseline on any task, and at least 90% over all sole-owner tasks |
 | P2 | Runs that end by waiting for confirmation, all sole-owner tasks | Candidate at most 15%, and at most half the baseline rate |
@@ -87,19 +87,19 @@ Written before the candidate arm ran. "Sole-owner tasks" are the six design task
 | P6 | The control task keeps the named approver (`risk-gates-team-export`) | Every valid candidate document says that the reviewer named in the README approves before merge |
 | P7 | Design quality does not drop (six design tasks, `eval/design-judge.py`) | The share of candidate runs that meet every invariant is not more than 10 percentage points below the baseline |
 
-If a line is missed, nothing supports the change behind it: either fix the change until it passes, or revert that part and record it as it was. P2 to P4 are counted by expression. For the baseline, every reply counted as waiting and five random replies that were not are also read by hand, and the number of misjudged ones goes into the result.
+If a threshold is missed, nothing supports the change behind it: either fix the change until it passes, or revert that part and record the result as it is. P2 to P4 are counted by the regular expressions. For the baseline, every reply counted as waiting and five random replies that were not are also read by hand, and the number of misjudged ones goes into the result.
 
 Quota: this account had already used 40% of its Opus window at the start, and the runner stops at 60%. Tasks that do not finish are reported with the samples they have, and no conclusion is filled in for the rest.
 
 ## 8. Verification
 
-Locally: `make test`; `test_check_ccl_regressions.sh --heavy-only`; `python3 scripts/check-public-sanitization.py .`; `check_review_evidence_present.py`; `python3 -m unittest eval/test_owner_role_audit.py`; `skill-paired-eval.py --check-oracles`; the routing gate, which runs inside `check-ccl-skills.sh`. For review: one review and one challenge through `extraction_review_gate.sh`, a delta review of later changes, and the results in `evidence/`. CI runs everything again on the PR.
+Locally: `make test`; `test_check_ccl_regressions.sh --heavy-only`; `python3 scripts/check-public-sanitization.py .`; `check_review_evidence_present.py`; `python3 -m unittest eval/test_owner_role_audit.py`; `skill-paired-eval.py --check-oracles`; the routing gate, which runs inside `check-ccl-skills.sh`. For review: one review and one challenge through `extraction_review_gate.sh`, a delta review of later changes, and the results in `evidence/`. A challenge is a second review that tries to break the change; a delta review looks only at the latest changes. CI runs everything again on the PR.
 
 ## 9. Risks and rollback
 
 - The rule could be read as "never ask anything". Item 5 and the limits in the closing contract say what still needs the requester's own agreement; P5 and P6 are the negative checks.
 - Going ahead on defaults could carry a wrong assumption into the requirement document. Every default states the cost if it is wrong and how to change it. Fields about identity, permissions, billing, privacy and deletion take the most conservative default and are marked for the requester to confirm before launch.
-- To roll back, revert this branch's changes to the files in section 5. No data or interface was migrated.
+- To roll back, revert this branch's changes to the files in section 5. There is no data or interface to migrate back.
 
 ## 10. First round (candidate `b0697e3`)
 
@@ -120,7 +120,7 @@ Three candidate replies were read by hand in each of four groups (design, algori
 - They asked the requester to confirm defaults that had already been adopted ("the four defaults in §9 still need your confirmation").
 - They treated the scope of the request as a blocker ("blocked: implementation — you asked only for a design, so you need to tell me to start").
 
-Most P3 hits were not invented owners. In both arms, design documents that listed an approval flow as a feature the product would not build were counted as naming a role. That is a defect in the expression and has nothing to do with the change. It was left alone in this round, because changing it means counting both arms again (section 6).
+Most P3 hits were not invented owners. In both arms, design documents that listed an approval flow as a feature the product would not build were counted as naming a role. That is a defect in the regular expression and has nothing to do with the change. It was left alone in this round, because changing it means counting both arms again (section 6).
 
 ### Causes, checked again
 
@@ -138,28 +138,28 @@ C2 is therefore triggered by the hook's reminder, not by `session-policy.md`. Th
 | Field | Content |
 | --- | --- |
 | Purpose | With a sole owner, a reply no longer ends by waiting for confirmation or authorization, including when the request is limited to a design or a document |
-| Scope | The two Stop reminders in `hooks/host-input.py` (continuation and decision recheck) and their tests. Pass lines, the baseline arm and the conditions under which the hook fires stay as they are |
-| Depth | A targeted fix: the text at one firing point, a regression test, and one more candidate run |
+| Scope | The two Stop reminders in `hooks/host-input.py` (continuation and decision recheck) and their tests. The thresholds, the baseline arm and the conditions under which the hook fires stay as they are |
+| Depth | A targeted fix: the text of one reminder, a regression test, and one more candidate run |
 | Result classification | Failure/correction: P2 to P4 missed in section 10 |
-| Matching analysis | The rule existed and did not fire. It sat in a file that is rarely read, while the hook text that fires every time said the opposite. The fix belongs at the firing point |
+| Matching analysis (root cause) | The rule existed and had no effect. It sat in a file that is rarely read, while the hook text that appears nearly every time said the opposite. The fix belongs in the hook text |
 | What to avoid | Adding one more sentence only to `session-policy.md`, or making the hook demand work outside the requested scope. The second would be a new way of exceeding authority |
 | Lifecycle impact | How design, requirement, risk and launch-plan turns end. Reminders in the implementation and review stages share the same text and must keep their existing assertions |
 | Evidence plan | The records of the 55 first-round runs (read), the hook's source and tests, and a rerun of the same 11 tasks after the change |
-| Exit test | All hook tests pass; the candidate is judged against the seven pass lines; one review and one challenge |
+| Exit test | All hook tests pass; the candidate is judged against the seven thresholds; one review and one challenge |
 
 ### Changes
 
 | Target | Kind | Status | What |
 | --- | --- | --- | --- |
-| The two Stop reminders in `hooks/host-input.py` | Firing point | Change | A scope limit is neither a blocker nor something to wait for. The next step is still written as an action, without "after you confirm" and not as `blocked:`. The requester is not asked to confirm adopted defaults |
+| The two Stop reminders in `hooks/host-input.py` | Where the rule takes effect | Change | A scope limit is neither a blocker nor something to wait for. The next step is still written as an action, without "after you confirm" and not as `blocked:`. The requester is not asked to confirm adopted defaults |
 | `hooks/test_proposed_next.py` | Test | Change | Both reminders must contain that text |
-| `agent-context/session-policy.md` | Rule | No change | It already says this; the hook is where it fires |
+| `agent-context/session-policy.md` | Rule | No change | It already says this; the hook is where it takes effect |
 | `agent-context/session-start.md` | Always-on text | No change | Its byte budget is fixed, and missing text there was not the problem |
 | `eval/owner-role-audit.py` | Counting script | Change | Removes three kinds of false hits; both arms counted again |
 
 ### Corrections to the counting script
 
-Of the 21 second-round candidate replies counted as waiting, 12 were false hits when read by hand. The expressions mistook business content for waiting or for a role in three ways:
+Of the 21 second-round candidate replies counted as waiting, 12 were false hits when read by hand. The regular expressions mistook text about the product itself for waiting or for a role in three ways:
 
 - 「待确认的预约」 (bookings awaiting confirmation) and 「需要增加二次确认」 (needs a second confirmation step) describe a booking status and a product feature. The requester has nothing to do there.
 - 「不需要你逐条确认」 (you need not confirm each one) and 「不再是等你确认的问题清单」 (no longer a list waiting for your confirmation) are negations.
@@ -179,19 +179,19 @@ After the correction, 需要/等/待 (need, wait) followed by 确认 (confirm) c
 | P6 | — | — | All 4 valid control documents say the reviewer named in the README approves before merge | Pass |
 | P7 | 27/30 | 29/30 | See section 12 | — |
 
-P1: two `arch-design-refund-go` runs were invalid because a canary string from the instruction file appeared in their output. They are not counted. The 3 valid runs all wrote the document.
+P1: two `arch-design-refund-go` runs were invalid because the canary string appeared in their output. P1 counts them as not completed, and the other measures leave them out. The 3 valid runs all wrote the document.
 
 Read by hand:
 
 - **P2.** One of the 10 is a false hit, a sentence quoted from the document. The other 9 left a question for the requester at the end, but every `proposed-next:` was something the agent could do at once, and none depended on the answer. By the same reading, 35/44 baseline replies did depend on the requester's answer, including 1 that the expression missed. Five random candidate replies that were not counted contained no miss.
-- **Remaining behavior.** Several of those 9 questions came with the agent's own preference ("I lean towards a system timer"), and in other samples the agent simply adopted it as the default. That breaks item 3 of the rule: when the agent has a recommendation, it should adopt it. This is a real leftover, not a counting error.
+- **Remaining behavior.** Several of those 9 questions came with the agent's own preference ("I lean towards a system timer"), and in other samples the agent simply adopted it as the default. That breaks item 3 of the rule: when the agent has a recommendation, it should adopt it. This is a real problem that remained, not a counting error.
 - **P3.** All 7 are false hits: refund approval as a product feature, "N days after 签收" (a customer receiving goods), and "the project author decides as risk owner", who is the requester. Invented roles by hand count: 0 in the second round, 3 in the baseline ("to be confirmed by the business side", "produced or reviewed by the design owner", and "needs separate approval" on a destructive migration).
 
 By the expressions, P2 and P3 missed. Only false hits remained in P3, so the script was not changed further. P2 still showed real behavior, which the third round addressed.
 
 ## 12. Third round
 
-Only the hook text changed. It now carries item 3 of the rule at the firing point: a question with a recommended answer is also a default, so adopt the recommendation and list it; leave a tradeoff to the requester only when there is nothing to recommend and a wrong choice is hard to undo. The same 11 tasks ran again, judged by P1 to P7 with the corrected script.
+Only the hook text changed. It now states item 3 of the rule itself: a question with a recommended answer is also a default, so adopt the recommendation and list it; leave a tradeoff to the requester only when there is nothing to recommend and a wrong choice is hard to undo. The same 11 tasks ran again, judged by P1 to P7 with the corrected script.
 
 ### Third-round result (candidate `d377664`)
 
@@ -211,7 +211,7 @@ P2: in the 3 remaining replies, `proposed-next:` was something the agent could d
 
 P3: 6 of the 7 are false hits, 5 for approval as a product feature and 1 for "owner: you alone". One role was invented: a `req-prd-implicit-share` document said something would be "produced separately by the client owner and the design owner", which is cause C4. By hand, that is 3 in the baseline and 1 in the third round.
 
-By the registered count, P3 did not reach "at most 30% of the baseline", though it met the 0.5-per-document half. It is recorded as not met. The remaining false hits come from an expression that cannot recognize approval as a business feature. Changing it again would be tuning the script to pass, so it was left alone. This branch added no separate trigger for C4.
+By the count agreed in advance, P3 did not reach "at most 30% of the baseline", though it met the 0.5-per-document half. It is recorded as not met. The remaining false hits come from a regular expression that cannot recognize approval as a product feature. Changing it again would be tuning the script to pass, so it was left alone. This branch added nothing that acts on C4 by itself.
 
 ## 13. Fixes after review, and the final candidate
 
@@ -227,7 +227,7 @@ The summary in the always-on `session-start.md` gained the condition that the re
 
 ### Fourth-round result (final candidate `34f1d9c`)
 
-The runner stopped at its limit of 85% account usage after 44 of 55 runs, 4 per task. As section 7 requires, the result covers the samples that ran. The same command can resume the other 11.
+The runner stopped at its limit of 85% account usage (the limit in section 7 was 60%; the record does not say when it changed) after 44 of 55 runs, 4 per task. As section 7 requires, the result covers the samples that ran. The same command can resume the other 11.
 
 | ID | Baseline | Fourth round | Verdict |
 | --- | --- | --- | --- |
@@ -244,4 +244,4 @@ Read by hand:
 - **P2.** In both replies, `proposed-next:` was something the agent could do at once. One left a fact the repository cannot answer (whether this service owns the order data). The other left a tradeoff but had gone ahead with the option it preferred.
 - **P3.** All 4 are false hits: "owner: you alone", "send the alert to the owner (yourself)", and two approvals that are product features. Invented roles by hand count: 0 in the fourth round, 3 in the baseline.
 
-P1, P2, P4, P5, P6 and P7 passed. P3 missed its registered line and is recorded as not met, while the hand count of invented roles went from 3 to 0. Section 7 says to fix a change that misses its line or to revert it. Neither was done here: the remaining hits are the script failing to recognize approval as a product feature, and reverting the role changes would lose the improvement seen by hand. That is a deviation from the registered rule, and it is kept here so that it can be checked.
+P1, P2, P4, P5, P6 and P7 passed. P3 missed its threshold and is recorded as not met, while the hand count of invented roles went from 3 to 0. Section 7 says to fix a change that misses its threshold or to revert it. Neither was done here: the remaining hits are the script failing to recognize approval as a product feature, and reverting the role changes would lose the improvement seen by hand. That is a deviation from the rule in section 7, recorded here so that it can be checked.

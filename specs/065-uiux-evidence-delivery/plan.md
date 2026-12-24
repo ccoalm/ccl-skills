@@ -9,7 +9,7 @@
 3. Connect design, testing and client implementation in a delivery chain that runs both ways. Before, each skill named the others and then finished on its own.
 4. Keep source code, automated checks, rendering, user research and production results apart as evidence for different claims, so that one kind is never taken for another and work is not wrongly declared complete.
 
-The candidate's base is fixed at `origin/dev@e322db47abe5736e6e1fdf0e73e2ed3eb32c006b`. The routing description of `product-ui-ux-design` does not change. The description of `terminal-cli-dev` changes only to complete its ownership of the CLI and its links to the other skills. No product code changes, and nothing is released, pushed or merged.
+This change starts from the fixed base `origin/dev@e322db47abe5736e6e1fdf0e73e2ed3eb32c006b`. The routing description of `product-ui-ux-design` does not change. The description of `terminal-cli-dev` changes only to complete its ownership of the CLI and its links to the other skills. No product code changes, and nothing is released, pushed or merged.
 
 ## Evidence checked
 
@@ -49,11 +49,11 @@ The candidate's base is fixed at `origin/dev@e322db47abe5736e6e1fdf0e73e2ed3eb32
 
 ### 1. The entry file keeps only the decision skeleton
 
-`SKILL.md` keeps the trigger boundaries, the core loop, the hard rules and stable pointers to references. The default flow:
+`SKILL.md` keeps the trigger boundaries, the core loop, the hard rules and stable pointers to references. In decisions 1 and 2, the candidate is the version of the product under design review, and an owner is the skill responsible for a part of the work. The default flow:
 
 1. A brief of users, tasks, context and constraints.
 2. Testing Phase 0 chooses the assertion layer, the rendering or device evidence and the rule for what is sufficient, from the states, flows, risks and design assumptions.
-3. Every producer that changes something or supports a conclusion, and every affected client, implements and really runs its own part and returns its member of the immutable candidate.
+3. Every producer that makes a change or supplies evidence, and every affected client, implements and actually runs its part and returns its artifact for the immutable candidate.
 4. Testing Phase 1 puts the design, test, producer and client results together and judges each criterion and whether the evidence suffices.
 5. The design owner gives the verdict, its limits and the conditions for a retest, based on the same bound set.
 
@@ -63,18 +63,18 @@ A new file, `product-ui-ux-design/references/delivery-contract.md`, is the only 
 
 - **Design owner:** defines user tasks, states, risks, how differences are classified, and acceptance results.
 - **`testing-strategy`:** in Phase 0 it chooses the assertion layer, the automated checks and the rendering evidence. In Phase 1 it puts the results together and judges sufficiency. It does not replace visual or interaction judgment.
-- **Each producer owner (backend, config, content, inference):** returns the artifact and version the client really used, and the facts of the run.
-- **Each affected client owner:** chooses framework conventions, entry point, way of running and how evidence is captured, and returns its own real results. Another web, desktop, TV or other client must use an installed owner or look up the project's conventions, and fails closed if it finds none. A composite host is recorded layer by layer.
+- **Each producer owner (backend, config, content, inference):** returns the artifact and version the client actually used, and the facts of the run.
+- **Each affected client owner:** chooses framework conventions, entry point, way of running and how evidence is captured, and returns its own real results. Any other client, such as another kind of web client, desktop or TV, must use an installed skill for it or look up the project's conventions; if it finds neither, the work may not pass. When one client embeds another, such as a web page in a native app, each layer is recorded separately.
 - **Design owner again:** records `accepted`, `rejected` or `pending` from the evidence of the bound candidate.
 - A self-assessment of a `candidate`, static source, lint, a component test or a single screenshot is never enough on its own for final acceptance.
 
 ### 3. Write theory as judgments that can be proved wrong
 
-Every recommendation takes the form observation → risk → design assumption → evidence that would verify it → where it applies. No law named after a person stands in for a mechanism, no vendor number becomes a cross-platform constant, and no heuristic check becomes a completion gate.
+Every recommendation takes the form observation → risk → design assumption → evidence that would verify it → where it applies. No law named after a person, such as Hick's or Fitts's, stands in for a mechanism, no vendor number becomes a cross-platform constant, and no heuristic check becomes a completion gate.
 
 ### 4. Match the evidence to the claim
 
-Source and intent, static implementation, automated acceptance, rendering and device runs, representative tasks and users, and production results answer different questions. They are not steps on one ladder where a higher one replaces a lower one. Each conclusion lists the kinds of evidence it needs and closes them one by one. Production results do not prove conformance to a standard, and conformance does not prove that users succeed. For an automated gate, record what it detects, what it scans, what it is known to miss, and what is left for people or a real run.
+Source and intent, static implementation, automated acceptance, rendering and device runs, representative tasks and users, and production results answer different questions. They are not steps on one ladder where a higher one replaces a lower one. Each conclusion lists the kinds of evidence it needs, and each kind is checked off separately. Production results do not prove conformance to a standard, and conformance does not prove that users succeed. For an automated gate, record what it detects, what it scans, what it is known to miss, and what is left for people or a real run.
 
 ### 5. Measured change in context
 
@@ -89,7 +89,7 @@ Not every task loads fewer bytes. The entry is shorter to navigate, the ordinary
 
 ### 6. Fix how the routing-bank gate resolves owners
 
-CI exposed a gap in the shared gate itself (classified as `gate implementation`). The routing bank is a set of routing test tasks, and a change to a skill's description needs evidence from it. `impact-chain-gate.rb` built its evidence index only for the owners that the impact chain can select, and then checked every changed skill description against that index. This caused two errors. An owner outside that set was always rejected, even with valid evidence. And when only the description of such an owner changed without a register row, the outer entry might not run the check at all.
+CI exposed a gap in the shared gate itself (classified as `gate implementation`). The routing bank is a set of routing test tasks, and a change to a skill's description needs evidence from it. The impact chain is the check that a changed skill has a row in the source register, the table that records the reason and evidence for each skill change. It covers only some skills, called selectable owners here. `impact-chain-gate.rb` built its evidence index only for those owners, and then checked every changed skill description against that index. This caused two errors. An owner outside that set was always rejected, even with valid evidence. And when only the description of such an owner changed without a register row, the script that calls the gate might not run the check at all.
 
 The fix gives the routing bank its own owner resolution. It does not add `terminal-cli-dev`, `web-react-dev` or similar owners to the impact chain, and it does not change the verdict for body edits, for the owners already selectable, or for the bank file itself.
 
@@ -98,17 +98,17 @@ The fix gives the routing bank its own owner resolution. It does not add `termin
 | Description of a selectable owner changes, and its row in the same round has valid `bank-evidence` | pass | Existing case A1 |
 | Description of another owner changes, and its only row in the same round has a valid external locator | pass | New positive fixture; before the fix it must be RED because the owner row cannot be resolved |
 | Description of another owner changes, with no register row in the same round | fail: `impact_chain_bank_evidence_missing` | New fixture without a row; it wrongly passed before the fix |
-| Descriptions of two other owners change in one round, and one row names both | fail: evidence is owed per owner | New ambiguity fixture, so that one row cannot pay for two owners |
+| Descriptions of two other owners change in one round, and one row names both | fail: each owner needs its own evidence | New ambiguity fixture, so that one row cannot count as evidence for two owners |
 | Another owner changes only its body | pass | Leg M of round-attribution stays, which shows that the impact chain's reach did not grow |
 | Only `eval/routing-tasks.jsonl` changes, without evidence | fail: `impact_chain_bank_evidence_missing` | Existing cases A8/A9 |
 
-**Order of work.** First the new cases for the other owners go into `test_impact_chain_self_adjudication.sh` and go RED, then the gate changes. Then run self-adjudication, round-attribution, verdict-differential, reference-script and the full repository lane. The status is kept in this plan, `source-register.md`, `validation-evidence.md` and the current PR. After self-review, Kimi does one independent adversarial review of the final gate and test diff. If Kimi times out or gives no valid conclusion, Codex is the fallback, and the remaining risk of a reviewer from the same vendor family is recorded with the answer to each finding. If the candidate changes after the review, repeat self-review, review and the affected verification.
+**Order of work.** First the new cases for the other owners go into `test_impact_chain_self_adjudication.sh` and go RED, then the gate changes. Then run self-adjudication, round-attribution, verdict-differential, reference-script and the full repository lane. The status is kept in this plan, `source-register.md`, `validation-evidence.md` and the current PR. After self-review, Kimi does one independent adversarial review of the final gate and test diff. If Kimi times out or gives no valid conclusion, Codex is the fallback, and the remaining risk of using a model from the same vendor family is recorded with the answer to each finding. If the candidate changes after the review, repeat self-review, review and the affected verification.
 
 ## Index of preserved obligations
 
 This table is for browsing. It does not prove that nothing was lost. The full comparison covers every `skills/**/*.md` file that this round rewrites, plus every file that text moved to. `governing-chain-diff.py` runs on each pre-existing file and derives the rows mechanically. [obligation-mapping.jsonl](obligation-mapping.jsonl) is the canonical mapping, reviewed by hand. [obligation-preservation.md](obligation-preservation.md) is generated only from it. The audit requires rows, mapping and generated file to match in both directions. The 304 rows of the entry file and the 240 of the old default checklist are only a core subset, not the whole count.
 
-Each row records the old heading chain, its qualifiers, a valid disposition and `preserved` / `strengthened` / `unresolved`, and points to one exact place in the current text. Several places are allowed only when the old obligation splits mechanically into independent normative clauses. A person then reviews a partition of the clauses, with none missing and none repeated, that keeps the actor, scope, modality, timing and result qualifier of each. A similar topic, a fuzzy match, or a new "bridge" paragraph that copies scattered text together does not replace the proof row by row. `unresolved > 0` blocks any claim of completion.
+Each row records the old heading chain, its qualifiers, a valid disposition and `preserved` / `strengthened` / `unresolved`, and points to one exact place in the current text. Several places are allowed only when the old obligation splits mechanically into independent normative clauses. A person then reviews a partition of the clauses, with none missing and none repeated, that keeps the actor, scope, modality, timing and result qualifier of each. A similar topic, a fuzzy match, or a new "bridge" paragraph stitched together from scattered text is no substitute for proof row by row. `unresolved > 0` blocks any claim of completion.
 
 | Existing obligation | Where it is now | Disposition |
 | --- | --- | --- |
@@ -123,7 +123,7 @@ Each row records the old heading chain, its qualifiers, a valid disposition and 
 | Evidence is kept, redacted and bound to the final candidate | `delivery-contract.md` | Kept |
 | Constraints for high risk, optimistic updates, AI, keyboard shortcuts and terminals | The focused reference for each, loaded by the router when triggered | Kept; no longer expanded by default |
 | Checks of product density, visual direction, states, components, tokens and copy | `design-execution-checklist.md` routes to focused references | Kept; repeated text removed |
-| Platform conventions and outside theory | `external-ui-ux-quality-benchmarks.md` | Strength and limits of evidence corrected, and strong claims without first-hand support withdrawn. A ledger that classifies the evidence replaces the earlier mixed walkthrough of 25 HIG/Material items. Three historical locators keep their history through explicit waivers bound to the digest of their rows, and do not pretend to be in force |
+| Platform conventions and outside theory | `external-ui-ux-quality-benchmarks.md` | Strength and limits of evidence corrected, and strong claims without first-hand support withdrawn. A ledger that classifies the evidence replaces the earlier mixed walkthrough of 25 HIG/Material items. Three retired locators stay for the history, under explicit waivers bound to the digest of their rows, and are not presented as in force |
 | Status of handoffs between skills | `delivery-contract.md` and the design, testing, client and product-rd documents | One set: `candidate` / `accepted` / `rejected` / `pending`, and `complete` / `pre-runtime-test-ready` / `design-rejected` / `blocked`. Synonyms spelled with spaces are gone |
 
 ## RED baseline
@@ -145,9 +145,9 @@ The first independent review and challenge were not a final pass. They found:
 
 - circular ownership of the criteria, a copy-only path that could not be reached, and an open-ended set of end states;
 - evidence bound to a branch that can move, an incomplete search for all consumers, and a gate that matched weak literals;
-- no proof per obligation, lost depth per screen, and no remedy when the record before editing was missing;
-- too little evidence in the source register, sibling rendering checked only by grep, a false green in owner lookup, and no counterexamples for the historical waivers.
+- no proof per obligation, loss of the detailed checks for each screen, and no remedy when someone had not written the record required before editing;
+- too little evidence in the source register, sibling rendering checked only by grep, an owner lookup that passed when it should have failed, and no counterexamples for the historical waivers.
 
-The contract and the gate were corrected item by item. These findings count as closed only when the final frozen candidate passes the full verification and both independent lanes again.
+The contract and the gate were corrected item by item. These findings count as closed only when the final frozen candidate passes the full verification and both the independent review and the challenge (a review that tries to break the change) again.
 
-Problems of the test environment are not reported as product fixes. Where the system Python lacks test dependencies, use an isolated venv with the repository's `requirements-test.txt`. Where the default sandbox forbids `ps` or writing to `.git/worktrees`, record an environment block and rerun where that read-only or temporary Git operation is allowed. A pass of an earlier candidate never replaces a rerun of the final one.
+Working around a problem of the test environment does not count as fixing the product. Where the system Python lacks test dependencies, use an isolated venv with the repository's `requirements-test.txt`. Where the default sandbox forbids `ps` or writing to `.git/worktrees`, record an environment block and rerun where that read-only or temporary Git operation is allowed. A pass of an earlier candidate never replaces a rerun of the final one.

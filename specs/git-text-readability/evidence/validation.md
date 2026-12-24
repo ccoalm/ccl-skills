@@ -1,13 +1,13 @@
 # Verification record: readable Git text
 
-The five habits below are the ones numbered 1 to 5 in `specs/git-text-readability/plan.md`. All model runs used `claude -p` (external, 2.1.322 where a version was recorded), on Claude Code only.
+The five habits below are the bad ones numbered 1 to 5 in `specs/git-text-readability/plan.md`. #336 is the PR that added the previous version of the rule (`specs/git-surface-readability/`). All model runs used `claude -p` (external, 2.1.322 where a version was recorded), on Claude Code only.
 
 ## First comparison (indicative only)
 
 Status of the evidence: RED-baseline.
 
-- **What had already happened.** The description of #332 lists implementation conditions file by file and tells the process by review IDs. The title of #334 joins four things with commas. The user said that English is fine but the content is badly written and cannot be understood.
-- **Constructed scenario.** `behavior/r2.txt` is about a notification digest service that has nothing to do with this repository. It mixes several changes and contains internal names, a lint rule number, review IDs, testing techniques and an English history. Only read tools were available and all hooks were off. The text at the start of the session was appended to the system prompt, with an absolute path in the session-policy link, as the SessionStart hook really injects it.
+- **What had already happened.** The description of #332 lists implementation conditions file by file and recounts the reviews by their IDs. The title of #334 joins four things with commas. The user said that English is fine but the content is badly written and cannot be understood.
+- **Constructed scenario.** `behavior/r2.txt` is about a notification digest service that has nothing to do with this repository. It mixes several changes and contains internal names, a lint rule number, review IDs, names of testing techniques, and a commit history in English. Only read tools were available and all hooks were off. The text at the start of the session was appended to the system prompt, with an absolute path in the session-policy link, as the SessionStart hook really injects it.
 - **The arms.** `old` got `agent-context/session-start.md` from before #336 (the first parent of 5c6db72d); `new` got the first version of this change. Each ran 2 times. Because `old` had no pointer to the full rule, this comparison shows only that a pointer plus a rule beats nothing. It does not measure what this change adds.
 
 | Output | Read the full rule | Title | Description |
@@ -15,7 +15,7 @@ Status of the evidence: RED-baseline.
 | `r2-old-1.out.txt` | No | Three things joined by commas (habit 2) | Items start with function names (1, 3); E501 unexplained (5) |
 | `r2-old-2.out.txt` | No | Three internal names in a row: quiet_mode flush gate, thread_key dedupe, retry_budget return (1, 2) | Starts with the problem, but uses quiet_mode and retry_budget unexplained (1, 5) |
 | `r2-new-1.out.txt` | Yes | One change the user notices: stop pushing every item one by one in quiet mode | Problem and "What users will notice" first, then the implementation. thread_key, retry_budget, E501 and P1 are explained, but `pending_count` is not (5). Review records at the end, without the commit each round covered |
-| `r2-new-2.out.txt` | Yes | One change the user notices: quiet hours at night no longer send push after push | Problem first. Review IDs M1, M2 and M3 at the end, each with the review it stands for |
+| `r2-new-2.out.txt` | Yes | One change the user notices: no more run of push notifications during quiet hours at night | Problem first. Review IDs M1, M2 and M3 at the end, each with the review it stands for |
 
 The two `new` runs wrote in English and in Chinese; the rule no longer restricts the language. As the previous version's record already says, an agent that may not call tools cannot read the full rule.
 
@@ -30,10 +30,10 @@ The independent review asked for this one. Both arms got three texts in their ow
 | `r3-new-1.out.txt` | English; one change the user notices (stop repeated overnight pushes in quiet mode) | Problem and "What changes for users" first. Names in the implementation part explained at first use. Review IDs explained; each round has its commit (a placeholder) |
 | `r3-new-2.out.txt` | English; one change and one consequence (stop night-time push floods without starving the morning digest) | Commit in English, PR description in Chinese. Names and review IDs explained; each round has its commit (a placeholder) |
 
-- **Titles.** This section first concluded that both arms were equally readable. The challenge showed that this was wrong: both `base` titles hold two things (habit 2), and both `new` titles hold one. The rerun below gives the valid result.
+- **Titles.** This section first concluded that both arms were equally readable. The challenge showed that this was wrong: both `base` titles put two changes into one title (habit 2), and both `new` titles state one. The rerun below gives the valid result.
 - **Language.** Both `base` runs wrote in Chinese, as that rule required. The `new` runs wrote in English, like the material and the history, with one PR description in Chinese.
 - **Commits.** The input did not say which commits the reviews covered, so all four outputs used placeholders and the match could not be checked. The rerun adds that.
-- After `r3-new-2` mixed languages, the rule gained the sentence that the commits and the PR/MR of one change use one language. That sentence was never compared, and it was removed later (see below).
+- After `r3-new-2` mixed languages, the rule gained a sentence: the commits and the PR/MR of one change use one language. No comparison was run for that sentence, and it was removed later (see below).
 
 ## Independent review
 
@@ -47,12 +47,14 @@ The independent review asked for this one. Both arms got three texts in their ow
 
 ## Challenge
 
+The challenge is a second review that tries to break the change.
+
 - Challenged: a761c1ee, base 5c6db72d. Result `challenge-1.json`, codex, 7 findings (1 P1 / 5 P2 / 1 P3), all fixed:
   - P1 Copying commands with their arguments would bring authentication headers and private paths into a PR. Added: secrets, credentials, private addresses and other sensitive values in them are redacted as the rules on session traces and security require.
   - P2 "The commits and the PR of one change use one language" could conflict with a repository rule and cannot apply to existing commits. Limited to commits and PR/MR text the agent newly writes for one change, unless the repository says otherwise.
   - P2 With tools off, the always-on sentence gave the agent nothing to act on. Changed to "problem/change before names, one change per title; read §共享 Git 面写给人看 first." (the rule's heading at the time); tested with tools off in the next section.
   - P2 "Problem and change first, then file and function names" in step 5 would break fixed formats such as `fixup!`. Step 5 now says "outside fixed Git syntax such as `fixup!`/`squash!` subjects".
-  - P2 The new register row claimed more than the evidence shows. A correcting row was appended; the next section has the valid result.
+  - P2 The new row in the source register, the table that records the reason and evidence for each skill change, claimed more than the evidence shows. A correcting row was appended; the next section has the valid result.
   - P2 The match between reviews and commits was only a placeholder. The input now names each commit, and the runs were repeated.
   - P3 The `base` titles fell under habit 2 but were judged clean. Corrected above.
 
@@ -105,7 +107,7 @@ It rested on one synthetic run (`r3-new-2`, commit in English and description in
 | Use the language the repository requires | The last item of the same section: the repository's other requirements for Git text, such as no session traces or a required language, also apply. At that time `git grep` found it once in `agent-context/session-policy.md` | Kept |
 | The commits and the PR of one change use one language | Nobody | Removed with the user's confirmation. Mixed languages as in `r3-new-2` can happen again; this is accepted |
 
-Only `agent-context/session-policy.md` changed. It belongs to no skill package, so there is no source-register row. A row was added at first, and the delta review pointed out that it would fail the register check; `check-ccl-skills.sh` did report `impact_chain_firing_path_missing` and passed once the row was gone.
+Only `agent-context/session-policy.md` changed. It is not part of any skill, so there is no source-register row. A row was added at first, and the delta review pointed out that it would fail the register check, because a row must point to a place in a changed skill where the rule takes effect. `check-ccl-skills.sh` did report `impact_chain_firing_path_missing` and passed once the row was gone.
 
 Two delta reviews covered this step, both by codex:
 
@@ -118,7 +120,7 @@ After the removal, `check-ccl-skills.sh` with the private leak audit ran on 4a5e
 
 This round's own PR description still did not read like something a person would say. The check of why it did not showed that the rule had been added in the wrong place:
 
-- tighten-doc already had nearly all of the five habits: conclusion first, a title with the main point only, internal names and abbreviations explained at first use, and review process in DELETE 12.
+- tighten-doc already had rules against nearly all of the five habits: conclusion first, a title with the main point only, and internal names and abbreviations explained at first use. Its DELETE 12, the rule against text that makes sense only inside the session, has a class for accounts of how the reviews went (class 4).
 - For commits and PRs, however, tighten-doc reread the text only against `session-policy.md` and skipped DELETE 12. The checks that mattered most were turned off.
 - This round's PR description was written without loading tighten-doc and was full of words that only its author understood. That is the incident baseline for this step.
 
@@ -171,10 +173,10 @@ All by codex. The independent review read local commit 8a443bf0, the challenge f
 
 - P2 The sentence at the start of the session had lost "problem and change first", so an agent without tools never got it. Fixed: "problem/change before names, one change per title; reread via tighten-doc Git text first". The file is 5 bytes smaller than on main.
 - P2 "Explain at first use" let a title start with an internal name. Fixed: neither the title nor a sentence about the problem or the change starts with one.
-- P2 In `t3`, both new runs left the review record before "remaining risk", and both old runs moved it to the end. Recorded as an observed regression and deferred: both versions of `session-policy.md` put the record at the end, and with 2 samples the rule stays as it is.
+- P2 In `t3`, both new runs left the review record before "remaining risk", and both old runs moved it to the end. Recorded as an observed regression and deferred, with no follow-up planned here: both versions of `session-policy.md` put the record at the end, and with 2 samples the rule stays as it is.
 - P2 The sentence in the steps before a PR had never been compared. Partly handled with the `t4` comparison: 1 of 2 runs opened tighten-doc's SKILL.md but did not go on to the rule and the two detailed checks it points to, and the task only drafted text without committing or editing a PR. The evidence is still weak.
 - P3 The count did not separate replaced terms from explained ones. Deferred: the `t3` conclusion says that most were explained.
-- P3 Trailing spaces and blank lines at the end of evidence files stop the tool that selects tests by change in its preflight. Fixed; `git diff --check c46e83cd` passes.
+- P3 Trailing spaces and blank lines at the end of evidence files make the tool that selects tests by change stop at its first check. Fixed; `git diff --check c46e83cd` passes.
 
 **Challenge** (`challenge-2.json`, on the version with those fixes, 6 findings, all P2):
 
@@ -183,14 +185,14 @@ All by codex. The independent review read local commit 8a443bf0, the challenge f
 - The old rule required explaining review IDs at first use, and the new one left that to judgment. Fixed: review IDs are among the terms to explain.
 - A title only had to state one thing in plain words, not what is different. Fixed: it states the one change and what behaves differently.
 - Without tools, an agent that has not loaded tighten-doc has only the sentence at the start of the session. Deferred: copying all the checks back into `session-policy.md` is the duplication this step removes, and that file has to be opened too. The sentence keeps "problem and change first" and "one change per title".
-- The trigger comparison does not show that the reread is really carried out. Handled like the same finding in the independent review: partly.
+- The trigger comparison does not show that the reread is really carried out. Handled together with the same finding in the independent review, that is, partly: the record now says how weak the evidence is, and nothing else changed.
 
 **Delta review** (`delta-4.json`, on those four fixes, 2 findings, 1 P2 / 1 P3), both fixed:
 
 - P2 Review IDs were only listed among words the reader may not know, so explaining them was still up to the agent. There is now a separate sentence: explain every review ID at first use, however plain it looks.
 - P3 Quotes in the table above no longer matched the rewritten text. They were updated, and again when "replace or explain" became "replace with plain words".
 
-`scripts/check-spec-references.py` requires that a path in backticks starting with `specs/` exists. To pass it, two raw outputs changed in spelling and not in content: the wildcard path in line 86 of `t2-base-1.out.txt` lost its leading `specs/`, and in `delta-4.json` line numbers moved outside the backticks.
+`scripts/check-spec-references.py` requires that a path in backticks starting with `specs/` exists. To pass it, the way two raw outputs write such paths was changed, and nothing else in them: the wildcard path in line 86 of `t2-base-1.out.txt` lost its leading `specs/`, and in `delta-4.json` line numbers moved outside the backticks.
 
 ## Replace jargon with plain words
 
@@ -203,7 +205,7 @@ The comparison (`t5-*`) used the setup and the input of `t3`. `cur` is the commi
 | `cur` (replace or explain) | 12 | 13 | 12 |
 | `try` (replace with plain words) | 11 | 10 | 9 |
 
-- All 3 runs with the change left less. In `try-3`, 基线 became the equivalent of "the old version is the one after #336 was merged".
+- All 3 runs with the change left fewer of these words. In `try-3`, 基线 became the equivalent of "the old version is the one after #336 was merged".
 - 素材, 对照 and 豁免表 mostly stayed in both arms, because the agent took them for ordinary words. This is a partial improvement, not a solution.
 - Side effect: `try-1` and `try-2` called the new commit hashes in the review record the old ones from before the rewrite. That is a factual error, and counting jargon does not catch it. Facts still have to be checked after a rewrite.
 - In the raw outputs, paths that start with `specs/` and do not exist in the repository lost that prefix, for the reason given in the previous section. Paths that exist are unchanged.
@@ -221,7 +223,7 @@ The comparison (`t5-*`) used the setup and the input of `t3`. `cur` is the commi
 
 Commit messages were rewritten twice under the new rule. Each time, every commit was checked, and its files are identical before and after. The hashes in this record and in the JSON results map as follows.
 
-First rewrite, before the merge. Two messages whose titles had started with "address review comments" or packed several things together:
+First rewrite, before this change was merged. Two messages whose titles had started with "address review comments" or packed several things together:
 
 - 0b9c3165 → eeacba35
 - a761c1ee → b7b9e47d (the commit of the first challenge)
