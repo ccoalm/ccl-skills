@@ -4,7 +4,7 @@ Status: closed on 2026-08-10. The failure could not be reproduced, and the cause
 
 ## What was reported
 
-A change to a shared skill needs two passes by a model from a different family than the author's: a review, and a challenge that tries to break the change. With Claude as the author, every other reviewer failed through the `code-review` runner:
+A change to a shared skill that goes beyond wording needs two passes by a model from a different family than the author's: a review, and a challenge that tries to break the change. With Claude as the author, every other reviewer failed through the `code-review` runner:
 
 | Reviewer | Result | Reason given |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ While it lasted, no change to a shared skill could get the independent review th
 
 The report blamed the ccl-skills plugin. Its hooks add routing instructions to every session, so a reviewer would treat "review this diff" as a task to route and would answer with a routing statement.
 
-That cannot be the mechanism. `codex_review.sh` already started the reviewer with `codex exec --disable hooks`, and it refuses to run (`codex_hook_disable_unavailable`) when Codex does not support switching hooks off. That code was there from the first commit, `fb5da95`, so it was active when the failures happened.
+That cannot be the mechanism. `codex_review.sh`, the script that ran Codex at the time and has since been removed, already started the reviewer with `codex exec --disable hooks`. It refused to run (`codex_hook_disable_unavailable`) when Codex did not support switching hooks off. That code was there from the first commit, `fb5da95`, so it was active when the failures happened.
 
 ## What the check on 2026-08-10 showed
 

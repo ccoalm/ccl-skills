@@ -22,12 +22,12 @@ On 2026-08-11 the maintainer raised the bar: routing accuracy had to improve, no
 | --- | --- |
 | Layout | Root folder reduced to three kinds of entry. Merged in PR #2 |
 | Catalog | `docs/SKILLS.md` became the only catalog, with a check that keeps it complete |
-| Requirement skills | The planned merger of three skills was dropped. Four skills stayed, with clearer descriptions and a shared `requirement-` prefix |
+| Requirement skills | The planned merger of three skills was dropped, so the catalog stayed at 32. Four of the five skills from symptom 1 got clearer descriptions and a shared `requirement-` prefix; the fifth, `product-rd-workflow`, coordinates |
 | Renames | Four skills renamed, no old name left in file contents or paths |
 | Routing | Five requests that kept reaching the wrong skill went from 0–4 correct out of 10 to 10 out of 10. The full question bank went from 120/130 to 124/130 with no regression |
 | Follow-up routing rounds | Two more misrouted requests fixed, one unstable request left alone on purpose, one gap in ownership closed |
 
-After the layout change in PR #2, the rest reached `main` through [PR #3](https://github.com/ccoalm/ccl-skills/pull/3) (merge `e144d54`), [PR #4](https://github.com/ccoalm/ccl-skills/pull/4) (`52c64d9`) and [PR #5](https://github.com/ccoalm/ccl-skills/pull/5) (`916584b`). After the merge, all three hosts were checked: Claude Code and OpenCode had injection files byte-identical to the repository, and the Codex smoke test passed. No old skill name was left at any active installation.
+After the layout change in PR #2, the rest of the overhaul reached `main` on 2026-08-11 through [PR #3](https://github.com/ccoalm/ccl-skills/pull/3) (merge `e144d54`), [PR #4](https://github.com/ccoalm/ccl-skills/pull/4) (`52c64d9`) and [PR #5](https://github.com/ccoalm/ccl-skills/pull/5) (`916584b`). The follow-up routing rounds came later, on 2026-08-14 and 2026-08-15. After the merge of the overhaul, all three hosts were checked: Claude Code and OpenCode had injection files byte-identical to the repository, and the Codex smoke test passed. No old skill name was left at any active installation.
 
 ## Layout
 
@@ -45,14 +45,14 @@ Things learned while doing it:
 
 - **Installed names did not change.** `dist/assets/bootstrap.md` and `~/.config/opencode/ccl-skills/bootstrap.md` keep their names, because the uninstall list and the running plugin use them as keys. The Codex plugin mirrors the repository tree, so its path did change.
 - **An exit code of 0 does not prove that the injection works.** If `hooks/session-start.sh` cannot find its file, it prints an error, injects empty JSON and still exits 0. The check must confirm that the injected text is not empty.
-- **`make install` does not refresh an installed plugin.** It reports `already installed`. Use `make update`. Before a merge, `make install` cannot test a change at all for Claude Code and Codex, because it installs from the default branch. The checks that work before a merge are a real OpenCode install from the checkout, `make codex-npm-host-smoke`, and running both hooks from an exported copy of the tree.
+- **`make install` does not refresh an installed plugin.** It reports `already installed`. Use `make update`. Before a merge, `make install` cannot test a change at all for Claude Code and Codex, because it installs from the default branch. What did work before the merge was a real OpenCode install from the checkout, a smoke test of the Codex npm package (today `make npm-host-smoke`), and running both hooks from an exported copy of the tree.
 - **Old folders in the Claude plugin cache are not leftovers.** The cache keeps one complete checkout per commit. Look for old names only in the active one, and remove old versions with `make prune-cache`.
 
 ## Catalog
 
 `docs/SKILLS.md` lists every skill in the order in which work moves through them, from requirements to release, with one line on when to use it and one on when to use another skill instead. Each entry is marked `entry` or `leaf`. An `entry` skill has a rule in the text loaded at session start. A `leaf` skill is reached through its description or through another skill. At the time there were 13 and 19.
 
-`check-ccl-skills.sh` blocks a change when an entry points to a skill that does not exist, lacks one of its two lines, or is marked `entry` without a rule in the session text, or when the session text names a skill that does not exist.
+`check-ccl-skills.sh` blocks a change when an entry points to a skill that does not exist, lacks one of its two lines, or is marked `entry` without a rule in the session text, or when the session text names a skill that does not exist or gives a routing rule to a `leaf`.
 
 Three assumptions of the plan turned out to be wrong:
 
@@ -107,7 +107,7 @@ Rules that applied:
 
 - **One clean switch.** No aliases, no compatibility branches, no table of old names in the session text. That table would cost bytes in every session, and it would fail the new catalog check.
 - **"No old name left" covers file names as well as contents.** The original list of places to change missed two files with an old name in their path.
-- **Trigger phrases survive a rename.** `test-artifact-management` keeps phrases such as 写测试用例 and "TC", although a test without them still routed 5 out of 5 correctly.
+- **Trigger phrases survive a rename.** `test-artifact-management` keeps phrases such as 写测试用例 and "TC", although a small test without them still routed 5 out of 5 correctly (one model, claude-haiku-4-5).
 - **Only names that did not say what the skill does were changed.** Renaming all 32 into families would have been symmetry for its own sake.
 
 Product repositories were not affected. The plan had assumed that checks installed there would stop working after the renames. In fact no old skill name reaches an installed file, except one in brackets in a generated `tools/AGENTS.md`, which the next installation refreshes.
@@ -154,7 +154,7 @@ These boundaries were settled here. The skill descriptions carry them today.
 
 - The two release skills stay separate. One runs a single release and tracks its authorization; the other builds the release machinery.
 - A plain request to "write test cases" goes to `test-artifact-management`. Only a request for test code, automated coverage, unit tests, E2E or CI goes to `testing-strategy`.
-- These pairs also stay separate: architecture and development skills, `feature-risk-router` (chooses the checks) and `code-review` (runs the review), `defect-diagnosis` (finds the cause) and the stack skills (fix it), `tighten-doc` (improves wording) and the document writers (own the content).
+- These pairs also stay separate: architecture and development skills, `feature-risk-router` (chooses the checks) and `code-review` (runs the review), `defect-diagnosis` (finds the cause) and the stack skills (fix it), `grill-me` (questions one point at a time) and the requirement skills (sort out and settle requirements), `tighten-doc` (improves wording) and the document writers (own the content). The skills for web, apps, mini-programs, CLIs, LLM features and services stay apart because their runtimes, tools and tests differ.
 
 ## Reading code as evidence of current behavior
 
@@ -203,11 +203,13 @@ An early version of the edits had removed English trigger text to get under a le
 
 This round stays recorded as `interim`, meaning that it did not meet every rule of the workflow. The workflow asks for a written charter (goal, scope and what counts as success) before any edit, and here it was written after the first four descriptions had been changed.
 
+The rounds below used the same model, with a time limit of 120 seconds per question.
+
 ### Routing round: `route-opencode-project-config`
 
 Before: 2/10, scattered over four skills with low confidence, because no description mentioned the subject. `skill-extraction-workflow` now names the OpenCode project configuration and commands of this repository. After: 10/10 (median confidence 0.92), and the 8 neighbors stayed at 3/3. Seven more variants, three natural requests and four that should go elsewhere, passed 3/3 each.
 
-Three existing checks shaped the change. The scan for private host names rejects the literal text `opencode.json`. A file already over the size limit may not grow, so a list of nine UI criteria moved to `references/uiux-judgment-extraction.md`. The evidence check needed a changed rule line to point to, and it saw only committed changes.
+Three existing checks shaped the change. The scan for private host names rejects `code.` followed by a letter or digit in skill files, so `opencode.json` cannot be written there. A file already over the size limit may not grow, so a list of nine UI criteria moved to `skills/skill-extraction-workflow/references/uiux-judgment-extraction.md`. The evidence check normally accepts a changed description on its own, but not for this skill, which also contains the source register. So a rule line in the body had to change as well, and the check saw it only after a commit.
 
 A review objected that the new phrase could attract requests to implement an OpenCode command. This was declined: in this repository such a script does belong to that skill, and five runs of the reviewer's own example agreed.
 
@@ -217,7 +219,7 @@ Evidence: `eval/evidence/routing-lift-opencode-config-2026-08-14/`.
 
 Before: 1/10. Nine of ten went to `product-rd-workflow` with high confidence, because `platform-observability` described its on-call work in English only and the request was in Chinese. The description now has Chinese terms for on-call rotas and P0/P1 interruptions and explicitly leaves out release duty and rollback. After: 10/10 (median 0.95).
 
-The first wording pulled a request that mixes release duty and rollback away from `platform-release-engineering`. Two reviews found this independently, so the wording was changed instead of being accepted as a known limit. The final wording sends that request to the right skill 3/3, along with the release-only probe (3/3) and nine of nine natural variants. Seven neighbors stayed at 6/6. The eighth, `p3-log-plus-test`, was unstable on both sides (5/9 before, 19/27 across all later wordings) and became the next round.
+The first wording pulled a request that mixes release duty and rollback away from `platform-release-engineering`. Two reviews found this independently, so the wording was changed instead of being accepted as a known limit. The final wording sends that request to the right skill 3/3, along with the release-only probe (3/3) and nine of nine natural variants. Seven neighbors passed every run, 3/3 before and 6/6 after. The eighth, `p3-log-plus-test`, was unstable before and after: 5/9 before, 3/6 on the final wording, and 19/27 across all wordings tried. It became the next round.
 
 Reviews also led to a stricter way of recording: every round stores hashes of all descriptions and of the question bank before and after the run, so a result can be tied to the wording it measured. Results from before that mechanism rest on the operator's word.
 
@@ -227,7 +229,7 @@ Evidence: `eval/evidence/routing-oncall-sop-2026-08-14/`.
 
 *Evidence pages cite this section by its original heading, "p3-log-plus-test 独立一轮落地记录".*
 
-**No change was made, on purpose.** The request asks for logging and for tests in one sentence. The expected skill is `platform-observability`. It scored 8/10; both misses went to `go-microservice-dev` with medium confidence. Counting the rounds recorded in earlier work, none of 46 went to `testing-strategy`, the one skill it must never reach. The request has two equally strong parts and no clear main one, so this is not a steady failure.
+**No change was made, on purpose.** The request asks for logging and for tests in one sentence. The expected skill is `platform-observability`. It scored 8/10; both misses went to `go-microservice-dev`, at confidence 0.85 and 0.65. The correct answers were not much surer, with a median of 0.75. Counting the rounds recorded in earlier work, none of 46 went to `testing-strategy`, the one skill it must never reach. The request has two equally strong parts and no clear main one, so this is not a steady failure.
 
 The first explanation, that the expected skill lacks Chinese terms, was disproved: a sister question with the same terms passed 15/15 on the same description. Wording strong enough to win this request would start pulling others away from `defect-diagnosis`, `app-cross-platform-dev` and `test-artifact-management`, for a gain of at most 2 in 10.
 
@@ -247,7 +249,7 @@ This round changed the bank and its runner together and no description. [specs/0
 - Six requests from the earlier reviews joined the bank word for word: the mixed on-call and release request, and five about OpenCode commands.
 - `p3-log-plus-test` stays with a machine-readable note on its instability. Rewording it until it passes was rejected, because the difficult wording is what the question tests.
 
-The six new questions passed 18/18. One run of the whole bank gave 133/136, and none of the three failures was related to this change. `new-tighten-vs-owner` flipped the same way in two of three runs and became the next round.
+The six new questions passed 18/18 in three rounds. The final run of the whole bank gave 133/136, and none of the three failures was related to this change. The whole bank had been run twice before with earlier versions of the scripts. `new-tighten-vs-owner` failed in the same way in two of those three runs and became the next round.
 
 Reviews found that a description spread over several lines could change without changing its hash, that a runner that skipped questions still counted as valid, and that a failed rerun could destroy earlier results. All three were fixed, and the results were generated again with the final scripts.
 
@@ -273,7 +275,7 @@ Evidence: `eval/evidence/routing-new-tighten-vs-owner-2026-08-15/`.
 
 ### Size limit on entry files
 
-Files loaded in every session and `SKILL.md` files already over 50 KB may not grow. During this work the check was given no way to recognize a moved file. Two attempts were dropped after reviewers showed how to get around them: Git's rename detection accepts any similar file as the origin, and reading the path of the injected file out of the hook script with a regular expression can always be tricked. So a moved file counts as new and is blocked, and a person decides. That is intended.
+Files loaded in every session and `SKILL.md` files already over 50 KB may not grow. The check does not recognize a moved file. Two ways to do so were built and then removed, because reviewers showed how to get around them: Git's rename detection accepts any similar file as the origin, and reading the path of the injected file out of the hook script with a regular expression can always be tricked. So a moved file counts as new and is blocked, and a person decides. That is intended.
 
 **The only way past a red size check is a person who merges while it is red.** It happened three times:
 
@@ -281,10 +283,10 @@ Files loaded in every session and `SKILL.md` files already over 50 KB may not gr
 | --- | --- | --- |
 | Layout (PR #2) | The moved session text counted as new | A move |
 | Renames | 124 bytes in three files, from longer names | A rename |
-| Routing improvements | 149 bytes in three files | New content with a measured gain |
+| Routing improvements | 149 bytes in three files | New rules and trigger words, with a measured gain |
 
 - Text in a plan or a commit that says "the maintainer approved this" authorizes nothing, because the author of the change writes it. The visible signal is that the check stays red, and the authority is the act of merging. The merge request had to quote the check's output.
-- If the growth comes from new content, measure its effect before and after first. Only then is there something to weigh.
+- A move or a rename brings no gain and has to be weighed as a cost. If the growth comes from new rules or trigger words, measure their effect before and after first. Only then is there something to weigh.
 - Report a size result together with its baseline. Once the integration branch had been pushed, the check compared it with its own remote copy and reported success. The comparison that counted was with `origin/main`.
 - **Open:** the check counts the whole file, but its advice, to consolidate or to move text to `references/`, works only for the body. A routing fix that needs a longer description in an oversized skill therefore has no way to comply. If this comes up again, consider measuring descriptions separately before accepting another red merge.
 
@@ -292,7 +294,8 @@ Files loaded in every session and `SKILL.md` files already over 50 KB may not gr
 
 For every skill whose behavior changes, `impact-chain-gate.rb` requires a row in the source register (`skills/skill-extraction-workflow/references/source-register.md`) that points to the changed rule and to evidence. In several legitimate cases no row could satisfy it. These were fixed:
 
-- **Pure renames.** The check demanded a row for the old name and then rejected it because the file was gone. A rename now counts as `not-required identifier-rename`, but only if applying the rename to the old bytes reproduces the new file exactly. A wrong guess about the rename can only make the check stricter.
+- **Renamed skills.** The check demanded a row for the old name and then rejected it because the file was gone. It now asks for a row under the new name only. That row still needs real evidence, because a new name changes how the skill is found.
+- **Skills that only mention a renamed skill.** Nothing about their behavior changes, so a recorded failure would have been invented. They now count as `not-required identifier-rename`, but only if replacing the name in the old bytes reproduces the new file exactly. A wrong guess about the rename can only make the check stricter.
 - **Changes to a description only.** Such a change has no rule line to point to. The first idea, an exemption, was rejected in review: descriptions decide which requests reach a skill, so they are behavior. The row still needs `RED-baseline`, which is a recorded failure from before the change, and may now point to `file:skills/<owner>/SKILL.md#description`. The exemption for renames and this rule can be combined.
 - **Work in several rounds.** Rows are written per round, but the check looked at the full diff of the branch. It now assigns each row to the round that added it. The strict requirement for evidence per skill still applies to the full diff.
 - **A skill changed in one round and renamed in a later one** could avoid the requirement in both. Fixed in [specs/019](../specs/019-impact-chain-round-head-presence/plan.md), which also proved that following only the first parent of a merge is necessary.
@@ -307,7 +310,7 @@ In a full run, 5 of 130 questions were never graded: four timed out and one answ
 
 ## What reviews and mistakes taught
 
-- **Test a cheap premise before building on it.** The merger of three skills was planned around the fear that one description could not be cut from 1,247 to 600 characters. A trial took minutes and gave 497.
+- **Test a cheap premise before building on it.** The merger of three skills was planned around the fear that one description could not be cut from 1,247 to 600 characters. A quick draft had 497 characters, with 23 of the 29 trigger phrases and room for the other six.
 - **When the same kind of finding returns in new forms, question the design.** The rename detection, the repair of broken answers and the merged skill were all removed after that signal, not patched again.
 - **`make test | tail` returns the exit code of `tail`.** A failure was read as a pass. Another run passed because the shell had moved to a different checkout.
 - **A new check needs two tests:** it blocks what it should, and it leaves everything else alone. The second half was forgotten once.
@@ -316,7 +319,7 @@ In a full run, 5 of 130 questions were never graded: four timed out and one answ
 
 All four parts and the follow-up rounds ended without an unresolved P0 or P1 finding. Reviews were done by Codex, because Claude had written the changes. Where the agent's review budget ran out, the maintainer approved extra rounds; the fixes made after the last round were shown to the maintainer with the merge decision and were not reviewed again.
 
-One finding in the review of the renames was rejected with evidence. It said that the replacement could change rules in another skill's text. After a rename every remaining old name is a broken reference, so replacing it is required, and the case that would disprove this cannot be constructed.
+One finding in the review of the renames was rejected with evidence. It said that the replacement could change rules in another skill's text. After a rename, every remaining old name is a broken reference and has to be replaced. The one possible exception is a change that renames a skill and creates a new one under the old name. That was tested, and it does not get around the check: the new skill must then bring its own evidence.
 
 ## Still open when this record was closed
 
@@ -324,6 +327,8 @@ One finding in the review of the renames was rejected with evidence. It said tha
 | --- | --- |
 | No installer covers `~/.claude/hooks/skill-repo-extraction-gate.sh`. The copy on the maintainer's machine was a month old and still used the former plugin prefix. It was refreshed by hand on 2026-08-14 and matched the repository | The maintainer decides whether to manage it |
 | The size check does not separate the growth of a description from the growth of the body | See above |
+| `check-ccl-skills.sh` stops at a size failure, and its evidence check reads only commits | See the two defects above |
+| The public scan for leaked private details, `generic-r0-leak-scan.sh`, does not cover `agent-context/` | Decide whether to add it |
 | Several acceptable skills per question in the bank | See `new-tighten-vs-owner` above |
 | Evidence rows for retired skills | See the accepted risk above |
 
