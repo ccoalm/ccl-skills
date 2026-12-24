@@ -60,6 +60,7 @@ function buildMiniSmokeRepo(sandbox) {
 		"packages/ccl-skills-npm/README.md",
 		"packages/ccl-skills-npm/LICENSE",
 		"packages/ccl-skills-npm/scripts/build-assets.mjs",
+		"packages/ccl-skills-npm/scripts/repo-test-assets.mjs",
 		"packages/ccl-skills-npm/scripts/verify-packed.mjs",
 		"packages/ccl-skills-npm/scripts/host-smoke.sh",
 	];
