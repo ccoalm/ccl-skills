@@ -22,11 +22,11 @@ This hook runs before the agent changes a source file for the first time, and be
 - The second try goes through, and so does another edit that runs at the same time. So the hook cannot guarantee that the agent has loaded the right skill.
 - After your tool has compacted the conversation, a new context begins, and the hook can block one step again.
 
-Other hooks are stricter. Some [protect your branches](../README.md#what-the-full-install-changes). With [owner dispatch](installation.md#install-the-gates-into-your-own-repository), a project can set for itself which skill the agent has to load before it changes a file.
+Other hooks are stricter. Some [protect your branches](../README.md#what-the-full-install-changes). With [owner dispatch](installation.md#install-the-gates-into-your-own-repository), a project can name paths in which the agent has to record the skills that it has loaded before it edits a file.
 
 ## When the agent stops
 
-The agent ends its last message with a line that starts with `proposed-next:`. This line names the next step, says that there is none, or says what blocks it (`blocked:`). When the agent stops, a hook reads the message. This works in Claude Code, Codex, Antigravity and OpenCode 2, but not in OpenCode 1, which does not give the message to hooks.
+The agent ends its last message with a line that starts with `proposed-next:`. This line names the next step, says that there is none, or says what blocks it (`blocked:`). When the agent stops, a hook reads the message. This works in Claude Code, Codex and Antigravity, but not in OpenCode. OpenCode 1 does not give the message to hooks. In OpenCode 2 the hook gets it, but skips the check, because it cannot tell which of your messages it belongs to.
 
 In three cases, the hook asks the agent to check whether it can go on:
 

@@ -10,20 +10,20 @@ Each page was compared with its old version rule by rule, twice, and with the sc
 
 | Topic | The old page said | What is right |
 | --- | --- | --- |
-| `make install` | It was described as an install from the checkout | It takes the latest release from the branch `stable`. The page now lists the three commands that use the files of the checkout |
+| `make install` | It was described as an install from the checkout | It takes the latest release from the branch `stable`. The page now lists the commands that use the files of the checkout |
 | What the hooks need | Only Node.js was named | They also need `git`, `jq` and Python 3 |
-| `ccl-skills update` without `--yes` | A preview | It lists the steps, but does not look for a newer version |
+| `ccl-skills update` without `--yes` | A preview | It lists the steps, but does not say whether there is a newer version |
 | Warnings of `agy plugin validate` | One list for all cases | The published archive gives only the warnings about long skills. The others appear when you validate a checkout |
 | An install under another `umask` than `022` | Only OpenCode stays broken, and the page gave no repair for the other tools | With `umask 022`, both install commands repair Claude Code, Codex and Antigravity. OpenCode needs a later version |
 | `--allow-downgrade` | It uses the package that you have | It also lets an older package replace the files of a newer one, and works only with `update --yes` |
 | Removing the plugin | Only for npm, and for Claude Code from Git | Now for every tool and every install method. Automatic updates are turned off first |
-| The gates for other repositories | All of them only warn at first | Owner dispatch is turned off. The two jobs in CI warn, but they exist only for GitLab and run only when `.gitlab-ci.yml` includes them |
+| The gates for other repositories | All of them only warn at first | Owner dispatch is turned off. Its hooks read the settings only when Git tracks the file. The two jobs in CI warn, but they exist only for GitLab and run only when `.gitlab-ci.yml` includes them |
 
 Left out, because the condition is met or over: what to do before the package is on npm, before the catalogs use `stable`, and before the first release with plugin archives, and a note about one old version of `agy`.
 
 ### Hooks in a session
 
-- The check at the end of a turn also works in OpenCode 2. OpenCode 1 does not pass the last message on.
+- The check at the end of a turn has no effect in OpenCode. OpenCode 1 does not pass the last message on. In OpenCode 2 the plugin passes it on, but nothing that identifies the turn, so the hook skips the check. This was tried with the plugin and the real hook: two last messages that must lead to a question led to none.
 - One message from the user leads to at most one reminder, and the reminder about an edited document is part of it. The page now names the two exceptions: a second one in Codex, and a check of the form in which the agent hands a decision back.
 - The agent changes the setting for automatic continuation itself when the user asks for it, in any language. The old page gave only a Chinese sentence.
 
@@ -42,6 +42,9 @@ New facts from the code: Codex runs the test script itself before the runner run
 - The page follows the steps of a release. The first use of the branch `stable` is left out, because it is done.
 - Before the tag, the guide asked for `make test` and `make npm-publish-dry` on the maintainer's machine. CI has already run both on the same commit, so the guide now asks for them only if CI is not available. The repository contract says the same about `make test`.
 - After the release, three commands are enough for a normal one, because the workflow compares the package, the page and its files itself before it moves `stable`. The longer tests stay for a release that changes how something is built, published or installed.
+- The two rules for the version are now one list: which number goes up, and when a version that is already in the files stays. The old page allowed a prepared version only "for the same release batch".
+- `smoke:host` does not install the package that it is given. It unpacks it and starts its command. The packages that it installs are built from the checkout.
+- The message about workflow files has two meanings. Before the package is on npm, every difference from `main` stops the job. After that, only a file that the release would bring to `stable` counts.
 - The settings are described as they are now, read from GitHub and npm. GitHub refuses to delete `stable` or to force a push, but it does not stop a normal push by someone with write access. The package has one maintainer on npm. The old page asked for two, and the new one still recommends it.
 
 `test_ai_coding_implementation_gates.sh` matches one sentence of the release guide, and an error message of `packages/ccl-skills-npm/scripts/distribution.mjs` names one of its headings. Both are unchanged, and the test and the link check pass.

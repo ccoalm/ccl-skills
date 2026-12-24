@@ -35,12 +35,11 @@ If the request is only to prepare a release, or to stop, do only that. Some acti
 
 The version is in `packages/ccl-skills-npm/package.json`, and twice in the `package-lock.json` next to it. It has the form `MAJOR.MINOR.PATCH`, without a suffix such as `-beta`. Once a release maintainer has asked for a release, or has approved a plan that includes one, set the version without asking again.
 
-First look at the version in the files, the versions on npm and the tags. Then use the first of these that applies:
+First look at the version in the files, the versions on npm and the tags. If the release maintainer has named a version, use it. If they have frozen the version, leave it as it is. Otherwise:
 
-1. The version that the release maintainer has named. If they have frozen the version, leave it as it is.
-2. The version in the files, if it is not on npm and has no tag.
-3. The next minor version, if the release changes behavior in every tool: when the hooks let the agent end its turn, or what `agent-context/session-start.md` tells the agent at the start of a session.
-4. The next patch version.
+1. Take the latest version on npm, and raise its patch number. Raise the minor number instead if the release changes behavior in every tool: when the hooks let the agent end its turn, or what `agent-context/session-start.md` tells the agent at the start of a session.
+2. If the result is already on npm or has a tag, go on to the next number.
+3. If the files already contain this version or a higher one that is neither on npm nor tagged, somebody has prepared it for this release. Keep it.
 
 If the content changes after the review, it needs a new review, a new package and new checks, even if the version stays the same.
 
@@ -101,8 +100,10 @@ The workflow has already compared the package on npm, and the title, the text an
 ```bash
 gh release view "$tag" --json name,isDraft,url,assets  # not a draft, with four files
 npm view @ccoalm/ccl-skills dist-tags.latest            # the new version
-git ls-remote origin "refs/tags/$tag" refs/heads/stable  # the same commit twice
+git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" refs/heads/stable  # stable is at the commit of the tag
 ```
+
+If your Git signs or annotates tags, the commit of the tag is in the line that ends with `^{}`.
 
 Do more if the release changes how something is built, published or installed: see [Test the published files](#test-the-published-files).
 
@@ -136,11 +137,11 @@ Download the package, compare its checksum with the one in `distribution.json`, 
 TGZ_PATH=/full/path/to/package.tgz npm --prefix packages/ccl-skills-npm run smoke:host
 ```
 
-The test installs your package in Codex and Antigravity. It also installs, updates and removes test packages with invented versions in Claude Code, Codex, OpenCode and Antigravity. That does not replace a real installation, so do one too: approve the hooks, restart the tool, and check that a hook runs.
+The test only unpacks your package, starts its command, and checks that it finds nothing installed for Codex and Antigravity. What it installs, updates and removes in Claude Code, Codex, OpenCode and Antigravity are test packages with invented versions, built from your checkout. So also install your package in a real tool: approve the hooks, restart the tool, and check that a hook runs.
 
 **OpenCode.** Install the plugin from `stable`, restart OpenCode, and compare the version in `opencode plugin list` with the commit of the release. Check that skills, commands and hooks work.
 
-**dsh.** Compare `dist/dsh-index.json` on jsDelivr with the file in the npm package, for the exact version and for `@latest`. The second one can be out of date for a while, because jsDelivr caches it. Refresh the index in dsh, check which version it offers, install it, load a skill, and remove the plugin again. dsh does not run hooks.
+**dsh.** Compare `dist/dsh-index.json` on jsDelivr with the file in the npm package, for the exact version. If this is the latest release, also compare it for `@latest`. That copy can be out of date for a while, because jsDelivr caches it. Refresh the index in dsh, check which version it offers, install it, load a skill, and remove the plugin again. dsh does not run hooks.
 
 **Antigravity.** Check the catalog of this release:
 
@@ -180,7 +181,8 @@ The log of the job has the right checksum in the line `publishing-verified-artif
 | npm timed out, or the job says `npm publication not confirmed` | Wait until npm shows the version with the right checksum and `latest` points to it. Then run the failed job again and approve `npm` again. The job builds the package again, compares it with npm, and publishes only what is missing. If you do this too early, it stops with `Published version does not match npm latest` |
 | Only the release page or `stable` is missing | Run the failed job again. If GitHub has already deleted the files that the first job built, run the whole workflow again. It adds only what is missing, and stops if the title, the text or a file is different. Never overwrite such a file. If the push to `stable` has failed, first check the branch protection and which commit `stable` points to |
 | There is a draft of the release page | An upload was interrupted. The workflow stops, so that nobody's changes get lost. A release maintainer compares the tag, the title, the text and the four files with the run, adds what is missing, and publishes the draft with the right setting for "Latest". Then run the job again. Do not publish or delete a draft that you cannot explain |
-| The job says `Default branch workflow files differ from the release` | Compare the workflow files of the tag with those on `main`. If this release would bring a workflow file to `stable` that has changed on `main` in the meantime, leave `stable` where it is and publish a new version. Other changes do not stop a second run |
+| The job says `Default branch workflow files differ from the release`, and npm does not have the version | A workflow file of the tag is different from the one on `main`, and nothing was published. Another run stops at the same place. Publish a new version, from a commit with the workflow files of `main` |
+| The job says the same, and npm has the version | This release would bring a workflow file to `stable` that has changed on `main` in the meantime. Leave `stable` where it is, and publish a new version. Changes in other workflow files do not stop a second run |
 | GitHub refuses the push to `stable`, because workflow files have changed | Keep the tag and everything that is published. A release maintainer who may push to `stable` checks npm, the latest release on GitHub, the checksums of the files and the commit of the tag, that `stable` is an ancestor of this commit, and that there is no newer release. Then they move only `stable` forward to the tag, under the normal protection, check the commit on GitHub, and run the failed job again. Do not give the workflow more permissions, and never force the push |
 | The checksum on npm is different, or the tag has moved | Do not run anything again. Find out why first |
 | You run the workflow again for an older version | It never moves `latest`, the latest release on GitHub or `stable` back from a newer release. If the older version was never published, the workflow skips it. If it was, the workflow can still complete its release page |
@@ -209,4 +211,4 @@ Look here if a release fails without a clear reason, or before you change one of
 - **Workflow:** releases run one after the other. The job `publish` signs in to npm through the Trusted Publisher, and only the job `github-release` may write to the repository. No job uses a stored npm token or a cache of dependencies.
 - **Catalogs for Claude Code and Codex** (`marketplace.json` in `.claude-plugin/` and `.agents/plugins/`): both name the branch `stable` as the source of the plugin, because a tool downloads the plugin separately from the catalog. A release does not change them.
 - **OpenCode:** the `package.json` in the root of the repository points to `packages/opencode-plugin/git.ts`, and has no version. The plugin has to be the whole repository, because it also needs `skills/` and `hooks/`.
-- **License:** the repository and the package have the Apache License 2.0, and `package.json` says `Apache-2.0`.
+- **License:** the repository and the package have the Apache License 2.0, and the `package.json` of the package says `Apache-2.0`.

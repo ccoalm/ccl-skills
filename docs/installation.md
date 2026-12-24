@@ -48,6 +48,7 @@ make install
 | --- | --- |
 | `make install-dsh` | dsh |
 | `make install-antigravity` | Antigravity |
+| `make install-opencode` | OpenCode, for all your projects. It also puts the skills into `~/.agents/skills`, where other tools find them. `make install-opencode-no-agent` leaves this folder alone |
 | `bash scripts/install-opencode.sh --project` | OpenCode, but only inside this checkout, in its folder `.opencode/` |
 
 `make help` lists all commands. Check the result:
@@ -101,7 +102,7 @@ Antigravity does not tell a plugin when it compacts a conversation or when a sub
 ### Update with npm
 
 ```bash
-ccl-skills update        # lists the steps, and does not look for a newer version
+ccl-skills update        # only lists the steps, not whether there is a newer version
 ccl-skills update --yes  # updates the package, and then the files of all tools it was installed for
 ```
 
@@ -237,7 +238,7 @@ A gate is a check that can stop a change. You can use three of ours in a reposit
 | Gate | What it checks | Where it runs |
 | --- | --- | --- |
 | `AGENTS.md` coverage | Every folder with source code has an `AGENTS.md` | In CI |
-| Owner dispatch | The agent loads the skill that owns a file before it changes this file | In a hook, while the agent works |
+| Owner dispatch | Before the agent edits a file in the paths that you name, it records which skills it has loaded for this. When it stops, the record must match what it really loaded | In hooks, while the agent works |
 | Control plane | Whether a change touches CI, hooks, build files or anything else that decides how changes are checked | In CI |
 
 ```bash
@@ -246,9 +247,9 @@ make install-gates TARGET=/path/to/repo
 
 The installer only adds files, and nothing blocks yet: owner dispatch is turned off, and the two jobs in CI only warn. The jobs are written for GitLab, in `ci/agent-gates.gitlab-ci.yml`, and start to run when your `.gitlab-ci.yml` includes this file. At the end, the installer prints what is left for you to do.
 
-It cannot know which skill owns which of your files, whether your repository passes a check today, how many false alarms there would be, or how much risk you accept. So you decide for each gate whether it should block. First make sure that it gives the same result every time and that your repository passes it. Then turn it on:
+It cannot know which of your files need which checks, whether your repository passes a check today, how many false alarms there would be, or how much risk you accept. So you decide for each gate whether it should block. First make sure that it gives the same result every time and that your repository passes it. Then turn it on:
 
-- **Owner dispatch:** in `.owner-dispatch.json`, enter the paths of your source code under `product_globs`, and set `"enabled": true`.
+- **Owner dispatch:** in `.owner-dispatch.json`, enter the paths of your source code under `product_globs`, set `"enabled": true`, and commit the file. The hooks ignore it as long as Git does not track it.
 - **A job in CI:** give its command the option `--enforce` (in the `AGENTS.md` job, in place of `--check`), and remove `allow_failure`.
 
 If you already know that a gate is ready, you can let it block from the start.
