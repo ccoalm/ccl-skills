@@ -148,17 +148,18 @@ Change these files together:
 
 1. **`test/scripts/gen_report.py`**: replace it with the current `gen_report.py`. It reads
    the snapshots that the old one saved.
-2. **`Makefile`**: add the target `clean-results` from `../makefile-template.md` and list the
-   files that your test command writes. Make it the first prerequisite of `test` and a
-   prerequisite of `report-run`.
+2. **`Makefile`**: the table "When to Apply" in `../makefile-template.md` lists what an older
+   Makefile can lack. Follow every row that fits yours. You need at least the target
+   `clean-results`: list the files that your test command writes, and make the target the
+   first prerequisite of `test` and a prerequisite of `report-run`.
 3. **The CI file**: take over these parts of the current template.
    - GitHub: instead of the single `actions/cache` step, the restore step before the tests
      and the save step after the comment, with their `id`, `key` and `if`
    - GitLab: `when: always` in the cache settings, and the paths of `mr-summary.md` and
      `mr-summary.err`, which are now in the unit directory
-   - Jenkins: `rm -rf test/results` at the start of the setup stage,
-     `selector: lastWithArtifacts()`, and the path of `pr-summary.md`, which is now in the
-     unit directory
+   - Jenkins: `rm -rf test/results pr-summary.md` at the start of the setup stage, inside
+     `dir("${UNIT}")`; `selector: lastWithArtifacts()`; and the path of `pr-summary.md`,
+     which is now in the unit directory
 
 `test/.report-config.json` stays as it is.
 

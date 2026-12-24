@@ -34,7 +34,7 @@ Each defect was reproduced in a made-up project before the change, and the same 
 
 On GitLab, the defect needs a runner with the shell executor, or a `/tmp` that is mounted into the containers. With the Docker executor, every job has a container and a `/tmp` of its own.
 
-**Small runner.** Before the change it passed 237 of the 238 tests. `test_default_author_and_version_scrub_poisoned_git_env` failed because of the missing `chdir`. Now it passes all 255.
+**Small runner.** Before the change it passed 237 of the 238 tests. `test_default_author_and_version_scrub_poisoned_git_env` failed because of the missing `chdir`. Now it passes all 257.
 
 **Jest command.** With Jest 30.5.2 and jest-junit 17.0.0, the old command ends with exit code 0 and writes `junit.xml` to the current folder; `test/results/` does not even exist. The new one writes `test/results/junit.xml`. The Vitest command was tried too (Vitest 5.1.2) and writes the file that the table names.
 
@@ -46,12 +46,12 @@ The decision table in the plan was filled in from runs of both versions, one for
 
 | Script, templates and runner | Result of `test_gen_report.py` |
 | --- | --- |
-| Before the change, commit `83064e08` | 13 tests fail, 242 pass |
-| After the change | All 255 pass |
+| Before the change, commit `83064e08` | 14 tests fail, 243 pass |
+| After the change | All 257 pass |
 
 For the first row, one line was taken out of the tests: they insist on a placeholder for the result files in the Makefile template, and the old template has none.
 
-Each of these 17 breaks, made one at a time in a copy of the folder, makes at least one test fail. Without a break, the same tests pass.
+Each of these 23 breaks, made one at a time in a copy of the folder, makes at least one test fail. Without a break, the same tests pass.
 
 **In the script:**
 
@@ -61,6 +61,8 @@ Each of these 17 breaks, made one at a time in a copy of the folder, makes at le
 - it deletes the files of each suite just before that suite runs
 - it goes on if a file cannot be deleted
 - it ends with a traceback if a file cannot be deleted
+- it does not look for a suite without a command
+- it looks for one only after it has deleted the files
 - the blocking matrix check deletes the files too
 
 **In the Makefile template:**
@@ -75,10 +77,14 @@ Each of these 17 breaks, made one at a time in a copy of the folder, makes at le
 
 - GitLab writes the comment to `/tmp`
 - Jenkins writes the comment to `/tmp`
+- Jenkins leaves the comment of the last build in the folder
+- Jenkins leaves the results of the last build in the folder
 
 **In the small runner:**
 
 - `chdir` does not return to the old folder
+- after two changes, it returns to the folder in between
+- the test's own folder is deleted before the test's changes are undone
 - `chdir` does not change the folder
 - there is no `chdir`
 
@@ -88,9 +94,9 @@ The break in the blocking matrix check was not noticed at first. `test_matrix_ch
 
 | Check | Result |
 | --- | --- |
-| `python3 -m pytest -q skills/test-artifact-management/references/test_gen_report.py`, in ten parts at the same time | 255 passed |
-| The same with the variables of GitHub, GitLab and Jenkins all set | 255 passed |
-| `python3 run_pytestless.py test_gen_report.py` in the folder of the script | 255 passed |
+| `python3 -m pytest -q skills/test-artifact-management/references/test_gen_report.py`, in ten parts at the same time | 257 passed |
+| The same with the variables of GitHub, GitLab and Jenkins all set | 257 passed |
+| `python3 run_pytestless.py test_gen_report.py` in the folder of the script | 257 passed |
 | The Makefile example for several stacks, with a stack that fails, one that crashes, all that crash, and `make -j4` (GNU Make 4.3) | The other stacks still run, the exit code is right, nothing old is left |
 | `make clean-results` with the placeholder still in it | Stops with a syntax error |
 

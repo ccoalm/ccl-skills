@@ -19,11 +19,11 @@ A run reports only results that it has written itself, and a build posts only it
 | `make test`, followed by `make report` | Deletes only the links | The new target `clean-results` deletes the links and every file that the test command writes |
 | A step before the tests fails | Deletes nothing, because the deletion is part of the recipe of `test` | `clean-results` is the first prerequisite of `test` |
 | `make report-run`, if an old file cannot be deleted | It ignores that `make test` failed, and would report the old file | `clean-results` is a prerequisite of `report-run` too, so make stops before the report |
-| `gen_report.py --run-tests` | Deletes nothing | Deletes the result and coverage files of all suites before the first suite runs, and stops if it cannot |
+| `gen_report.py --run-tests` | Deletes nothing | Deletes the result and coverage files of all suites before the first suite runs, and stops if it cannot. If a suite has no command, it stops before it deletes anything |
 | Blocking matrix check | Moves the old results away. If a suite writes none, it puts them back and fails | None |
 | GitHub template | Starts in a clean folder and writes the comment in the unit's folder | None |
 | GitLab template | The runner cleans the folder before each job. The comment is in `/tmp` | The comment is in the unit's folder |
-| Jenkins template | Deletes old results in its first step. The comment is in `/tmp` | The comment is in the unit's folder |
+| Jenkins template | Deletes old results in its first step. The comment is in `/tmp` | The comment is in the unit's folder. The first step deletes the comment of the last build too |
 | Example for several stacks in `docs/auto-test-manual.md` | Deletes only the links. It stops at the first stack that fails, so the old results of the others stay | Deletes the results of all stacks and runs all of them |
 | Jest command in the Makefile page | Writes the results outside `test/results/`, where the report does not look | Writes them to `test/results/junit.xml` |
 
@@ -53,7 +53,7 @@ The last row becomes less strict. With `make report-run`, a suite outside the ga
   - Rejected: take the list from the config. The config also has the suites that run separately.
   - Rejected: let the report skip files that are older than the run. The report is a command of its own and does not know when the tests started.
 - **`--run-tests` deletes all files before the first suite**, not the files of each suite just before it runs. One command may write the files of several suites.
-- **The comment stays in the unit's folder**, as in the GitHub template. GitLab and Jenkins give every build that runs at the same time its own folder.
+- **The comment stays in the unit's folder**, as in the GitHub template. GitLab and Jenkins give every build that runs at the same time its own folder. Jenkins can also use a folder again for a later build, so its template deletes the old comment first: the tests of that build should not find a file that is not part of the project.
   - Rejected: `mktemp`. It needs more lines in every copy.
   - Rejected: `test/results/`. Jenkins stores this folder with the build. A build that stops in its first step would then have stored something, and the next build would look there for the last snapshot and find none.
 
@@ -70,11 +70,13 @@ The last row becomes less strict. With `make report-run`, a suite outside the ga
 - Every row of the table above, and the comment that goes with it, with both ways to run.
 - `make test` followed by `make report`, after a crash and after a failed build step.
 - An old file that cannot be deleted: the run fails and publishes nothing.
+- A suite without a command: `--run-tests` says so and stops, and the old results are still there.
 - Results that one suite's command has just written for another suite stay.
 - The blocking matrix check leaves the results of suites that it does not run.
 - A test case ID that was removed from a test is not linked any more after `make test`.
 - Two builds on one machine, for each of the three templates: the second one writes its comment while the first one is about to post. Each posts its own.
-- The small runner runs all tests of `test_gen_report.py`.
+- A later Jenkins build in the same folder finds neither the results nor the comment of the last one.
+- The small runner runs all tests of `test_gen_report.py`. After each test it goes back to the folder that it came from, before it deletes the test's own folder.
 
 Each test must fail when the behavior it names is broken.
 

@@ -2737,6 +2737,11 @@ def main() -> None:
                     print(f"⚠ Exiting non-zero: {exc}", file=sys.stderr)
                     sys.exit(1)
         else:
+            no_command = [s.get("name", s.get("results_file", "?")) for s in suites if not s.get("command")]
+            if no_command:
+                print(f"⚠ Exiting non-zero: no test command configured for {', '.join(no_command)}",
+                      file=sys.stderr)
+                sys.exit(1)
             try:
                 _delete_old_results(suites)
             except OSError as exc:

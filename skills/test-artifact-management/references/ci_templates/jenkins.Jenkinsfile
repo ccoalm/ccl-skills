@@ -26,7 +26,7 @@ pipeline {
         dir("${UNIT}") {
           // Jenkins may keep the workspace of the last build. If the tests stop before they
           // write results, the old ones must not count as the results of this build.
-          sh 'rm -rf test/results'
+          sh 'rm -rf test/results pr-summary.md'
           // Install lark-cli
           withCredentials([
             string(credentialsId: 'lark-bot-app-id', variable: 'LARK_BOT_APP_ID'),

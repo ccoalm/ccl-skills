@@ -2602,7 +2602,7 @@ esac""")
             for name in tests if name.startswith("TC-") and name not in unlinked))
         failed = None in outcomes.values() or not all(tests.values())
         (self.unit / "run_tests.sh").write_text(
-            f'cp -p "{written}"/*.xml test/results/\n[ ! -s "{self.tmp}/tc-map.jsonl" ] || '
+            f'ls . test/results > "{self.tmp}/found-by-the-tests"\ncp -p "{written}"/*.xml test/results/\n[ ! -s "{self.tmp}/tc-map.jsonl" ] || '
             f'cat "{self.tmp}/tc-map.jsonl" >> test/results/tc-map.jsonl\nexit {int(failed)}\n')
 
     def sh(self, script, cwd=None, **env):
@@ -2868,6 +2868,15 @@ def test_two_builds_on_one_machine_each_post_their_own_comment(ci, tmp_path):
     assert "通过 **0** / 总 **1**" in comment_of_second
 
 
+def test_jenkins_build_does_not_find_files_of_the_last_one(tmp_path):
+    job = _CiJob("jenkins", tmp_path)
+    for run in (1, 2):
+        job.run({"unit": {A: True}}, run=run)
+    found = (job.tmp / "found-by-the-tests").read_text().split()
+    assert "last-run.json" in found
+    assert not {"pr-summary.md", "unit.xml", "tc-map.jsonl"} & set(found)
+
+
 def test_github_job_does_not_save_a_snapshot_that_it_never_restored(tmp_path):
     job = _CiJob("github", tmp_path)
     job.run({"unit": {A: True, B: True}}, run=1)
@@ -2975,6 +2984,21 @@ def test_run_keeps_results_that_the_command_of_another_suite_has_just_written(tm
     project.set_outcomes({"unit": {A: True}, "api": {B: True}})  # the command of `unit` writes both files
     assert project.sh(_RUN_TESTS).returncode == 0
     assert "通过 **2** / 总 **2**" in project.comment()
+
+
+def test_run_that_cannot_start_deletes_nothing(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"])
+    project.set_outcomes({"unit": {A: True}, "device": {C: True}})
+    project.sh("make test")
+    config = project.unit / "test/.report-config.json"
+    settings = json.loads(config.read_text())
+    del settings["test_suites"][1]["command"]
+    config.write_text(json.dumps(settings))
+    done = project.sh(_RUN_TESTS)
+    assert done.returncode != 0
+    assert "device" in done.stderr and "Traceback" not in done.stderr
+    assert (project.results / "unit.xml").exists() and (project.results / "device.xml").exists()
 
 
 @pytest.mark.parametrize("command", ["make report-run", _RUN_TESTS])
@@ -3125,14 +3149,22 @@ def test_runner_without_pytest_returns_to_the_folder_it_came_from(tmp_path):
     sample.write_text(
         "import os\n"
         "BEFORE = os.getcwd()\n"
-        "def test_changes_the_folder(tmp_path, monkeypatch):\n"
-        "    monkeypatch.chdir(tmp_path)\n"
-        "    assert os.path.samefile(os.getcwd(), tmp_path)\n"
+        "def test_changes_the_folder_twice(monkeypatch, tmp_path):\n"
+        "    for name in ('first', 'second'):\n"
+        "        (tmp_path / name).mkdir()\n"
+        "        monkeypatch.chdir(tmp_path / name)\n"
+        "        assert os.path.samefile(os.getcwd(), tmp_path / name)\n"
+        "def test_changes_are_undone_before_the_folder_is_deleted(monkeypatch, tmp_path):\n"
+        "    class Target:\n"
+        "        value = 'old'\n"
+        "        def __setattr__(self, name, value):\n"
+        "            assert tmp_path.exists()\n"
+        "    monkeypatch.setattr(Target(), 'value', 'new')\n"
         "def test_is_back():\n"
         "    assert os.getcwd() == BEFORE\n", encoding="utf-8")
     done = subprocess.run([sys.executable, str(_REFERENCES / "run_pytestless.py"), str(sample)],
                           capture_output=True, text=True, encoding="utf-8")
-    assert "passed=2 failed=0" in done.stdout, done.stderr
+    assert "passed=3 failed=0" in done.stdout, done.stderr
 
 
 def test_runner_without_pytest_knows_every_monkeypatch_method_used_here():
