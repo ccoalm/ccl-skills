@@ -37,7 +37,7 @@ Messages, task records and receipts can all be altered. A forged one could cause
 
 - `product-rd-workflow` defines the handoff under "Manual transfer" and checks it before an assignment. `session-policy.md` points both sides to it, next to the long-task rule. `skill-extraction-workflow` records the change and reuses the existing semantic checks. External workflow packages were only read.
 - No new entry point, separate ledger, backend, domain model, interface, deployment or monitoring is needed.
-- `feature-risk-router` rates this L2, the level for a high-risk change to shared rules: a shared workflow that affects the final state of a write. The state of a handoff describes cooperation only and gives no permission to write to files.
+- The change is checked with `feature-risk-router` as a shared workflow that affects the final state of a write, at L2, the level that `skill-extraction-workflow` uses for a high-risk change to shared rules. The state of a handoff describes cooperation only and gives no permission to write to files.
 - `session-start.md` must not grow in bytes.
 - Reverting the change is enough to roll back, but a pending handoff still has to be checked by a person.
 
