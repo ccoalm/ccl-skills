@@ -82,7 +82,7 @@ The first idea was to add an assertion that the wrapper itself is dead, next to 
 | 32672861414 | One job, limit 45 s | **213 s**, the slowest job | 188 s |
 | 32673779089 | One job, limit 25 s | 214 s | 190 s |
 | 32674745023 | Two parallel jobs | 80 s and 111 s | not recorded |
-| Final version, one leg per stub | Two parallel jobs | 177 s and 114 s | 188 s |
+| Final version: job 1 runs leg 1 with the Claude stub and leg 2 with the fallback stub; job 2 runs leg 2 with the Claude stub | Two parallel jobs | 177 s and 114 s | 188 s |
 
 Lowering the limit changed nothing, because the cost is a full run of `test_review_gate.sh` in each leg, not the wait. Two parallel jobs, `code-review-abort-leak-1` and `-2`, took the probe off the critical path. The 25 s limit stays: it is still about twice the longest timeout the controller gives a wrapper in these cases (under 12 s). `make test` runs both legs locally.
 

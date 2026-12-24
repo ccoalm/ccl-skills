@@ -38,7 +38,7 @@ The branch also carried a separate change to a rule in `skills/tighten-doc/SKILL
 
 The CLI has five commands: `install`, `update`, `uninstall`, `doctor` and `help`. By default it finds every installed host and handles each in turn; `--host claude|codex|opencode` limits it to one. That matches `scripts/install.sh`. One build script, `scripts/build-assets.mjs`, produces the content for all three hosts and the local marketplace.
 
-`skills`, `hooks`, `scripts/owner-dispatch` and `.worktree-only` are stored once in the tarball and shared. Each host needs some more:
+`skills`, `hooks`, `scripts/owner-dispatch` and `.worktree-only` are stored once in the tarball and shared. Each host also needs:
 
 | Host | Also needs |
 | --- | --- |

@@ -6,7 +6,7 @@ The probe `skills/code-review/scripts/test_review_gate_abort_leak.sh` comes from
 
 ## The failure
 
-CI run `32778411813`, job `code-review-abort-leak-1`:
+CI run `32778411813`, job `code-review-abort-leak-1`, leg 2 with the fallback stub:
 
 ```
 21:16:50.0833872 ok   - leg2: the controller was removed and the wrapper reparented to init
@@ -47,14 +47,14 @@ Three other explanations were tested and ruled out:
 3. **Leg 2 checks what the run leaves behind,** instead of what is true at one instant:
    - The suite's work directory still exists after SIGKILL, so the cleanup did not run. This replaces "the suite ended within 30 s".
    - Within the limit plus some grace, the process group and the private paths are empty.
-   - The marker file, deleted before the kill, is there again, so the wrapper ended through its own limit. This replaces "still alive right after the kill".
-4. **The probe forces the order of events.** It freezes the wrapper's whole process group with SIGSTOP before it interrupts the suite, and wakes it with SIGCONT when the suite is gone. A frozen process cannot write the marker too early. It has to be the group, because in one stub the countdown runs in a child process.
+   - The marker file, which must not exist when the kill is sent, exists afterwards, so the wrapper ended through its own limit. This replaces "still alive right after the kill".
+4. **The probe forces the order of events.** It freezes the wrapper's whole process group with SIGSTOP before it interrupts the suite, and wakes it with SIGCONT when the suite is gone. A frozen process cannot write the marker too early. If the marker already exists at that point, the limit has fired before the interrupt and the scenario is set up again. (This record first planned to delete the marker there. The script does not do that, because it would hide exactly this case.) It has to be the group, because in one stub the countdown runs in a child process.
 5. **If the scenario cannot be set up, the probe tries again,** at most twice, each time with a full run of the suite. **A failed assertion is never retried.**
 6. **On failure it prints** the wrapper's state, whether the marker exists, and the contents of the work directory.
 
 ## Acceptance matrix
 
-| # | Wrapper during setup | Work directory after SIGKILL | Left over after limit + grace | Marker after the deletion | Verdict |
+| # | Wrapper during setup | Work directory after SIGKILL | Left over after limit + grace | Marker after the kill | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | A | live | present | nothing | present | **pass** |
 | B | live | present | something | any | **fail**: a real leak, the bug that 040 fixed |

@@ -35,7 +35,7 @@ All six new cases are copied word for word from the earlier measurements, becaus
 | Scoring | The same results as the old runner on the same stub input |
 | The six new cases, three runs | 18/18 passed, each run confirmed as measuring the right text |
 | The whole bank of 136 cases, one run | 133/136 passed. The three failures are explained in that folder's `MANIFEST.json`. One run is only a smoke test and says nothing about a regression. The previous run had 124/130 |
-| Descriptions changed | None: `git diff d63ac44..HEAD -- 'skills/*/SKILL.md'` is empty |
+| Descriptions changed | None: `git diff d63ac44..HEAD -- 'skills/*/SKILL.md'` was empty at the end of the round |
 
 ## Reviews
 

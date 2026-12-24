@@ -15,7 +15,7 @@ Each made the other worse, so they were fixed together. The maintainer wanted bo
 
 **The wiring test brings its own anchor.** The fixture writes and commits its own note, `wiring-fixture-note.md`, and points at its heading. The README is not involved, and the old heading was not put back into it, because that would tie the README to a test.
 
-**The test checks how many assertions it has.** The suite claimed 16 assertions but ran 13, and nobody could tell where 16 came from. A new self-test requires three numbers to agree: the assertions listed in the script, the expected number, and the number that ran. The total is now 14: the 13 existing cases plus this self-test.
+**The test checks how many assertions it has.** The suite claimed 16 assertions but ran 13, and nobody could tell where 16 came from. A new self-test requires three numbers to agree: the assertions listed in the script, the expected number, and the number that ran. The total was then 14: the 13 existing cases plus this self-test.
 
 **CI has a new parallel job, `regression-heavy`.** It ran `--full` at the time. `specs/036-ci-parallel-shards/plan.md` later limited it to the heavy lane.
 

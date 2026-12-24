@@ -34,8 +34,8 @@ The gate looked for the `SKILL.md` named in a row in the working tree. After a r
 | 5 | X → Y with a row; Y changes without a row; Y → Z with a row | pass (escape) | **fail**, naming Y |
 | 6 | The same, with a row for the change to Y | not tested | **pass** |
 | 7 | Round A deletes X without a row; round B creates a similar package Y with a row for Y | pass: the end points looked like a rename | **fail**, naming X. Only a rename within one round is excused |
-| 8 | A declared circle: A → B with a row for B, then B → A with a row for A | fail (wrong refusal) | **pass** |
-| 9 | The same circle without a row for the first rename | not tested | **fail**, naming B |
+| 8 | A declared rename cycle: A → B with a row for B, then B → A with a row for A | fail (wrong refusal) | **pass** |
+| 9 | The same cycle without a row for the first rename | not tested | **fail**, naming B |
 
 Cases 1, 2, 3, 5, 7 and 8 were each run and seen to give the wrong result on the version without the fix, or on the version with the flag removed.
 

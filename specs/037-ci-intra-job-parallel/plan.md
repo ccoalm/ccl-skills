@@ -56,8 +56,8 @@ Nine members do not create a workspace of their own. All nine were checked: they
 The scanner is strict on purpose, because reviewers broke every convenient shortcut:
 
 - **Each hit is judged on its own.** Skipping a whole line because it also contained something safe hid real problems.
-- **Setting `HOME` to the workspace excuses only the lines after it,** only as a separate assignment, and only until it is set to something else. `HOME=... cmd` covers just that command. Similar names such as `$TMPDIR`, and paths that leave the workspace with `..`, do not count. The scanner cannot tell whether the assignment is ever executed, for example inside a condition or a function that nobody calls. That is a known limit.
-- **There is no general rule for `XDG_*` variables.** Three attempts at one could all be bypassed. Instead, 12 lines are listed one by one, and a new write fails the check.
+- **Setting `HOME` to the workspace excuses only the lines after it,** only as a separate assignment, and only until it is set to something else. A prefix such as `HOME=... cmd` excuses nothing, not even its own line. The new value must lie under `$WORK`, `$TMP` or a `mktemp` directory. Similar names such as `$TMPDIR`, and paths that leave the workspace with `..`, do not count. The scanner cannot tell whether the assignment is ever executed, for example inside a condition or a function that nobody calls. That is a known limit.
+- **`XDG_*_HOME` variables follow the same line-by-line rule, each for itself.** Three attempts to excuse a whole file could all be bypassed. Instead, 12 lines were listed one by one, and a new write fails the check. (Today no such line is left in the list.)
 - **A `mktemp` path is accepted only with the `XXXXXX` placeholder,** because `mktemp -d /tmp/shared` always names the same directory.
 
 ## Two problems that parallel runs exposed
