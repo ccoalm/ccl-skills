@@ -110,6 +110,10 @@ Each of these changes to the new code, made one at a time in a copy, makes at le
 
 For the five largest real records, about 600 KB each, the check needs 6.0 to 6.3 ms with the old code and 6.4 to 6.8 ms with the new one. The worst made-up texts take 17 ms at most.
 
+## The repository's checks
+
+`CCL_SKILL_BASE_REF=origin/main make test-affected` on `58527e3b`: the static checks and all 15 test suites that it picks for this change pass. CI runs the full set.
+
 ## Reviews
 
 An independent reviewer (Gemini) made all passes. They also covered the two additions to `hooks/AGENTS.md`.
@@ -123,6 +127,7 @@ The code was drafted before the plan had its review. The plan was then committed
 | Challenge, an attempt to break the change | `eab0114c` | `6a312a60` | 4 | [challenge.json](challenge.json) |
 | What changed after the challenge | `6a1385ab` | `fb296b2e` | 3 | [delta.json](delta.json) |
 | Repair of the tests | `370b521c` | `6a1385ab` | 1 | [delta-2.json](delta-2.json) |
+| The whole change, on top of the newest `main` | `58527e3b` | `af1e5d87` | 0 | [final.json](final.json) |
 
 `fb296b2e` is a merge of `main` into the branch, right before the changes that followed the challenge.
 
