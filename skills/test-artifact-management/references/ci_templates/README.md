@@ -13,13 +13,13 @@ and posting a PR/MR comment with the regression delta.
 
 1. **Stack setup** — keep or add the runtime setup required by the unit
 2. **lark-cli auth** — initializes the Feishu bot identity from CI secrets
-3. **Restore `last-run.json`** — cache key per branch+unit so vs-last-run diff
-   survives across runs
+3. **Restore and save `last-run.json`** — keeps one snapshot per branch and unit,
+   also after a failed run, so that each run can be compared with the one before it
 4. **`make report-run`** — runs tests, writes JUnit + sidecar, syncs Bitable,
    publishes / updates the Feishu report doc (exits non-zero on failure)
 5. **PR/MR comment — runs even when tests fail** — pipes `--pr-summary --fail-on=never`
    to the platform comment API; shows overview line +
-   🔴 new failures + 🟢 fixed. Uses `if: always()` (GitHub) / `after_script`
+   🔴 new failures + 🟢 fixed since the last run. Uses `if: always()` (GitHub) / `after_script`
    (GitLab) / `post { always {} }` (Jenkins) so red CI still gets the summary
    posted when developers need it most.
 6. **Artifact upload** — `test/results/` for debugging (7-day retention)
@@ -79,23 +79,64 @@ The `--pr-summary` flag emits short Markdown suitable for a PR/MR comment. The t
 - `TC-AU-003`
 ```
 
+What follows the overview line depends on the comparison with the last run:
+
+| Situation | The comment adds |
+|---|---|
+| Tests newly failed, were newly blocked, or were fixed | The lists `🔴 本次新增失败 / 阻塞` (new) and `🟢 本次修复` (fixed) |
+| None of these, and everything could be compared | `✅ 相比上次运行，无新增失败或修复。` (nothing new, nothing fixed) |
+| Something could not be compared | `⚠ 与上次运行的对比不完整，没有参与对比的有：…` (the comparison is incomplete), followed by the number of suites that count toward the gate and have no valid XML, of tests that had a result last time and have none now, and, in Bitable mode, of failing or blocked tests without a TC |
+| A suite with `matrix_gate: false` has no valid XML | In addition, `另有 N 个不计入门禁的套件未产出 XML，未参与对比。` (N such suites were not compared). This is no warning, because such a suite may be left out on purpose |
+| There are no earlier results | Only the totals |
+
 Always under ~30 lines (long ID lists truncated to 20/10 with "另外 N 个", meaning "N more").
 Safe to paste verbatim into a PR comment.
 
 ## Last-run snapshot persistence
 
-The `test/results/last-run.json` snapshot drives the vs-last-run diff. Without
-CI caching, it would reset on every fresh runner. Fallback keys pull the most
-recent prior snapshot. On GitHub Actions the key includes the unique run id, so
-that each run saves a NEW cache entry; an exact-key hit would prevent the save.
+The `test/results/last-run.json` snapshot drives the vs-last-run diff. A fresh
+runner does not have it, so the templates store it after every run and restore it
+before the next one. They store it after a failed run too: without those results,
+the next run could not tell which tests were fixed.
 
-- **GitHub Actions**: `actions/cache@v4` with `key: tc-last-run-<unit>-<branch>-<run_id>`
-  and `restore-keys` falling back to branch then main
-- **GitLab CI**: stable branch/unit cache keys with a default-branch fallback
-- **Jenkins**: `copyArtifacts` from `lastSuccessful()` build of the same job
+- **GitHub Actions**: `actions/cache/restore` before the tests and
+  `actions/cache/save` with `if: always()` after the comment. The combined
+  `actions/cache` saves only when the job succeeds. A saved entry never changes, so
+  the key ends in the run ID and the attempt; `restore-keys` finds the latest entry
+  of the branch, then of main
+- **GitLab CI**: one cache per branch and unit with `when: always`, and the cache of
+  the default branch as fallback
+- **Jenkins**: `copyArtifacts` from the last build of the same job that has artifacts
+  (`lastWithArtifacts()`, Copy Artifact plugin 1.42 or later)
 
-If the cache is cold (first run on a branch), the report shows no
-vs-last-run section — correct behavior, not an error.
+Each run is compared with the last *other* run that wrote a snapshot. The report and
+the comment are two commands of the same run, so the snapshot records which run
+wrote it and what that run was compared with. A retried job on GitHub or GitLab
+keeps its run ID, so its earlier attempt is not another run. A Jenkins rebuild is a
+new build, and so it is another run. On any other CI system the script does not know
+the run ID, and a retried job counts as another run.
+
+A run leaves the last snapshot as it was if a suite that counts toward the gate has no
+valid XML, or if the run has no results to compare, for example because the setup
+failed.
+
+If there is no snapshot yet, the report shows no vs-last-run section — correct
+behavior, not an error. This happens in the very first run, and also:
+
+- **Jenkins**: in the first build of every branch and pull request, because a
+  multibranch pipeline makes each of them a job of its own
+- **GitLab CI**: in the first pipeline of a merge request, if the default branch is
+  protected and a Developer starts the pipeline. GitLab keeps the caches of protected
+  branches apart, and only pipelines that a Maintainer or Owner starts can read them
+  (GitLab 18.4.5 or later). `unprotect: true` in the cache settings would share them.
+  But then everyone who can push a branch can put files into the jobs of the protected
+  branch, which can read its secrets. Leave it off unless you trust all of these people
+  with that
+
+If the comment says that nothing is new although a test has just begun to fail, the
+project most likely has an old copy of the script, which compared each run with
+itself. Replace `test/scripts/gen_report.py` with the current `gen_report.py`, and
+take over the snapshot steps of the current template.
 
 ## Concurrent runs
 

@@ -2492,3 +2492,500 @@ def test_build_markdown_renders_layer_and_test_type_sections():
     assert "| 测试层级 | 总数 | 通过 | 失败 | 阻塞 | 跳过 | 未测试 | 通过率 |" in md
     assert "ui-automation" in md
     assert "api-automation" in md
+
+
+# ── PR comment: the CI templates, run step by step ────────────────────────────
+
+import re  # noqa: E402
+import shutil  # noqa: E402
+import string  # noqa: E402
+import subprocess  # noqa: E402
+
+_REFERENCES = Path(__file__).resolve().parent
+_TEMPLATES = {"github": "github-actions.yml", "gitlab": "gitlab-ci.yml", "jenkins": "jenkins.Jenkinsfile"}
+
+# What each CI system tells a job about the run it belongs to.
+_CI_ENV = {
+    "github": {"GITHUB_ACTIONS": "true", "GITHUB_RUN_ID": "{run}"},
+    "gitlab": {"GITLAB_CI": "true", "CI_PIPELINE_ID": "{run}"},
+    "jenkins": {"JENKINS_HOME": "/var/jenkins_home", "BUILD_TAG": "jenkins-web-{run}"},
+}
+_ON_EVERY_CI = pytest.mark.parametrize("ci", sorted(_TEMPLATES))
+
+A, B, C = "TC-WEB-001", "TC-WEB-002", "TC-WEB-003"
+_BITABLE = json.dumps({"data": {
+    "fields": ["用例ID", "模块", "功能点", "优先级", "状态", "测试层级", "测试类型", "信息流转"],
+    "data": [[tc, "web", "login", "P0", "未测试", "unit", "api-automation", ""] for tc in (A, B, C)],
+    "record_id_list": ["r1", "r2", "r3"], "has_more": False}}, ensure_ascii=False)
+
+
+class _Project:
+    """A project set up from the templates of this skill: its Makefile, config and script."""
+
+    def __init__(self, root, bitable=True):
+        self.unit = root / "web"
+        self.results = self.unit / "test/results"
+        self.bin = root / "bin"
+        self.tmp = root / "tmp"
+        self.bitable = bitable
+        self.test_runs = 0
+        for folder in (self.unit / "test/scripts", self.bin, self.tmp):
+            folder.mkdir(parents=True)
+        # Starts the script of this folder. Python compiles an imported file only once, a copy every time.
+        (self.unit / "test/scripts/gen_report.py").write_text(
+            f"import sys\nsys.path.insert(0, {str(_REFERENCES)!r})\nimport gen_report\ngen_report.main()\n",
+            encoding="utf-8")
+        page = (_REFERENCES / "makefile-template.md").read_text(encoding="utf-8")
+        makefile = re.search(r"```makefile\n(SHELL .*?)```", page, re.S).group(1)
+        assert "<stack-specific-test-command>" in makefile
+        (self.unit / "Makefile").write_text(
+            makefile.replace("<stack-specific-test-command>", "sh run_tests.sh"), encoding="utf-8")
+        self.configure(["unit"])
+        self._tool("python", f'exec "{sys.executable}" "$@"')
+        (self.tmp / "bitable.json").write_text(_BITABLE, encoding="utf-8")
+        self._tool("lark-cli", f"""case "$*" in
+  *+record-list*) cat "{self.tmp}/bitable.json" ;;
+  *"docs +update"*) [ -z "$PUBLISHING_FAILS" ] || exit 1
+    for report; do :; done; printf '%s' "$report" > "{self.tmp}/report.md" ;;
+  *) echo '{{}}' ;;
+esac""")
+        ci_vars = {name for env in _CI_ENV.values() for name in env} | set(g._CI_ENV_VARS)
+        self.env = {k: v for k, v in os.environ.items() if k not in ci_vars and not k.startswith("TC_")}
+        self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
+
+    def _tool(self, name, body):
+        tool = self.bin / name
+        tool.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        tool.chmod(0o755)
+
+    def configure(self, suites, **settings):
+        """Configure these suites, with extra settings per suite."""
+        config = {
+            "base_token": "BAS0123456789" if self.bitable else "",
+            "table_id": "tbl0123456789" if self.bitable else "",
+            "report_doc_url": "https://example.feishu.cn/docx/DOC0123456789" if self.bitable else "",
+            "test_suites": [{"name": s, "layer": "unit", "command": "sh run_tests.sh",
+                             "results_file": f"test/results/{s}.xml", **settings.get(s, {})} for s in suites],
+        }
+        (self.unit / "test/.report-config.json").write_text(json.dumps(config), encoding="utf-8")
+
+    def set_outcomes(self, outcomes):
+        """Let the project's test command write these results: {suite: {test: passed}}.
+        None instead of the tests: the suite crashes before it writes anything."""
+        self.test_runs += 1
+        written = self.tmp / "written"
+        shutil.rmtree(written, ignore_errors=True)
+        written.mkdir()
+        tests = {}
+        for suite, results in outcomes.items():
+            if results is None:
+                continue
+            tests.update(results)
+            cases = "".join(f'<testcase classname="web" name="{name}">{"" if ok else "<failure/>"}</testcase>'
+                            for name, ok in results.items())
+            (written / f"{suite}.xml").write_text(f'<testsuite name="{suite}">{cases}</testsuite>')
+            # Two fast runs can end within the same second, so they are only 1 ms apart here.
+            os.utime(written / f"{suite}.xml", ns=(1_000_000 * self.test_runs,) * 2)
+        (written / "tc-map.jsonl").write_text("".join(
+            json.dumps({"test": name, "tc_ids": [name]}) + "\n" for name in tests if name.startswith("TC-")))
+        failed = None in outcomes.values() or not all(tests.values())
+        (self.unit / "run_tests.sh").write_text(f'cp -p "{written}"/* test/results/\nexit {int(failed)}\n')
+
+    def sh(self, script, cwd=None, **env):
+        return subprocess.run(["bash", "-e", "-c", script], cwd=cwd or self.unit, env={**self.env, **env},
+                              capture_output=True, text=True, encoding="utf-8")
+
+    def report(self):
+        """The report that was published last."""
+        return (self.tmp / "report.md").read_text(encoding="utf-8")
+
+    def comment(self):
+        """What `make pr-summary` prints, without the command line that make echoes first."""
+        done = self.sh("make -s pr-summary")
+        assert "自动化测试结果" in done.stdout, done.stderr
+        return done.stdout
+
+
+class _CiJob(_Project):
+    """The job of one CI template. The commands, their order, the conditions, the cache keys and
+    the paths come from the template. Only what the CI system does with them is a stand-in."""
+
+    def __init__(self, ci, root):
+        super().__init__(root)
+        self.ci, self.root = ci, root
+        self.kept = {}  # what the CI system keeps from run to run
+        template = (_REFERENCES / "ci_templates" / _TEMPLATES[ci]).read_text(encoding="utf-8")
+        self.template = template.replace("<unit>", "web").replace("/tmp/", f"{self.tmp}/")
+        # `npm i -g` runs before the last snapshot is restored, `npm ci` after it.
+        self._tool("npm", '[ "$1" = "$NPM_FAILS" ] && exit 1; exit 0')
+        self._tool("apt-get", "exit 0")
+        self._tool("jq", 'cat "$4"')  # jq -Rn --rawfile body FILE '{body:$body}'
+        posted = f'"{self.tmp}/comment.md"'
+        self._tool("gh", f'while [ "$1" != --body-file ]; do shift; done; cat "$2" > {posted}')
+        self._tool("curl", f"""while [ "$1" != --data ]; do shift; done; printf '%s\\n' "$2" > {posted}""")
+
+    def run(self, outcomes, run, attempt=1, branch="topic", **env):
+        """Run the job and return the comment that it posts. On main, it posts none."""
+        self.set_outcomes(outcomes)
+        posted = self.tmp / "comment.md"
+        posted.unlink(missing_ok=True)
+        if self.ci != "jenkins":  # Jenkins may keep the workspace of the last build
+            shutil.rmtree(self.results, ignore_errors=True)
+        env.update({name: value.format(run=run) for name, value in _CI_ENV[self.ci].items()})
+        getattr(self, f"_run_on_{self.ci}")(env, run, attempt, branch)
+        return posted.read_text(encoding="utf-8") if posted.exists() else None
+
+    def _put(self, path, content):
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_bytes(content)
+
+    def _run_on_github(self, env, run, attempt, branch):
+        import yaml  # local: only these tests read YAML
+        # The names that the template uses in ${{ }} and in its conditions.
+        known = {"github.event_name": "push" if branch == "main" else "pull_request",
+                 "github.ref_name": branch, "github.run_id": str(run), "github.run_attempt": str(attempt)}
+        succeeded = True
+
+        def fill_in(text):
+            return re.sub(r"\$\{\{ (.*?) \}\}", lambda m: known.get(m[1], ""), text)
+
+        def applies(condition):
+            for term in condition.split(" && "):
+                if term in ("always()", "success()"):
+                    continue
+                name, operator, value = re.fullmatch(r"(\S+) (==|!=) '(.*)'", term).groups()
+                file = re.fullmatch(r"hashFiles\('(.*)'\)", name)
+                actual = ("a hash" if (self.root / file[1]).exists() else "") if file else known.get(name, "")
+                if (actual == value) != (operator == "=="):
+                    return False
+            return succeeded or "always()" in condition
+
+        for step in yaml.safe_load(self.template)["jobs"]["test"]["steps"]:
+            if not applies(step.get("if", "success()")):
+                continue
+            action, given = step.get("uses", "").split("@")[0], step.get("with", {})
+            if action == "actions/cache/restore":
+                key = fill_in(given["key"])
+                known.update({f"steps.{step['id']}.outcome": "success",
+                              f"steps.{step['id']}.outputs.cache-primary-key": key})
+                found = [entry for start in (key, *fill_in(given["restore-keys"]).split())
+                         for entry in reversed(self.kept) if entry.startswith(start)]
+                if found:
+                    self._put(given["path"], self.kept[found[0]])
+            elif action == "actions/cache/save":
+                key = fill_in(given["key"])
+                assert key, "actions/cache/save fails without a key"
+                # An entry in GitHub's cache never changes.
+                self.kept.setdefault(key, (self.root / given["path"]).read_bytes())
+            elif "run" in step:
+                step_env = {name: fill_in(value) for name, value in step.get("env", {}).items()}
+                done = self.sh(fill_in(step["run"]), **{**env, **step_env})
+                succeeded = succeeded and (done.returncode == 0 or step.get("continue-on-error", False))
+
+    def _run_on_gitlab(self, env, run, attempt, branch):
+        import yaml  # local: only these tests read YAML
+        pipeline = yaml.safe_load(self.template)
+        job = pipeline[".tc_report_template"]
+        env = {"CI_COMMIT_REF_SLUG": branch, "CI_DEFAULT_BRANCH": "main",
+               "CI_MERGE_REQUEST_IID": "" if branch == "main" else "7",
+               **pipeline["variables"], **job["variables"], **env}
+        (cache,) = job["cache"]
+        key, path, *fallbacks = [string.Template(text).substitute(env)
+                                 for text in (cache["key"], *cache["paths"], *cache["fallback_keys"])]
+        found = [entry for entry in (key, *fallbacks) if entry in self.kept]
+        if found:
+            self._put(path, self.kept[found[0]])
+        done = self.sh("\n".join(job["before_script"] + job["script"]), self.root, **env)
+        self.sh("\n".join(job["after_script"]), self.root, **env)
+        if (done.returncode == 0 or cache.get("when") == "always") and (self.root / path).exists():
+            self.kept[key] = (self.root / path).read_bytes()
+
+    def _run_on_jenkins(self, env, run, attempt, branch):
+        env = {"CHANGE_ID": "7", "CHANGE_URL": "https://example.com/pull/7", **env}
+        pipeline = re.sub(r"^\s*//.*\n", "", self.template, flags=re.M).replace("${UNIT}", "web")
+        stages, post = pipeline.split("\n  post {\n    always {\n")
+        steps = re.compile(r"sh '''(?P<script>.*?)'''|sh '(?P<line>.*?)'|copyArtifacts\((?P<copy>.*?)\n\s*\)"
+                           r'|archiveArtifacts artifacts: "(?P<archive>.*?)\*\*"', re.S)
+        succeeded = True
+        for step in steps.finditer(stages):
+            if step["copy"]:
+                (wanted,) = re.findall(r'filter: "(.*?)"', step["copy"])
+                any_result = "selector: lastWithArtifacts()" in step["copy"]
+                archives = [files for good, files in self.kept.values() if files and (good or any_result)]
+                if archives and wanted in archives[-1]:
+                    self._put(wanted, archives[-1][wanted])
+            elif self.sh(step["script"] or step["line"], **env).returncode != 0:
+                succeeded = False
+                break
+        for step in steps.finditer(post):
+            if step["archive"]:
+                self.kept[run, attempt] = succeeded, {
+                    str(file.relative_to(self.root)): file.read_bytes()
+                    for file in (self.root / step["archive"]).rglob("*") if file.is_file()}
+            else:
+                self.sh(step["script"], **env)
+
+
+def _listed(comment, title):
+    """The tests that the comment lists under a title."""
+    found = re.search(rf"\*\*\S* {title}（\d+）\*\*：\n\n((?:- `.*`\n)+)", comment)
+    return re.findall(r"`(.*)`", found.group(1)) if found else []
+
+
+_NEW, _FIXED = "本次新增失败 / 阻塞", "本次修复"
+_NOTHING_NEW, _INCOMPLETE = "无新增失败或修复", "对比不完整"
+
+
+@_ON_EVERY_CI
+def test_ci_comment_lists_a_new_failure(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    comment = job.run({"unit": {A: True, B: False}}, run=2)
+    assert "失败 **1**" in comment
+    assert _listed(comment, _NEW) == [B]
+    assert _NOTHING_NEW not in comment
+
+
+@_ON_EVERY_CI
+def test_ci_comment_lists_a_fixed_test_after_a_failed_run(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.run({"unit": {A: True, B: False}}, run=1)
+    comment = job.run({"unit": {A: True, B: True}}, run=2)
+    assert _listed(comment, _FIXED) == [B]
+    assert _NOTHING_NEW not in comment
+
+
+@_ON_EVERY_CI
+def test_ci_comment_does_not_call_an_old_failure_new(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    job.run({"unit": {A: True, B: False}}, run=2)
+    comment = job.run({"unit": {A: True, B: False}}, run=3)
+    assert "失败 **1**" in comment
+    assert _listed(comment, _NEW) == []
+    assert _NOTHING_NEW in comment
+
+
+@pytest.mark.parametrize("ci", ["github", "gitlab"])  # on Jenkins, every branch is a job of its own
+def test_ci_comment_of_a_new_branch_compares_with_main(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    assert job.run({"unit": {A: True, B: True}}, run=1, branch="main") is None
+    comment = job.run({"unit": {A: True, B: False}}, run=2)
+    assert _listed(comment, _NEW) == [B]
+
+
+@_ON_EVERY_CI
+def test_ci_comment_makes_no_comparison_on_the_first_run(ci, tmp_path):
+    comment = _CiJob(ci, tmp_path).run({"unit": {A: True, B: False}}, run=1)
+    assert "失败 **1**" in comment
+    assert "上次运行" not in comment
+
+
+@_ON_EVERY_CI
+def test_ci_comment_of_a_run_without_results_does_not_say_nothing_is_new(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.configure(["unit", "api"])
+    job.run({"unit": {A: True, B: True}, "api": {C: True}}, run=1)
+
+    no_results = job.run({"unit": None, "api": None}, run=2)
+    assert "总 **0**" in no_results
+    assert _NOTHING_NEW not in no_results
+    assert _INCOMPLETE in no_results
+
+    half = job.run({"unit": {A: True, B: False}, "api": None}, run=3)
+    assert _listed(half, _NEW) == [B]
+    assert _INCOMPLETE in half
+
+    # Runs 2 and 3 did not replace the snapshot, so this one is compared with run 1.
+    finished = job.run({"unit": {A: True, B: True}, "api": {C: False}}, run=4)
+    assert _listed(finished, _NEW) == [C]
+    assert _INCOMPLETE not in finished
+
+
+@_ON_EVERY_CI
+def test_ci_comment_of_a_retried_job_compares_with_the_run_before_it(ci, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    job.run({"unit": {A: True, B: False}}, run=2)
+    still_failing = job.run({"unit": {A: True, B: False}}, run=2, attempt=2)
+    assert _listed(still_failing, _NEW) == [B]
+
+    passing_again = job.run({"unit": {A: True, B: True}}, run=2, attempt=3)
+    assert _listed(passing_again, _FIXED) == []
+    assert _NOTHING_NEW in passing_again
+
+    # The next run is compared with the last attempt, in which B passed.
+    next_run = job.run({"unit": {A: True, B: False}}, run=3)
+    assert _listed(next_run, _NEW) == [B]
+
+
+@pytest.mark.parametrize("command, in_gate", [("i", True), ("i", False), ("ci", False)])
+@_ON_EVERY_CI
+def test_ci_job_that_fails_before_the_tests_does_not_lose_the_last_run(ci, command, in_gate, tmp_path):
+    job = _CiJob(ci, tmp_path)
+    job.configure(["unit"], unit={"matrix_gate": in_gate})
+    job.run({"unit": {A: True, B: True}}, run=1)
+    job.run({"unit": {A: True, B: False}}, run=2, NPM_FAILS=command)
+    comment = job.run({"unit": {A: True, B: False}}, run=3)
+    assert _listed(comment, _NEW) == [B]
+
+
+def test_github_job_does_not_save_a_snapshot_that_it_never_restored(tmp_path):
+    job = _CiJob("github", tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    # The job stops before the restore step, so there is no key. A snapshot can be there all the
+    # same: an old copy of the script writes one even when no test ran.
+    job._tool("npm", "mkdir -p test/results; echo '{}' > test/results/last-run.json; exit 1")
+    job.run({"unit": {A: True, B: False}}, run=2)
+    assert len(job.kept) == 1
+
+
+def test_ci_comment_is_right_when_the_report_could_not_be_published(tmp_path):
+    job = _CiJob("github", tmp_path)
+    job.run({"unit": {A: True, B: True}}, run=1)
+    comment = job.run({"unit": {A: True, B: False}}, run=2, PUBLISHING_FAILS="1")
+    assert _listed(comment, _NEW) == [B]
+
+
+def test_every_command_of_a_local_run_compares_with_the_run_before_it(tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    project.sh("make report-run")
+    project.set_outcomes({"unit": {A: True, B: False}})
+    project.sh("make test || make report-orphans")
+    for _ in range(2):
+        project.sh("make report")
+        assert f"### 🔴 新增失败 / 阻塞（1）\n\n- {B}\n" in project.report()
+        assert _listed(project.comment(), _NEW) == [B]
+
+
+def test_local_runs_with_the_same_results_are_different_runs(tmp_path):
+    project = _Project(tmp_path)
+    for b_passes in (True, False, False):
+        project.set_outcomes({"unit": {A: True, B: b_passes}})
+        project.sh("make report-run")
+    # B failed in the last run too.
+    assert _NOTHING_NEW in project.comment()
+
+
+def test_local_run_that_crashes_does_not_lose_the_last_run(tmp_path):
+    project = _Project(tmp_path)
+    for outcomes in ({A: True, B: True}, None, {A: True, B: False}):
+        project.set_outcomes({"unit": outcomes})
+        project.sh("make report-run")
+    # The crashed run left the old XML in place, but no test in it was linked to a TC any more.
+    assert _listed(project.comment(), _NEW) == [B]
+
+
+def test_report_and_comment_belong_together_when_only_one_of_them_sees_the_ci(tmp_path):
+    project = _Project(tmp_path)
+    comments = []
+    for run, b_passes in (("1", True), ("2", False), ("2", False)):  # run 2 is tried twice
+        project.set_outcomes({"unit": {A: True, B: b_passes}})
+        project.sh("make report-run", GITHUB_ACTIONS="true", GITHUB_RUN_ID=run)
+        # For example, the comment is written in a container that does not get the variables.
+        comments.append(project.comment())
+    assert [_listed(comment, _NEW) for comment in comments] == [[], [B], [B]]
+
+
+def test_pr_comment_mentions_a_suite_outside_the_gate_that_has_no_results(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"matrix_gate": False})
+    for _ in range(2):
+        project.set_outcomes({"unit": {A: True, B: True}, "device": None})
+        project.sh("make report-run")
+    comment = project.comment()
+    assert _NOTHING_NEW in comment
+    assert "另有 1 个不计入门禁的套件未产出 XML，未参与对比。" in comment
+
+
+@pytest.mark.parametrize("cut_short", [{A: True}, {}])
+def test_pr_comment_counts_tests_that_have_no_result_any_more(cut_short, tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {A: True, B: True}})
+    project.sh("make report-run")
+    project.set_outcomes({"unit": cut_short})
+    project.sh("make report-run")
+    comment = project.comment()
+    assert _NOTHING_NEW not in comment
+    assert f"{2 - len(cut_short)} 个上次有结果但本次没有结果的测试" in comment
+
+
+def test_pr_comment_does_not_hide_a_failing_test_without_a_tc(tmp_path):
+    before, after = {A: True, "helper": True}, {A: True, "helper": False}
+    comments = {}
+    for bitable in (True, False):
+        project = _Project(tmp_path / str(bitable), bitable)
+        for outcome in (before, after):
+            project.set_outcomes({"unit": outcome})
+            project.sh("make report-run")
+        comments[bitable] = project.comment()
+    # With a Bitable, the snapshot holds only tests with a TC.
+    assert _NOTHING_NEW not in comments[True]
+    assert "1 个未链接 TC 的失败 / 阻塞测试" in comments[True]
+    assert _listed(comments[False], _NEW) == ["test::web::helper"]
+    assert _INCOMPLETE not in comments[False]
+
+
+def test_matrix_check_does_not_replace_the_last_run(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"layer": "e2e", "matrix_gate": False})
+    (project.unit / "matrix.md").write_text(
+        f"| 模块 | unit | contract | integration | e2e | manual | blocked |\n|---|---|---|---|---|---|---|\n"
+        f"| web | {A}, {B} | — | — | — | {C} | — |\n", encoding="utf-8")
+    outcomes = {"unit": {A: True, B: True}, "device": {C: False}}
+    project.set_outcomes(outcomes)
+    project.sh("make report-run")
+    checked = project.sh("make report-validate-matrix-gate MATRIX=matrix.md")
+    assert "device: skipped outside matrix gate" in checked.stderr
+    project.set_outcomes(outcomes)
+    project.sh("make report-run")
+    # C failed in the last run too. The check in between looked only at the unit suite.
+    assert "状态与上次完全一致" in project.report()
+
+
+def test_build_pr_summary_names_what_was_not_compared():
+    results = {"linked": {"TC-A": "通过"}, "untracked": [{"name": "helper", "status": "失败"}],
+               "missing_files": ["test/results/api.xml"]}
+    diff = {"had_previous": True, "new_failures": [], "fixed": [], "flips": [],
+            "newly_seen": [], "no_longer_seen": ["TC-B", "TC-C"]}
+    assert ("⚠ 与上次运行的对比不完整，没有参与对比的有：1 个未产出 XML 的套件、"
+            "2 个上次有结果但本次没有结果的测试、1 个未链接 TC 的失败 / 阻塞测试。"
+            ) in g.build_pr_summary(results, None, diff, tc_only=True)
+
+
+def test_run_names_do_not_trust_a_build_tag_outside_jenkins(tmp_path, monkeypatch):
+    for names in g._CI_RUN_VARS:
+        for name in names:
+            monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("BUILD_TAG", "web-1.2")
+    results = tmp_path / "unit.xml"
+    names = []
+    for seconds in (1, 2):
+        results.write_text(f'<testsuite time="{seconds}"/>')
+        names.append(set(g._run_names([{"results_file": str(results)}, {"results_file": None}])))
+    assert not names[0] & names[1]
+
+
+def test_runs_without_any_results_have_no_name_in_common(tmp_path, monkeypatch):
+    for names in g._CI_RUN_VARS:
+        for name in names:
+            monkeypatch.delenv(name, raising=False)
+    assert g._run_names([{"results_file": str(tmp_path / "unit.xml")}]) == []
+
+
+def test_load_last_run_accepts_a_snapshot_of_an_older_script(tmp_path):
+    p = tmp_path / "lr.json"
+    p.write_text(json.dumps({"schema_version": 2, "timestamp": "x", "linked": {"TC-A": "通过"}}))
+    assert g.load_last_run(p, run=["GITHUB_RUN_ID=2"])["linked"] == {"TC-A": "通过"}
+
+
+def test_exit_with_gate_reports_a_snapshot_that_cannot_be_saved(tmp_path, monkeypatch, capsys):
+    (tmp_path / "file").write_text("")
+    monkeypatch.setenv("TC_LAST_RUN", str(tmp_path / "file/lr.json"))
+    args = type("Args", (), {"run_tests": False, "dry_run": False, "fail_on": "any"})
+    results = {"linked": {"TC-A": "通过"}, "untracked": [], "missing_files": [], "parsed_suites": 1}
+    with pytest.raises(SystemExit) as ei:
+        g._exit_with_gate(args, False, results, {"TC-A": "通过"})
+    assert ei.value.code == 0
+    assert "Could not save" in capsys.readouterr().err
