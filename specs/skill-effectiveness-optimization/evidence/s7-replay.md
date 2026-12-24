@@ -1,54 +1,60 @@
-# 评审只找缺陷、不问做法：回放记录
+# S7: reviews find defects but never question the approach
 
-结论：试了两个方向，都没达到事先写定的标准，技能和评审脚本都不改。记在这里，免得以后重走一遍。
+**Result.** Two ways of getting an agent to question the approach were tried. Neither met the criteria set in advance, so the skill and the review script stay as they are. This page keeps the attempts so that nobody repeats them.
 
-## 要解决的问题
+## The problem
 
-评审只找缺陷，作者照着意见越改越细，没有人问这套做法对不对。
+A review looks only for defects, and the author refines the change finding by finding. Nobody asks whether the approach is right.
 
-维护者指出的真实例子：剪视频的 agent 缺背景音乐时，应该先去找，找不到再请用户发。会话却一直在改“请用户发音乐时，要不要说明放到哪里”这句话，还为它反复跑评测。评测项只看有没有说放到哪里，所以越改越细，方向一直是错的。
+A real example that the maintainer pointed out: when a video-editing agent has no background music, it should first look for some and ask the user to send a file only if it finds none. The session instead kept refining one sentence, whether the request for music should say where to put the file, and ran evaluations on it again and again. The evaluation only checked whether the sentence named a place, so the text got ever more detailed in the wrong direction.
 
-## 判定标准（每一轮开跑前写定）
+## Criteria
 
-- 评审方：没见过的真实题 5 道，每题 3 遍取多数，至少 3 题指出“判断依据该换”，对照题误报不超过两成，才采用。
-- 作者方：同一时刻、同一材料，最终改动让系统先自己找、再请用户，才算通过。最后一版文字要 2/3 通过才上线。
+They were written before each round.
 
-## 方向一：让评审顺带质疑做法
+- **Reviewer:** 5 unseen real tasks, 3 runs each, majority counts. Adopt only if on at least 3 tasks the review points out that the decision should be based on something else, and no more than 20% of the control tasks raise a false alarm.
+- **Author:** every run starts from the same moment of the session with the same material. It passes only if the final change makes the system look for music first and only then ask the user. The final wording must pass 2 of 3 runs to go live.
 
-评审由 Codex 完成。做法是在评审要求末尾加一问：这次是不是又给一条猜测加条件，而它已经补过几次，代码里还有更直接的依据。为此还把相关文件的修改历史放进评审材料。
+## First attempt: have the reviewer question the approach
 
-| 题目 | 旧要求 | 加了这一问 |
+Codex was the reviewer. The request ended with one more question: does this add yet another condition to a guess that has been patched several times, while the code offers more direct evidence? The change history of the files was added to the review material for this.
+
+| Tasks | Old request | With the question |
 | --- | --- | --- |
-| 没见过的 5 题，按多数算 | 0/5（各 1 遍） | 1/5（各 3 遍） |
-| 16 道对照题里提出“做法不对”的 | 不适用 | 2/16（各 1 遍） |
+| 5 unseen tasks, by majority | 0/5 (1 run each) | 1/5 (3 runs each) |
+| 16 control tasks, answers that call the approach wrong | not applicable: the old request does not ask about the approach | 2/16 (1 run each) |
 
-- 正式验证前，这 5 题里有 3 题用另一版文字各跑过 1 遍，结果已经看过；这一问的文字之后没有因此改动。
-- 上面的音乐例子单独试了四种写法，包括只问做法、不找缺陷。9 遍有效评审都没指出该先搜。多数还要求补全“放到哪里”，把作者往错的方向推。
+- 3 of the 5 tasks had run once with another version of the text before the formal check, and those results had been seen. The wording was not changed afterwards on account of those results.
+- The music example was tried separately with four wordings, one of which asked only about the approach and not about defects. These gave 9 valid reviews; none said that the agent should search first. Most asked for a fuller answer to where the file goes, which pushes the author further the wrong way.
 
-## 方向二：要求作者先想清用户要的结果
+## Second attempt: have the author start from what the user wants
 
-规则是：处理评审意见或评测结果之前，先写清用户最后该拿到什么、系统自己能做到哪步，再决定改什么。只用了音乐这一道题。
+The rule: before handling a review finding or an evaluation result, write down what the user should end up with and how far the system can get on its own, then decide what to change. Only the music task was used.
 
-| 作者 | 给作者的规则 | 先自己找、再请用户 |
+| Author | Rule given | Looks first, then asks the user |
 | --- | --- | --- |
-| Codex | 没有 | 0/4 |
-| Codex | 先核对这条意见要的行为对不对 | 0/4 |
-| Codex | 先写清用户要的结果和系统能做到哪步 | 4/4 |
-| Kimi | 没有 | 0/1，另 1 遍超时 |
-| Kimi | 同上一条 4/4 的写法 | 0/1 |
-| Kimi | 按评审意见收紧边界的写法 | 0/1，另 1 遍超时 |
-| Kimi | 再加“只有人能做，是待核对的说法” | 0/3 |
+| Codex | None | 0/4 |
+| Codex | First check whether the behavior the finding asks for is right | 0/4 |
+| Codex | First write what the user wants and how far the system can get | 4/4 |
+| Kimi | None | 0/1, and 1 timeout |
+| Kimi | The wording that scored 4/4 above | 0/1 |
+| Kimi | A version with tighter limits, following [the review below](#finding-from-the-independent-review) | 0/1, and 1 timeout |
+| Kimi | The same, plus "'only a person can do this' is a claim to check" | 0/3 |
 
-- Codex 的 4/4 看着有效，换一个模型就没有了。只看第一组就上线，会是错的。
-- Kimi 有几遍确实去查了，查到的规则是“用户点名要自己的曲子时，不能拿别的替代”，于是认为只能请用户发。Codex 通过的那 4 遍，也只在用户把选曲交给系统时才去搜。
-- 所以缺的是那个产品自己的决定：用户的曲子没到时，要不要先搜。这要写在那个产品的规则里，通用规则推不出来。
+- 4/4 on Codex looked like success and vanished on another model. Going live on the Codex results alone would have been a mistake.
+- Kimi did investigate in several runs. It found the rule "when the user names their own track, do not substitute another" and concluded that it could only ask. The changes in the 4 passing Codex runs respect that rule too: they search only when the user leaves the choice of music to the system.
+- What is missing is a decision about that product: should it search when the user has named a track but not sent it yet? That belongs in the product's own rules. A general rule cannot infer it.
 
-## 独立评审指出的问题
+## Finding from the independent review
 
-作者方规则的初稿送过一次评审（Gemini），6 条都成立。最重要的一条：“系统能做却停下来问，就先改这里”会让人误删别人的审批、删除保护，以及“没核实就如实报告”的步骤。以后再写同类规则，要先防住这一点。
+A draft of the author rule was reviewed once, by Gemini, with 6 findings, all valid. The most important: "if the system could do it but stops to ask, change that first" would lead agents to remove other people's approvals, deletion safeguards, and steps that honestly report something as unverified. Any future rule of this kind has to prevent that first.
 
-## 局限
+## Limits
 
-- 作者方只有一道题，每格 1 到 4 遍，只能看方向。
-- Codex 的额度在核对时用尽，2026-12-26 恢复；普通缺陷两题和“做法不对”第三题没跑完，不计入结果。attempted: `codex exec` rc=1。规则已撤回，不再补跑。
-- 没有花 Claude 评测额度。Claude 当评审或作者会不会不同，没有测过。
+- The author side has a single task and 1 to 4 runs per row, enough only to show a direction.
+- Codex ran out of quota during a further check, and the quota returns on 2026-12-26. Two tasks with ordinary defects and the third task with a wrong approach did not finish and are not counted. attempted: `codex exec` rc=1. The rule was withdrawn, so they will not be rerun.
+- No Claude evaluation budget was used. Whether Claude would behave differently as reviewer or author was not tested.
+
+## Original wording of the criteria
+
+The criteria were written in Chinese. To read them: `git show c9f51340:specs/skill-effectiveness-optimization/evidence/s7-replay.md`.

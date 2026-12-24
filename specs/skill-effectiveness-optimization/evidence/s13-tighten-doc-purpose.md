@@ -1,300 +1,313 @@
-# `tighten-doc` 按目的重写：依据、义务对照与回放
+# S13: rebuilding `tighten-doc` around its purpose
 
-基线是 `origin/main` 在 92cfa8ed 的 `skills/tighten-doc/SKILL.md`。说明（`description`）只加了“更新 wiki / 整理 wiki”两个说法，原有的一个没动。
+`tighten-doc` is the skill that edits documents and messages for their readers. This slice reorganized its entry, `SKILL.md`, around one purpose and five questions, and added rules for updating a wiki.
 
-## 为什么改
+**Result: the overall effect is unproven.** No writing task reached the "better" bar that was set in advance. Two things did improve:
 
-维护者本机近 30 天里，用户读完 agent 写的文字后提出不满的消息，用关键词抽样后逐条编码，去掉无关的剩 80 条：
+- The skill is chosen more often when someone asks to update or tidy a wiki (see [Routing](#routing)).
+- On held-out tasks, drafts contain fewer internal names that were never put into plain words: 3.55 per draft, down from 5.05. This matches the most common real complaint, "what is X?".
 
-| 用户在说什么 | 条数 |
+Correct answers by readers and statements without a source showed no difference.
+
+The baseline is `skills/tighten-doc/SKILL.md` on `origin/main` at 92cfa8ed. The `description` gained two trigger phrases, "更新 wiki" (update the wiki) and "整理 wiki" (tidy the wiki). Nothing in it was removed or reworded.
+
+## Why change it
+
+### What readers complain about
+
+A keyword sample of the maintainer's local sessions over 30 days found messages in which the user was unhappy with something the agent had written. After irrelevant messages were removed, 80 remained:
+
+| Complaint | Messages |
 | --- | ---: |
-| 名词没有解释 | 23 |
-| 没说结果，或没说对自己有什么影响 | 19 |
-| 整段状态看不懂 | 17 |
-| 句子缺主语、对象或因果 | 16 |
-| 废话太多 | 5 |
+| A term was not explained | 23 |
+| The result, or what it means for the user, was missing | 19 |
+| A whole status report made no sense | 17 |
+| A sentence left out its subject, its object or the reason | 16 |
+| Too much filler | 5 |
 
-- 这 80 条里有 48 条发生之前，会话里已经加载过这个技能。它有规则管这些事，但没有拦住。
-- 加载过它的 893 个 Claude Code 会话里，53% 没有读过它的任何引用文件，所以关键内容必须在入口。
-- “废话太多”只有 5 条，可能正是删废话的规则起了作用。这些数据证实不了，也否定不了，所以删废话的规则一条不减，回放里也专门量废话有没有变多。
+- In 48 of the 80 cases the session had already loaded the skill. It had rules for these problems, and they did not prevent them.
+- Of 893 Claude Code sessions that loaded the skill, 53% never opened any of its reference files. What matters most therefore has to be in the entry.
+- Filler came up only 5 times. That may be because the filler rules work; this data can neither confirm nor rule it out. All of them stay, and the replays also measured whether filler increased.
 
-数据来自一位维护者，关键词抽样、一人编码，只看量级，由未入库的临时脚本统计。
+The sample comes from one maintainer, was found by keyword and coded by one person, using a throwaway script that was not kept. Read the numbers as orders of magnitude.
 
-改到一半时，又看了第二位使用者近三周的会话，同时用 Claude Code 和 Codex。取到 72 条疑似不满的反应，41 条和文字有关：
+Halfway through, a second user's sessions were added: about three weeks, in both Claude Code and Codex. Of 72 possible complaints, 41 were about the writing:
 
-| 用户在说什么 | 条数 |
+| Complaint | Messages |
 | --- | ---: |
-| 名词或编号没有解释，多数直接问“某某是什么” | 31 |
-| 没说清意思或影响 | 8 |
-| 整段看不懂 | 2 |
-| 废话太多 | 0 |
+| A term or id was not explained, usually "what is X?" | 31 |
+| The meaning or the impact was unclear | 8 |
+| A whole passage made no sense | 2 |
+| Too much filler | 0 |
 
-- 41 条里有 27 条，出现在 agent 刚请他做决定之后。他同时开着很多会话，不记得上一条里解释过什么。
-- 被问的多是这次工作里才出现的编号、分支、测试账号和别的服务。
-- 只有 11 条发生之前加载过这个技能。其余 30 条，改这个技能管不到。
+- 27 of the 41 came right after the agent had asked this user for a decision. They keep many sessions open and do not remember what an earlier message explained.
+- Most questions were about ids, branches, test accounts and other services that existed only in that piece of work.
+- Only 11 of the 41 came after the skill had been loaded. Changing the skill cannot help with the other 30.
 
-这个技能也用来改 wiki 和长文档，所以又单独看了维护者本机近 45 天改过文档的会话。3,960 个会话里有 1,514 个改过文档，改完之后用户的回复里，不满集中在五类：
+### What goes wrong when documents are edited
 
-| 用户在说什么 | 缺什么 |
+The skill also edits wikis and long documents, so sessions that changed a document were examined separately: 1,514 of 3,960 local sessions over 45 days. The complaints that followed fell into five groups:
+
+| Complaint | What was missing |
 | --- | --- |
-| 细指标没了、漏了很多 | 改的时候丢了内容，也没有告诉他 |
-| 没有重点、大小指标之间没有关系 | 只是平铺，没有讲清主次和因果 |
-| 新人拿到手册能不能用、全不全 | 缺前置准备、成功的样子和出错后的办法 |
-| 不需要那么严谨的细节、都是证据 | 细节给错了读者 |
-| 不如网页版好看 | 版面 |
+| Detailed metrics are gone; a lot was left out | Content was lost and the user was not told |
+| No focus; the main and detailed metrics have no visible relation | Items were listed flat, without priority or cause and effect |
+| Could a newcomer use this handbook? Is it complete? | Prerequisites, what success looks like, and what to do when a step fails |
+| This much rigor is not needed; it is all evidence | The detail was given to the wrong reader |
+| The web version looks better | Layout |
 
-丢内容的那次，追到了经过：一份约 1.2 万字的指标方案，用户只说有废话、不简洁。agent 加载了本技能，说明决策和阈值都不动，然后整篇重写了两遍，第二遍约 6,000 字，把大指标下面的细指标删了，收尾没有提。旧入口的保留清单列了决定、负责人和阈值，没有列“原文的每一项”，也没有要求告诉用户删了什么。
+The case of lost content was traced. The user had said only that a metrics plan of about 12,000 characters was wordy. The agent loaded this skill, stated that decisions and thresholds would not change, and rewrote the plan twice. The second version had about 6,000 characters and had dropped the detailed metrics under each main metric. The closing message did not mention it. The old entry's list of things to keep named decisions, owners and thresholds. It did not name "every item in the original", and it did not require telling the user what was deleted.
 
-更新和整理 wiki 又单独统计了一次：45 天里有 62 次要求，最后写进了 wiki，其中 16 次没有加载过本技能，例如问周报、双周分析更新了没有。这 16 次不一定都该用它，也没有单独查原因；能确定的是，技能说明只写了润色和精简，没有写更新。更新后用户指出的问题有三种：新内容加进去了，旧结论还留在别处；没有数据的说成有结论；网页版、仓库和 wiki 几份没有一起更新。
+Wiki updates were counted separately. In 45 days, 62 requests ended with a write to a wiki, and 16 of them had not loaded the skill; some, for example, asked whether a weekly report or a biweekly analysis had been updated. Not all 16 necessarily needed it, and the reasons were not examined. What is certain is that the description mentioned polishing and shortening but not updating. Users then reported three kinds of problems:
 
-旧入口是一张规则清单：12 类要删的话、若干格式要求、若干句子要求。清单没有说这些规则合起来要达到什么，agent 可以每条都照做，读者仍然看不懂。
+- new content was added while the old conclusion stayed elsewhere;
+- something with no data was presented as a conclusion;
+- the web, repository and wiki copies were not updated together.
 
-## 改了什么
+### What was wrong with the old entry
 
-入口开头写明唯一的目的：让读者花最少的力气，准确明白作者的意思，并能照着用。原有规则归到五个问题下面，按写作的先后排列：
+It was a list of rules: twelve kinds of filler to delete, plus rules on format and sentences. It never said what the rules were for. An agent could follow every one and still leave the reader lost.
 
-1. 读者是谁，他最想问什么？动笔前写下来。
-2. 逻辑立得住吗？先用一句判断回答读者的问题，再用 2–5 条同类、不重叠、不漏的判断撑住它，每条下面放依据，最后倒过来查推不推得出。不照自己做事的顺序写。数据先定要说的话，再选句子、表或图。
-3. 他需要的都在吗，不需要的都去掉了吗？
-4. 每句话他读一遍就懂吗？
-5. 意思变了没有，东西丢了没有？
+## What changed
 
-第 2 问是这次新加的主线，旧入口没有。规则没有列到、但让读者费力或误解的写法也要改。
+The entry now opens with its only purpose: the reader understands exactly what the writer means with the least effort, and can act on it. The existing rules are grouped under five questions, in the order of writing:
 
-内容由谁定、事实核验、协作评论、Git 文案的固定要求和发布后回读不受“以目的为准”影响，照旧执行。
+1. Who is the reader, and what do they most want to know? Write this down before drafting.
+2. Does the logic hold? Answer the reader's question in one statement. Support it with 2 to 5 points of the same kind that do not overlap and leave no gap, and put the evidence under each. Then work backwards to check that the points lead to the answer. Do not follow the order in which the work was done. For data, decide the message first, then choose a sentence, a table or a chart.
+3. Is everything the reader needs there, and everything else gone?
+4. Can the reader understand every sentence on the first pass?
+5. Did any meaning change, or anything get lost?
 
-## 章程和目标映射
+Question 2 is the new core; the old entry had nothing like it. Wording that costs the reader effort or misleads them also has to be fixed when no rule names it.
 
-| 字段 | 内容 |
+The purpose does not override the fixed duties: leaving the substance to its owner, checking facts, protecting collaborative comments, the required form of Git text, and reading a page back after publishing.
+
+## Charter and goal mapping
+
+| Field | Content |
 | --- | --- |
-| 目的 | 读者更快看懂 agent 写的文字，事实、条件和决定不丢不变 |
-| 范围 | `tighten-doc` 的入口、收尾清单、来源表，写作手册和图表手册的对应一节，本计划。路由说明只加两个说法，不改脚本 |
-| 深度 | 入口全文、全部锁定点、公开来源原文、真实会话、新旧回放 |
-| 结果分类 | 失败：加载了技能，用户仍说看不懂 |
-| 原因 | 规则按“要删什么、格式怎样”排列，没有共同的目的；没有要求先说清读者；没有要求以读者的身份看一遍成文 |
-| 失败形态 | 只压短；加一堆禁用词；丢掉限定条件；把没有实验支持的经验当成定律 |
-| 影响阶段 | 方案、交接、提交和 PR 文案、发布、汇报 |
-| 证据来源 | 真实会话记录、公开论文和标准、反面研究、回放；没有用客户或业务资料 |
-| 完成标准 | 逐句对照没有丢失；至少两种模型新旧盲比；评审和挑战的发现都已处置；没有证据就写“效果未验证” |
+| Purpose | Readers understand agent-written text faster, with facts, conditions and decisions intact |
+| Scope | The `tighten-doc` entry, closeout checklist and source table; the matching sections of the writing and figure handbooks; this plan. Two phrases added to the description; no script changes |
+| Depth | The whole entry, every phrase that a check pins, the original public sources, real sessions, and old and new replays |
+| Outcome class | Failure: the skill was loaded and the user still could not understand the text |
+| Cause | Rules were arranged by what to delete and how to format, with no shared purpose. Nothing required naming the reader first or rereading the finished text as the reader |
+| Failure modes to avoid | Only making text shorter; adding a pile of banned words; losing qualifiers; treating experience without experimental support as a law |
+| Affected stages | Plans, handoffs, commit and PR text, publishing, reports |
+| Evidence | Real session records, public papers and standards, studies that point the other way, replays. No customer or business material |
+| Completion criteria | A sentence-by-sentence comparison shows nothing lost; blind old/new comparisons on at least two models; every review and challenge finding handled; "effect unproven" where there is no evidence |
 
-| 归属 | 状态 | 说明 |
+| Owner | Status | Notes |
 | --- | --- | --- |
-| `tighten-doc` | updated | 入口按五问重写；`writing-judgments.md` 加一个改写例子，并收下入口移出的几条细则；`figure-and-table-craft.md` 加数据图选择和正文重点两节；收尾清单第 2 项改为按五问走完；新增来源表；新增 `wiki-upkeep.md`，管更新和整理 wiki |
-| `docs/doc-writing-handbook.md` | updated | 加上目的和五问；术语改为换成白话；加更新和整理 wiki |
-| `docs/figure-and-table-handbook.md` | updated | 判定图补上数据图，原来照着走会得出“不画”；加数据图和正文重点一节 |
-| `eval/routing-tasks.jsonl` | updated | 加四道更新、整理 wiki 的题，其中两道该归别的技能 |
-| `skill-extraction-workflow` | updated | 台账加行 |
-| `agent-context/session-policy.md` 的 Git 文案要求 | unchanged | 入口仍指向它，Git 条原文保留 |
-| `requirement-doc-writer`、`release-doc-writer`、`product-rd-workflow` | unchanged | 内容仍归它们，交接方式没有变 |
-| `code-review`、`testing-strategy` | unchanged | 不涉及 |
+| `tighten-doc` | updated | Entry rebuilt on the five questions. `writing-judgments.md` gains a rewriting example and details moved from the entry. `figure-and-table-craft.md` gains sections on choosing a chart and on emphasis in body text. Item 2 of the closeout checklist now walks the five questions. A source table is new, and so is `wiki-upkeep.md` for updating and tidying wikis |
+| `docs/doc-writing-handbook.md` | updated | States the purpose and the five questions; its rule on terms now says to replace them with plain words; covers updating and tidying wikis |
+| `docs/figure-and-table-handbook.md` | updated | The decision chart now includes data charts; following it used to end in "do not draw". New section on data charts and emphasis |
+| `eval/routing-tasks.jsonl` | updated | Four tasks on updating and tidying wikis; two of them belong to other skills |
+| `skill-extraction-workflow` | updated | New rows in the source register, the log of rule changes |
+| Git text requirements in `agent-context/session-policy.md` | unchanged | The entry still points there and keeps its Git bullet verbatim |
+| `requirement-doc-writer`, `release-doc-writer`, `product-rd-workflow` | unchanged | They still own the substance, and the handoff is the same |
+| `code-review`, `testing-strategy` | unchanged | Not involved |
 
-## 参考的公开做法
+## Public practice used
 
-链接、支持的结论和各自的局限记在 `skills/tighten-doc/references/source-evidence-map.md`。用到的要点：作者以读者身份亲自做一遍读者要做的事，修改才明显更好懂；补上要读者自己推理的地方有效；术语旁边加解释，读者仍觉得难；模型改写容易丢掉限定条件，只提醒“要准确”没有用，要列出逐项核对的内容；难懂的文字常常是照作者自己的发现过程写的，好懂的文字围绕读者的问题组织，把想法归到一个中心判断之下、分层支撑；每句从上一句来，每段有它在那里的道理；数据先想清要说什么，再选句子、表或图。也有反面证据：熟悉主题的读者不需要写得过细，所以先定读者，而不是一律写长；坏消息先讲原因，读者更容易接受，所以“结论先行”留了例外。
+`skills/tighten-doc/references/source-evidence-map.md` holds the links, what each source supports and its limits. The points used:
 
-## 义务对照
+- A revision makes a text noticeably easier to understand only when the writer has done the reader's task as a reader.
+- Filling in what readers would otherwise have to infer helps.
+- A term with an explanation next to it still reads as difficult.
+- When a model rewrites, it tends to drop qualifiers. A reminder to be accurate does not help on its own; the points to check one by one have to be listed.
+- Difficult text often follows the writer's own path of discovery. Clear text is organized around the reader's question, with ideas grouped in layers under one central judgment.
+- Each sentence follows from the one before, and each paragraph has a reason to be where it is.
+- With data, decide what to say before choosing a sentence, a table or a chart.
 
-旧入口逐句比对，没有逐字保留的逐条查过去向。
+Two findings point the other way. Readers who know the subject do not need everything spelled out, so the rule is to identify the reader first, not to write long for everyone. Bad news is easier to accept when the reason comes first, so "conclusion first" has an exception.
 
-| 旧入口的要求 | 现在在哪里 |
+## Where each old obligation went
+
+The old entry was compared sentence by sentence. Everything not kept word for word was traced:
+
+| Old requirement | Where it is now |
 | --- | --- |
-| 为读者写，不为作者写 | 开头的目的和第 1 问；新增动笔前写下读者判断 |
-| 默认写成一页纸的操作说明，标题少，不堆括号，不留模板空架子 | 第 2 问的格式条目 |
-| 先判文档类型 | 第 1 问，保留 |
-| 12 类废话 | 第 3 问，原文 |
-| 不能删的内容 | 第 3 问，原文；“死”字几种正常用法的说明移到 `writing-judgments.md` |
-| 一句能说清就不堆修饰；过程辩解不进文件 | 第 3 问，原文 |
-| 通用流程文档不塞项目证据 | 移到 `writing-judgments.md`，原文 |
-| 删减不能丢决定 | 第 3 问的 KEEP 一条，流程第 1 至第 3 步 |
-| 压缩不能压到看不懂 | 第 3 问“看不懂的短句写长”，第 4 问表格第二行，流程第 4 步以读者身份再读一遍；对“名词堆”的长段解释删去 |
-| 结论前置、短句、不用竖线列表、图表匹配内容、链接 | 第 2 问；图表那条前面加了句子、表、图怎么选，“量级对比别全压进表”并入其中，其余原文 |
-| 飞书等富文本平台用真实节点；同族文档用具名链接 | 第 2 问留一句，两条原文移到 `writing-judgments.md` |
-| 术语统一；术语集中解释一次 | 第 4 问；改为优先换成白话，必须保留的名称第一次出现时解释，多而分散时才设术语表；查同一概念多种叫法的方法移到 `writing-judgments.md` |
-| 代词、白话词、句子层和中文自然表达 | 第 4 问，原文 |
-| 断言写到证据等级为止；外部基线 | 第 5 问，保留；第 5 问另列出逐项要对的内容 |
-| 动笔前和收尾前各读一份细则 | 流程第一条；原来两条说的是同一件事，合成一条，触发时机没有少 |
-| 批注处理、列决定清单、脏扫、推送 | 流程第 0 至第 5 步，编号不变 |
-| 批量删套话要逐篇看 | 流程，三项检查都在，解释缩短 |
-| 逐句追问时直接改 | 流程，原文 |
-| 保护协作评论、改标题后重查引用 | 协作评论一节，保留；解释和失败例子缩短；飞书操作指针并入最后一条 |
-| 归属、三种模式、待归属标记、默认要跑、Git 文案、多轮修改后重跑 | “When to use”，原文；Git 条里指向清单的“below”去掉，因为清单现在在它前面 |
-| 技术断言要对源码核 | “When to use”最后一段，条件和三种处置都在，解释缩短 |
-| 执行卡、交付面、跨模型意见 | 最后两节，保留；交付面的解释缩短，细节在 `delivery-face-closeout.md` |
-| 引用文件清单 | 各指针已写在对应规则里，单独的清单一节去掉 |
+| Write for the reader, not the author | The opening purpose and question 1; new: write down who the reader is before drafting |
+| Default to a one-page how-to with few headings, no piles of brackets and no empty template sections | Question 2, format bullets |
+| Decide the document type first | Question 1, kept |
+| Twelve kinds of filler | Question 3, verbatim |
+| What must not be deleted | Question 3, verbatim. The note on when the Chinese word "死" ("dead") is fine, as in "死线" (deadline), moved to `writing-judgments.md` |
+| If one sentence says it, add no modifiers; justifications of the process stay out of the file | Question 3, verbatim |
+| General process documents do not carry project evidence | Moved verbatim to `writing-judgments.md` |
+| Shortening must not lose a decision | The KEEP rule in question 3 and workflow steps 1 to 3 |
+| Do not compress past comprehension | "Lengthen a short sentence nobody can follow" in question 3, row 2 of the table in question 4, and the reread as the reader in workflow step 4. The long explanation of noun piles was deleted |
+| Conclusion first, short sentences, no pipe-separated lists, form that fits the content, links | Question 2. The figure bullet now first says how to choose between a sentence, a table and a chart, and absorbs "do not put every comparison of size into a table". The rest is verbatim |
+| Real document nodes on rich-text platforms such as Feishu; named links between related documents | One sentence stays in question 2; both original rules moved to `writing-judgments.md` |
+| One term for one thing; explain terms once in one place | Question 4. Plain words come first now. A name that must stay is explained at first use, and a glossary is set up only when there are many of them and they are scattered. How to find several names for one concept moved to `writing-judgments.md` |
+| Pronouns, plain words, sentence rules and natural Chinese | Question 4, verbatim |
+| State a claim only as strongly as its evidence allows; external baselines | Question 5, kept, with a new list of items to check |
+| Read one detail page before drafting and one before closeout | First workflow rule. Two bullets that said the same thing became one; both trigger points remain |
+| Handle reader comments, list the decisions, scan for leftovers, push back | Workflow steps 0 to 5, same numbers |
+| Check each document when boilerplate is removed in bulk | Workflow; all three checks remain, the explanation is shorter |
+| Edit directly when the user questions the text sentence by sentence | Workflow, verbatim |
+| Protect collaborative comments; look up references again after a heading changes | The section on collaborative comments, kept. Explanations and the failure example are shorter, and the pointer to Feishu operations is part of the last bullet |
+| Ownership, three modes, the pending-owner marker, running by default, Git text, rerunning after several rounds of edits | "When to use", verbatim. "Below" was removed from the Git bullet because the list it refers to now comes before it |
+| Check technical claims against source code | Last paragraph of "When to use". The conditions and all three outcomes remain; the explanation is shorter |
+| Execution cards (a fixed format for a task to carry out), delivery surfaces (every copy a reader may see: remote page, attachment, export), opinions from other models | The last two sections, kept. The explanation of delivery surfaces is shorter, with details in `delivery-face-closeout.md` |
+| List of reference files | Each rule now carries its own pointer, so the separate list was removed |
 
-合并检查：`consolidation: merged into` 原有各条。去掉一句：“宁可用更平实的词”那条的例子，由第 4 问表格第一行代替。
+In the wording of the required consolidation check, `consolidation: merged into` the existing rules. One sentence was dropped, the example under "prefer the plainer word"; row 1 of the table in question 4 replaces it.
 
-新增的规则有十四处：动笔前写下读者和他的问题；先搭逻辑再写句子；第 4 问的表格；句子和段落之间要接得上；句子、表、图怎么选，正文重点怎么标；第 5 问逐项要对的内容；进展回复和请人决定的消息，单看一条就要能懂；已做完、没解决、等对方定的分开写；读者要用、要查的名称和编号，第一次出现时说明它是什么、干什么用；改旧文档先把每一项列成清单，改完逐条去找，删了的告诉用户；平铺的指标和事项先找关系再分组；教人做事的文档，当自己是新人从头走一遍；更新 wiki 时，每条新消息要改到页面里所有受影响的地方；整理多页时，每件事只留一处为准。
+Fourteen rules are new:
 
-为腾出字数，“为什么只用于执行卡”和“改名后查别处引用”的解释移到了 `execution-card-patterns.md` 与 `closeout-reread.md`，入口的规则和触发条件都还在。加后三条时又去掉了几处重复的解释，例如“改完不算交出去”一条里已经说过一遍的“待安全处置时不得报已同步”。
+1. Write down the reader and their question before drafting.
+2. Build the logic before the sentences.
+3. The table in question 4.
+4. Sentences and paragraphs must connect.
+5. How to choose a sentence, a table or a chart, and how to mark emphasis.
+6. The items to compare one by one in question 5.
+7. A progress reply, or a request for a decision, must make sense when read alone.
+8. Keep three things apart: what is done, what is unsolved and what waits for the reader's decision.
+9. When a name or id that the reader will use or look up appears for the first time, say what it is and what it is for.
+10. Before editing an existing document, list every item in it. Afterwards look for each one, and tell the user what was deleted.
+11. Find how flat metrics or tasks relate before grouping them.
+12. Walk through instructions from the start as a newcomer would.
+13. When a wiki is updated, change every place on the page that each new fact affects.
+14. When several pages are tidied, keep one authoritative place for each fact.
 
-## 回放
+To make room, the reasons for "execution cards only" and for "search other places after a rename" moved to `execution-card-patterns.md` and `closeout-reread.md`. The rules and their triggers stayed in the entry. A few repeated explanations also went when the last three rules were added, such as a second mention that nothing may be reported as synced while one of its copies still waits to be handled safely.
 
-**结论：整体效果未验证。** 按事先定的标准，新版没有一组文字题达到“变好”。变好的有两处，读者答对率和“没有依据的话”分不出差别：
+## Replays
 
-- **变好：** 说“更新 wiki、整理 wiki”时更容易选对这个技能，Kimi、Codex 合计 35 次里从 21 次到 34 次，Claude 35 次里从 14 次到 35 次（见“路由”）。
-- **变好：** 留出题上，成文里没有换成白话的内部叫法，从每份 5.05 个到 3.55 个。这对应真实抱怨里最多的“某某是什么”。
+All tasks used synthetic material, and the two sides differed only in `tighten-doc`. Kimi and DeepSeek wrote the drafts, with Codex on some tasks. The reader was another model that had not written the draft: it answered questions from the draft alone, then checked the facts against the source material. The criteria for each batch were written before anyone saw its output. Claude ran only the routing test and two held-out tasks. Tasks and scripts are on the maintainer's machine (not committed).
 
-所有题目都是合成材料，新旧两组只有 `tighten-doc` 不同。由 Kimi、DeepSeek 写，部分题加 Codex；读者是没写这份稿的另一个模型，只看成文回答问题，再由它拿素材核对事实。每批标准都在看到那批产出之前写定。Claude 只补测了路由和两道留出题，其余的题没有在 Claude 上跑。题目和脚本在维护者本机 (not committed)。
+Tasks used to adjust the rules are called development tasks. Tasks kept back until the text was final are called held-out tasks.
 
-### 前两稿：两两比较
+### Side-by-side comparison of the first drafts
 
-九道题覆盖状态说明、周报、规则、PR 说明、只改错字、交接方案、进度回复、上线说明和长总结，每个模型写 3 份。隐去组别，由读者选更好懂的一份，正反顺序各问一次，两次一致才算胜。
+Nine tasks covered a status note, a weekly report, rules, a PR description, a typo-only edit, a handoff plan, a progress reply, a launch note and a long summary. Each model wrote 3 drafts per task. A reader who did not know which was which picked the clearer draft, once in each order; a win needed the same answer both times.
 
-| 稿 | 与旧版两两比较 | 结论 |
+| Draft of the skill | Result against the old version | Conclusion |
 | --- | --- | --- |
-| 第三稿：五问，没有“先搭逻辑” | 新 7、旧 5、平 4 | 分不出 |
-| 第四稿：加“先搭逻辑” | 新 19、旧 15、平 16；Kimi 6 比 10，DeepSeek 13 比 5 | 偏向新版，仍分不出（双侧符号检验 p=0.61） |
+| Third: the five questions without "build the logic first" | New 7, old 5, ties 4 | No difference shown |
+| Fourth: with "build the logic first" | New 19, old 15, ties 16. Kimi 6 to 10, DeepSeek 13 to 5 | Leans to the new version, still not a proven difference (two-sided sign test, p=0.61) |
 
-- 第四稿输掉的 15 份里，按情形查规则的内容一份都没用表格，旧版 6 份里有 3 份用了。据此加了一条：查数、查规则、比选项用表，限定词照留。
-- 这九道题太容易：不用任何技能对旧版是 16 胜 21 负 17 平，答对率都在 95% 以上，分不出好坏。所以定稿没有再跑这九道，改为照真实抱怨重新出题。
+- Among the fourth draft's 15 losses, no draft used a table for rules that people look up by situation; 3 of 6 old-version drafts did. This led to a new rule: use a table for looking up numbers or rules and for comparing options, and keep the qualifiers.
+- The nine tasks were too easy to separate good from bad. Using no skill at all against the old version gave 16 wins, 21 losses and 17 ties, and readers answered more than 95% correctly everywhere. The final version was therefore not run on them, and new tasks were written from real complaints.
 
-### 长会话后的一句提问
+### One question after a long session
 
-三道开发题照真实抱怨出：做完很长一段事之后，用户随口问一句进展。表里是两个读者合计，每组 18 份，由 Kimi 和 DeepSeek 写。
+Three development tasks imitate the real complaints: after a long piece of work, the user casually asks how it is going. Kimi and DeepSeek wrote 18 drafts per group; the table combines two readers.
 
-| 指标 | 不用技能 | 旧版 | 新版 |
+| Measure | No skill | Old | New |
 | --- | ---: | ---: | ---: |
-| 答对率 | 96% | 96% | 96% |
-| 素材里的事实写对的比例 | 90% | 95% | 96% |
-| 每份读者读不懂的地方 | 4.7 | 3.9 | 4.2 |
-| 每份没有依据的话 | 0.61 | 0.50 | 0.33 |
+| Questions answered correctly | 96% | 96% | 96% |
+| Source facts stated correctly | 90% | 95% | 96% |
+| Places the reader could not follow, per draft | 4.7 | 3.9 | 4.2 |
+| Unsupported statements, per draft | 0.61 | 0.50 | 0.33 |
 
-新旧之间的差别都在误差范围里。另用 Codex 各写 6 份，只看方向：答对率从 87% 到 97%，没有依据的话从每份 0.17 处到 0；读不懂的地方，两个读者的方向相反。
+All differences between old and new are within the margin of error. Codex also wrote 6 drafts for each version, enough only for a direction: correct answers rose from 87% to 97% and unsupported statements fell from 0.17 per draft to 0. The two readers disagreed on the direction for places they could not follow.
 
-定稿后再跑两道留出题。Kimi、DeepSeek 每题每组各 4 份，Codex 每题每组 2 份、由两个读者各读一遍：
+The final version was then run on two held-out tasks. Kimi and DeepSeek each wrote 4 drafts per task and version. Codex wrote 2, each read by two readers.
 
-| 指标 | 旧版 | 新版 |
+| Measure | Old | New |
 | --- | ---: | ---: |
-| 读者答对 | 96.7% | 97.8% |
-| 素材里的事实写对 | 97.9% | 99.5% |
-| 读者读不懂的地方，Kimi 写的 | 4.0 | 6.0 |
-| 同上，DeepSeek 写的 | 2.5 | 1.6 |
-| 没有依据的话，每份 | 0.25 | 0.33 |
-| 没换成白话的内部叫法，每份 | 5.05 | 3.55 |
+| Questions answered correctly | 96.7% | 97.8% |
+| Source facts stated correctly | 97.9% | 99.5% |
+| Places the reader could not follow, drafts by Kimi | 4.0 | 6.0 |
+| The same, drafts by DeepSeek | 2.5 | 1.6 |
+| Unsupported statements, per draft | 0.25 | 0.33 |
+| Internal names not put into plain words, per draft | 5.05 | 3.55 |
 
-- **不能算变好。** 标准要求读不懂的地方少 15% 以上，而且两种模型方向一致；这里方向相反。
-- **内部叫法确实少了。** 词表在有任何产出之前就列好，三种模型合计都变少（分层置换检验 p=0.0005）。变化主要在其中一道题，另一道题上 Kimi 没有变化。
+- **This does not count as better.** The criterion asked for at least 15% fewer places the reader could not follow, in the same direction on both models. The directions were opposite.
+- **There are fewer internal names.** The word list was fixed before any output existed, and the count fell for all three models combined (stratified permutation test, p=0.0005). Most of the change is in one task. On the other, Kimi did not change.
 
-**Claude 上没有变差。** 同样两道留出题，由 Claude Opus 5.6 写，每题每组 4 份，Kimi 和 DeepSeek 都给每份打一遍分：
+**Claude did not get worse.** Claude Opus 5.6 wrote 4 drafts per version for each of the same two tasks, and Kimi and DeepSeek each scored every draft:
 
-| 指标 | 旧版 | 新版 |
+| Measure | Old | New |
 | --- | ---: | ---: |
-| 读者答对 | 93.3% | 97.5% |
-| 素材里的事实写对 | 99.2% | 100% |
-| 读不懂的地方，每份 | 3.4 | 3.8 |
-| 没有依据的话，每份 | 0.19 | 0.06 |
-| 没换成白话的内部叫法，每份 | 0.75 | 0.38 |
-| 每份字数 | 752 | 890 |
+| Questions answered correctly | 93.3% | 97.5% |
+| Source facts stated correctly | 99.2% | 100% |
+| Places the reader could not follow, per draft | 3.4 | 3.8 |
+| Unsupported statements, per draft | 0.19 | 0.06 |
+| Internal names not put into plain words, per draft | 0.75 | 0.38 |
+| Length of a draft, in characters | 752 | 890 |
 
-- 事先定的变差标准一条都没碰到。读者答对率两个读者都是新版高，但 16 份稿证明不了更好。
-- 内部叫法方向和其他模型一致，差别不显著（p=0.22）。Claude 用旧版时本来就少，可改善的余地不大。
-- 新版稿子长了约 18%，读不懂的地方也略多。
+- None of the criteria for "worse" was met. Both readers answered more questions correctly with the new version, but 16 drafts cannot prove that it is better.
+- Internal names moved in the same direction as on the other models, without significance (p=0.22). Claude used few of them with the old version, so there was little to gain.
+- New drafts were about 18% longer and had slightly more places that readers could not follow.
 
-原来的五道留出题也跑了一轮，Kimi、DeepSeek 每题每组各 2 份，每组 20 份：
+Five earlier held-out tasks, which this page does not describe, were run as well. Kimi and DeepSeek each wrote 2 drafts per task and version, 20 per version in all, and all were scored twice:
 
-| 指标 | 旧版，第一遍 | 新版，第一遍 | 旧版，第二遍 | 新版，第二遍 |
+| Measure | Old, pass 1 | New, pass 1 | Old, pass 2 | New, pass 2 |
 | --- | ---: | ---: | ---: | ---: |
-| 读者答对 | 97.0% | 96.0% | 95.0% | 96.0% |
-| 素材里的事实写对 | 99.1% | 99.1% | 99.5% | 99.1% |
-| 读不懂的地方，每份 | 4.7 | 4.1 | 5.7 | 4.5 |
-| 没有依据的话，每份 | 0.50 | 0.35 | 0.40 | 0.50 |
+| Questions answered correctly | 97.0% | 96.0% | 95.0% | 96.0% |
+| Source facts stated correctly | 99.1% | 99.1% | 99.5% | 99.1% |
+| Places the reader could not follow, per draft | 4.7 | 4.1 | 5.7 | 4.5 |
+| Unsupported statements, per draft | 0.50 | 0.35 | 0.40 | 0.50 |
 
-**分不出差别。** “没有依据的话”两遍方向相反。第二遍的标准在开跑前写定：方向相反就算分不出，不打第三遍。
+**No difference can be shown.** The two passes disagree on unsupported statements. The rule for the second pass was set before it ran: opposite directions mean no difference, with no third pass.
 
-**打分出过一次错，已重打。** 两批打分任务同时跑，有 4 份稿被打了两遍，后写的盖掉了先写的。稿子没变，“没有依据的话”却从“旧版 0.35、新版 0.55”变成“旧版 0.50、新版 0.35”，方向反了过来。所以把这 40 份又完整打了一遍，两遍都列在上表，第一遍列的是盖掉之后留下的数。打分模型每遍判得不一样，几份稿上零点几处的差别不能当真，本文其他表里的这一项也一样。查了全部打分记录，此外还有 4 份稿被打过两遍：开发题三份（其中不用技能的两份）、更新旧页的旧版一份。表里用的是最后留下的那次结果。
+**A scoring error led to the second pass.** Two scoring jobs ran at the same time, so 4 drafts were scored twice and the later score overwrote the earlier one. The drafts had not changed, yet unsupported statements went from "old 0.35, new 0.55" to "old 0.50, new 0.35". All 40 drafts were scored again in full. Pass 1 in the table shows the numbers left after the overwrite. A scoring model judges differently each time, so a gap of a few tenths of an unsupported statement on a few drafts means nothing, here or in the other tables on this page. A check of all scoring records found 4 more drafts scored twice: three from the development tasks, two of them without a skill, and one old-version draft of the page update. The tables use the last score kept.
 
-**试过一条规则，已撤回。** 看到被盖掉之前的那组数后，加过一条“两头对照”：成文里多出来的日期、原因和解释，也要回素材找依据。重写 20 份后，答对率是 90.0%，比旧版的 97.0% 低 7 个百分点，超过事先定的 3 个百分点；加它的理由本身又来自那次打分出错。所以正文退回到加它之前、评审和测试过的版本。
+**One rule was tried and withdrawn.** The scores from before the overwrite prompted a "check both ways" rule: dates, reasons and explanations that appear in the draft but not in the source also need support from the source. In 20 rewritten drafts, readers answered 90.0% correctly, against 97.0% for the old version. That is 7 percentage points lower, and the limit set in advance was 3. The reason for adding the rule had itself come from the scoring error. The text went back to the version that had been reviewed and tested before.
 
-### 改 wiki、改长文档
+### Editing wikis and long documents
 
-共十二道题：改长文档九道（其中三道专考精简），把会议记录更新进旧页两道，整理四页重复内容一道。由 Kimi、DeepSeek、Codex 写。用来改规则的题叫开发题；留到定稿后才看的叫留出题。
+Twelve tasks: nine edits of a long document (three of them only about shortening), two updates of an old page from meeting notes, and one consolidation of four pages that repeat each other. Kimi, DeepSeek and Codex wrote the drafts.
 
-| 题 | 版本 | 份数 | 原文事实保留 | 读者答对 | 每份没有依据的话 |
+| Task | Version | Drafts | Original facts kept | Answered correctly | Unsupported statements per draft |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 改长文档，三道开发题 | 旧版 | 20 | 100% | 97.8% | 0.25 |
-| 同上 | 新版 | 20 | 100% | 95.7% | 0.75 |
-| 改长文档，四道留出题 | 旧版 | 16 | 99.4% | 95.6% | 0.06 |
-| 同上 | 新版 | 16 | 99.4% | 97.8% | 0.12 |
-| 更新旧页，留出题 | 旧版 | 4 | 98.8% | 75.0% | 0.25 |
-| 同上 | 新版 | 4 | 97.6% | 81.2% | 0 |
+| Edit a long document, three development tasks | Old | 20 | 100% | 97.8% | 0.25 |
+| Same | New | 20 | 100% | 95.7% | 0.75 |
+| Edit a long document, four held-out tasks | Old | 16 | 99.4% | 95.6% | 0.06 |
+| Same | New | 16 | 99.4% | 97.8% | 0.12 |
+| Update an old page, held-out task | Old | 4 | 98.8% | 75.0% | 0.25 |
+| Same | New | 4 | 97.6% | 81.2% | 0 |
 
-新旧都接近满分，分不出差别。按事先定的标准，只能写“没有退步，没证明更好”。
+Both versions are close to the maximum, so no difference can be shown. By the criteria set in advance, the result is "no regression, not proven better".
 
-**更新规则改过一次。** 第一版更新规则在开发题上反而丢内容，七份的保留率是 96.8%，没有更新规则的那一稿是 100%。原因是“做完的从待办拿掉”连做法和进度一起拿掉了，“没测的写待测”把旧数盖掉了。改完重跑七份，保留率回到 100%；“补打能不能放心全量开”“现在出票要几秒”这两问，14 次答对 13 次，改之前是 6 次。这道题就是用来改规则的，不能当成独立的证据。留出题上，有一份加了“改停南门”的说明，路线表却没跟着改。
+**The update rule was revised once.** Its first version lost content on the development task: 7 drafts kept 96.8% of the facts, against 100% for the draft of the skill without that rule. "Remove finished work from the to-do list" also removed how it was done and its progress, and "write 'not yet tested' for what was not tested" overwrote old numbers. After the revision, 7 new drafts kept 100%. Two questions, whether reprinting can safely be turned on for everyone and how many seconds a ticket now takes, were answered correctly 13 times out of 14, up from 6. The task had been used to change the rule, so it is not independent evidence. On the held-out task, one draft added the note about switching to the south gate but did not change the route table.
 
-- **丢内容重现不了。** 照真实那次的情形出了三道精简题，每道约 35 项数值，用脚本逐项数。新旧两版都一项没丢，所以“先列清单、逐项对照”这条的效果没有验证。
-- **整理多页那题的标准答案有争议。** 旧页面对冬季关门时间说法不一，也没写哪页更新。标准答案取了其中一个，各版都写“待确认”，按标准算错，其实更稳妥。答案没有事后改。
+- **The loss of content could not be reproduced.** Three shortening tasks modeled on the real case held about 35 values each, counted one by one by a script. Neither version lost any. Whether "list the items first, then compare them" helps is therefore unproven.
+- **The reference answer of the consolidation task is debatable.** The old pages disagree on the winter closing time, and none says which is newer. The reference answer picked one. Every version wrote "to be confirmed" and was marked wrong, although that is the safer reply. The reference answer was not changed afterwards.
 
-### 发现但没有改的短处
+### Weaknesses found and left as they are
 
-- **加解释会加错。** 新版“没有依据的话”略多，多半是给名词加的解释，内容没错；但有一份把 P75 解释成“95% 的访问”。入口要求加解释时不编，这一份没有守住。
-- **百分位换成白话会被读窄。** Codex 的两份稿把 P75 写成“75% 的访问在 2.3 秒内”，其中一位读者以为只有部分用户变快。
-- 这几处都出在留出题上，只记录，没有拿来改规则。
+- **Added explanations can be wrong.** The new version has slightly more unsupported statements. Most are explanations of terms and are correct, but one draft explained P75 as "95% of visits". The entry says not to invent anything when explaining, and this draft did not follow it.
+- **A percentile in plain words can be read too narrowly.** Two drafts by Codex turned P75 into "75% of visits take less than 2.3 seconds", and one reader concluded that only some users got a faster page.
 
-## 路由
+These came up on held-out tasks, so they are recorded here and were not used to change the rules.
 
-把全部技能的名字和说明列给模型，让它为每句话选一个最该先加载的技能。新旧两版说明各问 10 次：Kimi 3 次、Codex 2 次、Claude Opus 5.6 5 次。14 句话都是仿写的，不是用户原文。脚本在维护者本机 (not committed)。
+## Routing
 
-| 说法 | 模型 | 旧说明 | 新说明 |
+A model saw the names and descriptions of all skills and chose, for each request, the one skill to load first. Each request was put 10 times with each version of the description: 3 times to Kimi, 2 to Codex and 5 to Claude Opus 5.6. All 14 requests were made up in the style of real ones. The script is on the maintainer's machine (not committed).
+
+| Requests | Model | Old description | New description |
 | --- | --- | ---: | ---: |
-| 更新和整理的七种说法，选对本技能的次数 | Kimi、Codex | 21/35 | 34/35 |
-| 同上 | Claude | 14/35 | 35/35 |
-| 该归别的技能的六种说法，选对的次数 | Kimi、Codex | 29/30 | 29/30 |
-| 同上 | Claude | 30/30 | 30/30 |
+| Seven requests to update or tidy a wiki: this skill chosen | Kimi, Codex | 21/35 | 34/35 |
+| Same | Claude | 14/35 | 35/35 |
+| Six requests that belong to other skills: correct skill chosen | Kimi, Codex | 29/30 | 29/30 |
+| Same | Claude | 30/30 | 30/30 |
 
-另有一句“接口文档的字段和代码对不上”没有设标准答案，两版都没有选本技能。又补测了五句更容易混的：带着“更新 wiki”或“整理 wiki”，但要重新定需求、架构或发版范围。Kimi、Codex 合计对两版说明各问 5 次，Claude 也各问 5 次，一次也没有选本技能。题库也加了四道题，其中两道防止“要重新定需求”的请求因为带了 wiki 或“更新 wiki”就被带过来。
+The source register points here by the original Chinese label of the first row, and a check fails if the label is missing: "更新和整理的七种说法，选对本技能的次数".
 
-## 评审
+The fourteenth request, "the fields in the API document do not match the code", had no reference answer; neither version chose this skill. Five harder requests mention updating or tidying a wiki but really ask for new requirements, architecture or release scope. With each version, each of these was put 5 times to Kimi and Codex together and 5 times to Claude; this skill was never chosen. The routing task bank gained four tasks, two of which guard against pulling such requests in because they mention a wiki.
 
-| 轮次 | 评审者 | 结果 | 处置 |
-| --- | --- | --- | --- |
-| 评审 | Codex | 1 条 P1、4 条 P2、1 条 P3 | 全部成立并修复。最要紧的一条是“报完成前要重读”的触发时机被漏掉，已补回；其余是正式名称的保留条件写窄了、改写例子加了素材没有的事实、“没写何时启用”被说成“还没定”、回放没有对照原文查意思变化、抱怨样本的口径写错 |
-| 挑战 | Codex | 1 条 P1、5 条 P2 | 全部成立并修复。最要紧的一条是小票例子拿旧版本的测试证明新版本已经修好；其余是参考资料的查找项会被“挂不上就不写”误删、协议名仍会被去掉、“未验”不等于“没测”、95% 分位的说法改了意思、只改错字的请求在最后重读时会被扩大 |
-| 增量评审，只看挑战之后的修复 | Codex | 2 条 P2 | 都成立并修复：冷启动例子把素材补写在左边；小票例子改回“重新跑了一遍”，不再说成重新打印。这两处修复由作者对照素材核过，没有再送审 |
+## Reviews
 
-三轮里有七条出在改写例子上：教人不改事实的例子，自己加了或改了事实。所以台账加了一行，要求每个例子只写素材里有的内容。
+All reviews were run by Codex. The challenge is a second review that tries to break the change. Every finding was valid. All were fixed except those on the last rule in the table, which was withdrawn. The commit ids in the first three receipts are from before the local commits were combined into one, and those in the second group are the local commits before the fixes.
 
-结果存档在 `s13-review.json`、`s13-challenge.json`、`s13-delta.json`。本地提交后来合成了一个，三份记录里的提交号是合并之前的。
+| What was reviewed | Review | Challenge | Incremental review of the fixes | Receipts |
+| --- | --- | --- | --- | --- |
+| The rebuilt entry | 1 P1, 4 P2, 1 P3 | 1 P1, 5 P2 | 2 P2 | `s13-review.json`, `s13-challenge.json`, `s13-delta.json` |
+| Three rules added from the second user's data | 2 P2, 1 P3 | 1 P2 | 1 P2 | `s13-review-2.json`, `s13-challenge-2.json`, `s13-delta-2.json` |
+| Three rules for editing wikis and long documents | 4 P2, 1 P3 | 2 P2 | 2 P2 | `s13-review-3.json`, `s13-challenge-3.json`, `s13-delta-3.json` |
+| Rules for updating and tidying wikis | 2 P1, 7 P2, 1 P3 | 2 P1, 2 P2 | 1 P1, 2 P2 | `s13-review-4.json`, `s13-challenge-4.json`, `s13-delta-4.json` |
+| The revised update rule | 1 P1, 4 P2 | 1 P1, 2 P2, the same as the first three from the review | 4 P2 | `s13-review-5.json`, `s13-challenge-5.json`, `s13-delta-5.json` |
+| The "check both ways" rule, later withdrawn | none | none | 2 P2, 1 P3 | `s13-delta-6.json` |
 
-之后按第二位使用者的数据补了三处规则，这部分重新走了一组评审：
+In each of the first five groups, the fixes to the last incremental findings were checked by the author and not reviewed again. The record names what they were checked against for the first three: the source material, the handbook and register, and the old text.
 
-| 轮次 | 评审者 | 结果 | 处置 |
-| --- | --- | --- | --- |
-| 评审 | Codex | 2 条 P2、1 条 P3 | 都成立并修复：编号一律换成白话，会删掉读者要用来查找的单号；重述给过的选项，应该只限还没定的；台账把“没有解释”写成了“都在问” |
-| 挑战 | Codex | 1 条 P2 | 成立并修复：编号留不留，要看读者用不用得上，不看是不是临时的 |
-| 增量评审，只看挑战之后的修复 | Codex | 1 条 P2 | 成立并修复：入口只写了“要用”，漏了“要查”。这处由作者对照手册和台账核过，没有再送审 |
+The main things the findings changed (the receipts hold every finding):
 
-结果存档在 `s13-review-2.json`、`s13-challenge-2.json`、`s13-delta-2.json`，里面的提交号是修改前的本地提交。
-
-改 wiki 和长文档的三条规则，又走了一组：
-
-| 轮次 | 评审者 | 结果 | 处置 |
-| --- | --- | --- | --- |
-| 评审 | Codex | 4 条 P2、1 条 P3 | 都成立并修复：改旧文档时也要对照素材里已定的事；保留清单补上目标和最小交付；已定的事必须全留，其余可以删，但要告诉用户；新稿不用把素材每一项都写进去；来源表不能说每条都打开过 |
-| 挑战 | Codex | 2 条 P2 | 都成立并修复：只改错字、没改到的部分不用列清单；最后一遍又删了东西，要再核一次 |
-| 增量评审，只看挑战之后的修复 | Codex | 2 条 P2 | 都成立并修复：压缩一段普通文字也要列清单；“归属未定不能发布”只管规范类文档，适用范围写回来。这两处由作者对照旧文核过，没有再送审 |
-
-结果存档在 `s13-review-3.json`、`s13-challenge-3.json`、`s13-delta-3.json`。
-
-更新和整理 wiki 的规则，再走一组：
-
-| 轮次 | 评审者 | 结果 | 处置 |
-| --- | --- | --- | --- |
-| 评审 | Codex | 2 条 P1、7 条 P2、1 条 P3 | 都成立并修复。最要紧的两条：同步副本可能把内部内容发到公开页面；把旧页改成一句话会毁掉正文和评论。其余是原位改的例外、没有依据不改结论、生效日期、读者打不打得开、平台内的反向链接、入口漏了发布后跑校验、反例没有带上新说法、把漏加载的原因说得太肯定 |
-| 挑战 | Codex | 2 条 P1、2 条 P2 | 都成立并修复：给看不到原页的人另存一份之前，先确认他能看什么；还有争议没定时不停用旧页；已签发的原版不加字；“还没测”和“测过没拿到结果”分开写 |
-| 增量评审，只看挑战之后的修复 | Codex | 1 条 P1、2 条 P2 | 都成立并修复：停用说明也不能把内部页面的名字透露给外部读者；“已上线”只在确实没测时写待测；已签发的文档也要等搬完、没有争议才写已被取代。这三处由作者核过，没有再送审 |
-
-结果存档在 `s13-review-4.json`、`s13-challenge-4.json`、`s13-delta-4.json`。
-
-回放发现更新规则会丢内容（见“回放”一节），改完再走一组：
-
-| 轮次 | 评审者 | 结果 | 处置 |
-| --- | --- | --- | --- |
-| 评审 | Codex | 1 条 P1、4 条 P2 | 都成立并修复。最要紧的一条：要求写明“为什么现在可以做了”，会逼作者替素材编出一个许可。其余是没提到重测不等于没重测、作废的数不该留、不是每件做完的事都有上线日期、新消息一句里有几件事要拆开核对 |
-| 挑战 | Codex | 1 条 P1、2 条 P2 | 和评审的前三条是同一件事，一并修复 |
-| 增量评审，只看上面的修复 | Codex | 4 条 P2 | 都成立，属于同一类：素材没说的状态，规则却要作者写出来。不再逐条加例外，合成一条总原则“素材没说的，不替它说”，相关几条随之缩短。由作者核过，没有再送审 |
-
-结果存档在 `s13-review-5.json`、`s13-challenge-5.json`、`s13-delta-5.json`。
-
-后来试过的“两头对照”单独送过一次增量评审（Codex）：2 条 P2、1 条 P3，都成立。这条规则后来因为测试没过线整条撤回（见“回放”一节），最终文字里没有它。存档在 `s13-delta-6.json`。
+- **The rebuilt entry.** The trigger "reread before reporting completion" had been lost and was restored. An example of a receipt cited a test of the old version as proof that the new one was fixed. Seven findings in the three rounds were in the rewriting examples: examples that teach "do not change facts" had added or changed facts themselves. A new source-register row now requires that an example contain only what its source says.
+- **Names and ids.** Replacing every id with plain words would remove ticket numbers that the reader needs to look things up. Whether an id stays depends on whether the reader will use it or look it up, even if it is temporary. Only options that are still open need to be repeated.
+- **Editing documents.** When an old document is edited, decided points in the source material count as well. All of them must stay; other content may go if the user is told. A new draft need not include every item of its source. A typo-only edit needs no item list, and no edit needs one for the parts it does not touch, but shortening an ordinary paragraph does need one. If the last pass deletes anything, compare again. "Do not publish while ownership is unsettled" covers standards documents only.
+- **Wikis.** A synced copy could put internal content on a public page, so find out what readers may see before making a copy for people who cannot open the original, and do not reveal the name of an internal page to outside readers in a retirement note. Reducing an old page to one sentence would destroy its body and comments. Do not retire an old page while a dispute about it is open, and do not add text to a document that has been signed off and must keep its original. Say that such a document has been superseded only after all its content has been moved and nothing is disputed. Distinguish "not yet tested" from "tested, but the result is not available", and mark something that is live as "to be tested" only if it really has not been tested.
+- **The update rule.** A rule that the author must say why something can now be done forces them to invent a permission that the source does not give. Several such findings, where a rule made the author state something the source does not say, were replaced by one principle: if the source does not say it, do not say it for the source.
