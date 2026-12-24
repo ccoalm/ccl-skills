@@ -37,9 +37,11 @@ The script knows what each tool makes of it:
 | pytest | `tests/test_auth.py::TestLogin::test_ok[a b]` | `tests.test_auth.TestLogin` | `test_ok[a b]` |
 | Go, `go-junit-report` | `example.test/shop/auth::TestLogin/empty` | `example.test/shop/auth` | `TestLogin/empty` |
 | Vitest | `src/auth.test.ts::Auth > login` | `src/auth.test.ts` | `Auth > login` |
-| Jest, `jest-junit` with `JEST_JUNIT_CLASSNAME="{filepath}"` | the same | `src/auth.test.ts` | `Auth login` |
-| Dart, `junitreport` | `test/my-app/auth_test.dart::Auth > login` | `test.my_app.auth` | `Auth login` |
+| Jest, `jest-junit` with `JEST_JUNIT_CLASSNAME="{filepath}"` | `src/auth.test.ts::Auth login` | `src/auth.test.ts` | `Auth login` |
+| Dart, `junitreport` | `test/my-app/auth_test.dart::Auth login` | `test.my_app.auth` | `Auth login` |
 | Flutter, `junitreport` | the same | `.work.shop.test.my_app.auth` (the full path) | `Auth login` |
+
+The helper joins the names of the groups in the same way as its tool. Only blanks are compared loosely, because `jest-junit` writes one in front of some names.
 
 **A link is used only if it is clear.** It is not clear if
 
@@ -78,7 +80,7 @@ The blocking check of the test matrix does not report them. It leaves out some s
 ## Other ways that were rejected
 
 - **The helper records the full path of the test file, and the script compares only its end with the class name.** That would work for every way to start the tools. But `tests/test_a.py` is also the end of `orders/tests/test_a.py`. If the test in `orders` has no result, for example because the run stopped early, its case would get the result of the other test.
-- **A link without a file counts if only one test of the run has the name.** The right test can be the one that has no result. Then the case would get the result of a test in another file.
+- **A link without a file counts if only one test of the run has the name.** The right test can be the one that has no result. Then the case would get the result of a test in another file. So a link without a file is never used, only reported.
 - **Each helper writes the name as the result file has it.** Then the same rules exist four times, in four languages, and CI cannot test them for TypeScript and Dart, because it has no such tools.
 
 ## Known limits

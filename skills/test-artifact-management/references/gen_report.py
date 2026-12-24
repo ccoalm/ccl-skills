@@ -139,19 +139,17 @@ def run_suite(suite: dict) -> bool:
 
 # ── TC ID extraction (sidecar JSONL) ──────────────────────────────────────────
 
-def load_sidecar(sidecar_path: Path) -> dict[str, list[str]]:
+def load_sidecar(sidecar_path: Path) -> list[dict]:
     """
-    Load test-name → tc_ids mapping from a JSONL sidecar.
-    Each line: {"test": "<name>", "tc_ids": ["TC-XX-NNN", ...]}.
-    Multiple entries for the same test name are MERGED (union of TC IDs, first-seen
-    order preserved). This supports combining marker-form + in-body-form registration
-    on the same test without losing IDs from either path.
+    Load the links that the TC helpers wrote to a JSONL sidecar. Each line:
+      {"test": "<test file>::<name of the test>", "root": "<folder>", "tc_ids": ["TC-XX-NNN", ...]}
+    `root` is the folder in which the path of the test file starts.
 
-    Missing/unreadable file → empty mapping (not an error).
+    Missing/unreadable file → no links (not an error).
     """
-    mapping: dict[str, list[str]] = {}
+    links: list[dict] = []
     if not sidecar_path.exists():
-        return mapping
+        return links
     try:
         for raw in sidecar_path.read_text(encoding="utf-8").splitlines():
             line = raw.strip()
@@ -161,51 +159,88 @@ def load_sidecar(sidecar_path: Path) -> dict[str, list[str]]:
                 entry = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            test = entry.get("test", "")
-            ids = entry.get("tc_ids", [])
-            if not test or not ids:
-                continue
-            normalised = [tc_id.replace("_", "-") for tc_id in ids]
-            if test not in mapping:
-                mapping[test] = list(normalised)
-                continue
-            existing = mapping[test]
-            seen = set(existing)
-            for tc_id in normalised:
-                if tc_id not in seen:
-                    existing.append(tc_id)
-                    seen.add(tc_id)
+            if entry.get("test") and entry.get("tc_ids"):
+                links.append({"test": entry["test"], "root": entry.get("root", ""),
+                              "tc_ids": [_normalize_tc_id(tc_id) for tc_id in entry["tc_ids"]]})
     except OSError:
         pass
-    return mapping
+    return links
 
 
-def _candidate_keys(classname: str, name: str) -> list[str]:
-    """Build possible sidecar lookup keys from a JUnit testcase element."""
-    keys = [name]
-    if classname:
-        keys.extend([
-            f"{classname}::{name}",
-            f"{classname}.{name}",
-            # pytest classname looks like "tests.test_auth"; nodeid uses "tests/test_auth.py"
-            f"{classname.replace('.', '/')}.py::{name}",
-            f"{classname.replace('.', '/')}::{name}",
-        ])
-    return keys
+def _normalize_tc_id(tc_id: str) -> str:
+    return tc_id.replace("_", "-")
 
 
-def _extract_tc_ids(tc_el: ET.Element, sidecar: dict[str, list[str]]) -> list[str]:
+def _names_in_results(link: dict) -> list[tuple[str, str]]:
+    """The class name and the test name under which the test of a link can stand in a result file.
+
+    Go, Vitest and Jest write what the helper recorded. pytest and junitreport (Dart) make a
+    dotted name of the test file.
     """
-    Return TC IDs for a JUnit testcase, looked up in the sidecar.
-    Tries common name forms (name, classname::name, classname.name, pytest nodeid).
-    Tests not in the sidecar are silently excluded — by design.
+    file, _, name = link["test"].partition("::")
+    if file.endswith(".py"):
+        # The same steps as in `mangle_test_address` of pytest.
+        address, bracket, parameters = link["test"].partition("[")
+        names = address.split("::")
+        names[0] = re.sub(r"\.py$", "", names[0].replace("/", "."))
+        names[-1] += bracket + parameters
+        return [(".".join(names[:-1]), names[-1])]
+    if file.endswith(".dart"):
+        # With Flutter, junitreport gets the full path of the file.
+        return [(re.sub(r"[/\\]", ".", re.sub(r"(_test)?\.dart$", "", path)).replace("-", "_"), name)
+                for path in (file, f"{link['root']}/{file}")]
+    return [(file, name)]
+
+
+def _link_tests(links: list[dict], tests: list[dict]) -> list[dict]:
     """
-    classname = tc_el.get("classname", "")
-    name = tc_el.get("name", "")
-    for key in _candidate_keys(classname, name):
-        if key in sidecar:
-            return sidecar[key]
-    return []
+    Add the TC IDs of the links to the tests of a run. Returns the links that were not used:
+      [{"test", "tc_ids", "found": number of results with this name}, ...]
+
+    A link that counts for a wrong test writes a wrong status into its test case. So it is used
+    only if it is clear which test it means.
+    """
+    def key(classname: str, name: str) -> tuple[str, str]:
+        return classname, " ".join(name.split())  # jest-junit writes a blank before some names
+
+    results: dict[tuple, list[dict]] = defaultdict(list)
+    for test in tests:
+        results[key(test["classname"], test["name"])].append(test)
+    names = [[key(*name) for name in _names_in_results(link)] for link in links]
+    links_to: dict[tuple, list[dict]] = defaultdict(list)
+    for link, keys in zip(links, names):
+        for k in keys:
+            links_to[k].append(link)
+
+    clear = {k for k, linking in links_to.items() if k in results and _is_clear(linking, results[k])}
+    for k in clear:
+        for test in results[k]:
+            test["tc_ids"] += [tc_id for link in links_to[k] for tc_id in link["tc_ids"]]
+    lost = {(link["test"], *link["tc_ids"]): {"test": link["test"], "tc_ids": link["tc_ids"],
+                                              "found": sum(len(results.get(k, ())) for k in keys)}
+            for link, keys in zip(links, names) if not clear.intersection(keys)}
+    return list(lost.values())
+
+
+def _is_clear(links: list[dict], results: list[dict]) -> bool:
+    """Whether these results are the tests of these links, which all have the same name.
+
+    Each test wrote its link each time it ran. With fewer links than tests, one of the tests has
+    no link, and nothing tells which one. And if the tests of two folders have the same name but
+    different cases, nothing tells which folder a result comes from.
+    """
+    tests = len(results)
+    if ".py::" in links[0]["test"]:
+        # pytest writes two results for a test whose body and clean-up both fail. It never gives
+        # two tests of one run the same name.
+        tests = len({result["file"] for result in results})
+    cases: dict[str, set[str]] = defaultdict(set)
+    written: dict[str, int] = defaultdict(int)
+    for link in links:
+        cases[link["root"]].update(link["tc_ids"])
+        for tc_id in set(link["tc_ids"]):
+            written[tc_id] += 1
+    return min(written.values()) >= tests and all(ids == cases[links[0]["root"]] for ids in cases.values())
 
 
 def _junit_status(tc_el: ET.Element) -> str:
@@ -226,64 +261,69 @@ def _junit_status(tc_el: ET.Element) -> str:
     return "通过"
 
 
-def _parse_junit_checked(results_file: str,
-                         sidecar: dict[str, list[str]] | None = None) -> tuple[dict, str | None]:
+def _read_junit(results_file: str) -> tuple[list[dict], str | None]:
+    """
+    The tests in a JUnit XML file, and what is wrong with the file if it cannot be read:
+      [{"file", "classname", "name", "status", "tc_ids"}, ...]
+    `tc_ids` has the TC IDs that the test tool itself wrote, as `<property name="tc" value="...">`.
+    """
     p = Path(results_file)
     if not p.exists():
         print(f"  ⚠ Results file not found: {results_file} — skipping", file=sys.stderr)
-        return {"linked": {}, "untracked": []}, "missing"
+        return [], "missing"
 
     try:
         tree = ET.parse(p)
     except (ET.ParseError, OSError, LookupError, ValueError) as exc:
         print(f"  ⚠ Invalid JUnit XML {results_file}: {exc} — skipping", file=sys.stderr)
-        return {"linked": {}, "untracked": []}, str(exc)
+        return [], str(exc)
     root = tree.getroot()
     if any("{" in el.tag or any("{" in k for k in el.attrib) for el in root.iter()):
         print(f"  ⚠ Namespaced XML unsupported in {results_file} — skipping", file=sys.stderr)
-        return {"linked": {}, "untracked": []}, "namespaced XML unsupported"
+        return [], "namespaced XML unsupported"
     if root.tag not in ("testsuite", "testsuites"):
         print(f"  ⚠ Non-JUnit XML root <{root.tag}> in {results_file} — skipping", file=sys.stderr)
-        return {"linked": {}, "untracked": []}, f"unexpected root <{root.tag}>"
-    testcases = root.findall(".//testcase")
+        return [], f"unexpected root <{root.tag}>"
+    return [{
+        "file": results_file,
+        "classname": tc_el.get("classname", ""),
+        "name": tc_el.get("name", ""),
+        "status": _junit_status(tc_el),
+        "tc_ids": [_normalize_tc_id(prop.get("value")) for prop in tc_el.iterfind("properties/property")
+                   if prop.get("name") == "tc" and prop.get("value")],
+    } for tc_el in root.findall(".//testcase")], None
 
-    sidecar = sidecar or {}
+
+def _by_tc(tests: list[dict]) -> dict:
+    """
+    Sort the tests of a result file by TC:
+      {
+        "linked":    {tc_id: status, ...},      # tests that are linked to a TC
+        "untracked": [{"name", "classname", "status"}, ...]  # the other tests
+      }
+    A TC appearing in multiple linked tests merges pessimistically:
+      失败 > 阻塞 > 跳过 > 通过.
+    """
     tc_results: dict[str, list[str]] = defaultdict(list)
     untracked: list[dict] = []
-    for tc_el in testcases:
-        status = _junit_status(tc_el)
-        ids = _extract_tc_ids(tc_el, sidecar)
-        if ids:
-            for tc_id in ids:
-                tc_results[tc_id].append(status)
-        else:
-            untracked.append({
-                "name": tc_el.get("name", ""),
-                "classname": tc_el.get("classname", ""),
-                "status": status,
-            })
+    for test in tests:
+        for tc_id in test["tc_ids"]:
+            tc_results[tc_id].append(test["status"])
+        if not test["tc_ids"]:
+            untracked.append({k: test[k] for k in ("name", "classname", "status")})
 
     _rank = {"失败": 4, "阻塞": 3, "跳过": 2, "通过": 1}
     linked: dict[str, str] = {}
     for tc_id, statuses in tc_results.items():
         linked[tc_id] = max(statuses, key=lambda s: _rank.get(s, 0))
-    return {"linked": linked, "untracked": untracked}, None
+    return {"linked": linked, "untracked": untracked}
 
 
-def parse_junit(results_file: str,
-                sidecar: dict[str, list[str]] | None = None) -> dict:
-    """
-    Parse a JUnit XML file.
-    Returns:
-      {
-        "linked":    {tc_id: status, ...},      # tests registered in sidecar
-        "untracked": [{"name", "classname", "status"}, ...]  # tests with no sidecar entry
-      }
-    A TC appearing in multiple linked tests merges pessimistically:
-      失败 > 阻塞 > 跳过 > 通过.
-    """
-    parsed, _ = _parse_junit_checked(results_file, sidecar)
-    return parsed
+def parse_junit(results_file: str, links: list[dict]) -> dict:
+    """Parse a JUnit XML file and sort its tests by TC, see _by_tc."""
+    tests, _ = _read_junit(results_file)
+    _link_tests(links, tests)
+    return _by_tc(tests)
 
 
 def _sidecar_path() -> Path:
@@ -640,6 +680,7 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
         "excluded_layered_layers": [layer, ...], # matrix_gate:false layer evidence
         "invalid_layer_suites": [{"suite", "layer"}, ...],
         "parsed_suites": int,                    # suites that produced parseable XML
+        "lost_links": [{"test", "tc_ids", "found"}, ...],  # links that were not used, see _link_tests
       }
     missing_files lets the gate distinguish:
       - "infra hard-fail" (suites configured, JUnit XML missing) → exit non-zero
@@ -647,9 +688,9 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
     """
     _rank = {"失败": 4, "阻塞": 3, "跳过": 2, "通过": 1}
 
-    sidecar = load_sidecar(_sidecar_path())
-    if sidecar:
-        print(f"  Sidecar: {len(sidecar)} test → TC mappings loaded from {_sidecar_path()}",
+    links = load_sidecar(_sidecar_path())
+    if links:
+        print(f"  Sidecar: {len(links)} test → TC mappings loaded from {_sidecar_path()}",
               file=sys.stderr)
 
     linked: dict[str, str] = {}
@@ -668,6 +709,8 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
     invalid_layer_suites: list[dict] = []
     parsed_suites = 0
     stale_result_files = stale_result_files or set()
+    files: dict[str, tuple[list[dict], str | None]] = {}  # two suites can name the same file
+    read: list[tuple] = []
     for suite in suites:
         has_layer_key = "layer" in suite
         raw_layer = str(suite.get("layer", "")).strip()
@@ -720,7 +763,9 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
                 print(f"  ⚠ {suite.get('name', rf)}: results file missing outside matrix gate: {rf}",
                       file=sys.stderr)
             continue
-        parsed, parse_err = _parse_junit_checked(rf, sidecar)
+        if rf not in files:
+            files[rf] = _read_junit(rf)
+        tests, parse_err = files[rf]
         if parse_err is not None:
             if participates_in_matrix_gate:
                 missing_files.append(rf)
@@ -737,7 +782,13 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
                       file=sys.stderr)
             continue
         parsed_suites += 1
-        suite_name = suite.get("name", rf)
+        read.append((suite.get("name", rf), suite_test_type, suite_layer, has_layer_key,
+                     participates_in_matrix_gate, tests))
+
+    # Only the results of the whole run show whether a link has a test, and only one.
+    lost_links = _link_tests(links, [test for tests, _ in files.values() for test in tests])
+    for suite_name, suite_test_type, suite_layer, has_layer_key, participates_in_matrix_gate, tests in read:
+        parsed = _by_tc(tests)
         print(f"  {suite_name}: {len(parsed['linked'])} linked, "
               f"{len(parsed['untracked'])} untracked", file=sys.stderr)
         for tc_id, status in parsed["linked"].items():
@@ -783,7 +834,8 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
             "missing_layered_layers": sorted(missing_layered_layers),
             "excluded_layered_layers": sorted(excluded_layered_layers),
             "invalid_layer_suites": invalid_layer_suites,
-            "parsed_suites": parsed_suites}
+            "parsed_suites": parsed_suites,
+            "lost_links": lost_links}
 
 
 # ── Bitable helpers ────────────────────────────────────────────────────────────

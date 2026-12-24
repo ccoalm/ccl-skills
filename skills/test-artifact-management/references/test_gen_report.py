@@ -24,44 +24,21 @@ import gen_report as g  # noqa: E402
 # ── Sidecar ────────────────────────────────────────────────────────────────────
 
 def test_load_sidecar_empty(tmp_path):
-    assert g.load_sidecar(tmp_path / "missing.jsonl") == {}
+    assert g.load_sidecar(tmp_path / "missing.jsonl") == []
 
 
 def test_load_sidecar_parses_and_normalizes(tmp_path):
     p = tmp_path / "tc-map.jsonl"
     p.write_text(
-        '{"test": "tests/auth.py::test_login", "tc_ids": ["TC-SY-001"]}\n'
-        '{"test": "TestBulk", "tc_ids": ["TC_SY_002", "TC-SY-003"]}\n'
+        '{"test": "tests/auth.py::test_login", "root": "/work/shop", "tc_ids": ["TC-SY-001"]}\n'
+        '{"test": "pkg::TestBulk", "tc_ids": ["TC_SY_002", "TC-SY-003"]}\n'
         '\n'  # blank line tolerated
         'not-json line\n'  # skipped
     )
-    m = g.load_sidecar(p)
-    assert m == {
-        "tests/auth.py::test_login": ["TC-SY-001"],
-        "TestBulk": ["TC-SY-002", "TC-SY-003"],  # underscores normalized
-    }
-
-
-def test_load_sidecar_merges_duplicate_keys(tmp_path):
-    """Marker form + in-body form may both register the same test — merge,
-    don't overwrite."""
-    p = tmp_path / "tc-map.jsonl"
-    p.write_text(
-        '{"test": "x", "tc_ids": ["TC-A-001"]}\n'
-        '{"test": "x", "tc_ids": ["TC-B-002", "TC-A-001"]}\n'  # second contains A, B
-        '{"test": "x", "tc_ids": ["TC-C-003"]}\n'              # adds C
-    )
-    # Union, first-seen order preserved
-    assert g.load_sidecar(p) == {"x": ["TC-A-001", "TC-B-002", "TC-C-003"]}
-
-
-def test_load_sidecar_merge_normalizes_underscores(tmp_path):
-    p = tmp_path / "tc-map.jsonl"
-    p.write_text(
-        '{"test": "x", "tc_ids": ["TC_A_001"]}\n'
-        '{"test": "x", "tc_ids": ["TC-A-001"]}\n'  # same after normalisation
-    )
-    assert g.load_sidecar(p) == {"x": ["TC-A-001"]}  # de-duplicated
+    assert g.load_sidecar(p) == [
+        {"test": "tests/auth.py::test_login", "root": "/work/shop", "tc_ids": ["TC-SY-001"]},
+        {"test": "pkg::TestBulk", "root": "", "tc_ids": ["TC-SY-002", "TC-SY-003"]},  # underscores normalized
+    ]
 
 
 # ── Truncate 信息流转 ─────────────────────────────────────────────────────────
@@ -159,6 +136,91 @@ def test_junit_status_pass():
 
 # ── parse_junit + sidecar join ────────────────────────────────────────────────
 
+def _link(test, *ids, root="/work/shop"):
+    return {"test": test, "root": root, "tc_ids": list(ids)}
+
+
+def _collect(tmp_path, monkeypatch, links, **files):
+    """What gen_report.py makes of these links and result files.
+    A result is a class name, a name, and what the test tool put into it, such as `failure`."""
+    (tmp_path / "links.jsonl").write_text("\n".join(map(json.dumps, links)), encoding="utf-8")
+    monkeypatch.setenv("TC_SIDECAR", str(tmp_path / "links.jsonl"))
+    for file, results in files.items():
+        suite = ET.Element("testsuite")
+        for classname, name, *content in results:
+            testcase = ET.SubElement(suite, "testcase", classname=classname, name=name)
+            for tag in content:
+                ET.SubElement(testcase, tag)
+        ET.ElementTree(suite).write(tmp_path / f"{file}.xml", encoding="utf-8")
+    return g.collect_results([{"name": file, "results_file": str(tmp_path / f"{file}.xml")} for file in files])
+
+
+@pytest.mark.parametrize("links, results, linked", [
+    ([_link("a.test.ts::login", "TC-1"), _link("a.test.ts::login", "TC-2", "TC-1"), _link("a.test.ts::login", "TC_2")],
+     [("a.test.ts", "login")], {"TC-1": "通过", "TC-2": "通过"}),
+    ([_link("a.test.ts::row", "TC-1")] * 2,
+     [("a.test.ts", "row"), ("a.test.ts", "row", "failure")], {"TC-1": "失败"}),
+    ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-1", root="/work/admin")],
+     [("a.test.ts", "login"), ("a.test.ts", "login", "failure")], {"TC-1": "失败"}),
+    ([_link("tests/test_a.py::test_login", "TC-1")],
+     [("tests.test_a", "test_login", "failure"), ("tests.test_a", "test_login", "error")], {"TC-1": "失败"}),
+    ([_link("a.test.ts::Auth login", "TC-1")], [("a.test.ts", " Auth  login")], {"TC-1": "通过"}),
+], ids=["several links of one test", "rows with the same title", "the same case in two folders",
+        "pytest: the body and the clean-up fail", "other blanks"])
+def test_link_counts_for_its_test(links, results, linked, tmp_path, monkeypatch):
+    found = _collect(tmp_path, monkeypatch, links, unit=results)
+    assert found["linked"] == linked
+    assert found["untracked"] == found["lost_links"] == []
+
+
+_TWO_LOGINS = [("a.test.ts", "login"), ("a.test.ts", "login", "failure")]
+
+
+@pytest.mark.parametrize("links, results, same_name", [
+    ([_link("a.test.ts::login", "TC-1")], _TWO_LOGINS, 2),
+    ([_link("a.test.ts::login", "TC-1"), _link("a.test.ts::login", "TC-2")], _TWO_LOGINS, 2),
+    ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-2", root="/work/admin")],
+     [("a.test.ts", "login")], 1),
+    ([_link("tests/test_a.py::test_login", "TC-1")], [("orders.tests.test_a", "test_login")], 0),
+    ([_link("a.test.ts::login", "TC-1")], [("b.test.ts", "login")], 0),
+    ([_link("login", "TC-1")], [("a.test.ts", "login")], 0),
+], ids=["another test with this name has no case", "two tests with this name have different cases",
+        "one of two folders has no result", "another folder has a file with this name",
+        "another file has a test with this name", "a link without a file"])
+def test_link_counts_for_no_test_if_its_own_is_missing_or_not_clear(links, results, same_name, tmp_path, monkeypatch):
+    found = _collect(tmp_path, monkeypatch, links, unit=results)
+    assert found["linked"] == {}
+    assert len(found["untracked"]) == len(results)
+    assert found["lost_links"] == [
+        {"test": link["test"], "tc_ids": link["tc_ids"], "found": same_name} for link in links]
+
+
+@pytest.mark.parametrize("links, linked", [(1, {}), (2, {"TC-1": "通过"})])
+def test_python_link_does_not_count_for_the_same_test_in_another_folder(links, linked, tmp_path, monkeypatch):
+    # Two folders with the same tests/test_a.py write one result file each.
+    result = [("tests.test_a", "test_login")]
+    found = _collect(tmp_path, monkeypatch, [_link("tests/test_a.py::test_login", "TC-1", root=f"/work/{folder}")
+                                             for folder in range(links)], web=result, admin=result)
+    assert found["linked"] == linked
+
+
+def test_result_file_that_belongs_to_two_suites_has_each_test_only_once(tmp_path, monkeypatch):
+    _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
+    found = g.collect_results([{"name": name, "results_file": str(tmp_path / "unit.xml")} for name in ("a", "b")])
+    assert (found["linked"], found["lost_links"]) == ({"TC-1": "通过"}, [])
+
+
+def test_result_can_name_its_cases_itself(tmp_path):
+    j = tmp_path / "j.xml"
+    j.write_text("""<testsuite><testcase classname="a.spec.ts" name="login"><properties>
+  <property name="tc" value="TC_SY_001"/><property name="tc" value="TC-SY-002"/>
+  <property name="tc" value=""/><property name="owner" value="TC-SY-003"/>
+</properties><failure/></testcase><testcase classname="a.spec.ts" name="other"/></testsuite>""")
+    out = g.parse_junit(str(j), [])
+    assert out["linked"] == {"TC-SY-001": "失败", "TC-SY-002": "失败"}
+    assert [test["name"] for test in out["untracked"]] == ["other"]
+
+
 def test_parse_junit_sidecar_match_by_pytest_nodeid(tmp_path):
     j = tmp_path / "j.xml"
     j.write_text("""<?xml version="1.0"?>
@@ -169,11 +231,8 @@ def test_parse_junit_sidecar_match_by_pytest_nodeid(tmp_path):
   </testsuite>
 </testsuites>
 """)
-    sidecar = {
-        "tests/test_auth.py::test_login": ["TC-SY-001"],
-        "TestBulk": ["TC-SY-002"],
-    }
-    out = g.parse_junit(str(j), sidecar)
+    out = g.parse_junit(str(j), [_link("tests/test_auth.py::test_login", "TC-SY-001"),
+                                 _link("pkg::TestBulk", "TC-SY-002")])
     assert out == {
         "linked": {"TC-SY-001": "通过", "TC-SY-002": "失败"},
         "untracked": [],
@@ -187,7 +246,7 @@ def test_parse_junit_untracked(tmp_path):
   <testcase classname="m" name="orphan_test"/>
   <testcase classname="m" name="another"><failure>x</failure></testcase>
 </testsuite>""")
-    out = g.parse_junit(str(j), {})
+    out = g.parse_junit(str(j), [])
     assert out["linked"] == {}
     assert {u["name"] for u in out["untracked"]} == {"orphan_test", "another"}
     assert {u["status"] for u in out["untracked"]} == {"通过", "失败"}
@@ -200,26 +259,25 @@ def test_parse_junit_pessimistic_merge_within_suite(tmp_path):
   <testcase classname="m" name="a"/>
   <testcase classname="m" name="b"><failure>x</failure></testcase>
 </testsuite>""")
-    sidecar = {"a": ["TC-X-001"], "b": ["TC-X-001"]}
-    out = g.parse_junit(str(j), sidecar)
+    out = g.parse_junit(str(j), [_link("m::a", "TC-X-001"), _link("m::b", "TC-X-001")])
     assert out["linked"] == {"TC-X-001": "失败"}
 
 
 def test_parse_junit_missing_file_returns_empty(capsys):
-    out = g.parse_junit("/nonexistent/path.xml", {})
+    out = g.parse_junit("/nonexistent/path.xml", [])
     assert out == {"linked": {}, "untracked": []}
 
 
 def test_parse_junit_malformed_xml_returns_empty(tmp_path, capsys):
     j = tmp_path / "truncated.xml"
     j.write_text('<?xml version="1.0"?><testsuite name="s"><testcase name="t1"')
-    out = g.parse_junit(str(j), {})
+    out = g.parse_junit(str(j), [])
     assert out == {"linked": {}, "untracked": []}
     assert "truncated.xml" in capsys.readouterr().err
 
     bad_enc = tmp_path / "bad_enc.xml"
     bad_enc.write_text('<?xml version="1.0" encoding="unknown-encoding-999"?><testsuite/>')
-    out_enc = g.parse_junit(str(bad_enc), {})
+    out_enc = g.parse_junit(str(bad_enc), [])
     assert out_enc == {"linked": {}, "untracked": []}
     assert "bad_enc.xml" in capsys.readouterr().err
 
@@ -228,7 +286,7 @@ def test_parse_junit_malformed_xml_returns_empty(tmp_path, capsys):
     orig_et_parse = g.ET.parse
     try:
         g.ET.parse = lambda _p: (_ for _ in ()).throw(ValueError("multi-byte encodings are not supported"))
-        out_val = g.parse_junit(str(val_enc), {})
+        out_val = g.parse_junit(str(val_enc), [])
         assert out_val == {"linked": {}, "untracked": []}
         assert "val_enc.xml" in capsys.readouterr().err
         r_val = g.collect_results([{"name": "val-enc", "results_file": str(val_enc)}])
@@ -284,7 +342,7 @@ def test_parse_junit_malformed_xml_returns_empty(tmp_path, capsys):
 
 def test_collect_results_corrupt_junit_xml_records_infra_missing_and_preserves_baseline(tmp_path, monkeypatch, capsys):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-UNIT-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-UNIT-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     lr_path = tmp_path / "lr.json"
     monkeypatch.setenv("TC_LAST_RUN", str(lr_path))
@@ -415,7 +473,7 @@ def test_full_bitable_mode_mixed_corrupt_xml_default_fail_on_preserves_baseline(
     )
     lark_stub.chmod(0o755)
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-UNIT-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-UNIT-001"]}\n')
     lr_path = tmp_path / "lr-full.json"
     valid = tmp_path / "unit.xml"
     valid.write_text('<?xml version="1.0"?><testsuite name="unit"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1543,8 +1601,8 @@ def test_print_matrix_validation_does_not_print_green_when_xml_missing(capsys):
 def test_collect_results_records_optional_suite_layers(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
     sidecar.write_text(
-        '{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n'
-        '{"test": "t_e2e", "tc_ids": ["TC-SY-002"]}\n'
+        '{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n'
+        '{"test": "m::t_e2e", "tc_ids": ["TC-SY-002"]}\n'
     )
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     unit = tmp_path / "unit.xml"
@@ -1562,7 +1620,7 @@ def test_collect_results_records_optional_suite_layers(tmp_path, monkeypatch):
 
 def test_collect_results_failed_tc_is_not_layer_evidence(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_e2e", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_e2e", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     e2e = tmp_path / "e2e.xml"
     e2e.write_text(
@@ -1729,7 +1787,7 @@ def test_restore_missing_suite_results_removes_backup_when_xml_regenerated(tmp_p
 
 def test_collect_results_treats_restored_stale_xml_as_missing(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     xml = tmp_path / "unit.xml"
     xml.write_text('<testsuite name="s"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1854,7 +1912,7 @@ def test_sweep_pre_gate_backups_removes_orphans_when_original_exists(tmp_path):
 
 def test_collect_results_matrix_gate_false_excludes_positive_layer_evidence(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_device", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_device", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     device = tmp_path / "device.xml"
     device.write_text('<testsuite name="s"><testcase classname="m" name="t_device"/></testsuite>')
@@ -1874,7 +1932,7 @@ def test_collect_results_matrix_gate_false_excludes_positive_layer_evidence(tmp_
 
 def test_collect_results_can_skip_excluded_stale_xml(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_device", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_device", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     device = tmp_path / "device.xml"
     device.write_text('<testsuite name="s"><testcase classname="m" name="t_device"/></testsuite>')
@@ -1890,7 +1948,7 @@ def test_collect_results_can_skip_excluded_stale_xml(tmp_path, monkeypatch):
 
 def test_collect_results_invalid_layer_config_fails_gate(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     xml = tmp_path / "unit.xml"
     xml.write_text('<testsuite name="s"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1918,7 +1976,7 @@ def test_collect_results_layered_suite_without_results_file_is_missing_evidence(
 
 def test_collect_results_blank_layer_is_unlabeled(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     xml = tmp_path / "unit.xml"
     xml.write_text('<testsuite name="s"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1933,7 +1991,7 @@ def test_collect_results_blank_layer_is_unlabeled(tmp_path, monkeypatch):
 
 def test_collect_results_records_unlayered_tcs(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     unit = tmp_path / "unit.xml"
     unit.write_text('<testsuite name="s"><testcase classname="m" name="t_unit"/></testsuite>')
@@ -1947,7 +2005,7 @@ def test_collect_results_records_unlayered_tcs(tmp_path, monkeypatch):
 
 def test_collect_results_failed_unlayered_tc_is_not_evidence(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_unit", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_unit", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     unit = tmp_path / "unit.xml"
     unit.write_text(
@@ -1963,7 +2021,7 @@ def test_collect_results_failed_unlayered_tc_is_not_evidence(tmp_path, monkeypat
 
 def test_collect_results_manual_layer_is_not_unlabeled_evidence(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_manual", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_manual", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     manual = tmp_path / "manual.xml"
     manual.write_text('<testsuite name="s"><testcase classname="m" name="t_manual"/></testsuite>')
@@ -1976,7 +2034,7 @@ def test_collect_results_manual_layer_is_not_unlabeled_evidence(tmp_path, monkey
 
 def test_collect_results_tracks_test_type_breakdown(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_api", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_api", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     api = tmp_path / "api.xml"
     api.write_text(
@@ -1998,7 +2056,7 @@ def test_collect_results_tracks_test_type_breakdown(tmp_path, monkeypatch):
 
 def test_collect_results_conflicting_test_types_are_not_normal_buckets(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
-    sidecar.write_text('{"test": "t_shared", "tc_ids": ["TC-SY-001"]}\n')
+    sidecar.write_text('{"test": "m::t_shared", "tc_ids": ["TC-SY-001"]}\n')
     monkeypatch.setenv("TC_SIDECAR", str(sidecar))
     api = tmp_path / "api.xml"
     api.write_text('<testsuite name="api"><testcase classname="svc" name="t_shared"/></testsuite>')
@@ -2603,7 +2661,7 @@ esac""")
             os.utime(written / f"{suite}.xml", ns=(1_000_000 * self.test_runs,) * 2)
         # Like the TC helpers, this adds its lines to those that are already there.
         (self.tmp / "tc-map.jsonl").write_text("".join(
-            json.dumps({"test": name, "tc_ids": [name]}) + "\n"
+            json.dumps({"test": f"web::{name}", "tc_ids": [name]}) + "\n"
             for name in tests if name.startswith("TC-") and name not in unlinked))
         failed = None in outcomes.values() or not all(tests.values())
         (self.unit / "run_tests.sh").write_text(
@@ -3304,7 +3362,7 @@ class _SeveralStacks(_Project):
         template = re.sub(r"(?m)^(clean-results|test):.*\n(\t.*\n)*", "", self.makefile)
         (self.unit / "Makefile").write_text(template + targets, encoding="utf-8")
         for tool, tc, result in ("pytest", A, '"$last"'), ("go", B, "/dev/stdout"), ("npx", C, '"$last"'):
-            link = json.dumps({"test": tc, "tc_ids": [tc]})
+            link = json.dumps({"test": f"web::{tc}", "tc_ids": [tc]})
             self._tool(tool, f"""for option; do last="${{option#*=}}"; done
 echo '{link}' >> "${{TC_SIDECAR:-test/results/tc-map.jsonl}}"
 echo '<testsuite><testcase classname="web" name="{tc}"/></testsuite>' > {result}
