@@ -435,7 +435,7 @@ In principle, any one of these stops the launch:
 - The product definition is missing, or does not state the users, scenario, flow, boundary and business goal.
 - The business baseline is not part of event tracking, the dashboard, experiment or rollout observation and rollback decisions.
 - The evaluation report is missing.
-- The comparison of the core metrics of the old and new versions is missing.
+- An earlier version exists and the comparison of the core metrics of the old and new versions is missing.
 - The description of the evaluation dataset is missing.
 - The evaluation set version, the labeling rules, or the description of the fixed benchmark set or of the regression set of failure cases is missing.
 - The version record of the model, prompt, retrieval, knowledge base, index, tools, post-processing or third-party service is missing.
@@ -451,11 +451,3 @@ In principle, any one of these stops the launch:
 - There is no experiment or gradual rollout, no monitoring, no drift observation, no rollback, or no fallback.
 - There are high-risk error samples but no way of handling them.
 - A key owner has not confirmed the risks and the launch conclusion.
-
-## 18. Appendix: launch checklist
-
-Check item by item with the [launch checklist](algorithm-launch-checklist.md).
-
-## 19. Appendix: evaluation report template
-
-The format of the evaluation report is in the [evaluation report template](algorithm-launch-evaluation-report-template.md).

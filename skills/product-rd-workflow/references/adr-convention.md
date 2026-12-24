@@ -153,6 +153,4 @@ The ccl-skills repository does **not** hold project ADRs. A change to a ccl-skil
 
 | Concept | Reason |
 |---|---|
-| ADR template generators such as the `adr-tools` CLI (~5.4k stars) | Not required by default; a team may use one. Handwritten Markdown has the fewest dependencies |
-| The full MADR template as the default | MADR is lean, structured and well designed (options, pros and cons, decision-maker metadata). This skill picks Nygard's shorter version because it is easier to start with; a team that needs MADR's detail may switch |
-| Decision matrix scoring in the ADR | Scoring fits the spike or RFC stage. An ADR records the decision and the accepted tradeoffs and does not repeat the scoring |
+| ADR template generators such as the `adr-tools` CLI | Not required by default; a team may use one. Handwritten Markdown has the fewest dependencies |

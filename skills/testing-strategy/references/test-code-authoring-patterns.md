@@ -95,14 +95,14 @@ def test_export_request_returns_signed_url_when_user_has_quota():
 **Do not use it:** you need not memorize the names before writing a new test. Following the positive rules (§1, §2, §7 and so on) avoids most of them.
 
 **In practice:**
-- When the test matrix or a CI report shows a flaky test, check it first as a Sensitive Test (time / order / external dependency).
+- When the test matrix or a CI report shows a flaky test, check it first as an Erratic Test (time / order / external dependency).
 - When one review finds ≥ 3 smells of the same kind, record them as technical debt to follow up; do not only mention them.
-- Tools that check automatically: pytest `-x --tb=short` + flake-detector / pytest-randomly; Jest `--bail`; Go `-race -count=10`.
+- Tools that check automatically: pytest `-x --tb=short` + `pytest-flakefinder` / `pytest-randomly`; Jest `--bail`; Go `-race -count=10`.
 - The subset a machine can decide (conditional logic / sleep / no assertion) must be handled through the lint executors registered per stack: `fitness-functions.md` §4.1.4. Ecosystem rules come first. Where there is no rule, a person reviews by the list in this section; never write a half-finished checker of your own.
 
 **Example:**
 ```
-Lazy Test (bad):
+Eager Test (bad):
 def test_export_flow():
     r1 = service.request(...)
     assert r1.ok
@@ -226,7 +226,7 @@ internal_helper_mock.parse.assert_called_once()  # fails when a refactor changes
 
 ## 6. Reading coverage: a floor, not a goal
 
-**Definition** (Brian Marick 1999 / industry consensus): code coverage is a floor detector ("which lines never ran"), not a quality goal ("this line is tested well"). Common kinds:
+**Definition** (Brian Marick 1997 / industry consensus): code coverage is a floor detector ("which lines never ran"), not a quality goal ("this line is tested well"). Common kinds:
 
 - **Line coverage:** by line; the lowest bar.
 - **Branch coverage:** by conditional branch; stronger than line.
@@ -259,9 +259,9 @@ internal_helper_mock.parse.assert_called_once()  # fails when a refactor changes
 
 - **Python (pytest)**: kwargs of a custom marker, `@pytest.mark.serial(reason="...", owner="alice", review_at="2026-Q3")`
 - **Go**: serial **must be marked explicitly**. A missing `t.Parallel()` does not mean serial: ordinary isolated tests often leave it out too, and that is not a serial exception. A serial test must have the comment `// serial: reason=... owner=... review_at=...` above the function, **or** an entry in the central registry `test/serial-tests.yaml`. CI lint enforces it: without a marker or a registry entry, a test is not serial. It is treated as an ordinary test that may run in parallel, so being unsafe in parallel is a bug, not a reason to skip the mark.
-- **Jest / Vitest**: Vitest `describe.serial(...)` / Jest `--runInBand`; the 4 fields go into a JSDoc comment above the describe block, or into the registry
+- **Jest / Vitest**: Vitest `describe("...", { concurrent: false }, ...)` inside a concurrent parent, plus `--no-file-parallelism` across files / Jest `--runInBand`; the 4 fields go into a JSDoc comment above the describe block, or into the registry
 - **JUnit 5**: `@Execution(SAME_THREAD)` + `@Tag("serial")`; the 4 fields go into the Javadoc of the test class
-- **Flutter / Dart**: tests run one after another by default; the 4 fields go into a `///` comment above the test description, which must include a `// owner: ...` line
+- **Flutter / Dart**: tests in one file run one after another by default, and files run in parallel unless you pass `flutter test --concurrency=1`; the 4 fields go into a `///` comment above the test description, which must include a `// owner: ...` line
 
 **General fallback:** for a stack not listed above (such as Bun test / Playwright / Cypress / Android instrumented / iOS UI test), or when the native marker cannot hold the 4 fields, keep the metadata of all serial tests centrally in `test/serial-tests.yaml` (key = test path/name; value = `{reason, owner, review_at}`), and add a CI lint: every test marked serial must appear in the registry.
 
@@ -273,7 +273,7 @@ internal_helper_mock.parse.assert_called_once()  # fails when a refactor changes
 - **Shared DB / files:** give each test its own schema or temporary directory; use transaction rollback / `tmp_path` (pytest).
 - **Order dependency:** expose it by forcing random order with `pytest-randomly` / `go test -shuffle on` / Jest `--randomize`.
 - **Concurrency safety:** run in parallel whatever can run in parallel (`pytest -n auto` / `go test -parallel N`). A test must not use sleep to get around a race.
-- **Time dependency:** **inject or centralize the clock** (inject a Clock interface, or use `freezegun` / `time.frozenTime()`) and **freeze it in deterministic tests**. **Real time is allowed only in tests explicitly marked as benchmark / runtime-deadline / signature-window / replay**, and must have a reasonable bound instead of assuming that the run is fast enough.
+- **Time dependency:** **inject or centralize the clock** (inject a Clock interface, or use `freezegun` / `jest.useFakeTimers()` / `vi.useFakeTimers()`) and **freeze it in deterministic tests**. **Real time is allowed only in tests explicitly marked as benchmark / runtime-deadline / signature-window / replay**, and must have a reasonable bound instead of assuming that the run is fast enough.
 
 **Example:**
 ```python
@@ -353,7 +353,7 @@ When you port or mirror the tests of one stack to a sibling stack (Go adapter te
 - **Run at every documented ingress boundary**, not only at the public edge. That the public gateway strips the attack does not mean an internal trusted caller cannot forge the same field. First draw the trust-boundary map, then run the adversarial fixtures once at the externally reachable boundary and once at the internal trusted one; record a difference as intentional-divergence.
 - **A port that moves only the assertions and replaces the input with clean/canonical values silently loses the original test's coverage.** It is still green on the new stack, but the hostile path it was meant to guard is never tested (a false green). Reconcile the **input fixtures** with the source tests one by one, not only the expected output. Every difference is either recorded as intentional-divergence or is a ported-away gap. **Never leave one out silently.**
 - **The authority is the documented contract, not the behavior of the source test.** The source stack may be testing a legacy bug, and copying it would carry the bug into the sibling stack and break the safer canonical contract. When you find that the source behavior is unsafe, record a `legacy-bug-closed` divergence; do not inherit it silently.
-- **Prove with mutation that the ported test really bites, but mutate the implementation/oracle, not the adversarial input itself.** After you **break the new stack's defense** (remove the strip/verification, let the forged field through), the ported test should turn RED. Or remove/normalize the adversarial fixture temporarily and see whether coverage drops. Always mutate in scratch and temporarily; afterwards **restore + check for a clean diff**, so that a weakened fixture is never committed and the defense lost for good. Note that with a correct implementation, a test fed adversarial input should **PASS**: it asserts that the system handled or refused the input correctly. Never write "feeding adversarial input must fail" into the assertion (compare §182, behavior verification, and the mutation requirement in the main SKILL).
+- **Prove with mutation that the ported test really bites, but mutate the implementation/oracle, not the adversarial input itself.** After you **break the new stack's defense** (remove the strip/verification, let the forged field through), the ported test should turn RED. Or remove/normalize the adversarial fixture temporarily and see whether coverage drops. Always mutate in scratch and temporarily; afterwards **restore + check for a clean diff**, so that a weakened fixture is never committed and the defense lost for good. Note that with a correct implementation, a test fed adversarial input should **PASS**: it asserts that the system handled or refused the input correctly. Never write "feeding adversarial input must fail" into the assertion (compare §5, behavior verification, and the mutation requirement in the main SKILL).
 
 This applies the main skill's "port/mirror enforcement guard, parity item by item" rule to **test code across stacks**. That rule is about enforcement guards; this one is about input fidelity in any test ported across stacks.
 

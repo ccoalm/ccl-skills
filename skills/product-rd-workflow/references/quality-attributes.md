@@ -6,7 +6,7 @@ It is a vocabulary checklist, not a method. Use it in the Context and Consequenc
 
 ## Sources
 
-- **ISO/IEC 25010:2023** (Systems and software Quality Requirements and Evaluation, SQuaRE; 2nd edition, 2023-11, replaces the withdrawn 2011 edition): a standard with 9 product quality characteristics. §2 lists 8 common ones and a subset of the sub-characteristics; it does not enumerate all 9 characteristics of 2023 or every sub-characteristic.
+- **ISO/IEC 25010:2023** (Systems and software Quality Requirements and Evaluation, SQuaRE; 2nd edition, 2023-11, replaces the withdrawn 2011 edition): a standard with 9 product quality characteristics. §2 uses the 8 names of the 2011 edition, which are still the common ones, with a subset of the sub-characteristics. The 2023 edition renames Usability to Interaction Capability and Portability to Flexibility, and adds Safety.
 - **Bass / Clements / Kazman**, *Software Architecture in Practice* (4th ed. 2021, SEI Series, Addison-Wesley): quality attribute scenarios and tactics.
 - **Mark Richards / Neal Ford**, *Fundamentals of Software Architecture* (O'Reilly 2020): a taxonomy of architecture characteristics.
 
@@ -20,7 +20,7 @@ It is a vocabulary checklist, not a method. Use it in the Context and Consequenc
 
 The vocabulary ties the tradeoff to a pair of attributes and to the current priority, so the Consequences field of an ADR can record it precisely.
 
-## §2 The eight ISO 25010 categories and their sub-characteristics
+## §2 The eight ISO 25010:2011 categories and their sub-characteristics
 
 | Top-level attribute | Common sub-characteristics |
 |---|---|
@@ -64,7 +64,7 @@ The Context section of an ADR should **state which attributes this decision puts
 > "In the current stage (exploration before product-market fit) we put modifiability and time-to-market first. We accept a temporary compromise on performance and operational complexity."
 
 ### 4.2 Consequences section
-> "Positive: high modifiability (a new field takes < 1 day); simple deployment (single binary). Negative: medium performance (p99 ~300 ms instead of the 100 ms target); limited scalability (vertical scaling tops out at ~10x current traffic). Both are bearable for 6 months; beyond that, the §5 fitness function raises an alert."
+> "Positive: high modifiability (a new field takes < 1 day); simple deployment (single binary). Negative: medium performance (p99 ~300 ms instead of the 100 ms target); limited scalability (vertical scaling tops out at ~10x current traffic). Both are bearable for 6 months; beyond that, a fitness function (`testing-strategy/references/fitness-functions.md`) raises an alert."
 
 ### 4.3 Quality attribute scenarios in architecture review (Bass et al.)
 
@@ -78,7 +78,7 @@ Example:
 > response: every request processed, no data lost<br>
 > response measure: p99 < 500ms, error rate < 0.1%
 
-A scenario says far more than "performance should be good", and it can feed acceptance tests (→ §5 fitness functions).
+A scenario says far more than "performance should be good", and it can feed acceptance tests (→ `testing-strategy/references/fitness-functions.md`).
 
 ## §5 Mapping to existing skills
 
@@ -87,7 +87,7 @@ A scenario says far more than "performance should be good", and it can feed acce
 | Functional suitability | `testing-strategy` + unit tests of the stack dev skill |
 | Performance efficiency | `testing-strategy` (performance tests) + `platform-observability` (runtime monitoring) |
 | Reliability / availability | `platform-release-engineering` + `platform-service-connectivity` |
-| Security | (spread over several skills today, until a separate security review skill exists) |
+| Security | `feature-risk-router` (security review and threat model, `references/security-review-gate.md`) |
 | Maintainability / Modifiability | code review + `testing-strategy/references/fitness-functions.md` |
 | Deployability | `platform-release-engineering` |
 | Observability | `platform-observability` |

@@ -23,7 +23,6 @@ On a match:
 
 1. Read `references/security-four-questions.md` before you answer. It is the canonical text of the questions and also says where the answers go.
 2. Answer the questions one by one, and name in the artifact the canonical file your answers are based on, `security-four-questions.md`.
-   (Measured: an older version that demanded one **fixed phrase** was followed only 20.5% of the time, while answering one by one and naming the source file reached 82% and 59%. This repository cannot check an artifact at run time, so it asks only for substance that can be checked, not for a stamp that cannot.)
 3. Answering from memory or from a paraphrase, not naming the source, and recording "no match" after a match are all violations.
 
 **If you cannot read the file** (no file-reading tool in this session, file missing, read failed), never claim that you read it. Do this instead:

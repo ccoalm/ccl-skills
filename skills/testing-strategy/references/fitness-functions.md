@@ -46,7 +46,7 @@ This page focuses on **triggered + static / dynamic + automated** (highest ROI).
 ### 3.1 Module dependencies / layers (static + automated)
 - No circular dependencies: `go vet` / `dep-cruiser` / ArchUnit `slicesShouldBeFreeOfCycles()`
 - No layer violations: `domain` does not depend on `infrastructure`; `infrastructure` cannot import a `web` handler
-- Tools: ArchUnit (Java) / dep-cruiser (JS/TS) / go-arch-lint (Go) / pytest-arch (Python)
+- Tools: ArchUnit (Java) / dep-cruiser (JS/TS) / go-arch-lint (Go) / PyTestArch (Python)
 
 ### 3.2 Data access points (static + automated)
 - **Invariant**: DB operations may go only through a specific module (such as the `repository/` package); outgoing HTTP may go only through a specific client package
@@ -158,7 +158,7 @@ Authoritative sources: react.dev / typescriptlang.org / typescript-eslint.io / d
 
 - owner: `terminal-cli-dev`; authoritative source clig.dev Output (capability-aware lib + `TERM=dumb`); severity: warning → blocker (the consuming repository decides after adoption).
 - Script: `python3 skills/testing-strategy/scripts/client-terminal-ansi-check.py <src-path...> [--allow=<substr>]...`. Test harness: `client-terminal-ansi-check.test.sh` (green).
-- Shapes it catches: a literal ESC encoding in the source (`\x1b` / `\x1B` / `\033` / `\e` / `` / `\u{1b}` / a bare ESC 0x1b) followed by the introducer **CSI `[` or OSC `]`**. OSC covers hyperlink/OSC-52 clipboard, which terminal §6 treats as a security boundary. It scans only source file extensions, so golden files/fixtures are not hit by mistake. `--allow=` exempts the paths of rendering/ANSI modules.
+- Shapes it catches: a literal ESC encoding in the source (`\x1b` / `\x1B` / `\033` / `\e` / `\u001b` / `\u{1b}` / a bare ESC 0x1b) followed by the introducer **CSI `[` or OSC `]`**. OSC covers hyperlink/OSC-52 clipboard, which terminal §6 treats as a security boundary. It scans only source file extensions, so golden files/fixtures are not hit by mistake. `--allow=` exempts the paths of rendering/ANSI modules.
 - Limits: it detects that a hard-coded CSI/OSC escape literal exists. It does **not** judge semantics (whether a capability lib / NO_COLOR / isatty guard is used = agent-review). It covers only the CSI/OSC introducers (charset `\x1b(`, DCS `\x1bP` and an ESC passed through a variable are not caught). It **does not follow symlinked directories** (os.walk default). A clean run = no hard-coded escape found in the walked, non-symlinked source tree, ≠ full compliance.
 - Exit codes: `1` = hit; `2` = invalid/unreadable scope (inconclusive, never reported as clean); `0` = none found.
 - result-schema: `{"rule_id":"terminal.ansi.hardcoded_escape","severity":"warning","check_type":"deterministic","status":"pass|fail|inconclusive","evidence":["file:line"],"owner":"terminal-cli-dev"}`.

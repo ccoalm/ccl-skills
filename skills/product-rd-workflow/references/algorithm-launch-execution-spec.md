@@ -6,14 +6,14 @@ When the requester is the only person accountable, every owner in this document 
 
 ## 1. Baselines and thresholds
 
-Freeze the business baseline and the launch thresholds before the solution review. The launch review only checks whether they are met; it cannot change the standard on the spot.
+Settle the business baseline and the launch thresholds in the solution review and freeze them there, before development starts. The launch review only checks whether they are met; it cannot change the standard on the spot.
 
 | Step | Requirement |
 |---|---|
 | Propose | The product owner proposes the business metrics, minimum launch standard and targets; algorithm, engineering, test and data add thresholds for the algorithm, engineering, cost and risk |
 | Confirm | Confirm the metric definitions, data sources, dashboard location, statistical method and owners at the solution review |
 | Freeze | Frozen metrics and thresholds go into the evaluation report; every later change must record the reason, the affected scope and who approved it |
-| Exceptions | High-risk metrics such as high-risk factual errors, wrong answers to red-line questions, serious mistranslations and serious source-tracing errors have zero tolerance in principle; an exception must be reviewed separately before launch |
+| Exceptions | High-risk metrics such as high-risk factual errors, wrong answers to red-line questions, serious mistranslations and serious source-tracing errors have zero tolerance in principle; an exception must be approved in writing at project start or in the solution review (SOP §13.3) |
 | Archive | Archive the thresholds, definitions, change records and review conclusions with the evaluation report |
 
 ## 2. Specification of the experiment or gradual rollout
