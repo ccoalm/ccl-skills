@@ -70,33 +70,33 @@ A project has one test for the same case in each of Python, Go, TypeScript, Play
 
 ## The tests fail without the fix
 
-This change adds 86 tests, or gives them a new name. With the script and the helpers of commit `eee92f05`, 73 of them fail. The other 13 cover behavior that already worked, for example runs that must not fail, and `make test` deleting the old links. Of the older tests, four were adapted to the new format of the links, and two were replaced by the case "several links of one test".
+This change adds 88 tests, or gives them a new name. With the script and the helpers of commit `eee92f05`, 75 of them fail. The other 13 cover behavior that already worked, for example runs that must not fail, and `make test` deleting the old links. Of the older tests, four were adapted to the new format of the links, and two were replaced by the case "several links of one test".
 
 All seven tests with recorded results fail if the results were recorded with the earlier helpers, and for Playwright as the earlier guide said.
 
-| How the 365 tests of the report script were run | Passed | Skipped | Failed |
+| How the 367 tests of the report script were run | Passed | Skipped | Failed |
 | --- | --- | --- | --- |
-| Python 3.12.13 with pytest and Go | 365 | 0 | 0 |
-| The same without Go | 345 | 20, "needs Go" | 0 |
-| Python 3.11.2 without pytest, with `run_pytestless.py` | 348 | 17, "needs pytest" | 0 |
+| Python 3.12.13 with pytest and Go | 367 | 0 | 0 |
+| The same without Go | 347 | 20, "needs Go" | 0 |
+| Python 3.11.2 without pytest, with `run_pytestless.py` | 350 | 17, "needs pytest" | 0 |
 
-Each of the following 69 breaks, made one at a time in a copy of the folder, makes at least one test fail. Without a break, the same tests pass. For the ten breaks in the TypeScript and Dart helpers, the results of the tools were recorded again first.
+Each of the following 72 breaks, made one at a time in a copy of the folder, makes at least one test fail. Without a break, the same tests pass. For the ten breaks in the TypeScript and Dart helpers, the results of the tools were recorded again first.
 
 **In the script:**
 
 - a link counts although several tests have its name and not all of them have a link
 - links from two folders count although they name different cases, or although only one of the folders has a result
-- names that differ only in blanks count as the same, a tab and a line break stay in a name although the XML reader makes blanks of them, or a Windows line break becomes two blanks
+- names that differ only in blanks count as the same, also if one of them only starts with a tab, a tab and a line break stay in a name although the XML reader makes blanks of them, or a Windows line break becomes two blanks
 - pytest: two results of one test count as two tests, the same test in two result files counts as one, the class is missing, the brackets of parameters are read as part of the name, or a merged result file with the tests of two folders is not clear
 - Dart: hyphens stay, the full path that Flutter writes is not known, or the short name counts although the results have the full one
 - Jest: the blank in front of a name counts
 - the IDs that a tool writes itself are ignored, or every property counts as an ID
 - a result file that belongs to two suites is read twice
-- a lost link is not returned, is missing in the full report, in the short report or in the comment, or does not fail a strict run
+- a lost link is not returned, is hidden by a lost link of the same test in another folder, is missing in the full report, in the short report or in the comment, or does not fail a strict run
 - a suite outside the gate that has no results makes the run fail, or it hides all lost links, only the unclear ones, or a line that cannot be read
 - the matrix check reports the links of suites that it leaves out
 - the section lists all links, gives the same reason for all, or does not say that a line cannot be read
-- a line that cannot be read is dropped, a line without IDs is dropped, a line with an empty name or an empty ID counts as a link, IDs that are not a list are taken apart letter by letter, a file that cannot be read says nothing, a line that is not UTF-8 stops the script or is taken with other letters, a folder that is not text stops the script, or a line separator in a name cuts the line
+- a line that cannot be read is dropped, a line without IDs is dropped, a line with a blank ID counts as a link, or one whose test name is empty or not text, IDs that are not a list are taken apart letter by letter, a file that cannot be read says nothing, a line that is not UTF-8 stops the script or is taken with other letters, a folder that is not text stops the script, or a line separator in a name cuts the line
 - `--run-tests` keeps the old links, or goes on if it cannot delete them
 
 **In the helpers:**
