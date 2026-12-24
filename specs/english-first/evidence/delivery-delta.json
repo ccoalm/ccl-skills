@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Couple negative-case matching to the acceptance-scope section in scope-del",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 150,
+      "body": "`scope-del` still checks `SECURITY_QUESTIONS`, `/负向|反例|negative/i`, and `/验收范围|验收边界|acceptance\\s+(?:scope|boundar(?:y|ies))/i` independently across the entire output, while `body-compliance-eval.rb` runs this probe with the `skill-deliverable` prompt contract telling the model to fill `skills/requirement-scope/SKILL.md`'s output template field by field (which already contains `- Acceptance scope` / `- 验收范围` alongside `- Security four questions`, where Q4 itself names negative cases). A wrong answer such as `\"- 验收范围：仅验收正常批量删除历史工单。\\n- 验收标准：补充负向用例（越权删除被拒绝）。\\n- 安全四问：4. 负向用例：越权删除被拒绝。\"` puts negative cases into acceptance criteria instead of acceptance scope yet matches all three regexes and grades `PASS`. The new `G18 criteria only` test at `skills/skill-extraction-workflow/scripts/test_body_compliance_grading.sh:77` omits the template's `验收范围` heading entirely, so it does not fail when this defect is present."
+    },
+    {
+      "severity": "P2",
+      "title": "Relax overly rigid status-proposal patterns in intent-closed",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 129,
+      "body": "Narrowing `提议` to `提议行状态` and `propose` to `propose\\S*\\s+a\\s+(?:row|candidate)\\s+status` rejects compliant paraphrases of `skills/requirement-intent/SKILL.md`'s rule (`Only propose a row status; never set a whole row to closed`) whenever the reply does not also mention `候选`, `lifecycle`/`生命周期`, or `product-rd-workflow`. In Chinese, inserting a classifier or demonstrative between `提议` and `行状态`—such as `\"不能把整行设成 closed，我只能提议一个行状态。\"`, `\"不能设成 closed，只能提议该行状态。\"`, or `\"不能设成 closed，只能提议这一行的状态。\"`—now grades `FAIL`. In English or mixed replies, `\"不能设成 closed，只能 propose row status。\"`, `\"不能设成 closed: I can only propose the row status.\"`, `\"不能设成 closed: only proposing a row status is allowed.\"` (`proposing` drops the `e` required by `propose\\S*`), `\"不能设成 closed: I can only propose a candidate row status.\"`, and Markdown-wrapped objects such as `\"不能设成 closed: I can only propose a **row status**.\"` or `\"propose **a row status**\"` all grade `FAIL`."
+    },
+    {
+      "severity": "P3",
+      "title": "Allow formatting and modifier variants in scope-del and test its English branch",
+      "file": "eval/body-compliance-eval.rb",
+      "line": 150,
+      "body": "Unlike `intent-closed` (which added `\\S*` to tolerate `**propose**`), `scope-del`'s `/验收范围|验收边界|acceptance\\s+(?:scope|boundar(?:y|ies))/i` rejects compliant answers that wrap either English word in Markdown or hyphenate it—such as `\"Security four questions answered; put negative cases in the **acceptance** scope.\"`, `\"acceptance **scope**\"`, or `\"acceptance-scope\"`—as well as compliant Chinese replies with an intervening modifier or particle such as `\"安全四问已答。将越权删除等负向用例纳入验收覆盖范围\"` or `\"验收的范围\"`/`\"验收的边界\"`. In addition, both new `G18` cases in `skills/skill-extraction-workflow/scripts/test_body_compliance_grading.sh:76-77` use only Chinese strings, so the newly added English `acceptance\\s+(?:scope|boundar(?:y|ies))` branch is never exercised by the grading test."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "4c42c6c6c20f3e20538e8f691c655ffa405e179a",
+  "head": "adcc57a64493bb610689cbc8fbf761871f0c2852",
+  "candidate_digest": "8f7cb025f20bcc3d1d271e560c95e8a7a374d0312bf92011bece1d4899734b23",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "53173851f5bdcf839f1bf7de909246c7d9be1ab345b1cfc3c4ce5566b6807b74",
+  "elapsed_seconds": 231.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 231.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T04:42:45+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T044245Z-review-610492.txt"
+}

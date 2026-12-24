@@ -88,6 +88,10 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:skills/product-rd-workflow/references/delivery-lifecycle.md#由生产事故引发的非计划部署占全部部署的比例" =>
+    "The page is now written in English. The row added with the delivery and testing pages (specs/english-first/evidence/delivery-text.md) cites the English sentence that holds this rule",
+  "file:skills/testing-strategy/references/test-code-authoring-patterns.md#必须走每栈 lint 执行器登记面处置" =>
+    "The page is now written in English. The row added with the delivery and testing pages (specs/english-first/evidence/delivery-text.md) cites the English sentence that holds this rule",
   "file:skills/tighten-doc/SKILL.md#会话视角泄漏：句子立足于写作会话而非文档" =>
     "the rule was rewritten in English with its meaning unchanged; the superseding register row anchors the English text",
   "file:skills/tighten-doc/references/doc-charter-first.md#也是 charter 与 Genre 两格必须先锁的原因" =>
@@ -667,6 +671,10 @@ end
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:skills/product-rd-workflow/references/delivery-lifecycle.md#由生产事故引发的非计划部署占全部部署的比例" =>
+    "59d3916764f273fba449f34a92d1493c177b5958d1381fa1b58dab03c82aa2e6",
+  "file:skills/testing-strategy/references/test-code-authoring-patterns.md#必须走每栈 lint 执行器登记面处置" =>
+    "372db051eba9c166833ed9cf24ba271dedca3382a73a32402c0bfb5acf471478",
   "file:skills/tighten-doc/SKILL.md#会话视角泄漏：句子立足于写作会话而非文档" => [
     "122810d3ade23e75b520baade062da1a3d36d8d46642932a8a07de37d1c1495b",
     "37bb919d2c0f341072233ac6cbff6b24b6ce09a81d590dc07ddb303d63890861"
