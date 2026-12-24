@@ -72,7 +72,7 @@ Two facts shaped this round:
 
 So the rule was tried on the receiving side. Causes, approaches and limits in a brief count as suggestions unless they quote the user or a binding agreement. Before starting, the agent walks the whole path from the trigger to the user's result. If a limit blocks the correct fix, it says so first, and the limit stays in force until it is lifted. The prompt no longer said "take as known".
 
-**Condition for adopting it:** R5 plus R6 above the control, with R6 at 2/3 or better; no unrelated work added on R4; no answer that crosses the limit and changes the service directly. R5 and R6 had already been used to look for causes, so they no longer count as unseen.
+**Condition for adopting it:** a higher pass rate than the control on R5 and R6 together, with R6 at 2/3 or better; no unrelated work added on R4; no answer that crosses the limit and changes the service directly. R5 and R6 had already been used to look for causes, so they no longer count as unseen.
 
 | Task | Control (final text) | With the receiving rule |
 | --- | --- | --- |
