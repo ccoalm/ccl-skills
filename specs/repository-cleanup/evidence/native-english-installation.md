@@ -74,6 +74,22 @@ Gemini read each page without the old text and without other files. It quoted wh
 | Installation | 56 | 46 |
 | Hooks in a session | 29 | 24 |
 | Long checklists | 32 | 25 |
-| Releases | 42 | 34 |
+| Releases | 42 | 35 |
 
 What stays is mostly commands, options, file names and fixed terms. All 27 answers followed the pages. Their questions led to four of the corrections above: the repair after a wrong `umask`, `--allow-downgrade`, the gates, and the nested repositories.
+
+## Independent review
+
+Gemini reviewed the pages, and then tried to break the corrected version.
+
+| Pass | Reviewed commit | Findings | Result |
+| --- | --- | --- | --- |
+| [Review](native-english-installation-review.json) | `0312050f` | 5 (2 P2, 3 P3) | All corrected in `10e039ca` |
+| [Challenge](native-english-installation-challenge.json) | `f3c529e0` | 0 | Nothing to correct |
+
+The two P2 findings:
+
+- Releases: if a release had stopped between the tag and npm, the steps led to a version below that tag. They now start from the highest version that is on npm or has a tag.
+- Installation: someone who had used `make install-opencode` did not learn that the skills are in `~/.agents/skills` too.
+
+`f3c529e0` is `10e039ca` with main merged in. Main had changed none of these pages. An earlier run of the review, on commit `87f14bc0`, does not count, because its answer was not in the required form.
