@@ -1,49 +1,56 @@
 # Backend service development (Go / Python / Node.js)
 
-> This page tells you which skill to use for a backend service, and how architecture and implementation divide the work. One architecture skill covers all languages; each language has its own implementation skill.
+> **When to come here**: you are designing or writing a backend service in Go, Python or Node.js, deciding where one service ends and another begins, settling contracts or data ownership, or refactoring one file or class.
 >
-> **When to come here**: you are designing or writing a Go, Python or Node.js backend service, splitting service boundaries, settling contracts or data ownership, or refactoring one file or class.
+> One architecture skill covers all three languages. Each language has its own skill for writing the code.
 
 ## The skills
 
-| Skill | Owns |
+| Skill | What it covers |
 |---|---|
-| [`software-architecture`](../skills/software-architecture/SKILL.md) | Service / worker / batch job / package boundaries for Go, Python and Node.js/TypeScript, IDL/RPC/API contracts, data ownership, reliability, security, runtime. Defaults for Go: Kitex/Hertz/protobuf/MySQL/Redis/MQ/service discovery/dynamic config/codegen. Defaults for Python: FastAPI/Flask/Django/SQLAlchemy/Alembic/Celery/asyncio/Pydantic/OpenAPI |
-| [`go-microservice-dev`](../skills/go-microservice-dev/SKILL.md) | Go implementation: protobuf, Kitex/Hertz, Wire/DI, GORM DAL, Redis, MQ, codegen, focused tests |
-| [`python-service-dev`](../skills/python-service-dev/SKILL.md) | Python implementation: interfaces, models, Celery tasks, pytest, ruff, mypy, dependency management |
-| [`nodejs-service-dev`](../skills/nodejs-service-dev/SKILL.md) | Node.js implementation: Fastify/Express/NestJS interfaces, workers, streams, cancellation and graceful shutdown, the event loop, `node:test` |
+| [`software-architecture`](../skills/software-architecture/SKILL.md) | Architecture for Go, Python and Node.js/TypeScript: where services, workers, batch jobs and packages begin and end; IDL/RPC/API contracts; data ownership; reliability; security; runtime. Defaults for Go: Kitex/Hertz/protobuf/MySQL/Redis/MQ/service discovery/dynamic config/codegen. Defaults for Python: FastAPI/Flask/Django/SQLAlchemy/Alembic/Celery/asyncio/Pydantic/OpenAPI |
+| [`go-microservice-dev`](../skills/go-microservice-dev/SKILL.md) | Go code: protobuf, Kitex/Hertz, Wire/DI, GORM DAL, Redis, MQ, codegen, focused tests |
+| [`python-service-dev`](../skills/python-service-dev/SKILL.md) | Python code: APIs, models, Celery tasks, pytest, ruff, mypy, dependency management |
+| [`nodejs-service-dev`](../skills/nodejs-service-dev/SKILL.md) | Node.js code: Fastify/Express/NestJS APIs, workers, streams, cancellation and graceful shutdown, the event loop, `node:test` |
 
-## Where backend work goes
+## Which one to use
 
 ```mermaid
 flowchart TD
-  W["Something to do on the backend"] --> T{"What is it?"}
-  T -->|"multi-stage / cross-module refactor"| PRD["product-rd-workflow (goes through the lifecycle gates)"]
-  T -->|"bug / error"| DD["defect-diagnosis first: reproduce + root cause → *-dev fixes it"]
-  T -->|"between services: connectivity / observability / release"| PLAT["Platform infrastructure handbook"]
-  T -->|"design / implementation inside a service"| K{"Will you write code?"}
-  K -->|"no: design boundaries / contracts / data ownership / break up a god class"| ARCH["software-architecture"]
-  K -->|"yes: write / change / add an index / write tests / refactor locally"| DEV["*-dev (Go / Python / Node.js)"]
-  ARCH -->|"implement once the architecture is settled"| DEV
+  W["Backend work"] --> T{"What is it?"}
+  T -->|"a refactor in several stages or across modules"| PRD["product-rd-workflow, with its lifecycle gates"]
+  T -->|"a bug or error"| DD["defect-diagnosis first: reproduce it and find the root cause. Then *-dev fixes it"]
+  T -->|"between services: connectivity, observability, release"| PLAT["Platform infrastructure handbook"]
+  T -->|"inside one service"| K{"Will you write code?"}
+  K -->|"no: boundaries, contracts, data ownership, how to split a god class"| ARCH["software-architecture"]
+  K -->|"yes: write or change code, add an index, write tests, refactor locally"| DEV["*-dev (Go, Python or Node.js)"]
+  ARCH -->|"once the architecture is settled"| DEV
 ```
 
-- Default order: when the architecture is unclear, `software-architecture` first, then `*-dev`. For a new Python service, think in microservice boundaries by default; a monolith, script or package is the exception.
-- Contracts across languages: use `software-architecture`. The side whose boundary changes owns the contract.
+- If the architecture is unclear, use `software-architecture` first, then `*-dev`. Design a new Python service with microservice boundaries by default; a monolith, script or package is the exception.
+- For a contract between services in different languages, use `software-architecture`. The side whose boundary changes owns the contract.
 
-## Backend values that change what a client shows or decides
+## When a backend change reaches the client
 
-Some backend changes reach the client: a string users see, an API/event/schema field, an enum, a state or progress value, a permission or capability, a default, or the shape of a result. Before you make one, list everything that consumes the value (the consumer universe) from manifests, contracts, build/release targets or a repository inventory. Zero hits in the current service repository alone proves nothing.
+Some backend changes affect what a client shows or does. Examples are text that users see, a field in an API, event or schema, an enum, a state or progress value, a permission or capability, a default, or the shape of a result. Before you make such a change, list everything that consumes the value. Take the list from manifests, contracts, build and release targets or a repository inventory. Finding no other use in the service's own repository proves nothing.
 
-- If any consumer renders the value, or changes a state, action, feedback or decision path because of it, do three things in order. Create the full design record, or the light record for a low-risk copy-only change, as [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) describes. Get Phase 0 from `testing-strategy`. Then implement. The backend owner (Go, Python or Node.js) returns its own `producer_record` and immutable binding. Each affected client owner returns a client member and names the producer member/version it actually ran. Phase 1 combines the set and judges sufficiency; the design owner gives the verdict last.
-- If the universe or any member is incomplete or cannot be accessed, record `unknown-consumers` and the owner/action for the gap; only `pending + blocked` is possible. Do not mark it complete before the clients have run.
-- The work may stay backend-only only when the full set proves that no client renders or reacts to the value. The product owner still decides what the value means to the product, and `testing-strategy` still gets the API/log/output verification and the proof of the consumer universe. An inventory does not verify behavior.
+**If any consumer displays the value, or changes a state, action, feedback or decision because of it**, follow these steps in order:
 
-## Key discipline
+1. Create the full design record, or the light one if the change is low-risk and only affects wording, as [`delivery-contract.md`](../skills/product-ui-ux-design/references/delivery-contract.md) describes.
+2. Get testing Phase 0 from `testing-strategy`: which layer checks what, and with which cases.
+3. Implement and run it. The backend is the producer here, because it supplies what the client shows. The backend owner (Go, Python or Node.js) returns its own `producer_record` and immutable binding: what it ran, and on exactly which version. Each affected client owner returns its own part of the record, the client member. It names the producer member and version that the client actually ran.
+4. Close it. Phase 1 combines the set and judges sufficiency; the design owner gives the verdict last. Phase 1 is the second pass of `testing-strategy`, the set is all the records from these steps, and sufficiency means whether the evidence is enough.
 
-- **Write architecture decisions down**: keep to them during implementation, and do not quietly change a boundary.
-- **A code change must be tested**: see [writing tests and test cases](testing-handbook.md).
+**If the list of consumers or the record of any one of them is incomplete, or you cannot get access to it**, record `unknown-consumers` and the owner/action for the gap; only `pending + blocked` is possible. Do not mark the work complete before the clients have run.
+
+**You can treat the change as backend-only** if, and only if, the full list proves that no client displays the value or reacts to it. The product owner still decides what the value means for the product. You still need to give `testing-strategy` the results of checking the API, logs and output, and the proof that the list is complete. A list of consumers shows who uses the value, not that it works.
+
+## Two rules to follow
+
+- **Write architecture decisions down** and follow them while you implement. Do not quietly move a boundary.
+- **Test every code change.** See [writing tests and test cases](testing-handbook.md).
 
 ## Further reading
 
-- The SKILL.md of each skill (above)
+- The SKILL.md of each skill above
 - [Platform infrastructure](platform-infra-handbook.md) · [delivering features and refactors](feature-delivery-handbook.md)
