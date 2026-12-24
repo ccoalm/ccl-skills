@@ -66,7 +66,7 @@ the web unit's report. Other units stay quiet.
 
 ## `--pr-summary` output format
 
-The `--pr-summary` flag emits short Markdown suitable for a PR/MR comment:
+The `--pr-summary` flag emits short Markdown suitable for a PR/MR comment. The text is in Chinese; this example says 45 of 48 passed, 2 failed, 1 blocked, 82.3% coverage, and lists the 2 cases that newly failed or were newly blocked:
 
 ```
 ### 🧪 自动化测试结果
@@ -79,16 +79,15 @@ The `--pr-summary` flag emits short Markdown suitable for a PR/MR comment:
 - `TC-AU-003`
 ```
 
-Always under ~30 lines (long ID lists truncated to 20/10 with "另外 N 个").
+Always under ~30 lines (long ID lists truncated to 20/10 with "另外 N 个", meaning "N more").
 Safe to paste verbatim into a PR comment.
 
 ## Last-run snapshot persistence
 
 The `test/results/last-run.json` snapshot drives the vs-last-run diff. Without
-CI caching, it would reset on every fresh runner. Cache keys include the unique
-run/pipeline id so each run produces a NEW cache entry (otherwise an exact-key
-hit prevents the cache from being re-saved). Fallback keys pull the most recent
-prior snapshot.
+CI caching, it would reset on every fresh runner. Fallback keys pull the most
+recent prior snapshot. On GitHub Actions the key includes the unique run id, so
+that each run saves a NEW cache entry; an exact-key hit would prevent the save.
 
 - **GitHub Actions**: `actions/cache@v4` with `key: tc-last-run-<unit>-<branch>-<run_id>`
   and `restore-keys` falling back to branch then main
@@ -102,7 +101,7 @@ vs-last-run section — correct behavior, not an error.
 
 `gen_report.py` reads Bitable, mutates in memory, writes back — there is **no
 CAS / ETag**. Two simultaneous runs writing to the same unit's Bitable can
-overwrite each other's status / 信息流转 entries. The templates serialize
+overwrite each other's `状态` (status) / `信息流转` (activity log) entries. The templates serialize
 same-(unit, branch) runs:
 
 - **GitHub Actions**: `concurrency: { group: tc-report-<unit>-${{ github.ref }}, cancel-in-progress: false }`

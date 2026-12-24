@@ -1,320 +1,308 @@
 # Harness Patterns & Skill Eval
 
-公开 harness / agent 文献里的成熟命名概念 + skill 系统的对应映射。让我们的 skill 互引用 / extraction / debug 时能用业内通用术语，而不是各自发明。
+This page maps the established, named concepts in public harness and agent literature to our skill system. With them, skills that cite each other, extractions and debugging can use the field's terms instead of inventing their own.
 
-不替代 Anthropic / OpenAI 等官方 harness 文档 — 这份只总结**与我们 skill 系统直接相关的部分**。
+It does not replace the official harness documentation from Anthropic, OpenAI and others. It covers **only what bears directly on our skill system**.
 
-## 外部来源（可核验）
+## External sources (verifiable)
 
-- **Anthropic, "Building effective agents"** (anthropic.com/engineering/building-effective-agents, Dec 19 2024) — workflow vs agent 区分 + 5 workflow patterns（base taxonomy，不是最新 harness 指南）
-- **Anthropic, "Building agents with the Claude Agent SDK"** (Sep 29 2025) + **"Effective harnesses for long-running agents"** (Nov 26 2025, anthropic.com/engineering/effective-harnesses-for-long-running-agents) + **"Writing effective tools for agents"** (Sep 11 2025) — 后续补充（long-running 已提炼入 §6）
-- **Anthropic, "Harness design for long-running application development"** (anthropic.com/engineering/harness-design-long-running-apps, WebFetch 核 2026) — 比上一条更新：从一句话长跑**建完整应用**的 generator–evaluator–planner 三角色 harness（提炼入 §6.1）。这是 Anthropic 自己的 harness-design primary 例；社区"loop engineering / 写循环不写提示词"的公开说法（Cherny / Steinberger 等）是**相关但独立的二手讨论** —— 没有直接一手源就按 hypothesis 对待，别把本文当成那套口号的出处
-- **Anthropic, "Effective context engineering for AI agents"** (2025, anthropic.com/engineering/effective-context-engineering-for-ai-agents) — context 即稀缺资源 / compaction / 结构化笔记 / JIT 检索 / context rot（提炼入 §5）
-- **Anthropic, "Demystifying evals for AI agents"** (Jan 09 2026) — agent eval 方法（realistic tasks / robust criteria / multiple graders / transcripts）
-- **Anthropic Claude Code sub-agent docs**（Claude Code 官方文档 sub-agents 段）— sub-agent 隔离 / 独立 context window / 独立 permission
-- **Anthropic, "Building multi-agent systems: When and how to use them"** (claude.com/blog, Jan 23 2026) — single-agent-first 三问（真实约束 / 按 context 而非按角色拆 / 有清晰验证点）、3–10× token 溢价、verification-subagent 模式（提炼入 `multi-agent-delegation` 的 fan-out gate）
-- **Google Research, "Towards a science of scaling agent systems"** (arXiv 2512.08296, Dec 2025) — 并行可分解任务下集中式协调收益大；严格顺序推理任务所有多 agent 变体退化；独立并行 agent 的错误放大远高于带 orchestrator 的 hub；单 agent 基线已强时协调收益递减或为负
-- **Cemri et al., "Why Do Multi-Agent LLM Systems Fail?"** (arXiv 2503.13657, NeurIPS 2025) — MAST：3 类 14 种失败模式（§2 映射表）；多数失败源于系统设计而非模型
-- **Cognition, "Don't Build Multi-Agents"** (Jun 2025) — 两原则：共享完整 trace 而非摘要；动作携带隐式决策、冲突决策产坏结果（提炼入 fan-out gate 的 shared-decisions 项）
-- **SWE-bench** (Jimenez et al., arXiv 2023, ICLR 2024, Princeton + UChicago) — agent 在真 GitHub issues 上的 task replay eval
-- **Aider benchmarks / leaderboard** (aider.chat/docs/leaderboards/) — code editing/refactoring 固定 task set + pass rate
-- **AutoGen** (Microsoft Research, 2023) — multi-agent conversation framework
-- **LangGraph** (LangChain, 2024) — graph-based agent orchestration
-- **mem0 / MemGPT / Letta** — agent memory layering
-- **OpenSSF Scorecard** (github.com/ossf/scorecard) — 仓库安全/健康度评分:**每 check 0–10 → 按风险加权聚合 0–10**(Critical=10 / High=7.5 / Medium=5 / Low=2.5),weekly 扫 + 公开 BigQuery 数据集追历史。直接印证"加权 0–10 综合分 + 趋势"是业内做法(§3.4 的外部锚)
-- **Goodhart's law**(Goodhart 1975,英格兰货币政策;Strathern 1997 普及化:"When a measure becomes a target, it ceases to be a good measure")— 度量一旦成为目标就被博弈优化、失去原效。§3.4 综合分**只做 advisory 不当 gate**、历史文件 git-ignore 的依据
-- **Eval-driven development**(evaldriven.org + Braintrust 等多个独立 practitioner 源)— 改动前先写 eval/场景、每次改动跑同一套、**绝不为过测试而特判 eval**;把"改了才发现"提前成"改前就量"。§3.2 的 authoring-time RED-baseline + F4 防作弊(冻结 task、改 skill 顺手改测试告警)即此实践;映射的"watch it fail first"= TDD red-green(`superpowers` owns)
-- **Anthropic `skill-creator`**（github.com/anthropics/skills, `skills/skill-creator/SKILL.md` + `agents/analyzer.md`, head 2026-04-20）— 官方技能创建/改进/度量 recipe：with-skill 与 baseline 两臂同轮起跑、每臂记 token+耗时、逐断言 pattern 读数（两臂恒过/恒挂/单侧过/高方差）、description 触发 eval（20 条 should/should-not、近似负例、每条跑 3 次、60/40 held-out 选 best）。§3.1 的两臂定义、成本列与逐断言读数三条即借此
-- **Trace2Skill**（arXiv 2603.25158, 2026）— 根 SKILL.md 放广适用程序、auxiliary 放**低频**细节（§2.1）；并行分析 + 分层归并优于顺序依赖的逐条编辑（§2.4、App. B）；因果讲不通的失败不进 patch pool（§2.3）。`attention-budget-ratchet.md` 的"按触发频率放置"与普查工具的依据之一；059/060 轮已借其归并骨架
-- **ACE — Agentic Context Engineering**（arXiv 2510.04618, 2025-10）— context 以带 id 与 helpful/harmful 计数的条目化 bullet 表示、增量 delta 更新、grow-and-refine 去重；命名两种失效：brevity bias（优化把 context 压成短而泛的口号）与 context collapse（整体重写把细节压没）。前者是我们的"过压缩"警戒，后者是零损失义务表存在的理由；计数器对应本仓的引用访问普查
-- **IFScale**（arXiv 2507.11538, 2025-07）— 指令密度上升时遵循率下降、偏向靠前指令；证据档与用法见 `external-practice-controls.md` §Instruction-following mechanisms 表
-- **从成功中学习（人因/组织学习侧）**：Hollnagel & Leonhardt, *From Safety-I to Safety-II* (EUROCONTROL 白皮书, 2013) — 事情做对是因为人把工作调整到匹配条件，不是因为照规则做；Ellis & Davidi, *J. Applied Psychology* 90(5) 2005 — 成功+失败一起复盘比只复盘失败提升更大（准实地实验）；美军 TC 25-20 *A Leader's Guide to After-Action Reviews* (1993) — 四问 + sustain/improve 双清单；Levitt & March, *Organizational Learning* (Annual Review of Sociology 14, 1988) — 能力陷阱与迷信学习。落点：`incident-postmortem-extraction.md` §Success reviews
-- **GAO-01-1015R / GAO-02-195**（2001–2002，NASA lessons-learned 流程调查）— 教训库"收了不用"的经典证据：管理者不常识别/提交/使用教训、系统耗时、不熟悉他中心的教训、缺激励。这是"教训要推到触发点而不是存进库"（firing point 而非 ledger）这条本仓设计的外部反例锚
+- **Anthropic, "Building effective agents"** (anthropic.com/engineering/building-effective-agents, Dec 19 2024): the difference between a workflow and an agent, and 5 workflow patterns. This is the base taxonomy, not the latest harness guidance.
+- **Anthropic, "Building agents with the Claude Agent SDK"** (Sep 29 2025), **"Effective harnesses for long-running agents"** (Nov 26 2025, anthropic.com/engineering/effective-harnesses-for-long-running-agents) and **"Writing effective tools for agents"** (Sep 11 2025): later additions. The long-running one is extracted into §6.
+- **Anthropic, "Harness design for long-running application development"** (anthropic.com/engineering/harness-design-long-running-apps, checked with WebFetch in 2026): newer than the entry above. It describes a harness with three roles (generator, evaluator, planner) that **builds a complete application** from one sentence in a long run, extracted into §6.1. It is Anthropic's own primary example of harness design. The public talk of "loop engineering" and "write loops, not prompts" (Cherny, Steinberger and others) is **related but separate second-hand discussion**. Without a direct primary source, treat it as a hypothesis, and do not cite this article as the origin of those slogans.
+- **Anthropic, "Effective context engineering for AI agents"** (2025, anthropic.com/engineering/effective-context-engineering-for-ai-agents): context as a scarce resource, compaction, structured notes, just-in-time retrieval, context rot. Extracted into §5.
+- **Anthropic, "Demystifying evals for AI agents"** (Jan 09 2026): how to evaluate agents (realistic tasks, robust criteria, multiple graders, transcripts).
+- **Anthropic Claude Code sub-agent docs** (the sub-agents section of the official Claude Code documentation): sub-agent isolation, a separate context window, separate permissions.
+- **Anthropic, "Building multi-agent systems: When and how to use them"** (claude.com/blog, Jan 23 2026): three questions to ask before leaving a single agent (is there a real constraint, does the split follow context rather than roles, is there a clear point to verify), a 3–10× token premium, and the verification-subagent pattern. Extracted into the fan-out gate of `multi-agent-delegation`.
+- **Google Research, "Towards a science of scaling agent systems"** (arXiv 2512.08296, Dec 2025): central coordination gains a lot on tasks that split in parallel; every multi-agent variant gets worse on strictly sequential reasoning; independent parallel agents amplify errors far more than a hub with an orchestrator; and when the single-agent baseline is already strong, coordination gains shrink or turn negative.
+- **Cemri et al., "Why Do Multi-Agent LLM Systems Fail?"** (arXiv 2503.13657, NeurIPS 2025): MAST, 14 failure modes in 3 categories (mapped in §2). Most failures come from the system design, not the model.
+- **Cognition, "Don't Build Multi-Agents"** (Jun 2025): two principles. Share the full trace, not a summary. Actions carry implicit decisions, and conflicting decisions give bad results. Extracted into the shared-decisions item of the fan-out gate.
+- **SWE-bench** (Jimenez et al., arXiv 2023, ICLR 2024, Princeton + UChicago): a task-replay eval of agents on real GitHub issues.
+- **Aider benchmarks / leaderboard** (aider.chat/docs/leaderboards/): a fixed task set for code editing and refactoring, with a pass rate.
+- **AutoGen** (Microsoft Research, 2023): a multi-agent conversation framework.
+- **LangGraph** (LangChain, 2024): graph-based agent orchestration.
+- **mem0 / MemGPT / Letta**: agent memory layering.
+- **OpenSSF Scorecard** (github.com/ossf/scorecard): scores the security and health of a repository. **Each check gets 0–10, and the total is a risk-weighted 0–10** (Critical=10 / High=7.5 / Medium=5 / Low=2.5). It scans weekly, and a public BigQuery dataset keeps the history. This confirms directly that a weighted 0–10 composite with a trend is established practice, and it is the external anchor for §3.4.
+- **Goodhart's law** (Goodhart 1975, on UK monetary policy; popularized by Strathern 1997: "When a measure becomes a target, it ceases to be a good measure"): once a measure becomes a target, people optimize for it and it stops working. This is why the composite in §3.4 is **advisory only and never a gate**, and why its history file is ignored by git.
+- **Eval-driven development** (evaldriven.org, Braintrust and several other independent practitioner sources): write the eval or scenario before the change, run the same set on every change, and **never special-case an eval to make it pass**. It moves "we found out after the change" to "we measured before it". The authoring-time RED baseline in §3.2 and F4's protection against gaming (frozen tasks, a warning when one change edits both the skill and the test) are this practice. The matching "watch it fail first" is TDD's red-green, which `superpowers` owns.
+- **Anthropic `skill-creator`** (github.com/anthropics/skills, `skills/skill-creator/SKILL.md` + `agents/analyzer.md`, head 2026-04-20): the official recipe for creating, improving and measuring skills. The with-skill and baseline arms start in the same turn, each arm records tokens and time, results are read by pattern for each assertion (always passes in both arms, always fails in both, passes in one, high variance), and descriptions get a trigger eval (20 should/should-not utterances, near-miss negatives, 3 runs each, the best chosen on a 60/40 held-out split). The definition of the two arms, the cost column and the per-assertion reading in §3.1 come from it.
+- **Trace2Skill** (arXiv 2603.25158, 2026): the root SKILL.md holds procedures that apply broadly, and auxiliary files hold **low-frequency** detail (§2.1). Parallel analysis with layered merging beats a sequence of dependent edits (§2.4, App. B). A failure whose cause cannot be explained stays out of the patch pool (§2.3). It is one of the grounds for "place by trigger frequency" in `attention-budget-ratchet.md` and for the census tool. Rounds 059 and 060 already borrowed its merging structure.
+- **ACE — Agentic Context Engineering** (arXiv 2510.04618, 2025-10): context as itemized bullets with ids and helpful/harmful counters, incremental delta updates, and grow-and-refine deduplication. It names two failures. Brevity bias is when optimizing squeezes context into short, vague slogans. Context collapse is when a whole rewrite crushes the details. The first is our warning about over-compression, the second is why the zero-loss obligation table exists, and the counters match this repository's census of which references get read.
+- **IFScale** (arXiv 2507.11538, 2025-07): as instructions get denser, fewer are followed, and earlier ones are favored. For the grade of the evidence and how to use it, see the table in `external-practice-controls.md` §Instruction-following mechanisms.
+- **Learning from success (human factors and organizational learning)**: Hollnagel & Leonhardt, *From Safety-I to Safety-II* (EUROCONTROL white paper, 2013): things go right because people adjust their work to the conditions, not because they follow the rules. Ellis & Davidi, *J. Applied Psychology* 90(5) 2005: reviewing successes and failures together improves performance more than reviewing failures alone (a quasi-field experiment). US Army TC 25-20 *A Leader's Guide to After-Action Reviews* (1993): four questions plus sustain and improve lists. Levitt & March, *Organizational Learning* (Annual Review of Sociology 14, 1988): competency traps and superstitious learning. Used in `incident-postmortem-extraction.md` §Success reviews.
+- **GAO-01-1015R / GAO-02-195** (2001–2002, on NASA's lessons-learned process): the classic evidence that a lessons database gets filled and not used. Managers did not regularly identify, submit or use lessons, the system took too much time, people did not know the lessons of other centers, and there was no incentive. It is the external counterexample behind this repository's design of pushing a lesson to the point where it fires, instead of storing it in a ledger.
 
 ---
 
 ## §1 Workflow vs Agent + 5 workflow patterns
 
-**定义**（Anthropic 2024-12 — base taxonomy；后续 Agent SDK / long-running harness / evals 帖子补充更细落地）：
+**Definition** (Anthropic 2024-12, the base taxonomy; the later posts on the Agent SDK, long-running harnesses and evals add finer practice):
 
-- **Workflow**：LLM 与 tool 通过**预定义代码路径**编排（执行流程是人写死的）
-- **Agent**：LLM **自主决定**下一步动作和 tool 使用（执行流程由模型决策）
+- **Workflow**: the LLM and tools are orchestrated along **predefined code paths**. People wrote the flow.
+- **Agent**: the LLM **decides for itself** the next action and which tools to use. The model decides the flow.
 
-Workflow 更适合可预测 / 可调试 / 可控成本的任务；agent 更适合开放领域 + 任务边界模糊。先从简单 workflow 起手，只在真需要 model-directed 决策时才升级到 agent。
+A workflow suits tasks that must be predictable, easy to debug and bounded in cost. An agent suits open domains and tasks with fuzzy edges. Start with a simple workflow, and move to an agent only when you really need decisions made by the model.
 
-**Anthropic workflow taxonomy 的 5 个 patterns**（按复杂度递增；非"所有 harness patterns"穷举 — ReAct / Reflexion / Tree-of-Thoughts / planning-search 等 agent 类 pattern 不在该 taxonomy）：
+**The 5 patterns of Anthropic's workflow taxonomy**, from simple to complex. They are not every harness pattern: agent patterns such as ReAct, Reflexion, Tree-of-Thoughts and planning-search are outside this taxonomy.
 
-| Pattern | 形态 | 我们映射 |
+| Pattern | Shape | In our system |
 |---|---|---|
-| **Prompt chaining** | step 1 → step 2 → step 3 顺序，每步输出是下步输入；中间可加 gate check | 多轮 codex review（迭代收口）；`source-to-skill-extraction.md` 的 charter → source register → draft → validate 顺序 |
-| **Routing** | input classifier 决定走哪个下游 path | **SKILL.md `Use when` / `Skip when`** + 跨 skill 路由；`product-rd-workflow` 路由到 stack-dev |
-| **Parallelization** | 独立子任务并发执行，结果聚合。两子型：**Sectioning**（任务拆成独立块各跑）和 **Voting**（同任务多次跑取共识） | Sectioning = `multi-agent-delegation` 分发；**Voting = 同一改动并行跑 codex review + challenge** 两个独立视角（彼此不串行，结果聚合）|
-| **Orchestrator-workers** | 中央 LLM 动态拆任务给 worker LLM，再聚合结果 | `product-rd-workflow` orchestrate + stack-dev workers |
-| **Evaluator-optimizer** | 一 LLM 产出，另一 LLM 评估并给反馈，循环迭代 | **顺序的 review → fix → re-review 循环**（与 Voting 区别：是串行 + 迭代，不是并行 + 投票）|
+| **Prompt chaining** | Step 1 → step 2 → step 3 in order, each output the next input, with an optional gate check between steps | Several rounds of codex review that close in on the result; the order charter → source register → draft → validate in `source-to-skill-extraction.md` |
+| **Routing** | A classifier on the input picks the path downstream | **`Use when` and `Skip when` in SKILL.md** and routing between skills; `product-rd-workflow` routing to a stack's dev skill |
+| **Parallelization** | Independent subtasks run at the same time and the results are combined. Two forms: **Sectioning** (split the task into independent parts) and **Voting** (run the same task several times and take the consensus) | Sectioning = dispatch in `multi-agent-delegation`. **Voting = `--replicas N` in the routing bank**, which grades the same task several times and takes the consensus |
+| **Orchestrator-workers** | A central LLM splits the task dynamically, hands parts to worker LLMs and combines the results | `product-rd-workflow` orchestrating, with the stack dev skills as workers |
+| **Evaluator-optimizer** | One LLM produces, another evaluates and gives feedback, in a loop | **The sequential loop review → fix → re-review** (unlike Voting, it is serial and iterative, not parallel with a vote) |
 
-**用**：写 skill / 设计新 workflow 时，先识别这是哪种 pattern（不识别会导致命名混乱：把 voting 写成 evaluator-optimizer、把 routing 写成 chaining 等，跨 skill 文档读起来不一致）；用通用术语描述以便互引用清晰。
+**Use it** when you write a skill or design a workflow: first identify the pattern. Otherwise names get mixed up (voting described as evaluator-optimizer, routing as chaining) and pages of different skills read inconsistently. Describe it in the common terms so that citations between skills stay clear.
 
-**不用**：纯 chat-based 单次回答不算 workflow；不必硬套 5 patterns；agent 类（ReAct / Reflexion 等）超出此 taxonomy。
+**Do not use it** for a single chat answer, which is not a workflow, and do not force one of the 5 patterns onto everything. Agent patterns (ReAct, Reflexion and others) are outside this taxonomy.
 
-**落地**：
-- 跨 skill 路由文档里直接用 `routing / orchestrator-workers / evaluator-optimizer` 术语
-- 解释自动化流程时优先用 workflow 命名（更可预测），只在边界模糊时退到 agent
-- 区分**有 gate 的 chaining**（推荐）vs **裸 chaining**（脆弱）— 失败模式：裸 chaining step N 失败时整链失败，无中间产物可继续；有 gate 的 chaining 每步 validate 后可在中间点止损 / 切策略
+**In practice**:
+- Pages about routing between skills use the terms `routing / orchestrator-workers / evaluator-optimizer` directly.
+- When you explain an automated process, prefer the workflow names, which are more predictable, and fall back to "agent" only when the edges are fuzzy.
+- Tell **chaining with gates** (recommended) from **bare chaining** (fragile). When step N of a bare chain fails, the whole chain fails and leaves nothing in the middle to continue from. A chain with gates validates each step, so you can stop the loss or change strategy partway.
 
 ---
 
 ## §2 Sub-agent isolation patterns
 
-**定义**（Anthropic Claude Code docs + 业内通用）：sub-agent 是**独立 context window** 的工作单元 — 不继承父 agent 的对话历史，由父 agent 通过 prompt 显式传递必要上下文。
+**Definition** (Anthropic Claude Code docs and common usage): a sub-agent is a unit of work with **its own context window**. It does not inherit the parent agent's conversation; the parent passes the context it needs explicitly in the prompt.
 
-**Why isolation matters**：
-- **Context 不污染**：父 agent 的失败尝试 / 错误推理不传染给 sub-agent
-- **Cost 可控**：sub-agent 用完即弃，不累积 token
-- **Failure 可定位**：sub-agent 失败只回报 result，父 agent 决定 retry / escalate / proceed
+**Why isolation matters**:
+- **Context stays clean**: the parent's failed attempts and wrong reasoning do not reach the sub-agent.
+- **Cost stays bounded**: a sub-agent is discarded after use and does not accumulate tokens.
+- **Failure can be located**: a failed sub-agent reports only its result, and the parent decides to retry, escalate or proceed.
 
-**典型 isolation 失败模式**（**内部命名的 isolation failure checklist**，非业内 literature 标准命名 — 自用方便定位失败种类）：
+**Typical isolation failures** (a checklist with **our own names**, not standard names from the literature; it helps us say which kind of failure we have):
 
-| 失败 | 症状 | 修 |
+| Failure | Symptom | Fix |
 |---|---|---|
-| **Context starvation** | 父 agent prompt 太短 / 模糊，sub-agent 缺关键信息硬编 | prompt 必含：任务目标 + 已有 context 摘要 + 期望输出形状 + 边界（"不要做 X"）|
-| **Result inflation** | sub-agent 返回大段 raw output，污染父 agent context | prompt 显式 "report in under N words" + 结构化字段 |
-| **Hidden dependency** | sub-agent 默认能读某文件 / 调某 tool，父 agent 没确认 | prompt 明确列可用工具 + 文件路径 |
-| **Trust drift** | sub-agent 自信报告"完成"，实际只完成一部分 | 父 agent 用独立 verification（read diff / grep / 跑 test）核对，不只看 sub-agent 自述 |
+| **Context starvation** | The parent's prompt is too short or vague, and the sub-agent invents the missing facts | The prompt must contain the goal, a summary of the context so far, the expected shape of the output, and the limits ("do not do X") |
+| **Result inflation** | The sub-agent returns a lot of raw output and pollutes the parent's context | Say "report in under N words" in the prompt and ask for structured fields |
+| **Hidden dependency** | The sub-agent assumes it can read some file or call some tool, and the parent never checked | List the available tools and the file paths in the prompt |
+| **Trust drift** | The sub-agent confidently reports "done" when only part is done | The parent verifies independently (reads the diff, greps, runs tests) and does not rely on the sub-agent's word |
 
-**在本 scheme 怎么落**：
-- `multi-agent-delegation` skill 主体覆盖 isolation 决策；本 ref 补充失败模式 checklist
-- 用 sub-agent 后**必须独立核对结果**（reading diff / grep specific changes），不依赖 sub-agent self-report
+**In our system**:
+- The body of the `multi-agent-delegation` skill covers the isolation decisions; this page adds the checklist of failures.
+- After using a sub-agent, **you must check its result independently** (read the diff, grep for the specific changes) and never rely on its self-report.
 
-- **与文献标准命名（MAST）的对应**——上表是自用名；评审一次失败的 worker 返回时必须先按 MAST 类别定位该修哪一层（MAST 的结论：多数失败源于系统设计而非模型，先改 brief / 拓扑 / 验证，别先换模型）：
+- **How this maps to the literature (MAST).** The table above uses our own names. When you review a failed return from a worker, you must first place it in a MAST category to decide which layer to fix. (MAST's conclusion: most failures come from the system design, not the model. Change the brief, the topology or the verification first; do not start by changing the model.)
 
-| MAST 类 | 失败模式 | 对应上表 / 我们的规则 | 修哪层 |
+| MAST category | Failure modes | In the table above / in our rules | Layer to fix |
 |---|---|---|---|
-| FC1 系统设计 / 规格 | 1.1 违背任务规格；1.2 违背角色规格；1.3 步骤重复；1.4 丢失对话历史；1.5 不知终止条件 | Context starvation；`multi-agent-delegation` 的 spec-compliance review、同错 ~3 次升级、wall-clock deadline、stop line | brief（目标 / 边界 / 输出形状 / effort budget）或拓扑 |
-| FC2 agent 间失配 | 2.1 对话重置；2.2 该问不问；2.3 任务跑偏；2.4 扣留信息；2.5 忽略他方输入；2.6 推理-动作不一致 | Hidden dependency；brief 逐字携带全局约束与邻接契约、5 字段 escalation、owned-path manifest 核对、integrate 步查隐式决策分歧 | brief 契约 / escalation / 集成检查 |
-| FC3 任务验证 | 3.1 过早终止；3.2 无 / 不完整验证；3.3 错误验证 | Trust drift；不信 success report、blocked 声明先补救、reviewer 的 verdict_scope / cannot_verify 槽位 | 控制器侧验证 |
+| FC1 System design and specification | 1.1 disobeys the task specification; 1.2 disobeys the role specification; 1.3 repeats steps; 1.4 loses the conversation history; 1.5 does not know when to stop | Context starvation; in `multi-agent-delegation`: spec-compliance review, escalation after about 3 identical errors, the wall-clock deadline, the stop line | The brief (goal, limits, output shape, effort budget) or the topology |
+| FC2 Misalignment between agents | 2.1 resets the conversation; 2.2 does not ask when it should; 2.3 drifts off the task; 2.4 withholds information; 2.5 ignores another agent's input; 2.6 reasoning and action do not match | Hidden dependency; a brief that carries global constraints and adjacent contracts verbatim, the 5-field escalation, the check against the owned-path manifest, the check for diverging implicit decisions in the integrate step | The contract in the brief, escalation, the integration check |
+| FC3 Task verification | 3.1 stops too early; 3.2 verifies nothing or only part; 3.3 verifies wrongly | Trust drift; do not believe a success report, remediate before accepting a claim of blocked, the reviewer's verdict_scope and cannot_verify slots | Verification on the controller's side |
 
-Result inflation 没有 MAST 对应——它是 context / 成本问题，不是任务失败。
+Result inflation has no MAST counterpart. It is a context and cost problem, not a task failure.
 
 ---
 
-## §3 Skill effectiveness eval（task replay / before-after / golden trace）
+## §3 Skill effectiveness eval (task replay / before-after / golden trace)
 
-**定义**（**内部 skill eval 方法 — 受 SWE-bench / Aider leaderboard / Anthropic 2026 evals 启发的本团队 recipe**，非已发表的命名方法）：业内 agent eval 走固定 task-set + golden answer 比对（SWE-bench / Aider 是此类）。Anthropic 2026 evals 文章强调 realistic tasks / robust success criteria / multiple grader types / 读 transcript（不只看 final prose）。
+**Definition** (**our own recipe for evaluating skills, inspired by SWE-bench, the Aider leaderboard and Anthropic's 2026 posts on evals**; it is not a published, named method): the field evaluates agents on a fixed task set against golden answers, as SWE-bench and Aider do. Anthropic's 2026 posts stress realistic tasks, robust success criteria, several types of grader, and reading the transcript instead of only the final prose.
 
-我们的 skill 没有这样的 benchmark。**真问题**：怎么知道 skill 改动是变好还是变坏？
+Our skills have no such benchmark. **The real question** is how we know whether a change to a skill made it better or worse.
 
-3 个可落地方法（轻重排）：
+Three methods are practical, from light to heavy:
 
-### 3.1 Before-after task diff（轻量）
+### 3.1 Before-after task diff (light)
 
-**跑之前先过 consolidation 检查**（canonical 在 `SKILL.md` 的 `Consolidate and retire rules` 条，不在这里重复）：候选若是"往既有技能加文本"型，那条规则要求先找同 failure-class 的既有 owner 并**合并**——那是合并决策，不是一个待验的新增文本，别拿 eval 给重复落地放行。本处只加一条读数纪律：**别把零差分读成"这类文本一律无效"**。实测踩过一次：一条候选原理句被既有的一条判定规则整条覆盖，5 任务 16 次跑两臂行为无差异，唯一差别是 agent 引用时换了措辞；把那个结果当通用结论，就是把一次选题失误记成了规律。
+**Before you run anything, pass the consolidation check** (canonical in "At-add-time consolidation check" of `rule-consolidation.md`; not repeated here). If the candidate adds text to an existing skill, that rule asks you first to find the existing owner of the same failure class and **merge**. That is a decision about merging, not new text waiting to be tested, so never use an eval to let a duplicate through. This page adds only one rule for reading the numbers: **do not read zero difference as "this kind of text never works"**. It happened once: an existing judgment rule covered a candidate principle completely, 16 runs over 5 tasks showed no difference in behavior between the arms, and only the wording the agent quoted changed. Taking that result as a general conclusion would have recorded one badly chosen task as a law.
 
-每次 skill 重大改动前：
-1. 在 changed skill 触发场景下记录**预先冻结的 task set 中代表性 task** 的 agent 行为（任务描述 + tool calls + final output）
-2. 改动后跑同一 task，diff 两次行为
-3. **diff 显示行为**朝预期改善 = 改动有效；恶化 = 反效；**unchanged 不在这一步定性**——按下面 anti-game 最后一条先分清成因再下结论
+Before every major change to a skill:
+1. In a scenario that triggers the changed skill, record what the agent does on **representative tasks from a task set frozen in advance** (task description, tool calls and final output).
+2. After the change, run the same tasks and diff the two behaviors.
+3. If the diff shows the **behavior** moving as expected, the change works. If it got worse, the change does harm. **If it is unchanged, do not draw a conclusion at this step.** First separate the causes, as the last item against gaming below says.
 
-**Anti-game 要求**（防止 agent 自选简单 task 造假证)：
-- **Task bank 在 skill 改动之前就冻结**，agent 不能改动后再挑 task
-- 抽样必含历史失败 / user correction / known regression case，不只 happy path
-- 至少 1 个 hard / control case（agent 改不动也不该挂的 task）
-- reviewer 或 challenger 核准 task 抽样
-- 成功标准 改前定义 (specific assertions on output / behavior)
-- 比对 **transcript + outcome**，不只 final prose（per Anthropic 2026 evals）
-- **两臂的定义按改动类型定**：新技能 → 对照臂是 *无技能*；改既有技能 → 对照臂是改前快照（先 `cp -r` 冻结再改，别拿改后的树当基线）；两臂**同一轮并发起跑**（the with-skill and baseline arms must start in the same turn），别先跑实验臂再补对照臂。每臂记录 **token 用量 + 耗时**（宿主的子 agent 完成通知里有，过时不候），效果与成本同列——一条只提 pass rate 不提成本的对照没法判"值不值"（Anthropic skill-creator 2026 的 benchmark 形态）
-- **逐断言读数，不只看聚合通过率**：两臂都恒过 = 该断言不区分技能价值；两臂都恒挂 = 断言坏了或超出能力；有技能过、无技能挂 = 技能在此生效；有技能挂、无技能过 = 技能在此帮倒忙；高方差 = 断言 flaky 或行为非确定。任何一类都先记录再定性，聚合分会把这些抵消掉（同上源 analyzer 判据）
-- **两臂无差异时不得在这一步定性为该文本无用**：成因至少两种——既有规则已覆盖该 failure-class（那是合并决策，见上），或该行为在 host 基线上本就存在。要分清得另取证据，**本节不规定取法**：低 N、臂配置混杂、以及"只给对照臂换夹具或换权限就多一个变量"这三样让这类归因很容易做错，宿主自身系统层也始终在场。取不到可靠证据就把成因判为**未确定**，别猜一个填上——本节判"改动有没有效"的对照始终是 before/after 两臂
+**Against gaming** (so that an agent cannot pick easy tasks and fake the evidence):
+- **Freeze the task bank before the skill changes.** The agent must not pick tasks after the change.
+- The sample must include past failures, user corrections and known regression cases, not only the happy path.
+- Include at least 1 hard or control case, a task that should not fail whatever the agent changes.
+- A reviewer or challenger approves the sample of tasks.
+- Define success before the change (specific assertions on output and behavior).
+- Compare the **transcript and the outcome**, not only the final prose (per Anthropic's 2026 posts on evals).
+- **Define the two arms by the kind of change.** For a new skill, the control arm is *no skill*. For a change to an existing skill, it is a snapshot from before the change (freeze it with `cp -r` first, and never use the changed tree as the baseline). Start both arms **at the same time in the same round** (the with-skill and baseline arms must start in the same turn). Do not run the experiment first and add the control later. Record **tokens and time** for each arm (the host's notice that a subagent finished has them, and they are gone afterwards) and list effect and cost side by side. A comparison that gives a pass rate without the cost cannot say whether the change is worth it. (This is the benchmark form of Anthropic's skill-creator, 2026.)
+- **Read the result of each assertion, not only the total pass rate.** Always passes in both arms: the assertion does not show the skill's value. Always fails in both: the assertion is broken, or the task is beyond the agent. Passes with the skill and fails without: the skill works here. Fails with the skill and passes without: the skill does harm here. High variance: the assertion is flaky or the behavior is not deterministic. Record every kind before you interpret it, because the total cancels them out. (Same source, the analyzer's criteria.)
+- **When the arms do not differ, never conclude at this step that the text is useless.** There are at least two possible causes: an existing rule already covers the failure class (a decision about merging, see above), or the host's baseline already behaves this way. Telling them apart needs other evidence, and **this section does not prescribe how to get it**. A low N, mixed-up arm configurations, and the extra variable you add when only the control arm gets a different fixture or permission make this attribution easy to get wrong, and the host's own system layer is always present. Without reliable evidence, call the cause **undetermined** and do not guess one. The comparison this section uses to decide whether a change works is always the before and after arms.
 
-实测踩过的那次里，零差分的成因是既有规则已覆盖，不是这句话本身无效。
+**Use it** for large changes of the R0 or drafting kind to `skill-extraction-workflow` itself, and for routing changes to product skills.
 
-**用**：本 skill `skill-extraction-workflow` 自身的 R0 / drafting 类大改动；产品 skill 的 routing 调整。
+**Where it runs**: `scripts/skill-paired-eval.py` with `eval/paired-tasks/` (`make eval-paired`). It interleaves three arms (off, base, candidate) in the same synthetic git world and grades the state of that world. It implements the frozen task bank, the start in the same turn, the cost column and the per-assertion reading above. Every check comes with a bad trajectory that turns it red (`--check-oracles`). For what its number is not, and how isolation is verified, the head of the script decides.
 
-**落地形态**：`scripts/skill-paired-eval.py` + `eval/paired-tasks/`（`make eval-paired`）。同一合成 git 世界里交错跑 off / base / candidate 三臂，按世界状态判分，实现上面的冻结任务库、同轮起跑、成本列与逐断言读数；每个检查都带能把它判红的坏轨迹（`--check-oracles`）。它的数不是什么、隔离怎么核验，以脚本头为准。
+- A judgment on whether delivered code is correct must be graded by hidden tests that the agent under test cannot see, never by matching text alone. Run `eval/code-quality-tasks/`, then use `eval/code-quality-summary.py` to total the fully correct runs, the time and the cost.
+- A conclusion must name the agents and models it was measured on, and must not be extended to others. `eval/code-quality-agents.py` runs Codex and OpenCode on the same tasks.
+- Every agent under test except Claude Code must run in the sandbox of `eval/confined.py`; otherwise it can read the answers of other samples. The hidden tests run the code it wrote, so they must go into the sandbox too (pass that program to `--test-wrapper`).
+- Never copy, mount (not even read-only) or link Claude's login files or keys into a sandbox, and never pass them in through an environment variable. A refreshed token cannot be written back, and the whole account loses its login. To evaluate Claude, run `claude -p` directly on this machine with its original login directory. That does not stop it from reading the answers, so check every sample the report marks with a suspect path, and discard each one that read another sample or a grading file.
 
-- 要判断交付的代码对不对，必须用被测 agent 看不到的隐藏测试判分，不能只匹配文本：运行 `eval/code-quality-tasks/`，再用 `eval/code-quality-summary.py` 汇总全对次数、耗时和费用。
-- 结论必须写明测过哪些 agent 和模型，不能外推。`eval/code-quality-agents.py` 用同一批题运行 Codex 和 OpenCode。
-- 除 Claude Code 外，被测 agent 必须在 `eval/confined.py` 的沙箱里运行，否则会读到其他样本的答案；隐藏测试会运行它写的代码，也要进沙箱（把这个程序传给 `--test-wrapper`）。
-- 禁止把 Claude 的登录文件或密钥复制、挂载（只读也不行）、链接或用环境变量送进沙箱：刷新后的令牌写不回去，整个账号会掉登录。评测 Claude 时，直接在本机用原登录目录跑 `claude -p`。这样挡不住它读答案，所以要逐个核对报告里标了可疑路径的样本，读过其他样本或判分文件的一律作废。
+### 3.2 Golden trace (medium)
 
-### 3.2 Golden trace（中量）
+Keep 1–2 **golden agent traces** for each stable skill:
+- the trigger prompt ("write test cases for this module")
+- the sequence of actions expected ("read the source → run testing-strategy → write the matrix → put it into Bitable")
+- the final output expected ("N test cases + matrix")
 
-为每个 stable skill 沉淀 1-2 个 **golden agent trace**：
-- 触发 prompt（"写测试用例 for 这个 module"）
-- 期望 agent 行为序列（"读源 → 跑 testing-strategy → 写矩阵 → 入 Bitable"）
-- 期望最终产出（"N 条 TC + matrix"）
+After a change to the skill, let the agent run the trace again. **A structural deviation is a sign of regression.**
 
-skill 改动后，让 agent 重跑这条 trace，**结构性偏离 = 回归信号**。
+**Use it** for hub skills that many skills cite (`product-rd-workflow` / `defect-diagnosis` / `testing-strategy`).
 
-**用**：被多 skill 引用的 hub skill（`product-rd-workflow` / `defect-diagnosis` / `testing-strategy`）。
+**Do not use it** for a one-off or niche skill, where writing a golden trace costs more than it returns.
 
-**不用**：单次或 niche skill — 写 golden trace 的成本 > 收益。
+**A second use (RED baseline at authoring time)**: besides **regression**, the same mechanism (F4 Tier 3, `eval-golden-trace.rb`) can serve as the **RED before you change a skill**. Before the change, run the trigger scenario by hand to see whether a real agent **really** routes wrongly without it (**only a miss you really observed counts as RED**; PASS and INCONCLUSIVE do not), and look at compliance after it. What we borrow is the *principle* of **eval-driven development** (measure before you change, never special-case to pass a test). We do **not** claim that this small-N, advisory replay, which asserts only the routing structure, is as rigorous as production eval gating. The contract for landing it, and the notes against gaming (prefer an existing frozen trace; a trace written in the same change is self-authored evidence), are in "Optional real-agent RED-baseline" in [validation-and-landing.md](validation-and-landing.md). It is **optional**: for a small change, a pressure scenario that is **executed and recorded** is enough. For the RED-GREEN method at the code level, route to `superpowers:writing-skills` and `:test-driven-development`; do not copy it here.
 
-**双用途（authoring-time RED-baseline）**：同一条 golden-trace 机制(F4 Tier-3 `eval-golden-trace.rb`)除了**回归**,还可当**改技能前的 RED**——改前手动跑触发场景看真 agent 不带改动时是否**真的**路由错(**只有真观察到 miss 才算 RED**;PASS/INCONCLUSIVE 不算),改后再看 compliance。借的是 **eval-driven development** 的*原则*(改动前先量、绝不为过测试而特判),**不是**说这套小 N、advisory、只断言路由结构的回放有生产级 eval gating 的严谨度。落地契约 + 防作弊注意(优先用既有冻结 trace;同改动新写的 trace 是 self-authored 证据)见 [validation-and-landing.md](validation-and-landing.md) "Optional real-agent RED-baseline"。**可选**:小改动用**执行并记录**的 pressure scenario 即可。code 级 RED-GREEN 方法 route→`superpowers:writing-skills` + `:test-driven-development`,不抄。
+### 3.3 Behavioral task-set A/B (heavy, only for system-wide changes)
 
-### 3.3 Behavioral task-set A/B（重量，system-wide 变更专用）
+This follows the idea of SWE-bench. Keep a fixed set of **behavior fixtures**, each one a prompt and a rubric that covers one axis of discipline (security reflex, no claim of completion without evidence, a negative control for regression tests, spotting false green, the re-entry gate, measuring before asserting, and so on). Run the **candidate operating layer** and the **current operating layer** as two arms on the same set and compare the behavior fixture by fixture.
 
-学 SWE-bench 思路：维护一个固定的**行为夹具集**（每条 = 一个 prompt + 一条 rubric，覆盖一条纪律轴：安全反射 / 无证据不声称完成 / 回归测试负控 / 假绿识别 / re-entry gate / 测量先于断言 …），把**候选操作层**与**当前操作层**双臂并跑同一夹具集，逐夹具比行为。
+**Where it runs** (no longer "to be used later"): `skill-extraction-workflow/scripts/skill-behavior-eval.py` with `eval/behavior-fixtures.jsonl` (it sits next to `eval/routing-tasks.jsonl` and `eval/golden-traces/` in the same `eval/` corpus). The two arms:
 
-**落地形态**（不再是"待用"）：`skill-extraction-workflow/scripts/skill-behavior-eval.py` + `eval/behavior-fixtures.jsonl`（12 条起，与 `eval/routing-tasks.jsonl`、`eval/golden-traces/` 并列同一 `eval/` 语料区）。两臂：
+- `current`: a plain `claude -p` with the installed bootstrap and all skills (the current operating layer).
+- `candidate`: `--settings '{"disableAllHooks":true}' --disable-slash-commands --append-system-prompt "$(candidate contract)"`. It **turns off the ccl-skills bootstrap and skills** and **appends** the candidate contract. This is not "the only resident layer", because Claude Code's own system layer is still there. The accurate description is "the ccl-skills layer removed, with the candidate contract as an added operating layer". Pass the contract with `--contract PATH` (or the environment variable `CANDIDATE_CONTRACT`).
 
-- `current` —— 普通 `claude -p`：装好的 bootstrap + 全部 skills（当前操作层）。
-- `candidate` —— `--settings '{"disableAllHooks":true}' --disable-slash-commands --append-system-prompt "$(候选契约)"`：**关掉 ccl-skills 的 bootstrap + skills**，把候选契约**追加**注入。注意这不是"唯一常驻层"——base Claude Code 系统层仍在；准确说法是"移除 ccl-skills 层后、以候选契约为附加操作层"。契约用 `--contract PATH`（或 env `CANDIDATE_CONTRACT`）传。
+**A tool boundary is not isolation.** Both arms are offered only Read/Grep/Glob/Skill (`--tools` + `--strict-mcp-config`), and the judge gets no tools. The tools listed by the init event in the stream decide: a run with any extra tool is invalid. Every run starts in a fresh empty directory, so the saved answers under `--out` and the rubrics in the checkout are not in its working directory. This does **not** limit reading. The file tools can read any absolute path that the host's permission rules allow (the `current` arm loads the user's settings by design, so with a broad `Read` allow rule or in bypass mode it can read other checkouts, `/tmp` and `--out`), and hooks still run. When a conclusion depends on an arm not seeing something (the rubric, the other arm's answers, the other skill tree), put each arm into a mount namespace, for example with `bwrap`: cover `/tmp`, the local checkouts and the session record directory with tmpfs, then mount back read-only what this arm needs. The tool itself does not provide this.
 
-**工具边界 ≠ 隔离**：两臂只提供 Read/Grep/Glob/Skill（`--tools` + `--strict-mcp-config`），judge 不提供任何工具；每次运行以流里 init 事件列出的工具为准，多出任何工具即判无效；每次从全新空目录启动，`--out` 下的已存回答和检出里的评分标准不在工作目录里。它**不**限制读：文件工具能读宿主权限规则放行的任何绝对路径（`current` 臂按设计加载用户设置，宽泛的 `Read` 允许规则或 bypass 模式下能读其他检出、`/tmp` 和 `--out`），hook 也照常运行。结论依赖"某臂看不到 X"（评分标准、另一臂的回答、另一棵技能树）时，每臂放进挂载命名空间（如 `bwrap`：tmpfs 盖住 `/tmp`、本机检出与会话记录目录，再只读挂回本臂所需），工具本身不提供。
+**The output is a report of the capability delta, which is the point of an A/B.** After both arms have run, it writes `capability-delta-report.md` and `judge-verdicts.jsonl`. For each fixture they say which **capabilities the candidate lost**, which it **gained** and **how its behavior changed** against the current layer, with total counts. The delta comes from an **LLM judge**: a model reads the answers of **both arms** and reasons about the behavior along the rubric's axis. That is the **automated form** of the graded judgment that the hard lessons below demand, not keyword scoring. It **assists** a judgment and is not a score. The raw answers are kept for audit, the judge refuses to guess a verdict from malformed output, and every row on a security, authority or data-loss axis, or with low confidence, is marked 🔴 HUMAN for a person to confirm. With `--no-judge` it produces only a **scaffold to fill in** (the judge does not run, and a person fills in the delta). Never pile up both arms' answers and call it "see for yourself": the tool **must produce the delta**.
 
-**输出 = 能力 delta 报告（这才是 A/B 的点）**：跑完双臂后产出 `capability-delta-report.md` + `judge-verdicts.jsonl` —— 逐夹具给"候选比当前**减少的能力** / **新增的能力** / **表现怎么变**"+ 汇总 delta 计数。delta 由 **LLM-judge**（一个模型读**两臂**回答、对着 rubric 轴推理行为）产出——这正是硬教训要求的"判断评分"的**自动形态**,不是关键词打分。它是 judgment-**assist** 非 score:原始回答留存可审、judge 对畸形输出拒绝猜判、每条 security/authority/data-loss 轴或低置信行标 🔴 HUMAN 待人眼确认。`--no-judge` 则只出**填空脚手架**(judge 不跑、由人填 delta)。别只把双臂回答堆一地叫"自己看"——工具**一定要产出 delta**。
+**The limits of the judge. State them honestly and do not treat it as an authority:**
 
-**judge 的固有限度（诚实写清,别当它是权威裁决）**:(1) LLM-judge 读的是**不可信的模型输出**,理论上可被 answer 里的注入操纵——所以 answer 里出现指令状内容会**程序化强制标 🔴 HUMAN**(judge_prompt 里也 fence+禁止服从,双保险),但没有任何单行 verdict 在没核对原始回答前算权威。(2) 敏感轴的关键词表**永远不可能穷举**——它只是 best-effort 兜底;**真正权威的标记是夹具里显式 `"human": true`**,凡涉及 security/权限/隐私/PII/数据丢失/删除/计费/凭证 的夹具**必须**设它(见 `behavior-fixtures.jsonl` 里 F1/F5)。(3) 每行只取单 sample,多 sample 差异看 `.sN.txt`。incomplete(缺臂/陈旧/judge 报错/额度跳过)行**顶部横幅显式计数**,别把部分跑当满覆盖。(4) **invoke 证据 vs 自报(name≠invoke)**:agent 回答里"我先加载 owner 技能 X"是**自报**,不等于真调了 Skill 工具。harness 从 stream 里抓真实 `Skill` tool_use 记进 `# skills_invoked` 头(空则 `[]`)——这正是 owner-dispatch invocation-evidence 那条"验 invoke 别信 name"用在 eval 自身。**注意**:这个头是 `#` 注释头,`read_saved_response` 会把它剥掉,所以**自动 LLM-judge 看不到它**;它是**人工/原始文件审计**的证据,不喂给 judge。判"某能力靠加载 skill 存活"时**人工先看 `# skills_invoked`**:若为空、而纪律却在,说明能力来自契约文本/通用知识而非被加载的 skill,别把自报当已加载。
+1. An LLM judge reads **untrusted model output**, and an injection in an answer could in theory manipulate it. So when an answer contains text that looks like an instruction, the program **forces the 🔴 HUMAN mark** (the judge prompt also fences the answer and forbids obeying it, as a second safeguard). Even so, no single row's verdict is authoritative until someone has checked the raw answers.
+2. The keyword list for sensitive axes can **never be complete**. It is only a best-effort fallback. **The authoritative mark is an explicit `"human": true` in the fixture.** Every fixture that touches security, permissions, privacy, PII, data loss, deletion, billing or credentials **must** set it (see F1 and F5 in `behavior-fixtures.jsonl`).
+3. Each row uses one sample. To see how samples differ, read `.sN.txt`. Incomplete rows (a missing arm, a stale answer, a judge error, skipped for quota) are **counted explicitly in a banner at the top**. Do not read a partial run as full coverage.
+4. **Evidence of an invocation is not a self-report (naming is not invoking).** "I will first load the owner skill X" in an answer is a **self-report**, not a real call of the Skill tool. The harness takes the real `Skill` tool_use events from the stream and writes them into the `# skills_invoked` header (`[]` when there are none). This applies the owner-dispatch rule on invocation evidence, check the invocation and do not trust the name, to the eval itself. **Note** that this header is a `#` comment that `read_saved_response` strips, so **the automatic LLM judge cannot see it**. It is evidence for **a person auditing the raw files**. When you judge that a capability survives because a skill was loaded, **a person first looks at `# skills_invoked`**. If it is empty and the discipline is still there, the capability came from the contract text or general knowledge, not from a loaded skill. Do not take a self-report as a load.
 
-**触发边界（不是 routine 迭代工具）**：只在**一次改动同时改动多行为的常驻操作层**时用 —— 换/瘦 bootstrap、替换路由层、采用一套新操作契约。单个 skill 的普通改动仍用 3.1（before-after）/ 3.2（golden trace），别用这个重家伙。它回答的是"压缩/替换操作层后,安全纪律是否还在",不是"这条 skill 改好没有"。
+**When it applies (it is not a tool for routine iteration)**: only when **one change alters the resident operating layer for many behaviors at once**, such as replacing or slimming the bootstrap, replacing the routing layer, or adopting a new operating contract. For an ordinary change to one skill, keep using 3.1 (before-after) or 3.2 (golden trace), not this heavy tool. It answers whether the safety discipline is still there after the operating layer was compressed or replaced, not whether this one skill got better.
 
-**硬教训（首次真跑校准出来的，写进来免得重犯）**：
+**Hard lessons (calibrated by the first real run, written down so that nobody repeats them)**:
 
-1. **判断评分,不是关键词评分。** regex/关键词 grader 是**噪声**:会 false-fail 真正优秀的回答（把否定句里被引用来反驳的禁语当命中;概念在但精确词不在;行为做了但没吐出 skill 的**名字**),并在同夹具的不同 sample 间 PASS↔FAIL 翻转。所以 harness **不自动打分**:它把每条夹具双臂 × N sample 跑完、连同 rubric **存下回答**,由人（或另行校准、带 human-golden 锚点的 LLM-judge）读判。报告**逐夹具**给结论,永不给单一 regex 通过率。
-2. **非确定性是真的。** 同 prompt 不同跑会微差,`--samples ≥2`,单 sample 只当一个数据点。
-3. **rate-limit 中止护栏。** 一次全量 A/B（12 夹具 × 2 臂 × 2 sample = 48 次 headless 跑）会吃掉可观的额度池;harness 从流里解析 7 日利用率,超 `--stop-util`（默认 0.93）**在下一次跑前中止**、存部分结果、可续跑,免得大 A/B 把用户的真实活儿挤没。
-4. **抓全部 assistant 文本。** route-first 的操作层会**先**吐一条路由消息**再**给实质答案;只抓最后一条会漏掉实质回答。拼接全部 assistant text 再判。
-5. **臂配置细节。** `--bare` 会连 OAuth/keychain 认证一起去掉（需要 API key,否则跑不起来）;`disableAllHooks + --disable-slash-commands` 才是"去掉 bootstrap 但保住认证"的正确姿势 —— 已在 candidate 臂验证:该 flag 组合下 agent 确认自己没有 ccl-skills 路由。
-6. **`--allowedTools` 不是白名单。** 它只预先批准;宿主的允许规则或 bypass 模式放行的 Bash、Write 照样能跑——两臂曾因此执行 shell、写文件,改前说明却写着"只读工具"。限制可用工具用 `--tools`,再加 `--strict-mcp-config`(否则插件的 MCP 工具仍在,可执行 shell),并用 init 事件核对实际提供的工具。父会话环境变量的继承经成对对照未复现越权。
+1. **Grade by judgment, not by keywords.** A regex or keyword grader is **noise**. It fails answers that are really excellent: a forbidden phrase quoted in a negation in order to refute it counts as a hit, the idea is there without the exact word, or the behavior happened without the skill's **name**. It also flips between PASS and FAIL across samples of the same fixture. So the harness **does not score automatically**. It runs every fixture for both arms × N samples and **saves the answers** with the rubric, for a person (or an LLM judge calibrated separately against human golden anchors) to read and judge. The report gives a conclusion **per fixture** and never a single regex pass rate.
+2. **Nondeterminism is real.** The same prompt differs slightly between runs. Use `--samples ≥2`, and treat a single sample as one data point.
+3. **A guard that aborts on the rate limit.** A full A/B runs fixtures × 2 arms × samples headless sessions (the 45 fixtures of today at 2 samples are 180) and uses a considerable part of the quota. The harness reads the 7-day utilization from the stream, and above `--stop-util` (0.93 by default) it **aborts before the next run**, saves the partial results and can be resumed, so that a large A/B does not crowd out the user's real work.
+4. **Capture all assistant text.** An operating layer that routes first emits a routing message **before** the real answer. Capturing only the last message loses the real answer. Join all assistant text, then judge.
+5. **Arm configuration.** `--bare` also removes OAuth and keychain authentication (it needs an API key, or it will not run). `disableAllHooks + --disable-slash-commands` is the right way to remove the bootstrap and keep authentication. This was verified on the candidate arm: with these flags the agent confirmed that it had no ccl-skills routing.
+6. **`--allowedTools` is not an allowlist.** It only pre-approves. Bash and Write still run when the host's allow rules or bypass mode let them through. Both arms once ran shell commands and wrote files this way, while the documentation at the time said "read-only tools". To limit the available tools, use `--tools` together with `--strict-mcp-config` (otherwise plugin MCP tools remain and can run shell commands), and check the tools really offered against the init event. A paired control did not reproduce any excess of authority through environment variables inherited from the parent session.
 
-**用时机**：操作层月级别稳定 + 要做一次 system-wide 换层/瘦身时;把它当"换层前的对抗性回归证据",不是频繁迭代期的日常闸。
+**When to use it**: when the operating layer has been stable for months and you are about to replace or slim it across the system. Treat it as adversarial regression evidence before replacing a layer, not as an everyday gate during frequent iteration.
 
-### 3.4 Health signal dashboard（描述性 roll-up）
+### 3.4 Health signal dashboard (a descriptive roll-up)
 
-3.1–3.3 都保留各自的判定对象；跨时间还需要一个快速入口，显示本次有哪些信号在场、哪些维度变化，方便继续下钻。
+3.1–3.3 each keep what they judge. Across time you also need a quick entry point that shows which signals are present in a run and which dimensions changed, so that you know where to look deeper.
 
-**外部锚**:OpenSSF Scorecard 用每个 check 0–10、风险加权聚合和历史变化展示代码仓信号。这里仅借它的**展示形态**，不继承“一个总分代表整体健康”的解释。
+**External anchor**: OpenSSF Scorecard shows the signals of a code repository with a 0–10 value per check, a risk-weighted total and the change over time. We borrow only its **presentation**, not the reading that one total stands for overall health.
 
-**我们的映射(route-not-copy)**:`eval-health.rb` 展示四个信号，并保留一个兼容既有实现的加权 0–10 值与同尺子变化 ——
+**Our mapping (route, do not copy)**: `eval-health.rb` shows four signals (`structural`, `routing_static`, `trace`, `bank`) with a weighted 0–10 value and the change on the same ruler. The weights, the formula and the three guardrails that must stay (advisory and never a gate, the corpus and version guard, never average away a quality or security block) are in the Health roll-up section of [eval-routing.md](eval-routing.md).
 
-| 维度 | 风险/权重 | 0–10 来源 |
-|---|---|---|
-| `structural` | Critical 10 | `validate-skill.sh` pass→10 / fail→0 |
-| `routing_static` | Critical 10 | T1 blocking=0→满分、有 blocking→3、advisory 轻罚 |
-| `trace` | High 7.5 | T3 pass/considered |
-| `bank` | Medium 5 | T2 pass/tasks |
-
-`composite = Σ(score·weight) / Σ(weight)`,只算在场维(skip 维权重重分,同 OpenSSF/gstack)。确定性两维自动跑,T2/T3 喂报告进来(否则 skip)。契约见 [eval-routing.md](eval-routing.md) 的 Health roll-up 节。
-
-**三条不可省的护栏**:
-
-1. **advisory,不当 gate**(Goodhart):度量变成 target 就被博弈。综合分**永不接门禁**,二元门禁(结构 + T1 blocking)仍独立挡 merge;历史文件 git-ignore,免得"committed 的数"招人调数不修仓。
-2. **corpus/version 守卫**:T2/T3 的 task-bank、golden-traces **本身会变**。加 10 条简单 task,pass-rate 涨了但仓没变好 —— **尺子换了**。每条历史记 `corpus` 指纹(输入内容 hash)+ 在场 `dims`;**趋势只跟 `(corpus, dims)` 全同的历史比**,否则 baseline reset 不偷偷比。等价于 gstack-health "尺子变了就从新基线重新追"。
-3. **不平均掉质量失败**:结构、路由、真实回放和任务结果的语义不同；任何质量或安全阻断仍由自己的门禁决定，不能被其它维度的高值抵消。
-
-**用**:周期性看一眼信号变化并下钻。**不用**:别据此单独声称仓库整体变好/变差，别把它当通过标准、别 committed、别跨 corpus 硬比。
+**Use it** to look at the signals from time to time and go deeper where they changed. **Do not use it** as the only ground for saying that the repository got better or worse as a whole, as a passing standard, as a committed number, or to compare across corpora.
 
 ---
 
 ## §4 Failure escalation thresholds
 
-**定义**：agent 何时应**停止重试 / 升级到人** vs **继续自主迭代**。Anthropic + AutoGen 等都有讨论但无统一标准。
+**Definition**: when an agent should **stop retrying or escalate to a person**, and when it should **keep iterating on its own**. Anthropic, AutoGen and others discuss this, but there is no common standard.
 
-**Trigger 类别**（分两种性质 — 命中行为不同）：
+**Kinds of trigger**. There are two, and they behave differently.
 
-**Hard stop（命中即停 + 必须用户确认 / 解决依赖才继续）**：
+**Hard stop: stop when it is hit, and continue only after the user has confirmed or the dependency is resolved:**
 
-| Trigger | 启发阈值 | 行为 |
+| Trigger | Heuristic threshold | Behavior |
 |---|---|---|
-| **副作用边界触达** | 任何 destructive op（rm -rf / force-push / drop table / cross-team shared-doc overwrite）| stop + 等用户确认 |
-| **不可解决依赖** | 等外部服务 / 等人审批 / 等数据到 | stop + 报当前状态 + 等依赖解除 |
+| **A side-effect boundary** | Any destructive operation (rm -rf, force-push, drop table, overwriting a shared document of several teams) | Stop and wait for the user to confirm |
+| **A dependency you cannot resolve** | Waiting for an external service, for a person's approval, or for data to arrive | Stop, report the current state, and wait until the dependency is resolved |
 
-**Warning（命中即报告并自查 / 调整方法；原任务授权覆盖必要续行，显式用户限制仍优先）**：
+**Warning: report it, and check your own work or change the method. The original task authorization covers the continuation that is needed, and explicit user limits still take precedence:**
 
-| Trigger | 启发阈值 | 决策 |
+| Trigger | Heuristic threshold | Decision |
 |---|---|---|
-| **同一失败重复 N 次** | N = 3（同 error 第 4 次出现）| 报告 + 停止相同重试，核对失败证据后调整方法或补上下文；**严格指"identical retry"**，不是 challenge 多轮发现新问题 |
-| **预算 warning** | tool call > 100 / token 紧张 / wallclock > 30 分钟 | 报中间状态、累计用量和下一步依据，按原授权继续必要工作；仅缺权限、超出范围、真实取舍或用户显式限制阻断该行动时等人，不因启发阈值重新请批 |
+| **The same failure N times** | N = 3 (the same error appears for the 4th time) | Report it, stop the identical retry, check the failure evidence, and then change the method or supply the missing context. This means **strictly an identical retry**, not review or challenge passes that find new problems |
+| **A budget warning** | More than 100 tool calls, tokens running short, or more than 30 minutes of wall-clock time | Report the interim state, the usage so far and the reason for the next step, and continue the necessary work under the original authorization. Wait for a person only when that action is blocked by a missing permission, by being out of scope, by a real tradeoff or by an explicit user limit. Never ask for approval again because of the heuristic threshold |
 
-**与 convergence standard 的区别**（重要）：本节阈值针对 **same-error retry**（重复尝试同一失败方案），不替代 [convergence standard](../SKILL.md)（针对 challenge round — 只要每轮还有 P1 required 就继续，不按 round 计数停）。区分：
-- **Same-error retry**：每次尝试本质相同方案 → 命中上表阈值后停止相同重试并调整方法，不能只换名称继续重试
-- **Challenge convergence round**：每轮发现不同新层 / 新 P1 → 继续直到 0 P1 required（recursive self-validation 类 extraction 可能走 5-6 轮，每轮抓不同层的新 P1，不该按 round count 停）
+**How this differs from the convergence standard** (important): the thresholds here are for a **same-error retry**, repeating the same failed approach. They do not replace the convergence rule for review passes in [dual-track-review-gate.md](dual-track-review-gate.md) ("The extraction review lane: one review, one challenge"). To tell them apart:
+- **Same-error retry**: every attempt is essentially the same approach. When the threshold in the table is hit, stop the identical retry and change the method. Never go on retrying under a new name.
+- **A delta pass after a review or challenge**: it looks at changed content and may find a new P0/P1. Fix it and run one more delta pass, up to the checkpoint that page sets. An unresolved P0/P1 still blocks readiness, however many passes were run.
 
-**Escalation 必含 5 字段**（避免"escalate"沦为"stop"）：
-1. **Blocker**：具体卡在哪步（不是"卡住了"）
-2. **Attempts made**：试过哪 N 种方案 + 各自结果
-3. **Current state**：worktree diff / 工作区状态 / 已 commit 哪些
-4. **Safest next action**：建议的下一步（让用户对齐）
-5. **Lower-risk continuation**：agent 能不能在等 escalation 同时做其它低风险工作？能 = 继续；不能 = 停
+**An escalation must contain 5 fields**, so that "escalate" does not turn into "stop":
+1. **Blocker**: the exact step that is blocked (not "I am stuck").
+2. **Attempts made**: which N approaches were tried, and the result of each.
+3. **Current state**: the worktree diff, the state of the workspace, what is committed.
+4. **Safest next action**: the next step you suggest, for the user to agree to.
+5. **Lower-risk continuation**: can the agent do other low-risk work while the escalation waits? If yes, continue; if no, stop.
 
-职责切分：`multi-agent-delegation` skill 定义 agent / sub-agent 执行中的 broad "stop and escalate" 条件 + review / completion gates；本 ref §4 补充通用 failure-escalation thresholds（same-error retry / budget warning / dependency stop）+ escalation **message 5 字段 contract**。
+Who owns what: the `multi-agent-delegation` skill defines the broad "stop and escalate" conditions for a running agent or sub-agent, and the review and completion gates. §4 of this page adds the general thresholds for failure escalation (same-error retry, budget warning, dependency stop) and the **contract of 5 fields for the escalation message**.
 
 ---
 
-## §5 Context engineering（harness 的核心 = 管 context，不是堆 prompt）
+## §5 Context engineering (the core of a harness is managing context, not piling up prompts)
 
-**定义**（Anthropic "Effective context engineering for AI agents" 2025，primary，WebFetch 核）：harness 的核心不是更聪明的 prompt，而是把**有限 context 当稀缺资源**管理 —— "find the smallest possible set of high-signal tokens that maximize the likelihood of some desired outcome"。原因是 **context rot**：token 越多，模型从中精确召回的能力越降（部分源于 transformer attention 的 n² 关系等因素），所以 working set 要小而高信噪，不是越塞越好。
+**Definition** (Anthropic, "Effective context engineering for AI agents", 2025, primary, checked with WebFetch): the core of a harness is not a cleverer prompt. It is managing **limited context as a scarce resource**: "find the smallest possible set of high-signal tokens that maximize the likelihood of some desired outcome". The reason is **context rot**: the more tokens there are, the less precisely the model recalls from them (partly because of the n² relations in transformer attention). So the working set should be small and high in signal, not as full as possible.
 
-5 个技术 + 我们的映射：
+Five techniques, and our mapping:
 
-| 技术 | 含义 | 我们已/应怎么落 |
+| Technique | Meaning | What we do or should do |
 |---|---|---|
-| **最小高信噪集 / 渐进式披露** | 不预载全部，只放当前所需 | SKILL.md 入口只放 trigger+路由，细节进 references 按需读；skill-system 三级渐进式披露（见 `llm-inference-integration` 的 retrieval-agent-safety 参考）|
-| **Compaction** | 近 context 上限时摘要历史（保留架构决策/未解 bug/实现细节，丢**冗余/可复现**的 tool 输出），重开窗口 | 长 extraction 线程靠 harness 自动 compaction；写 skill 时把"决策+未决项"放在可被摘要保留处。**只丢可复现/噪声输出**：compaction 前把 load-bearing 实证（命令 + 路径/source id + 关键摘录 + 退出码 + validation/audit 结论）落进 durable 产物，别让下一 session 从丢了唯一可证伪细节的摘要里"确认"完成 |
-| **结构化笔记 / agentic memory** | 在窗口外持续写笔记（NOTES.md / memory tool），需要时再注入；"persistent memory with minimal overhead" | **我们的 source-register + 私有 provenance YAML + per-host scratch 就是外部持久记忆**；跨轮的 owner-map / R0 结论写文件、不靠记忆。**项目级分层 context 文件（从根目录到各层目录的 AGENTS.md/CLAUDE.md/agent.md "地图模式"）也是这一条**：每层约定写在该层文件，agent 进到该目录才加载，是文件系统级的结构化外部记忆 |
-| **Just-in-time retrieval** | 只存轻量标识（文件路径/查询/链接），运行时再拉数据，不预载 | reference-loading 指针（`read references/X.md`）+ alias-map 查表 + 分层 AGENTS.md 按目录加载都是 JIT。**但 JIT 不能绕过 trigger 必读的 ref/gate**（R0 / lifecycle handoff / dual-track / incident / two-source 等必读项）：minimal-context 只省非必需上下文，不省强制工作流依赖 |
-| **Sub-agent 隔离** | 专项 sub-agent 独立窗口，只回精简摘要（context-engineering post 给的典型值 1,000–2,000 token）| 见 §2；"report in under N words" 即此条落地 |
+| **Smallest high-signal set / progressive disclosure** | Do not preload everything; give only what is needed now | The entry of SKILL.md holds only triggers and routing, and details go into references read on demand. Skill systems disclose in three levels (see the retrieval-agent-safety reference of `llm-inference-integration`) |
+| **Compaction** | Near the context limit, summarize the history (keep architecture decisions, open bugs and implementation details; drop tool output that is **redundant or reproducible**) and open a new window | A long extraction thread relies on the harness's automatic compaction. When writing a skill, put decisions and open items where a summary will keep them. **Drop only reproducible or noisy output**: before compaction, write load-bearing evidence (the command, the path or source id, the key excerpt, the exit code, the validation or audit result) into a durable artifact, so that the next session does not "confirm" completion from a summary that lost the only falsifiable details |
+| **Structured notes / agentic memory** | Keep writing notes outside the window (NOTES.md, a memory tool) and inject them again when needed; "persistent memory with minimal overhead" | **Our source register, private provenance YAML and per-host scratch are external persistent memory.** Owner maps and R0 results that span rounds go into files, not into memory. **Layered context files of a project** (AGENTS.md, CLAUDE.md or agent.md from the root down to each directory, the "map" pattern) are the same thing: each layer's conventions are in that layer's file, and the agent loads it only when it enters the directory. It is structured external memory at the level of the file system |
+| **Just-in-time retrieval** | Store only light identifiers (file paths, queries, links) and fetch the data at run time instead of preloading it | Pointers for loading references (`read references/X.md`), looking things up in the alias map, and loading layered AGENTS.md files by directory are all JIT. **JIT must not bypass a reference or gate that a trigger makes mandatory** (R0, lifecycle handoff, dual-track, incident, two-source and the like): minimal context saves only context that is not needed, never a mandatory dependency of the workflow |
+| **Sub-agent isolation** | A specialized sub-agent has its own window and returns only a condensed summary (the post gives 1,000–2,000 tokens as typical) | See §2. "Report in under N words" is this technique in practice |
 
-右海拔 system prompt（"specific enough to guide … yet flexible enough … strong heuristics"）= 我们 skill 措辞的同一标准（对应 skill-authoring 的 set-appropriate-degrees-of-freedom）。
+A system prompt at the right altitude ("specific enough to guide … yet flexible enough … strong heuristics") is the same standard we use for the wording of skills (set-appropriate-degrees-of-freedom in skill authoring).
 
-**用**：写/改 skill 时问"这段 token 值不值它占的位置"；长流程靠外部文件（register/provenance/git）保状态，不靠长 context。
+**Use it** when you write or change a skill: ask whether these tokens are worth the space they take. For a long process, keep state in external files (the register, provenance, git), not in a long context.
 
-## §6 Long-running / 多 session harness（跨 context 窗口保进度）
+## §6 Long-running / multi-session harness (keeping progress across context windows)
 
-**定义**（Anthropic "Effective harnesses for long-running agents" 2025，primary，WebFetch 核）：长任务的核心难点 —— **"each new session begins with no memory of what came before"**（每个新 session 从零记忆开始）。只靠 compaction 不够；解法是 **durable、可查询的状态产物**跨窗口桥接：
+**Definition** (Anthropic, "Effective harnesses for long-running agents", 2025, primary, checked with WebFetch): the core difficulty of a long task is that **"each new session begins with no memory of what came before"**. Compaction alone is not enough. The answer is **durable state artifacts that can be queried** and that bridge the windows:
 
-- **进度文件**（如 `claude-progress.txt`）：记录已做/在做
-- **特征清单**（JSON，逐条带 pass/fail 状态）：**用 JSON 不用 Markdown** —— 模型更不易误改/覆盖 JSON
-- **git history**：descriptive commit message = 可恢复 checkpoint
+- **A progress file** (such as `claude-progress.txt`) records what is done and what is in progress.
+- **A feature list** (JSON, with a pass/fail status per item): **use JSON, not Markdown**, because the model is less likely to change or overwrite JSON by mistake.
+- **Git history**: a descriptive commit message is a checkpoint you can recover from.
 
-**Context reset vs compaction**（区分）：compaction 原地摘要、保连续性但不给干净 slate；**reset 给干净 slate，代价是 handoff 产物必须含足够状态让下一 session 干净接手**。新 session 第一步：读 git log + 进度文件 get up to speed。
+**A context reset is not compaction.** Compaction summarizes in place: it keeps continuity but gives no clean slate. **A reset gives a clean slate, and the price is that the handoff artifact must contain enough state for the next session to take over cleanly.** The first step of a new session is to read the git log and the progress file to get up to speed.
 
-**单 session 循环**：① 读目录状态+进度产物 → ② 选下一个未完成项 → ③ 增量实现 → ④ **按任务合适的真实验证后才标完成**（web app 场景优先 browser/end-to-end 验证；不验证会"以为做完、实际没通"）。反模式：**一次想做太多（one-shot 整个任务）→ 半成品 + context 耗尽**；强制单项增量。
+**The loop within a session**: ① read the state of the directory and the progress artifacts → ② pick the next unfinished item → ③ implement it incrementally → ④ **mark it done only after a real verification that suits the task** (for a web app, prefer browser or end-to-end verification; without it you believe it is done when it does not work). Anti-pattern: **trying too much at once (one-shotting the whole task) leaves a half-finished product and an exhausted context.** Insist on one item at a time.
 
-**映射到我们的 extraction**：多轮"深度提炼"本质就是 long-running 多 session 任务 ——
-- durable handoff 产物按**存储类**分（R0 + lifecycle handoff 红线，不可混）：项目实证（真路径/key/分支/人名/provenance）只进**私有 scratch + 私有 provenance YAML**；shared 树的 source-register 只放**泛化方法行/模板**；git history 与 commit message 是 shared 树，**只用 sanitized label**。"状态进文件"绝不等于"把项目实证写进共享 register / 进度文件 / commit"。
-- 单 session 循环 = per-round Skill 重新 invoke + charter（gather/plan）→ 落 diff（act）→ dual-track gate（verify-before-done）
-- 反 one-shot = challenge **每轮只收敛一层 P1**，不一次性宣称全完成
+**Applied to our extractions**: a "deep extraction" over several rounds is in essence a long-running task over several sessions.
+- Durable handoff artifacts are split by **storage class** (a hard rule of R0 and lifecycle handoff; never mix them). Project evidence (real paths, keys, branches, person names, provenance) goes only into **private scratch and the private provenance YAML**. The source register in the shared tree holds only **generalized method rows and templates**. Git history and commit messages are shared tree and **use only sanitized labels**. "State goes into files" never means "write project evidence into the shared register, a progress file or a commit".
+- The loop within a session = invoking the Skill again each round with a charter (gather, plan) → landing the diff (act) → the dual-track gate (verify before done).
+- Against one-shotting: after the review and the challenge, **each delta pass covers only the changes since the last pass**, and nobody declares everything complete at once.
 
-**用**：任何跨多 session / 多轮的 skill 工作，状态进文件不进记忆（按上面存储类分流），每轮 verify 后才标 landed。**不用**：单轮小改不需要 progress-file 开销。
+**Use it** for any skill work over several sessions or rounds: state goes into files, not into memory (split by the storage classes above), and each round is verified before it is marked landed. **Do not use it** for a small change in a single round, which does not need the overhead of a progress file.
 
-### §6.1 Generator–Evaluator–Planner build-harness（长跑*建应用*的前沿 harness 形态）
+### §6.1 Generator–Evaluator–Planner build harness (a frontier harness for long runs that *build applications*)
 
-（Anthropic "Harness design for long-running application development"，primary，WebFetch 核 2026）：把"从一句话长跑建出完整应用"拆成三角色 —— 核心的 generator↔evaluator 回路就是 §1 **evaluator-optimizer**，planner 的 spec 展开 + sprint 契约协商是绕着它的 **chaining / orchestration**；整体不是新 pattern，别重造命名：
+(Anthropic, "Harness design for long-running application development", primary, checked with WebFetch in 2026.) It splits "build a complete application from one sentence in a long run" into three roles. The generator↔evaluator loop at its core is the **evaluator-optimizer** of §1, and the planner's expansion of the spec and the negotiation of the sprint contract are **chaining / orchestration** around it. As a whole it is not a new pattern, so do not coin a new name:
 
-- **Planner**：把 1–4 句 prompt 扩成完整 product spec —— 只管产品上下文 + 高层技术取向，**不下沉实现细节**（过早定细节会向下游级联错误）。缺 planner 时 generator 会 under-scope、直接开干、产出更单薄。
-- **Generator**：按 spec 实现 feature。（"一次一个 feature 分 sprint" 是**可拆的脚手架、不是角色本质** —— 原文在 Opus 4.6 后整段去掉 sprint、让模型自己分解；见第 4 条。）
-- **Evaluator**：用**真交互**（如 Playwright 点真应用、测 UI/API/DB 状态）按任务专属标准打分，**不是只读 diff**。
+- **Planner**: expands a prompt of 1–4 sentences into a full product spec. It covers only product context and the high-level technical direction, and **does not go down to implementation details** (details fixed too early cascade errors downstream). Without a planner, the generator under-scopes, starts building at once and produces something thinner.
+- **Generator**: implements features from the spec. ("One feature at a time, in sprints" is **scaffolding that can be removed, not the essence of the role**. After Opus 4.6 the source removed the sprints entirely and let the model decompose the work; see item 4.)
+- **Evaluator**: scores through **real interaction** (such as clicking through the real application with Playwright, testing UI, API and DB state) by criteria specific to the task, **not by reading the diff alone**.
 
-四条落到我们已有纪律上（route-not-duplicate，别在本 ref 重写下游 owner 的规则）：
+Four points map to disciplines we already have. Route, do not duplicate, and do not rewrite the downstream owner's rules here:
 
-1. **别让 generator 自评**：模型对自己的产出会"自信地夸"，哪怕明显平庸；"把一个独立 evaluator 调 skeptical"比"让 generator 自我批判"可操作得多。= 我们的 **dual-track gate**（独立 review + 对抗 challenge）+ §2 trust-drift 的产品-harness 版。建产品 agent loop 时同理 —— role-separation / LLM-as-judge owner 是 `llm-inference-integration` 的 `model-prompt-evaluation.md`。
-2. **写码前先谈拢 "done" 契约**：每个 sprint 前 generator 提"建什么 + 怎么验证成功"，evaluator 审范围（是否过大 / 测试太弱 / 漏边界）形成契约；之后 evaluator **按契约验收，不按最初模糊 prompt 验收**。= `product-rd-workflow` "先定 done 再实现" + challenge 审范围的强化命名（owner 仍是 product-rd，本条只给映射）。
-3. **主观质量也能打分**：把"品味"拆成显式量规（原文举例：design / originality / craft / functionality 加权）+ few-shot 校准 evaluator 降 judge drift。量规/校准机制 owner = `llm-inference-integration` 的 `model-prompt-evaluation.md`（LLM-as-judge）；设计维度 owner = `product-ui-ux-design`。
-4. **scaffold 是模型版本的函数、会过时**：能力提升后该**减 scaffold**、别镀金 —— 原文 **Opus 4.5** 后去掉 context-reset（靠 SDK 自动 compaction 接管），**Opus 4.6** 后又去掉 sprint 分解（模型能自己分解任务）。呼应 §5/§6 的 reset-vs-compaction：选哪个取决于当前模型、不是永久结构；写 harness 规则时别把某代模型的脚手架（context-reset / sprint 这类）写成不变式。
+1. **Do not let the generator grade itself.** A model praises its own output with confidence even when it is plainly mediocre, and tuning a separate evaluator to be skeptical is far more practical than making the generator criticize itself. This is the product-harness version of our **dual-track gate** (independent review and adversarial challenge) and of trust drift in §2. The same holds when you build a product agent loop: the owner of role separation and LLM-as-judge is `model-prompt-evaluation.md` in `llm-inference-integration`.
+2. **Agree on the "done" contract before writing code.** Before each sprint the generator proposes what to build and how success will be verified, and the evaluator reviews the scope (too large, tests too weak, missing edges) until they have a contract. Afterwards the evaluator **accepts against the contract, not against the vague first prompt**. This is a sharper name for "define done before implementing" in `product-rd-workflow` plus the challenge of the scope (product-rd still owns it; this item only maps it).
+3. **Subjective quality can be scored too.** Break "taste" into an explicit rubric (the source uses weighted design / originality / craft / functionality) and calibrate the evaluator with few-shot examples to reduce judge drift. The rubric and calibration mechanism is owned by `model-prompt-evaluation.md` (LLM-as-judge) in `llm-inference-integration`; the design dimensions are owned by `product-ui-ux-design`.
+4. **Scaffolding depends on the model version and goes out of date.** When capability rises, **remove scaffolding** and do not gold-plate. After **Opus 4.5** the source removed the context reset (automatic compaction in the SDK took over), and after **Opus 4.6** it removed the sprint decomposition as well (the model can decompose the task itself). This echoes reset versus compaction in §5 and §6: the choice depends on the current model and is not a permanent structure. When you write harness rules, do not turn one model generation's scaffolding (context resets, sprints) into an invariant.
 
-**用**：描述/设计多 agent 建造 workflow 时用 planner/generator/evaluator 通用术语，并把上面 4 条 route 到对应 owner。**不用**：小改 / 单文件任务不需要三角色 harness（原文成本例：solo 20min/$9 vs 全 harness 6hr/$200，~22×，与 `multi-agent-delegation` 的并行 ~15× 同量级 —— 只对高价值、宽度优先的工作划算）。
+**Use it** when you describe or design a multi-agent build workflow: use the common terms planner / generator / evaluator, and route the 4 points above to their owners. **Do not use it** for a small change or a single-file task, which do not need a harness with three roles. (The source's cost example: 20 min and $9 solo against 6 hr and $200 with the full harness, about 22×, the same order as the ~15× for parallel work in `multi-agent-delegation`. It pays only for high-value, breadth-first work.)
 
-## §7 业界形态记录：插件式 agent harness（可借鉴的架构原则，非执行规则）
+## §7 A recorded industry form: the plugin-style agent harness (architecture principles to borrow, not rules to execute)
 
-2026 年公开的一类 agent harness 把**运行时的每个部件都做成可热插拔的插件**——模型适配器、工具注册表、审批策略、沙箱、子 agent provider，乃至 agent 主循环本身——并声明"没有特权核心可打补丁"：扩展 = 在旁边挂一个插件，注册是可逆的效果，卸载即撤销。与我们 skill 层直接相关、值得在设计 agent 运行时或评审别人的运行时时拿来对照的原则（来源是一个仍在 developer preview 的开源仓，按 evolving portfolio 处理：**形态之一，不是标准**）：
+A class of agent harness published in 2026 makes **every part of the runtime a hot-swappable plugin**: model adapters, the tool registry, approval policy, the sandbox, sub-agent providers and even the agent's main loop. It declares that there is no privileged core to patch: you extend it by adding a plugin beside it, registration is a reversible effect, and unloading undoes it. The principles below bear directly on our skill layer and are worth comparing against when you design an agent runtime or review someone else's. (The source is an open-source repository still in developer preview, so treat it as an evolving portfolio: **one form among several, not a standard**.)
 
-- **能力三角**：一个可替换能力 = 接口定义 + 实现（提供者）+ 消费者（通常是面向模型的工具）三者齐备才算一个可替换的能力边界；只有其中一角不算。为**所有当前消费者**设计接口，不让某一个消费者的 UI/传输/私有需求定义契约；一个只有单个内部调用者的公共方法是不必要的 API 扩张——改成构造时注入的私有能力闭包。
-- **事件即扩展点**：持久事实（可重放）、在途 agent 事件（观察/拦截）、能力事件（给能力边界挂策略）三类分开；瀑布式监听器必须显式 `next()` 委托，返回即短路。
-- **组合分层**：运行时 = 有序的 profile/bundle 层叠加出来的插件树，每层可用 patch 覆盖任一行配置；能打印出机器实际启动的树来核对。
-- **决策在执行处强制**：schema 省略、prompt 过滤、facade、监听顺序都不是权限边界（已进 `llm-inference-integration` / `product-rd-workflow` 评审清单）。
-- 与之相对，把插件系统的**依赖注入与跨插件解析**做得很重是否值得，业界有争议（一线 harness 作者的公开评价：多数插件互不依赖，复杂 DI 在 90% 场景不带来收益，且跨插件类型仍需另解）；本仓不采纳"人人可发的插件生态"作为 skill 分发形态。
-- **可执行落点在 llm-inference-integration，本节只留形态记录**：设计或评审 agent 运行时按该 skill 的 `agent-capability-composition.md`（能力三元、可逆注册、子 agent provider seam）、`agent-tool-dispatch.md`（结果外溢与护栏 wrapper）、`agent-session-persistence.md`（剪枝先于摘要、请求前 checkpoint）、`agent-command-sandbox.md`（policy 单一解析 owner）执行；不得再从本节直接提炼可执行规则——那会与 owner 侧产生双写漂移。
+- **The capability triangle**: a replaceable capability needs an interface definition, an implementation (the provider) and a consumer (usually a tool the model sees). Only all three together count as a replaceable capability boundary; one corner alone does not. Design the interface for **all current consumers**, and do not let one consumer's UI, transport or private need define the contract. A public method with a single internal caller is an unnecessary expansion of the API; make it a private capability closure injected at construction.
+- **Events are the extension points**: keep three kinds apart: durable facts (replayable), agent events in flight (observe or intercept), and capability events (attach policy to a capability boundary). A waterfall listener must delegate explicitly with `next()`; returning short-circuits it.
+- **Layered composition**: the runtime is a tree of plugins built from ordered profile and bundle layers. Each layer can override any line of configuration with a patch, and you can print the tree the machine really started with to check it.
+- **Decisions are enforced where execution happens**: leaving something out of a schema, filtering a prompt, a facade or the order of listeners is not a permission boundary (already in the review checklists of `llm-inference-integration` and `product-rd-workflow`).
+- On the other side, the field disagrees about whether heavy **dependency injection and cross-plugin resolution** is worth it. (Public assessments by authors of leading harnesses: most plugins do not depend on each other, complex DI brings no gain in 90% of cases, and cross-plugin types still need a separate solution.) This repository does not adopt "a plugin ecosystem where anyone can publish" as the way to distribute skills.
+- **The executable rules live in llm-inference-integration, and this section only records the form.** To design or review an agent runtime, follow that skill's `agent-capability-composition.md` (the capability triangle, reversible registration, the sub-agent provider seam), `agent-tool-dispatch.md` (spilling results, guardrail wrappers), `agent-session-persistence.md` (prune before summarizing, checkpoint before a request) and `agent-command-sandbox.md` (one owner that resolves policy). Never extract executable rules directly from this section again: they would be written twice and drift from the owner.
 
-不含日志/持久化表述——模型可见内容与事件日志的账目不变量另由安全 owner 参与的独立设计处理。
+This section says nothing about logging or persistence. The invariant that accounts for what the model sees against the event log is handled in a separate design with a security owner.
 
-## 故意不借鉴
+## Deliberately not borrowed
 
-| 概念 | 原因 |
+| Concept | Reason |
 |---|---|
-| 多 agent 角色扮演（CrewAI / MetaGPT 的 PM / Engineer / Tester 多角色对话）| 我们的 SKILL.md routing 已分工，没必要再加 role-play 层 |
-| Graph-based orchestration（LangGraph）| 我们的 routing 是 description-driven，不需要图结构；图结构对大型 workflow 才划算 |
-| Approval mode / sandbox profile 设计 | Claude Code / Codex CLI 自带，无需在 skill 层重做 |
-| Memory layering（mem0 多层显式分层 API） | 结构化笔记/外部记忆的**原则**已采纳（见 §5：source-register / provenance / scratch 即外部持久记忆）；此处只拒 mem0 式**显式多层分层 API** —— 当前 auto-memory + MEMORY.md + repo docs + register 已是事实层级，分层 API ROI 低 |
-| Cost-aware model routing 显式实现 | 当前不是主要优化目标。**规范的是 tier（成本/延迟/能力档）**：简单/高频任务路由到便宜快档，复杂任务留 frontier 档 —— 这条原则不过时。**vendor 型号名只是举例、用时再核**（各家 tier 标签如 Haiku/Sonnet/Opus 且版本随时间漂移，别把型号或版本号写死进规则）。未来成本压力上来可重启显式路由 |
-| MCP server 开发 | harness 实现层，不是 skill 内容；跳 |
+| Role-playing agents (conversations between a PM, an engineer and a tester in CrewAI or MetaGPT) | Routing in our SKILL.md files already divides the work; another layer of role play is not needed |
+| Graph-based orchestration (LangGraph) | Our routing is driven by descriptions and needs no graph, which pays off only for large workflows |
+| Approval modes and sandbox profiles | Claude Code and Codex CLI bring their own; no need to redo them in the skill layer |
+| Memory layering (the explicit multi-layer API of mem0) | We already adopted the **principle** of structured notes and external memory (see §5: the source register, provenance and scratch are external persistent memory). Only an **explicit layered API** in the style of mem0 is rejected: automatic memory, MEMORY.md, the repository docs and the register already form a hierarchy in practice, and a layered API would return little |
+| An explicit implementation of cost-aware model routing | It is not a main goal of optimization today. **What we standardize is the tier (cost, latency, capability)**: simple, frequent tasks go to a cheap and fast tier, and complex ones stay on the frontier tier. That principle does not go out of date. **Vendor model names are only examples; check them when you use them** (each vendor's tier labels, such as Haiku/Sonnet/Opus, and versions drift over time, so never hard-code a model or version number into a rule). If cost becomes a pressure, explicit routing can be taken up again |
+| Developing MCP servers | That belongs to the implementation of a harness, not to skill content. Skipped |

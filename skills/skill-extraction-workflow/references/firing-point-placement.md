@@ -68,7 +68,7 @@ When you land an owner gate as a *field in a record* — a checklist row, a boun
 
 Same forgery surface, one step earlier: instead of filling a field, the agent **asks the user to choose** — and every option it drafted violates a rule that was already mandatory. The user's selection then reads as authorization, so the violation lands wearing a decision it never needed. This is strictly worse than filling a field alone, because the record now carries a human's name on it.
 
-Observed shape (round 059): a distillation round asked the user how a reusable cross-line lesson should land and offered three options — write it into per-line memory, build a sync mechanism, merge the two stores. The Core Rules already required a **shared** artifact and explicitly classify a memory-only landing as insufficient, so no option on the menu could be chosen legally. The user caught it by asking "不是到共享技能么"; nothing in the workflow would have.
+Observed shape (round 059): a distillation round asked the user how a reusable cross-line lesson should land and offered three options — write it into per-line memory, build a sync mechanism, merge the two stores. The Core Rules already required a **shared** artifact and explicitly classify a memory-only landing as insufficient, so no option on the menu could be chosen legally. The user caught it by asking 「不是到共享技能么」 ("shouldn't this go to the shared skills?"); nothing in the workflow would have.
 
 The bar: **before offering the user a choice, check each drafted option against the standing gates for that decision, and drop or relabel any option that a rule already forbids.** A menu is a claim that every item on it is permissible. If the gates leave only one legal option, that is not a decision to delegate — do it and say why the alternatives were unavailable; if they leave none, the gate itself is what needs the user's ruling, and that is the question to ask instead. The recurrence signal is a user correction that names a rule rather than a preference ("shouldn't this go to X?"), which is a gate-violation report, not a change of mind — classify it as `failure/correction` and run the correction RCA rather than simply re-asking with a better menu.
 
@@ -90,13 +90,13 @@ Observed shape: a session produces a reader-facing deliverable end-to-end throug
 
 Firing point: **producing or first-publishing a reader-facing deliverable is an owner-check transition** — before the first publish to a collaborative or reader-visible surface, answer "which skill owns this deliverable's quality bar" as a separate question from "which tool writes it"; a tool-skill invocation never discharges that check, and a deliverable with no matching owner routes to the finalization skill's Draft mode rather than proceeding ownerless. Mechanical anchors: the no-owner-deliverable triggers on the finalization skill's routing surface (`tighten-doc` description), and this workflow's closeout gate when the session later lands skill changes. Honesty bound as elsewhere in this section: between those anchors the check is recognition-dependent — do not overclaim it as a mechanical gate.
 
-## gap-list 形态为什么最易滑过
+## Why a gap list slips through most easily
 
-自检触发点列举的是「沉淀 / 提炼 / 复盘 / distil」这类**自述措辞**。但一轮提炼最常见的第一个产出不是这些词，而是**一张缺口清单**——「外部源有 X、Y、Z，我们没有」。它读起来像在**答一个覆盖问题**，不像在提炼，所以 charter-before-findings 那条规则从不觉得被触发。
+The self-check trigger lists words an agent uses about **its own work**: 沉淀, 提炼, 复盘, "distil". But the first output of an extraction round is usually not one of those words. It is **a list of gaps**: "the external source has X, Y and Z, and we do not". It reads like an **answer to a question about coverage**, not like an extraction, so the rule "charter before findings" never seems to fire.
 
-但按该规则自己的定义，**针对外部源的缺口清单就是它所说的 findings 回合**：一旦产出，charter 就只能事后补写。
+By that rule's own definition, **a list of gaps against an external source is the findings turn it talks about**. Once the list exists, the charter can only be written after the fact.
 
-观测实例：一轮里先产出四条「外部有我们没有」的缺口，之后才 invoke 提炼工作流；改前的触发词表逐字检索该轮实际措辞得零命中。
+Observed: one round first produced four gaps of the kind "they have it and we do not", and only then invoked the extraction workflow. Searching the trigger list of that time for the words the round had really used gave zero hits.
 
 ## The review-chain case — the owning skill is not loaded where the situation arises
 

@@ -20,7 +20,7 @@ Usage:
   python gen_report.py --dry-run
 
   # Override any default explicitly:
-  python gen_report.py --run-tests --author "张三" --version "v1.2.3"
+  python gen_report.py --run-tests --author "Alex" --version "v1.2.3"
 
 Config file (.report-config.json, committed to repo; no secrets):
   {
@@ -831,7 +831,7 @@ def _str(val) -> str:
 def _info_keep_count() -> int:
     """How many 信息流转 entries to retain when writing (ring buffer; oldest
     entries dropped). Default 100. Set TC_INFO_KEEP=0 for unbounded (caps at
-    Bitable's per-cell limit ~10万字符 — your problem to manage)."""
+    Bitable's per-cell limit of about 100,000 characters — your problem to manage)."""
     raw = os.environ.get("TC_INFO_KEEP", "100")
     try:
         n = int(raw)
@@ -1716,7 +1716,7 @@ RELEASE_BLOCKING = {"失败", "阻塞"}
 
 
 def aggregate(records: list[dict]) -> dict:
-    # 废弃记录不参与统计 — 计数但不计入分母
+    # 废弃 records are left out of the statistics: counted, but not in the denominator
     deprecated_count = sum(
         1 for r in records
         if (_str(r.get("fields", {}).get("状态", "")) == "废弃")
@@ -2570,7 +2570,7 @@ def main() -> None:
     parser.add_argument("--init", action="store_true",
                         help="First-time setup: parse Bitable URL → write config")
     parser.add_argument("--bitable-url", default="",
-                        help="Feishu Bitable URL (required with --init)")
+                        help="Feishu Bitable URL for --init (omit it for a report without a Bitable)")
     parser.add_argument("--run-tests", action="store_true",
                         help="Run test_suites commands before syncing results")
     parser.add_argument("--as", dest="identity", default=None,
@@ -2581,7 +2581,7 @@ def main() -> None:
     parser.add_argument("--source", default=None,
                         help="CI or 本地 (default: auto-detected from env vars)")
     parser.add_argument("--version", default=None,
-                        help="Build/version label (default: git describe --tags --always)")
+                        help="Build/version label (default: git describe --tags --always --dirty)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Print Markdown only, skip Bitable update and Feishu write")
     parser.add_argument("--detect-orphans", action="store_true",
@@ -2589,7 +2589,7 @@ def main() -> None:
     parser.add_argument("--unfreeze", default="",
                         help="Comma-separated TC IDs to recover from 废弃 → 未测试 (mis-mark recovery)")
     parser.add_argument("--unfreeze-reason", default="",
-                        help="Optional reason recorded in 信息流转 when --unfreeze runs")
+                        help="Reason recorded in 信息流转; required with --unfreeze")
     parser.add_argument("--next-id", action="store_true",
                         help="Print next available TC sequence number per module (collision prevention)")
     parser.add_argument("--diff-md", default="",

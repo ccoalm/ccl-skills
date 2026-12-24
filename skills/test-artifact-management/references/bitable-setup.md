@@ -62,7 +62,7 @@ lark-cli base +base-create --name "测试用例" \
 ```
 
 - Run the same command with `--dry-run` first and inspect the returned API plan and target folder; remove `--dry-run` only after they match the request. Use `lark-base` rather than substituting a raw Base-creation endpoint.
-- `folder_token`: from the Feishu folder URL. For root "我的空间" use `""` or omit.
+- `folder_token`: from the Feishu folder URL. For the root folder "我的空间" (My Space) use `""` or omit.
 - Returns: `base_token` (used for all subsequent operations as `--base-token`)
 - If creation returns a Base token but a later table/schema step fails, inspect that Base with `+base-get` and `+table-list`, then resume or reuse it; do not retry by creating another Base. `lark-base` does not delete an entire Base. If the user explicitly wants the partial Base removed, hand the confirmed resource to `lark-drive` or the Feishu UI and keep deletion behind explicit user confirmation.
 
@@ -214,17 +214,20 @@ lark-cli base +field-create --base-token "<base_token>" --table-id "<table_id>" 
   ]}'
 ```
 
-`废弃` 表示功能已永久下线，用例不再有效。废弃记录保留在 Bitable 中（不删除），不计入统计总数和通过率。与`跳过`区别：`跳过`是临时排除，可恢复；`废弃`是永久终态。
+`废弃` (deprecated) means that the feature is permanently offline and the case no longer applies. Deprecated records stay in the Bitable (do not delete them) and do not count toward the totals or the pass rate. It differs from `跳过` (skipped): `跳过` is a temporary exclusion that can be undone, `废弃` is a permanent end state.
 
-**`跳过` 与 `阻塞` 语义边界**（gen_report.py 自动映射 JUnit `<skipped>` 元素）：
+**Where `跳过` ends and `阻塞` (blocked) begins** (`gen_report.py` maps the JUnit `<skipped>` element automatically):
 
-| Bitable 状态 | 含义 | 何时产出 |
+| Bitable `状态` | Meaning | When it is set |
 |---|---|---|
-| `阻塞` | 依赖未就绪、等环境 | pytest `@skip(reason="requires linux")` / `@skipif(not driver)` / `@skip("needs docker")` 等环境性 skip — reason 含 `environment / platform / windows / linux / darwin / requires / needs / no driver / no device / service unavailable / credential / fixture not ready` 等关键词 |
-| `跳过` | 人工临时排除，可恢复 | 其他所有 JUnit `<skipped>`（写 reason 描述业务决定，例如 `manually disabled for this iteration` / `excluded pending product confirmation`） |
-| `废弃` | 功能永久下线 | **不会**由 JUnit 自动产出；只能手动在 Bitable 设置，automation 不得修改（`gen_report.py --unfreeze` 是唯一恢复路径） |
+| `阻塞` | A dependency is not ready, or the environment is missing | An environmental skip such as pytest `@skip(reason="requires linux")` / `@skipif(not driver)` / `@skip("needs docker")`: the reason contains a keyword such as `environment / platform / windows / linux / darwin / requires / needs / no driver / no device / service unavailable / credential / fixture not ready` |
+| `跳过` | Someone excluded it for now, and it can be restored | Every other JUnit `<skipped>`; write a reason that states the business decision, for example `manually disabled for this iteration` / `excluded pending product confirmation` |
+| `废弃` | The feature is permanently offline | JUnit **never** produces it. It can only be set by hand in the Bitable, and automation must not change it (`gen_report.py --unfreeze` is the only way back) |
 
-含义不同直接影响发布建议：`阻塞` 进 P0/P1 release-blocking 集，`跳过` 不进。所以 reason 字段写清楚，不要混。
+The difference directly affects the release advice and the CI exit code, so write the reason clearly and do not mix the two:
+
+- `阻塞` counts as not passed. A blocked P0 makes the report advise against the release, and a blocked P1/P2 lowers the advice to "release with caution". A test that this run reports as blocked also fails CI under the default `--fail-on=any`.
+- `跳过` does not count as a failure. A skipped P0 still makes the report advise against the release, because nobody has tested it.
 
 ### Add 跟进人 (user field)
 
@@ -294,14 +297,14 @@ backstop. If a collision is detected, re-run `--next-id` and pick fresh IDs.
 
 ### Batch insert
 
-Use `+record-batch-create` for large sets. The `--json` payload uses a tabular format:
+Use `+record-batch-create` for large sets. The `--json` payload uses a tabular format. Write the cell contents in the user's language:
 
 ```bash
 lark-cli base +record-batch-create --base-token "<base_token>" --table-id "<table_id>" \
   --json '{"fields":["用例ID","模块","功能点","优先级","测试层级","测试类型","状态","信息流转"],
            "rows":[
-             ["TC-MOD-001","模块名","功能描述","P0","e2e","ui-automation","未测试","[创建人 2026-05-25] 用例初始化"],
-             ["TC-MOD-002","模块名","功能描述2","P1","contract","api-automation","未测试","[创建人 2026-05-25] 用例初始化"]
+             ["TC-MOD-001","Module name","Feature description","P0","e2e","ui-automation","未测试","[creator 2026-05-25] case created"],
+             ["TC-MOD-002","Module name","Feature description 2","P1","contract","api-automation","未测试","[creator 2026-05-25] case created"]
            ]}'
 ```
 
@@ -313,16 +316,16 @@ import subprocess, json
 records = [
     {
         "用例ID": "TC-MOD-001",
-        "模块": "模块名",
-        "功能点": "功能描述",
+        "模块": "Module name",
+        "功能点": "Feature description",
         "优先级": "P0",
         "测试层级": "e2e",
         "测试类型": "ui-automation",
-        "前置条件": "前置状态",
-        "操作步骤": "1. 步骤一\n2. 步骤二",
-        "预期结果": "预期结果描述",
+        "前置条件": "State before the test",
+        "操作步骤": "1. Step one\n2. Step two",
+        "预期结果": "What can be observed",
         "状态": "未测试",
-        "信息流转": "[创建人 2026-05-25] 用例初始化"
+        "信息流转": "[creator 2026-05-25] case created"
     },
     # ... more records
 ]
@@ -344,17 +347,12 @@ for r in records:
 For select fields: pass the option name as a plain string.
 For user fields: pass `{"id": "<open_id>"}` or leave empty for unassigned.
 
-Recommended defaulting rule when authors are creating rows in bulk:
-- Visible browser/admin journey → `测试层级=e2e`, `测试类型=ui-automation`
-- Service/API behavior → `测试层级=contract` or `integration`, `测试类型=api-automation`
-- Published schema / proto compatibility → `测试层级=contract`, `测试类型=contract-validation`
-- Device or host-runtime proof → `测试层级=e2e`, `测试类型=device-automation`
-- Human-only acceptance → `测试层级=manual`, `测试类型=manual-verification`
+To set `测试层级` and `测试类型` in bulk, use the defaults in `SKILL.md`, "How to assign the two fields".
 
 ## Step 6: Rename default view + create Grouped View
 
 A freshly-created Bitable's default view is named "Grid View" (English) — rename it
-to Chinese first so the UI is consistent:
+to its Chinese name first, so that it matches the Chinese field names:
 
 ```bash
 # Rename "Grid View" → "全部用例" (the default catch-all view)
@@ -370,20 +368,20 @@ lark-cli base +view-create --base-token "<base_token>" --table-id "<table_id>" \
 
 # Configure grouping by 模块 field
 lark-cli base +view-set-group --base-token "<base_token>" --table-id "<table_id>" \
-  --view-id "按模块分组" --json '{"field_name":"模块","desc":false}'
+  --view-id "按模块分组" --json '{"group_config":[{"field":"模块","desc":false}]}'
 ```
 
 Recommended baseline views:
-- `全部用例` (default; flat list, no grouping)
-- `按模块分组` (grouped by 模块)
-- `P0 关注` (filtered by 优先级 = P0; add via `+view-create` + `+view-set-filter` if needed)
+- `全部用例` (all cases; default; flat list, no grouping)
+- `按模块分组` (by module; grouped by 模块)
+- `P0 关注` (P0 watch list; filtered by 优先级 = P0; add via `+view-create` + `+view-set-filter` if needed)
 
 ## Step 7: Set Sharing Permissions
 
 No lark-cli command is available for org-wide sharing. Do this manually:
 
 1. Open the Bitable URL in Feishu
-2. Click "分享" → "组织内可编辑" (or appropriate permission level)
+2. Click "分享" (Share) → "组织内可编辑" (can edit within the organization) (or appropriate permission level)
 
 ## Step 8: List and Search Existing Records
 

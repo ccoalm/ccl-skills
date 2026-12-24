@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restrict opt-in layer-enforcement wording to fast-gate suites and note excluded-layer blocking",
+      "file": "skills/test-artifact-management/SKILL.md",
+      "line": 343,
+      "body": "Line 343 states that layer enforcement becomes blocking \"only once a suite sets `layer`. From then on, a TC ID in the cell of an automated layer that no fast-gate suite declares fails the blocking gate... While no suite sets `layer`, the report only lists those layers as unverified\" (repeated in `specs/english-first/evidence/tests-extraction-text.md:80`). In `gen_report.py`, `collect_results` only adds a suite's `layer` to `configured_layers` when `matrix_gate` is not false (lines 670–671), while a `matrix_gate: false` suite adds to `excluded_layered_layers` (lines 681–683). If a project configures an unlabeled fast-gate `unit` suite plus a `matrix_gate: false` `device` suite with `layer: \"e2e\"`, lists `TC-001` in the matrix's `unit` cell, and puts device TCs in `manual`/`blocked`, a suite has set `layer` yet `configured_layers` and `excluded_claimed_layers` are both empty, so `_matrix_gate_should_fail` returns `False` and `unit` silently passes instead of blocking—contradicting both `SKILL.md:343` and `references/report-config-schema.md:108-110` (\"at least one gate-participating suite `layer`\"). Conversely, if the same config leaves `TC-002` in the matrix's `e2e` cell while no fast-gate suite sets `layer`, `_matrix_gate_should_fail` returns `True` via `excluded_claimed_layers` and prints an excluded-layer error rather than only listing layers as unverified."
+    },
+    {
+      "severity": "P3",
+      "title": "Identify the loaded skill and baseline revision for the unit-test real sessions",
+      "file": "specs/english-first/evidence/tests-extraction-text.md",
+      "line": 89,
+      "body": "Under `# Validation of batch 3: the test-case and skill-extraction skills`, lines 84–89 state that every session loaded the skill owning its task and list \"Write unit tests for a fee function\" as the second of the two tasks validating this slice. Writing executable unit tests is owned by `testing-strategy` (already translated in the prior `delivery-text.md` slice at `source-register.md:1282`), not by `test-artifact-management` (whose `SKILL.md` states it does not implement test code and routes executable tests to `testing-strategy`) or `skill-extraction-workflow`. Because the table names neither which skill each task loaded nor which revision served as \"old text\", an auditor checking whether this slice's changed skills were exercised cannot see that `skill-extraction-workflow` had no real-session check or whether the 8 unit-test sessions compared pre-Batch-3 Chinese `testing-strategy` or two identical already-English copies from this slice's base; the exact skill loaded and baseline commit used in those 8 sessions could not be confirmed from the repository alone."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "1bddd82332430469b3c002ce4d601f6e8f4f4021",
+  "head": "c3fa1781e0f9484265324b23dc5a8cb604fbbdfc",
+  "candidate_digest": "d7383c342c0561e293c9bdba20ffaf28490b11c03c5c02c42c9214ae5ff4a654",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "258d52786437a5d516e4a2bdd9effda5505050650ddb9456dee56a28b96f88d1",
+  "elapsed_seconds": 307.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 307.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T05:09:40+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T050940Z-review-994677.txt"
+}

@@ -38,7 +38,7 @@ they come from the Bitable URL and are populated automatically via `--init`.
 | `table_id` | optional | Same as above. Both fields together gate Bitable mode: both set → Bitable mode; both empty → minimal mode; one set + one empty → config error. |
 | `folder_token` | no | Feishu folder for first-time doc creation; `""` = personal space; set manually if needed |
 | `report_doc_url` | no | Written automatically after first report run; commit this value for CI reuse |
-| `test_suites` | no | List of test commands; each `results_file` is a JUnit XML path; optional `coverage_file` is a cobertura.xml path (pytest-cov / vitest --coverage / jest --coverage / cobertura-formatted Go cover) — gen_report.py sums `lines-covered` / `lines-valid` across suites and shows code coverage in the report 总览 |
+| `test_suites` | no | List of test commands; each `results_file` is a JUnit XML path; optional `coverage_file` is a cobertura.xml path (pytest-cov / vitest --coverage / jest --coverage / cobertura-formatted Go cover) — gen_report.py sums `lines-covered` / `lines-valid` across suites and shows code coverage in the report overview (`总览`) |
 | `test_suites[].layer` | optional | Enables layer evidence for `--validate-matrix`; configured layers are checked only when matrix validation runs, and CI hard-fails only with `--matrix-drift-gate=fail` |
 | `test_suites[].test_type` | optional | Report-only grouping field for execution form: `ui-automation`, `api-automation`, `device-automation`, `contract-validation`, `llm-eval`, or `manual-verification`. It does not drive matrix validation, but it powers report breakdowns and makes no-Bitable mode comparable to structured TC reports. |
 | `test_suites[].matrix_gate` | optional | Default `true`; set `false` for live/device/slow suites that are documented outside the fast matrix gate |
@@ -136,35 +136,12 @@ Recommended `test_type` values:
 
 **vs-last-run delta**: after each non-dry-run, gen_report.py writes
 `test/results/last-run.json` (path overridable via `TC_LAST_RUN` env). On the
-next run, the report's "vs 上次跑" section lists 🔴 newly-failing / 🟢 fixed /
+next run, the report's "vs 上次跑" (vs last run) section lists 🔴 newly-failing / 🟢 fixed /
 status flips / no-longer-seen. The snapshot is gitignored. For CI cross-run
 persistence, use the cache action (GitHub Actions `actions/cache`, GitLab
 `cache:paths`) keyed by branch+unit so the diff survives ephemeral runners.
 
-**TC ID linking** — tests register their TC IDs via a per-stack helper, which
-appends a JSONL line to `test/results/tc-map.jsonl`. `gen_report.py` joins JUnit
-XML against the sidecar by test name. Function names stay clean — TC linking is
-metadata, not part of the test identifier.
-
-```python
-# Python
-from tc import tc
-
-def test_login_success():
-    tc("TC-SY-001")
-
-def test_bulk_import_partial_failure():
-    tc("TC-SY-001", "TC-SY-002")
-```
-```go
-// Go
-func TestLoginSuccess(t *testing.T) {
-    tc.Mark(t, "TC-SY-001")
-}
-```
-
-Helper files live in `tc_helpers/`; see `tc-marker-conventions.md` for install,
-multi-TC tests, CI integration, and `TC_SIDECAR` overrides.
+**TC ID linking**: see `tc-marker-conventions.md` for the helper files in `tc_helpers/`, their install and usage, multi-TC tests, CI integration and `TC_SIDECAR` overrides.
 
 One TC covered by multiple tests passes only if **all** tests pass; pessimistic
 merge across suites (`失败 > 阻塞 > 跳过 > 通过`).
@@ -172,7 +149,7 @@ merge across suites (`失败 > 阻塞 > 跳过 > 通过`).
 Tests **without** `tc(...)` calls are silently excluded from Bitable sync — by
 design, for unit tests, boundary checks, and internal logic that has no
 corresponding TC. The report still surfaces their count under
-"未链接 TC 的测试" so code-quality signal stays visible.
+"未链接 TC 的测试" (tests not linked to a TC) so code-quality signal stays visible.
 
 ## Usage
 
@@ -214,7 +191,7 @@ python test/scripts/gen_report.py --run-tests
 ```
 
 Defaults: `--config test/.report-config.json` (falls back to `.report-config.json`), author from `git config user.name`,
-source auto-detected as `本地`, version from `git describe --tags --always`.
+source auto-detected as `本地` (local), version from `git describe --tags --always --dirty`.
 First run creates the Feishu doc and saves its URL into config. Subsequent runs replace in place.
 
 ### CI (GitHub Actions example)
@@ -234,8 +211,8 @@ First run creates the Feishu doc and saves its URL into config. Subsequent runs 
       --run-tests --as bot
 ```
 
-`--as bot` is the only required flag in CI. Source (`CI`), version (`git describe`),
-and author (`CI`) are all auto-detected. `report_doc_url` in the committed config
+`--as bot` is the only required flag in CI. Source (`CI`), version (`git describe`)
+and author (`git config user.name`, then `$USER`, then `CI`) are all auto-detected. `report_doc_url` in the committed config
 acts as the stable doc pointer — set once after the first local run, then commit.
 
 ### Dry run (preview Markdown without writing to Feishu)
@@ -260,13 +237,15 @@ lark-cli auth check --scope "docx:document:create docx:document:update"
 
 ## Report Structure
 
-1. **Header** — author, source (CI/本地), version, timestamp
-2. **总览** — total / pass / fail / blocked / skip / untested / pass rate / P0 pass rate
-3. **按模块统计** — per-module breakdown table
-4. **按测试层级统计** — per-layer (unit / contract / integration / e2e / manual) breakdown
-5. **按测试类型统计** — per-type breakdown
-6. **P0 未通过明细** — P0 failures and blocks with last 信息流转 entry
-7. **失败/阻塞明细（P1/P2）** — non-P0 failures
-8. **发布建议** — ❌ / ⚠️ / ✅ based on P0 pass status
+The report is written in Chinese, so its section titles appear here as the script prints them.
 
-This is the core ordered set emitted by `gen_report.py`. `gen_report.py` also emits **mode-/condition-specific** sections when applicable — e.g. `手动测试说明`, `未链接 TC 的测试`, `孤儿 TC ID`, `📋 覆盖与残余风险`, `废弃记录`, `vs 上次跑`, and (minimal mode) `按套件统计` — see `gen_report.py` for the full conditional set.
+1. **Header** — author, source (`CI` or `本地`, local), version, timestamp
+2. **总览** (overview) — total / pass / fail / blocked / skip / untested / pass rate / P0 pass rate
+3. **按模块统计** (by module) — per-module breakdown table
+4. **按测试层级统计** (by test layer) — per-layer (unit / contract / integration / e2e / manual) breakdown
+5. **按测试类型统计** (by test type) — per-type breakdown
+6. **P0 未通过明细** (P0 cases not passed) — P0 failures and blocks with last 信息流转 entry
+7. **失败 / 阻塞明细（P1/P2）** (failed or blocked) — non-P0 failures
+8. **发布建议** (release advice) — ❌ / ⚠️ / ✅ based on P0 pass status
+
+This is the core ordered set emitted by `gen_report.py`. `gen_report.py` also emits **mode-/condition-specific** sections when applicable — e.g. `手动测试说明` (notes on manual tests), `未链接 TC 的测试` (tests not linked to a TC), `孤儿 TC ID` (orphaned TC IDs), `📋 覆盖与残余风险` (coverage and residual risk), `vs 上次跑` (vs last run), and (minimal mode) `按套件统计` (by suite) — see `gen_report.py` for the full conditional set.

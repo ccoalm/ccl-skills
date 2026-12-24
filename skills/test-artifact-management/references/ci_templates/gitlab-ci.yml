@@ -10,7 +10,7 @@
 
 variables:
   UNIT: "<unit>"
-  TC_GEN_REPORT: "test/scripts/gen_report.py"
+  TC_GEN_REPORT: "test/scripts/gen_report.py"   # relative to the unit directory
 
 .tc_report_template:
   image: node:20
@@ -23,6 +23,8 @@ variables:
       fallback_keys:
         - "tc-last-run-${UNIT}-${CI_DEFAULT_BRANCH}"
   before_script:
+    # node:20 has python3 but no `python` or `jq`; the Makefile and the MR comment need both.
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends python-is-python3 jq
     - npm i -g @larksuite/cli
     - printf '%s' "$LARK_BOT_APP_SECRET" |
         lark-cli config init
@@ -46,7 +48,7 @@ variables:
         fi
       done
       cd "$UNIT" 2>/dev/null || exit 0
-      python "$CI_PROJECT_DIR/$TC_GEN_REPORT" \
+      python "$TC_GEN_REPORT" \
         --config test/.report-config.json --pr-summary --fail-on=never \
         > /tmp/mr-summary.md 2>/tmp/mr-summary.err
       [ -s /tmp/mr-summary.md ] || exit 0

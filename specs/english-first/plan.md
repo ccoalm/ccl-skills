@@ -16,7 +16,7 @@ Batches 1 and 2 were one pull request each. Batch 3 is split into slices, one pu
 | --- | --- | --- |
 | 1 | README, 33 skill descriptions, 4 plugin manifest descriptions, npm page opening, the language rule | Done |
 | 2 | Text users see directly: hook messages, installer and `make` output, `opencode.json` commands, `docs/` | Done |
-| 3 | `AGENTS.md` at the root, `agent-context/`, `docs/defect-diagnosis-handbook.md`, skill instructions and references, in the slices below | In progress |
+| 3 | `AGENTS.md` at the root, `agent-context/`, `docs/defect-diagnosis-handbook.md`, skill instructions and references, in the slices below | Done |
 | 4 | `specs/`, `eval/` and two closed records in `docs/`: translate what is still in use. Historical evidence stays until the maintainer picks an option | Not started |
 
 After batch 4, scan the packed npm package and the marketplace copies for Chinese as well as the source tree.

@@ -1,145 +1,147 @@
-# 用例评审与优先级评定
+# Reviewing test cases and setting their priority
 
-写完一批 TC 之后 / release 之前的两道质量门：
-- §1 **评审**：写完 TC 怎么知道写好了（review checklist）
-- §2 **定优先级**：P0 / P1 / P2 怎么从经验判断改成可执行方法
+There are two quality gates between writing a batch of TCs and the release:
+- §1 **Review**: how to tell whether the TCs you wrote are good (the review checklist)
+- §2 **Priority**: how to turn P0 / P1 / P2 from a gut call into a repeatable method
 
-不替代 `classical-test-design-techniques.md` / `source-to-case-workflows.md` — 那两份是"怎么写"，这份是"写完之后"。
+This page does not replace `classical-test-design-techniques.md` or `source-to-case-workflows.md`. Those cover how to write TCs; this one covers what happens afterwards.
 
-## 外部来源（按名引用）
+Names such as `前置条件` (preconditions) and `信息流转` (activity log) are Bitable field names; `SKILL.md`, "Field Schema", explains all of them. Write review notes and field content in the user's language. The entries below are in English only because this page is.
 
-- **IEEE 829** / **ISO/IEC/IEEE 29119-3:2021** test documentation lineage — TC 应含字段
-- **ISTQB CTFL** v4 syllabus — test documentation + 评审术语
-- **George Dinwiddie**（2009）— Three Amigos meeting origin
-- **Lisa Crispin & Janet Gregory** — *Agile Testing* / *More Agile Testing*（Power of Three / 全团队协作）
-- **Hans Schaefer** — *Risk Based Testing*（实务派 risk-based testing）
-- **Erik van Veenendaal** / **TMAP** — Product Risk Analysis（PRISMA 实际归属）
-- **ISTQB Advanced Test Manager** syllabus — Risk-Based Testing 章节
-- **James Bach & Michael Bolton** — Heuristic Test Strategy Model（HTSM quality criteria 作打分补充维度）
+## Sources, cited by name
+
+- **IEEE 829** / **ISO/IEC/IEEE 29119-3:2021**, the test documentation lineage: the fields a TC should have
+- **ISTQB CTFL** v4 syllabus: test documentation and review terminology
+- **George Dinwiddie** (2009): origin of the Three Amigos meeting
+- **Lisa Crispin & Janet Gregory**, *Agile Testing* / *More Agile Testing* (Power of Three, whole-team collaboration)
+- **Hans Schaefer**, *Risk Based Testing* (risk-based testing from a practitioner)
+- **Erik van Veenendaal** / **TMAP**: Product Risk Analysis (where PRISMA actually comes from)
+- **ISTQB Advanced Test Manager** syllabus: the chapter on risk-based testing
+- **James Bach & Michael Bolton**, Heuristic Test Strategy Model (the HTSM quality criteria add dimensions to the scoring)
 
 ---
 
 ## §1 TC Review Checklist
 
-### 1.1 谁 review
+### 1.1 Who reviews
 
-**第二人原则**：自己写自己看不算 review。每批 TC 必须有 1+ 第二人过：
-- **同伴 review**（任一：dev / tester / PM）：必须
-- **PO review**：当 TC 来自需求文档（Source A），PO 必须扫一遍确认"这就是我要的"
-- **架构 review**：当 TC 涉及钱 / 权限 / 数据一致性 / 跨服务关键流程
+**The second-person rule**: reading your own work does not count as a review. At least one other person must go through every batch of TCs:
+- **Peer review** (any one of dev / tester / PM): required
+- **PO review**: when the TCs come from a requirements document (Source A), the PO must read through them once and confirm "this is what I want"
+- **Architecture review**: when the TCs involve money, permissions, data consistency or a critical flow across services
 
-### 1.2 七要素 review checklist
+### 1.2 The seven-element review checklist
 
-（条目源自 IEEE 829 / ISO 29119-3 test documentation 字段 + ISTQB CTFL 静态评审术语 + 业内通用经验。review 时按 7 项打勾，任一不过 → 改完再 review。）
+The items come from the test documentation fields of IEEE 829 / ISO 29119-3, the static review terminology of ISTQB CTFL and common industry experience. Tick off all 7 items during the review. If any one fails, fix the TC and review it again.
 
-1. **意图明确**：1 句话能说出"这条测的是什么"。说不出 → fail
-2. **操作可复现**：另一个人按步骤跑得同样结果，不依赖测者经验
-3. **预期可观察**：预期结果是外部可见输出（return value / DB 行 / 视觉变化 / 日志 / metric），不是"程序应正常运行"
-4. **数据明确**：前置条件枚举具体数据（"用户 A 已登录，角色 = admin" 而非"用户登录"）
-5. **隔离性**：TC 不依赖其他 TC 的执行顺序 / 残留状态
-6. **覆盖必要边界**：相邻有 boundary / negative / error 同伴 TC，不能 happy-only
-7. **可维护**：模块拆得清楚，重命名 / 重构后只改一处
+1. **Clear intent**: you can say in one sentence what this TC tests. If you cannot, it fails
+2. **Repeatable steps**: another person who follows the steps gets the same result, without relying on the tester's experience
+3. **Observable expectation**: the expected result is an output visible from outside (return value, DB row, visual change, log, metric), not "the program should work normally"
+4. **Explicit data**: the preconditions list concrete data ("user A is logged in, role = admin", not "the user is logged in")
+5. **Isolation**: the TC does not depend on the order in which other TCs run or on state they leave behind
+6. **Necessary boundaries covered**: there are boundary, negative or error TCs next to it, never happy-path TCs only
+7. **Maintainable**: the modules are split cleanly, so a rename or refactor needs a change in only one place
 
-### 1.3 Three Amigos 轻量评审（Dinwiddie 2009 + Crispin/Gregory "Power of Three"）
+### 1.3 Three Amigos as a lightweight review (Dinwiddie 2009 + Crispin/Gregory "Power of Three")
 
-**理想**：PM（business）+ dev + tester 围一张桌子 / 视频会，每条 TC 念出来，三人都点头 → 入库。注意这是**轻量评审**用途，不是 `source-to-case-workflows.md` 故意不借鉴段所指的"全套 Spec Workshop"（那是产品过程，归 `product-rd-workflow`）。
+**Ideal**: PM (business), dev and tester sit around a table or join a video call and read each TC aloud. When all three nod, it goes in. This is a **lightweight review**. It is not the "full Spec Workshop" that `source-to-case-workflows.md` deliberately leaves out; that is a product process and belongs to `product-rd-workflow`.
 
-**退化**（凑不齐三人时）：tester 写完 → dev review（"按这条 TC 我开发吗？"）+ PM 异步 review（"这就是我要的？"）。两个独立角色至少各过一次。
+**Fallback** (when you cannot get all three together): the tester writes the TCs, then the dev reviews them ("is this TC what I would build?") and the PM reviews them asynchronously ("is this what I want?"). Both of these independent roles must go through the TCs at least once.
 
-### 1.4 Review 流转
+### 1.4 How a review moves along
 
-- 不通过 → 评论留 Bitable 信息流转：`[reviewer 日期] review 不通过：操作步骤第 3 步歧义，请明确 X 值`
-- 改完作者主动 ping reviewer，不要让 reviewer 反复追
-- 通过 → reviewer 在 信息流转 留 `[reviewer 日期] review 通过`
-- **review 状态与执行状态分开追踪**：信息流转里用 `[作者 日期] review pending @reviewer 期待 X 月 Y 日前回复` 让 release 计划能区分"未 review"和"未执行"，避免 review 卡周级别时也混进"已就绪"统计
+- Not passed → leave the comment in the Bitable `信息流转`: `[reviewer date] review not passed: step 3 of the steps is ambiguous, please specify the value of X`
+- After fixing it, the author pings the reviewer. Do not make the reviewer chase the author
+- Passed → the reviewer leaves `[reviewer date] review passed` in `信息流转`
+- **Track review status separately from execution status.** Put `[author date] review pending @reviewer, reply expected by <date>` in `信息流转`, so that release planning can tell "not reviewed" from "not executed". Otherwise a review that is stuck for a week still gets counted as "ready"
 
 ---
 
 ## §2 Risk-Based Prioritization
 
-SKILL.md 现状 P0 / P1 / P2 是经验判断（"blocking / important / nice"）。本节给可执行方法。
+The P0 / P1 / P2 levels in `SKILL.md` rest on judgment ("blocking / important / nice"). This section gives a method you can carry out.
 
-### 2.1 风险公式（最通用）
+### 2.1 The risk formula (the most general method)
 
-**Risk = Probability × Impact**（出处：ISTQB CTFL v4.0.1 §5.2——风险级别由 likelihood 与 impact 决定，**定量法**为二者相乘，**定性法**用风险矩阵，二者皆合规；ISO/IEC/IEEE 29119-1 采用类似 likelihood/impact 框架，原文付费墙未逐字核）
+**Risk = Probability × Impact**. Source: ISTQB CTFL v4.0.1 §5.2, where likelihood and impact determine the risk level; the **quantitative** method multiplies the two, the **qualitative** method uses a risk matrix, and both conform. ISO/IEC/IEEE 29119-1 uses a similar likelihood/impact framework; its text is behind a paywall and has not been checked word for word.
 
-**Probability**（发生概率，1-5 分）：
-- 1 = 罕见（新代码 + 简单逻辑 + 测试覆盖好）
-- 3 = 中等（已上线但近期改过 / 跨服务调用 / 复杂条件）
-- 5 = 高频（用户每天碰 / 历史多次 incident / 复杂分支 / 时间敏感）
+**Probability** (1-5):
+- 1 = rare (new code + simple logic + good test coverage)
+- 3 = medium (already live but changed recently, calls across services, complex conditions)
+- 5 = frequent (users touch it every day, several past incidents, complex branching, time-sensitive)
 
-**Impact**（影响，1-5 分）：
-- 1 = 用户体感差但不丢数据 / 可解释
-- 3 = 部分用户阻塞 / 单点数据错（可改 / 可补）
-- 5 = 全量阻塞 / 钱算错 / 数据丢失 / 安全 / 合规事故
+**Impact** (1-5):
+- 1 = the user is annoyed, but no data is lost and it can be explained
+- 3 = some users are blocked, or one data item is wrong (and can be corrected or filled in)
+- 5 = everyone is blocked, money is miscalculated, data is lost, or there is a security or compliance incident
 
-**得分 → 优先级**：
+**Score → priority**:
 
-| Score | 优先级 |
+| Score | `优先级` |
 | --- | --- |
-| 15-25 | **P0**（必须 release 前过）|
-| 6-14 | **P1**（应当 release 前过；可豁免须 owner + 理由）|
-| 1-5 | **P2**（可 post-release）|
+| 15-25 | **P0** (must pass before release) |
+| 6-14 | **P1** (should pass before release; a waiver needs an owner and a reason) |
+| 1-5 | **P2** (may follow after release) |
 
-> 分段是本团队 release-gate 校准（非公认标准）；跑 1-2 个 release 后按 incident 复盘调阈值。
+> These bands are this team's release-gate calibration, not a recognized standard. After 1-2 releases, adjust the thresholds from the incident reviews.
 
-### 2.2 内部三因子产品风险 shortcut（启发自 PRISMA / TMAP）
+### 2.2 An internal shortcut with three product-risk factors (inspired by PRISMA / TMAP)
 
-PRISMA / TMAP 的产品风险分析（van Veenendaal）比较深；这里取一个轻量三因子作业内日常评分用：
+The product risk analysis in PRISMA / TMAP (van Veenendaal) goes deep. This is a light version with three factors for everyday scoring inside the team:
 
-- **业务关键性**：用户多频 / 钱 / 监管 → 高
-- **技术复杂度**：新框架 / 多线程 / 重写 / cross-cutting → 高
-- **变更程度**：本次改了多少 / 是否影响 hot path → 高
+- **Business criticality**: used often, involves money, or is regulated → high
+- **Technical complexity**: new framework, multithreading, a rewrite, or cross-cutting → high
+- **Degree of change**: how much this change touches, and whether it affects the hot path → high
 
-三维都高 → P0；任一极高 → P1；都低 → P2。和 2.1 公式互校（不一致时讨论再定）。
+All three high → P0. Any one extremely high → P1. All low → P2. Cross-check the result against the formula in 2.1, and discuss before deciding when they disagree.
 
-**当 Prob × Impact 评分太窄**（典型：架构稳定性 / 可观察性 / 可维护性 / 可恢复性 这种 horizontal 风险）：用 HTSM (Bach/Bolton) 的 quality criteria 作 prompt 补维度（**完整列表见 Bach HTSM PDF；以下是常用子集**）— capability / reliability / usability / charisma / security / scalability / performance / installability / compatibility / development（含 supportability / testability / maintainability / portability / localizability）。
+**When the Prob × Impact score is too narrow**, typically for horizontal risks such as architecture stability, observability, maintainability and recoverability, use the HTSM (Bach/Bolton) quality criteria as prompts for more dimensions. The **full list is in Bach's HTSM PDF; this is a common subset**: capability / reliability / usability / charisma / security / scalability / performance / installability / compatibility / development (including supportability / testability / maintainability / portability / localizability).
 
-### 2.3 触发升级的规则
+### 2.3 Rules that raise the priority
 
-默认按公式打分；以下情况无论得分都升级：
+Score by the formula by default. In these cases raise the priority whatever the score:
 
-| 触发 | 处理 |
+| Trigger | What to do |
 | --- | --- |
-| 历史上同模块出过 P0 incident | 该模块全部 TC 在公式得分基础上 + 1 级 |
-| 监管 / 合规要求强制覆盖 | 强制 P0 |
-| `[回归]` TC（Source E） | 自动 P0（SKILL.md 已规则） |
-| `[soap-opera]` / `[charter]` | 按真实业务风险评，**不强制 P0**（classical-techniques.md 已规则） |
+| The same module has had a P0 incident | Raise every TC of that module one level above its formula score |
+| A regulation or compliance requirement mandates coverage | Always P0 |
+| `[回归]` TC (Source E) | Automatically P0 (already a rule in `SKILL.md`) |
+| `[soap-opera]` / `[charter]` | Rate by real business risk, **not automatically P0** (already a rule in `classical-test-design-techniques.md`) |
 
-### 2.4 例
+### 2.4 Example
 
-某报告导出模块 TC list：
+The TC list of a report export module:
 ```
-TC-EXPORT-001 报告导出请求成功
-  Prob 5（每天用） × Impact 5（导出失败 = 主流程断） = 25 → P0
+TC-EXPORT-001 a report export request succeeds
+  Prob 5 (used every day) × Impact 5 (a failed export breaks the main flow) = 25 → P0
 
-TC-AUTH-007 token 过期自动续期幂等
-  Prob 3（每天少量碰） × Impact 5（重复发起验证 / session 错位） = 15 → P0
+TC-AUTH-007 automatic renewal of an expired token is idempotent
+  Prob 3 (a few times a day) × Impact 5 (verification starts twice / sessions get crossed) = 15 → P0
 
-TC-DOC-020 文档预览页 footer 排版
-  Prob 5（每天看） × Impact 1（不丢数据） = 5 → P2
+TC-DOC-020 footer layout on the document preview page
+  Prob 5 (seen every day) × Impact 1 (no data lost) = 5 → P2
 ```
 
 ---
 
-## §3 整体落地
+## §3 Putting it together
 
-| 阶段 | 谁 | 做 |
+| Stage | Who | What to do |
 | --- | --- | --- |
-| 写 TC 时 | 作者 | 按 §2 给每条打分评 P0 / P1 / P2；分数写 Bitable 信息流转 `[作者 日期] risk=4×4=16 → P0` |
-| 提 review 时 | 作者 | 按 §1.2 七要素自查；自查不过别提 review |
-| Review 时 | reviewer | 按 §1.2 七要素扫；不过留 信息流转 |
-| Review 通过 | reviewer | 信息流转留 `[reviewer 日期] review 通过`，状态可改"未测试" |
-| Release 决策 | 发布人 | P0 全过 才能 release；P1 可豁免须有 owner + 理由；P2 post-release |
+| Writing TCs | Author | Score each TC P0 / P1 / P2 by §2 and record the score in the Bitable `信息流转`: `[author date] risk=4×4=16 → P0` |
+| Asking for a review | Author | Check your own TCs against the seven elements in §1.2; do not ask for a review until they pass |
+| During the review | Reviewer | Go through the seven elements in §1.2; when one fails, leave a note in `信息流转` |
+| Review passed | Reviewer | Leave `[reviewer date] review passed` in `信息流转`; `状态` stays `未测试` (not tested) until the case is executed |
+| Release decision | Release owner | Release only when every P0 passes; a P1 may be waived only with an owner and a reason; P2 may follow after release |
 
 ---
 
-## 故意不借鉴
+## Methods we deliberately leave out
 
-| 方法 | 原因 |
+| Method | Reason |
 | --- | --- |
-| ISO 29119 完整 risk catalog（含资源 / 进度 / 合规等 ~20 维） | 太重；产品风险三维够用 |
-| FMEA RPN（Severity × Occurrence × Detection） | 制造业用法，detection 在软件里难量化；用 Prob × Impact 二维 |
-| Test prioritization regression algorithms（如 history-based ML 排序） | 是 CI 自动化层面的题，归 `testing-strategy` / CI 工具 |
-| TestRail-style approval state machine | 我们 Bitable `信息流转` append-only + 状态 字段已等价 |
-| Heuristic-only review（凭感觉过） | 不可执行；用 §1.2 七要素作清单 |
+| The full ISO 29119 risk catalog (~20 dimensions, including resources, schedule and compliance) | Too heavy; three product-risk dimensions are enough |
+| FMEA RPN (Severity × Occurrence × Detection) | It comes from manufacturing, and detection is hard to quantify in software; use the two dimensions Prob × Impact |
+| Test prioritization regression algorithms (such as history-based ML ranking) | That is a question for CI automation; it belongs to `testing-strategy` and the CI tools |
+| A TestRail-style approval state machine | The Bitable's rolling `信息流转` log, where entries are appended and never overwritten, plus the `状态` field already do the same |
+| Heuristic-only review (passing by feel) | Nobody can carry it out; use the seven elements in §1.2 as the checklist |
