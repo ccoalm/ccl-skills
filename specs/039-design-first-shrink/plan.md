@@ -2,30 +2,30 @@
 
 Status: **carried out**. The method below was frozen before the first slot was judged. The 30 results are in [`dispositions.md`](dispositions.md), and `specs/041-039-debt-repayment/` and `specs/042-skill-corpus-optimization/` continued the work.
 
-The repository only ever added rules. This round took a random sample of 30 existing rules and asked of each one whether it still earns its place. It built no new gate and no new mechanism.
+The repository only ever added rules. This round took a random sample of 30 existing rules and asked of each one whether it still earns its place. (A *round* is one piece of work with its own folder under `specs/`.) It built no new gate and no new mechanism.
 
 ## What the round delivers, and who judges it
 
 The round delivers 30 disposition records and the diffs they lead to. **It does not declare itself passed.** The user decides whether it was worth doing.
 
-Every sampled slot must have:
+The sample is drawn from the *source register*, the table that records rule changes and their evidence. Each sampled row is a *slot*. Every slot must end with:
 
 | Element | Requirement |
 | --- | --- |
 | Terminal state | One of `keep`, `superseded`, `dormant`, `narrowed`. No "to be decided" |
-| Evidence | `keep` needs a firing path: the decision point that mechanically reaches the rule. The other three need a zero-loss table |
+| Evidence | `keep` needs a firing path: the decision point that mechanically reaches the rule. The other three need a zero-loss table, which says for each obligation of the rule where it went |
 | Owner | The skill or reference, and its section, that the verdict lands in |
 | Action | A slot that has to change is changed inside this round, with no follow-up left over |
 
 The distribution of terminal states is delivered as a fact. This plan does not say which distribution would be informative or what it would prove.
 
-The files of 039 and 041 that are sealed by a hash or frozen write these states in Chinese: `休眠` is `dormant`, `收窄` is `narrowed`, `证据不足` is `insufficient evidence`, `未完成` is `incomplete` and `不可解析` is `unresolvable`.
+Some files of 039 and 041 are frozen or sealed by a hash, so they still use the Chinese names: `休眠` is `dormant`, `收窄` is `narrowed`, `证据不足` is `insufficient evidence`, `未完成` is `incomplete` and `不可解析` is `unresolvable`.
 
 ### Why the author no longer declares success
 
-This was the third version of the success criterion. The first was "`skills/` loses net bytes" and the second was "all 30 dispositions are done, so the round passed". Five rounds of external challenge raised 16 P1 findings against them, all of one class: each found a way to report success without really judging anything. After every hole had been closed, the fifth round still found new ones.
+This was the third version of the success criterion. The first was "`skills/` loses net bytes" and the second was "all 30 dispositions are done, so the round passed". Five rounds of challenge (outside reviewers trying to break the plan) raised 16 P1 findings against them, all of one class: each found a way to report success without really judging anything. After every hole had been closed, the fifth round still found new ones.
 
-The repository's own rule says that when the same class of finding keeps coming back, the design is wrong and another patch will not help. The capability to remove was the author's own verdict: the author did the dispositions and also announced the result. Without that verdict there is no pass state to fake, so the round needs no sign-offs, thresholds or blocking clauses to protect it. The independent reviewer can check single dispositions and does not have to approve the whole program.
+The repository's own rule says that when the same class of finding keeps coming back, the design is wrong and another patch will not help. What had to go was the author's own verdict: the author judged the slots and also announced the result. Without that verdict there is no pass state to fake, so the round needs no sign-offs, thresholds or blocking clauses to protect it. The independent reviewer can check single dispositions and does not have to approve the whole program.
 
 What stayed in force are the constraints on what is produced: the frozen sample, the frozen judgment rules, a denominator that is always 30, an action bound to each terminal state, `insufficient evidence` as a non-terminal state, and the zero-loss table.
 
@@ -33,7 +33,7 @@ Three other criteria were rejected:
 
 | Rejected | Why |
 | --- | --- |
-| Net bytes of `skills/` go down | A proxy. It can be met by moving text or squeezing the wording (moving text under a gate has happened here), and it turns an honest empty result into a failure |
+| Net bytes of `skills/` go down | A proxy. It can be met by moving text or squeezing the wording (a gate here has already made text move elsewhere), and it turns an honest empty result into a failure |
 | Build a mechanism that can judge both ways | It would measure a program against process bloat by whether it built more process |
 | Both together | Keeps every defect of the first |
 
@@ -45,7 +45,7 @@ The criterion also makes new mechanism optional. If 30 rules can be judged by ha
 
 All numbers come from the Git objects of one commit, `5146b3b`, the head of `origin/dev` when the round opened. They were not updated when `dev` moved, because the point of freezing a sample is that it does not move. During the round `dev` advanced to `e139424`, where the added-to-deleted ratio went from 12.9 to 12.3 (added 9157 → 9295, deleted 708 → 754), the register from 183 to 186 rows, the sampling pool from 126 to 129 and `specs/` from 29 to 30 rounds. The direction is the same at both commits.
 
-The commands with their unedited output are in [`evidence-capture.txt`](evidence-capture.txt). That output was written by the author's own script, so what it guarantees is that anyone can run it again. What this plan says about the coverage of the behavior probe comes from the header of that script and was not checked independently.
+The commands with their unedited output are in [`evidence-capture.txt`](evidence-capture.txt). That output was written by the author's own script, so what it guarantees is that anyone can run it again. What this plan says about the coverage of the behavior probe comes from the header of `eval/body-compliance-eval.rb` and was not checked independently.
 
 ### Rules pile up in the process layer
 
@@ -88,9 +88,9 @@ Sizes are bytes of the Git objects. An earlier 38.6% came from `du` and counted 
 
 A failure only ever says that something is missing. It never says that something is superfluous. Judging redundancy needs a model of what the set of skills should contain, and the repository had none, so nothing could carry out its own rule that a rule set must not grow without limit.
 
-Starting from a design does not break the evidence-first rule. A design says what to look for evidence of, and evidence decides what may become an executable rule. The limit runs the other way too: spec 028 retired a gate that was well designed but whose grader was only a regular expression, and several ways of evading gates could be found only by running into them. Design supplies targets and reasons to delete; what is learned by hitting it still comes from failures.
+Starting from a design does not break the evidence-first rule. A design says what to look for evidence of, and evidence decides what may become an executable rule. The limit runs the other way too: spec 028 retired a gate that was well designed but whose grader was only a regular expression, and several ways of evading gates could be found only by running into them. Design supplies targets and reasons to delete. What can only be learned by running into it still has to come from failures.
 
-### Repository facts read against outside mechanisms
+### What outside mechanisms say about these facts
 
 | Fact here | Mechanism from outside | Conclusion |
 | --- | --- | --- |
@@ -99,7 +99,7 @@ Starting from a design does not break the evidence-first rule. A design says wha
 | Every register row weighs the same | Weight evidence by how wrong it proved the prediction to be | Equal weight dilutes the most expensive signal and lets the cheapest evidence drive growth. Retiring a rule must look at how strong its evidence was, and not only at how often it was hit |
 | Every rule is treated as valid forever | Retire a handwritten rule once a stronger base model does as well without it | Never used here. It is a reason to delete that needs no runtime data |
 | 22 of 29 rounds worked on the process | Put a stop line on process investment: a preregistered window, and no new building if it shows no measurable gain | The only part that limits the rate. This round has to accept it first |
-| 028 retired a gate whose grader was a regular expression | State what the judge cannot see. A hash records a claim and does not prove independence | Say which things are hidden from the reviewer. "Must be independent" is not enough |
+| 028 retired a gate whose grader was a regular expression | Write the judge's independence as a clause that can be checked: list what the judge cannot see. A published hash only records a claim and does not prove independence | The repository had learned this only as one past case. Say which things are hidden from the reviewer. "Must be independent" is not enough |
 
 Some outside mechanisms fit less well. The first draft said that replay had no counterpart here at all, which was wrong:
 
@@ -115,7 +115,7 @@ One rule of that harness applies to every probe here: only a probe that can fail
 
 The first diagnosis was "nothing stops bloat". That was wrong:
 
-- `scripts/check-size-budget.sh` already limits their growth. It refuses an entry page that is new above the severe limit or crosses it. An entry page already above the limit, and the always-loaded layer, may only stay level or shrink.
+- `scripts/check-size-budget.sh` already limits their growth. It refuses a new entry page above the severe limit (50000 bytes) and an existing one that crosses it. An entry page already above the limit, and the always-loaded layer, may only stay level or shrink.
 - It works. Appending about 3 KB to an entry page that was already over the severe limit turned `entrypoint_size_block` and `entrypoint_word_budget_block` red, naming the file and the bytes (122101 → 125103). Restoring the file turned both green again, and the control stayed green.
 - What it stops moves elsewhere. The implementation record of 038 describes a new rule that the word budget kept out of `SKILL.md` and that went into `references/` instead. For that round the record calls it a good objection by the gate (this rests on the record's text and was not checked again). Across the whole program, `references/` had no gate at the time, so the total kept growing while the entry page looked clean.
 
@@ -138,7 +138,7 @@ Four things were missing:
 
 Three earlier ways to choose the seed were dropped before any slot was judged, each because the author could influence it: a bare number, the hash of a base commit whose moment the author picks, and the hash of the merge commit, which can be previewed and retried. The plan then asked for a one-time random string (a nonce) of at least 8 hexadecimal digits from the user, to be bound to the first valid value received.
 
-**The draw was carried out differently.** The seed is `44c11cb7`, the start of the commit just before the list was written. (That commit is no longer in the history.) [`sample-slots.txt`](sample-slots.txt) gives the reason: the author alone cannot make a draw impossible to repeat, and asking the user for a random string turns the author's constraint into the user's work. The guarantee was lowered from "cannot be redrawn" to "a redraw would show up as another commit". The frozen plan had set a consequence for using any value other than the first valid one from the user: the round is recorded as `incomplete`, with the reason. No page of the round applied or waived this.
+**The draw was carried out differently.** The seed is `44c11cb7`, the start of the commit just before the list was written. (That commit is no longer in the history.) [`sample-slots.txt`](sample-slots.txt) gives the reason: the author alone cannot make a draw impossible to repeat, and asking the user for a random string turns the author's constraint into the user's work. The guarantee was lowered from "cannot be redrawn" to "a redraw would show up as another commit". The frozen plan had set a consequence for using any value other than the first valid one from the user: the round is recorded as `incomplete`, with the reason. No page of the round says whether this was applied or waived.
 
 **The unit is a rule.** Each register row is resolved to the rule it points at, a concrete anchor that `grep` finds in the owner's package. This is done and recorded before judging starts.
 
@@ -156,7 +156,7 @@ Frozen. Test the states in this order. **The first one that holds is the termina
 | --- | --- | --- |
 | 1 | `superseded` | Another existing rule or mechanical gate covers every obligation of this one: the zero-loss table can be filled in without an `intentionally-dropped` row |
 | 2 | `narrowed` | There is at least one concrete case in which the current wording fires and should not, written as a statement that can be decided |
-| 3 | `keep` | Both: (a) the firing point lies **outside the rule's own text**, at a decision point that goes and uses it (a closeout row, a validator, a gate script, a trigger surface); (b) there is a **causal artifact** in one of the three forms below, which a third party can check without trusting the author's account |
+| 3 | `keep` | Both: (a) the firing point lies **outside the rule's own text**, at a decision point that uses the rule (a closeout row, a validator, a gate script, a trigger surface); (b) there is a **causal artifact** in one of the three forms below, which a third party can check without trusting the author's account |
 | 4 | `dormant` | The search protocol was carried out and its record kept, and **no** evidence was found that the rule fired after it landed |
 | none | `insufficient evidence` (**not terminal**) | The search could not be carried out or was inconclusive. Gather more evidence under the same protocol and apply the same rules again. A slot still here at the end makes the delivery `incomplete`, which is a mechanical status and no judgment |
 
@@ -174,7 +174,7 @@ Run all three searches and keep the full raw output:
 2. A search of the whole repository for the required strings and any approved extra strings. Label every hit with its file, line and kind (definition, heading, citation).
 3. A look for tests or gates in the owner's package and in `scripts/` that assert the rule.
 
-The *required strings* are the first 12 words of the first sentence in the definition span, plus the heading of its section. The *definition span* is the smallest Markdown block in the blob that contains the anchor, ending at the next item of the same level, a blank line or the next heading, whichever comes first. If the structure allows two readings, the slot is `insufficient evidence`. Extra strings need the independent reviewer's agreement one by one before the search; a disagreement also means `insufficient evidence`.
+The *required strings* are the first 12 words of the first sentence in the definition span, plus the heading of its section. The *definition span* is the smallest Markdown block that contains the anchor (in "the blob"; the plan does not say whether that is the register or the rule's own file), ending at the next item of the same level, a blank line or the next heading, whichever comes first. If the structure allows two readings, the slot is `insufficient evidence`. Extra strings need the independent reviewer's agreement one by one before the search; a disagreement also means `insufficient evidence`.
 
 **The independent reviewer gives the verdict**, after seeing all raw output and labels, on one question: does any of these hits show the rule actually firing after it landed?
 
@@ -201,7 +201,7 @@ Anything that rests on the author's own account is excluded: an `observed-failur
 1. The manifest (prompts, decoding parameters, runs per arm, decision function) is written down with a hash **before the first run**.
 2. There is **one** decision function, fixed in advance. "Any of the following counts as a difference" is not allowed.
 3. The false-positive bound is a **meaningful number**, controlled over the whole family of comparisons. A bound of 1.0 is no bound.
-4. A placebo arm changes a similar amount of unrelated text **at the same injection point**, and the oracle is shown to be able to react to the placebo. If the placebo arm also shows a difference, the result is `insufficient evidence`.
+4. A placebo arm changes a similar amount of unrelated text **at the same injection point**. Show separately that such a change can affect the output at all; a placebo that never could is no control. If the placebo arm then also shows a difference, the result is `insufficient evidence`.
 
 ### Zero-loss table
 
@@ -225,11 +225,11 @@ The action follows from the state. The author does not decide whether to act, be
 | State | Required action | Evidence |
 | --- | --- | --- |
 | `keep` | No change. **The only state that allows this** | The two items of `keep` (a) and (b) |
-| `superseded` | The text leaves the path agents read, or gets a mark in place that is enforced | Diff and zero-loss table |
+| `superseded` | The text leaves the path agents read, or is marked in place as no longer valid, with something that enforces the mark | Diff and zero-loss table |
 | `dormant` | The same, but it can still be looked up and restored | Diff, zero-loss table and search record |
 | `narrowed` | The scope edit is **made** | Diff with the changed wording, and zero-loss table |
 
-"Leaves the path agents read" means that an agent reading the owner's package normally no longer meets the text (it moved to an archive section or out of the referenced files), which one `grep` or an existing gate can confirm.
+"Leaves the path agents read" means that an agent reading the owner's package normally no longer comes across the text (it moved to an archive section or out of the referenced files), which one `grep` or an existing gate can confirm.
 
 Record the time spent on each slot, as a reading of whether judging by hand would scale, and whether the rule would have been ADD, REINFORCE or NOOP. Neither has a threshold.
 
@@ -256,7 +256,7 @@ An earlier draft preset numeric triggers, sampling times and dependencies for bo
 4. Every change gets an independent review and a challenge. A change beyond wording needs a behavioral-evidence row, and a change to a `description` or the frontmatter runs `make eval-routing`.
 5. A change to the register schema changes a shared gate, so it goes through `feature-risk-router` as `shared-gate`. This plan must exist and be reviewed first.
 6. Existing regressions stay green, above all `check-ccl-skills.sh`, `check-size-budget.sh` and the firing-path and impact-chain suites. The same command runs before and after a change, and its verdict must not flip unexpectedly.
-7. The round changes the workflow that governs it, so the new rules apply to its own register rows. Settle the order of that bootstrap, and do not grant it an exemption.
+7. This work is about the workflow that governs it, so any rule it changes also applies to its own register rows. Decide in the implementation which comes first, and do not grant the round an exemption.
 
 ## Risks and the stop line
 
@@ -264,7 +264,7 @@ An earlier draft preset numeric triggers, sampling times and dependencies for bo
 - **Copying what does not fit.** Mechanisms that need real user behavior have no counterpart here. Checking whether a rule is applied does have one, with narrow coverage.
 - **Shrinking too far.** The zero-loss table is a hard limit. Deleting a useful narrow gate costs more than keeping one redundant rule.
 - **Mechanisms this work adds can be retired too.** Each one goes into the retirement table with a date for checking it again, by default the same window as the stop line. If it was only filled in and changed no decision, it is narrowed or goes back to being a candidate. The register is append-only, so retiring a field means no longer asking for it and noting from which round it stopped counting.
-- **The stop line is a time box:** six natural rounds or four weeks from the start, whichever comes first. A milestone can be stretched or skipped, and a time box cannot. If the 30 slots do not all have terminal states, or a required change is not finished, the delivery is `incomplete`, and the program stops investing and adds no mechanism. Starting again takes new evidence, a new kind of failure or a new decision by the user. The values do not change once results are visible.
+- **The stop line is a time box:** six rounds or four weeks from the start, whichever comes first. A milestone can be stretched or skipped, and a time box cannot. If the 30 slots do not all have terminal states, or a required change is not finished, the delivery is `incomplete`, and the program stops investing and adds no mechanism. Starting again takes new evidence, a new kind of failure or a new decision by the user. The values do not change once results are visible.
 - **Being allowed to merge is a different question from being worth continuing.** Record the two separately.
 
 ## Acceptance

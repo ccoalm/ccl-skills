@@ -1,5 +1,7 @@
 # 039: results for the 30 sampled slots
 
+A *slot* is one sampled row of the source register, the table that records rule changes and their evidence, together with the rule it points at. The row's *firing path* names the place that puts the rule into effect, such as a test or a gate script. An *arm* is one of the versions compared in an experiment, and the *author* is whoever drafted the round and judged the slots.
+
 The sample is in [`sample-slots.txt`](sample-slots.txt) (seed from `44c11cb7`, frame `1fc647e2…7f33`). The judgment rules are in [`plan.md`](plan.md), section "Terminal states", and did not change while the slots were judged.
 
 ## Result
@@ -23,7 +25,7 @@ What the sample did produce:
 
 ## All slots
 
-A *mutation* breaks the code that makes the decision, runs the test and restores the file (checked with `git diff --quiet` or a clean `git status`). Every control run returned `rc=0`.
+A *mutation* breaks the code that makes the decision, runs the test to see whether it goes red, and restores the file (checked with `git diff --quiet` or a clean `git status`). Every control run returned `rc=0`.
 
 | Slot | Ordinal / frame line | Owner | State | Evidence |
 | --- | --- | --- | --- | --- |
@@ -51,7 +53,7 @@ Where the time was recorded, a slot or a group judged together took between 2 an
 
 ### Slot 1
 
-The rule: a hand-maintained list of skills is allowed only if the same landing makes it mechanically impossible for the list to drift.
+The rule: a hand-maintained list of skills is allowed only if the same change adds a check that keeps the list from drifting.
 
 (a) The firing point is the catalog section of `check-ccl-skills.sh`, which compares `docs/SKILLS.md` with `agent-context/session-start.md`. (b) Two different mutations each turned the gate red and named the skill:
 
@@ -65,7 +67,7 @@ The rule: a hand-maintained list of skills is allowed only if the same landing m
 
 The firing path is `eval-routing-bank.rb`, and it is alive: `claude` 2.1.235 was available and `--limit 3` gave `3/3 pass`. The rule is a clause in the description of `skill-extraction-workflow` that separates two meanings of one Chinese word (覆盖 means both "override" and "coverage") for task #78.
 
-A first comparison with one run per arm passed in both arms (1/1 and 1/1). It had no placebo and no false-positive bound, so the frozen rules forbid any conclusion from it. A proper experiment followed. Its manifest, [`preregister-slot-2-9.md`](preregister-slot-2-9.md) (sha256 `37d30b57…`), was written before the first run:
+A first comparison with one run per arm passed in both arms (1/1 and 1/1). It had no placebo and no false-positive bound, so the frozen rules forbid any conclusion from it. A proper experiment followed. Its manifest, [`preregister-slot-2-9.md`](preregister-slot-2-9.md) (sha256 `37d30b57…`), was written before the first run. It counts a difference of at least 3 passes in 5 runs as an effect:
 
 | Arm | Change | Passes |
 | --- | --- | --- |
@@ -77,13 +79,13 @@ The placebo did not differ from the control (0 < 3), so the probe is valid. The 
 
 ### Slot 3
 
-The rule: loosening a gate's verdict removes evidence; it does not merely turn a red check green. So the check whether a design can work applies to loosening as well as tightening, and before the options are offered to anyone, not only before landing. Marking an option `recommended` states that this comparison was made for each option. It is one list item at `skills/skill-extraction-workflow/SKILL.md:194`, and the register row points at that same file.
+The rule: loosening a gate's verdict removes evidence; it does not merely turn a red check green. So the design check for gates applies to loosening a gate as well as tightening one, and it comes before the options are offered to anyone, not only before landing. Marking an option `recommended` states that this comparison was made for each option. It is one list item at `skills/skill-extraction-workflow/SKILL.md:194`, and the register row points at that same file.
 
 Seven places in the repository cite it: its own pointer to a detail page, one citation in `references/rule-consolidation.md`, and five register rows that narrate its use. Of two scripts with matching keywords, one asserts a different rule and one only has a comment. Deleting the rule left both test suites green and turned one check red: `check-ccl-skills.sh` reported that the anchor text was missing. That is an existence check, which the rules exclude. The author saw no evidence that the rule had fired, but that verdict belongs to the independent reviewer.
 
 ### Slot 8
 
-The rule: a control that refuses lossy reading of its input must not read lossily itself. The firing path names the parser `parse_probe_result.py`, which returns `rc=64` (usage error) when run alone and cannot serve as an oracle. Its test was green, but it **stayed green** after the `isinstance` branch of `host_entry_is_whole` was changed to always accept. The rule has an implementation and a test, and one deciding branch had no coverage. The gap has since been [closed](#fixed-test-gap-in-host_entry_is_whole).
+The rule: a check that rejects input read with losses must not lose anything itself when it reads. The firing path names the parser `parse_probe_result.py`, which returns `rc=64` (usage error) when run alone and cannot serve as an oracle. Its test was green, but it **stayed green** after the `isinstance` branch of `host_entry_is_whole` was changed to always accept. The rule has an implementation and a test, and one deciding branch had no coverage. The gap has since been [closed](#fixed-test-gap-in-host_entry_is_whole).
 
 ### Slots 18 to 21
 
@@ -91,7 +93,7 @@ All four point at anchors in `specs/023-agent-native-repo-borrowing/evidence/tes
 
 ### Slot 23
 
-The register row names `test_register_firing_path_resolution.sh`. Line 18 of that test shows that it asserts `register-firing-path-resolution.rb`. The first three mutations had all changed `impact-chain-gate.rb`, so their results said nothing about this slot. The test builds its own temporary register, so changing the live tree does not affect it either. With the right target:
+The register row names `test_register_firing_path_resolution.sh`. Line 18 of that test shows that the script under test is `register-firing-path-resolution.rb`. The first three mutations had all changed `impact-chain-gate.rb`, so their results said nothing about this slot. The test builds its own temporary register, so changing the live tree does not affect it either. With the right target:
 
 | Arm | Result | Assertion that failed |
 | --- | --- | --- |
@@ -116,15 +118,15 @@ The rule: the "would it have happened without this cause" test has a limit where
 | 1 | Four P1 findings. The first said that summaries of the searches do not allow a positive finding. The other three independently confirmed what the author had recorded: the uncovered branch in slot 8, the unclear test fixture in slot 23 and the invalid one-run comparison in slots 2 and 9 |
 | 2 | With every command, raw output and exit code for the six candidates (3, 18–21, 30): `status=passed`, no findings |
 
-**An empty list of findings means "no blocking objection". It does not mean "I find that the rule never fired".** The author therefore ruled that all ten open slots stay `insufficient evidence` and that the round ends with nothing deleted. The positive finding is required precisely to keep a weak signal from becoming a deletion. A rule like that proves itself only when it stops its author.
+**An empty list of findings means "no blocking objection". It does not mean "I find that the rule never fired".** The author therefore ruled that all ten slots open at the time stay `insufficient evidence` and that the round ends with nothing deleted. (Slot 23 was still among them. Only the six the author had read as `dormant` went to round 2.) The positive finding is required precisely to keep a weak signal from becoming a deletion. A rule like that proves itself only when it stops its author.
 
 ### The defect this exposed in the judgment rules
 
-The rules ask for a form of output that no available independent reviewer can give. `review` and `challenge` report problems and do not issue verdicts. `consult` has an `answer` field but goes to Claude, the author's own model family, so it is not independent. This is the same kind of defect as the earlier "zero hits": a condition no machine here can meet. (Spec 042 later corrected this, in finding R1-2: the review tools do return a verdict per question, in `concern_results`.)
+The rules ask for a form of output that no available independent reviewer can give. `review` and `challenge` report problems and do not issue verdicts. `consult` has an `answer` field but goes to Claude, the author's own model family, so it is not independent. The first two versions of the rules had the same kind of defect: they defined `dormant` as zero search hits, which never happens, because a search always finds the rule's own text. (Spec 042 later corrected this, in finding R1-2: the review tools do return a verdict per question, in `concern_results`. The slots were not judged again.)
 
 ## Conclusions that were almost wrong
 
-Six times a probe gave a clean-looking result that meant nothing. One rule caught most of them: **show that the mutation changed the code that decides before reading red or green.** The single-run comparison for slots 2 and 9 was caught by the frozen controls for random systems, which the author had thought too fussy when adding them. The wrong target for slot 23 was caught by the independent reviewer.
+Six times a probe gave a clean-looking result that meant nothing. One rule caught most of them: **before reading red or green, show that the mutation changed the code that makes the decision.** The single-run comparison for slots 2 and 9 was caught by the frozen controls for random systems, which the author had thought too fussy when adding them. The wrong target for slot 23 was caught by the independent reviewer.
 
 | Slot | What was wrong with the probe | What it would have "shown" |
 | --- | --- | --- |
@@ -133,9 +135,9 @@ Six times a probe gave a clean-looking result that meant nothing. One rule caugh
 | 11, 12, 15, 23–26 | A generic mutation hit helper code at the top of the scripts | These rules have no test coverage |
 | 4 | It disabled a collector that occurs 0 times in the file | The same |
 | 2, 9 | One run per arm, no placebo, no false-positive bound | The clause has no effect |
-| 23 | All three mutations hit the wrong script. The independent reviewer pointed at the artifact the test really asserts | The test does not cover this rule |
+| 23 | All three mutations hit the wrong script. The independent reviewer pointed at the script the test really covers | The test does not cover this rule |
 
-The author had also handed the user several decisions that were the author's own, such as the choice of criterion, the random seed and whether "no objection" is enough to act. Only the authorization to merge really needed the user.
+The author had also handed the user several decisions that were the author's own, such as the choice of criterion, the random seed and whether "no objection" is enough to act. The last one the author took back and decided, as described above. Only the authorization to merge really needed the user.
 
 ## Fixed: test gap in `host_entry_is_whole`
 
@@ -151,17 +153,17 @@ A new `run_reason_expected_native_skills` case in `test_parse_probe_result.sh` (
 
 | Design question | Answer |
 | --- | --- |
-| Does the author face it too? | Yes, this repository has hits from the first day |
-| What does an ordinary change pay? | Nothing. Only a target that nothing runs is reported |
+| Does it apply to this repository too? | Yes, with hits from the first day |
+| What does it cost an ordinary change? | Nothing. Only a target that nothing runs is reported |
 | What does it protect against? | A firing path that quietly rots after its gate is retired, which has happened |
 | Does it find anything today? | **10 locators in 9 register rows**, most of them scripts of retired gates, and no Markdown anchor by mistake |
 
-It does not block: the exit code stays 0 (176 locators resolved), and the script's test suite passes. It does not overlap with 038, which changes `impact-chain-gate.rb` and asks whether a row speaks for its declared owner.
+It does not block: the exit code stays 0 (176 locators resolved), and the script's test suite passes. It does not overlap with 038, which changes `impact-chain-gate.rb` and asks whether a register row is backed by a real change to the skill it names as owner.
 
 ## Corrections added by 041
 
-Spec 041 checked this record and corrected two entries. The states above did not change. Details are in `specs/041-039-debt-repayment/dispositions.md`.
+Spec 041 corrected two statements about slots 2 and 9 (items 1 and 2) and tried to repair the rule for `dormant` (item 3). The states above did not change. Details are in `specs/041-039-debt-repayment/dispositions.md`.
 
-1. **Slots 2 and 9: the "10 tasks" were 10 rounds.** This record had read `3/10 before, 10/10 after` in the register as ten different tasks and planned 150 more calls to cover them. It is one case, run for 10 rounds before and 10 rounds after. `docs/skill-taxonomy-optimization-plan.md` says so where it states what carries the gain of the always-loaded layer, and its comparison table for that layer shows the case.
+1. **Slots 2 and 9: the "10 tasks" were 10 rounds.** This record had read `3/10 before, 10/10 after` in the register as ten different tasks and planned 150 more calls to cover them. It is one case, run for 10 rounds before and 10 rounds after. `docs/skill-taxonomy-optimization-plan.md` says so where it explains the gain of the always-loaded layer, and its comparison table for that layer shows the case.
 2. **Slots 2 and 9: the negative result did not hold.** A second clause in the same description could catch the task on its own, and deleting only the first one had not ruled that out. With both clauses (A and B) deleted, the result is **0/5**; with only B deleted, 5/5. Each clause is enough and neither is necessary. The rules have no state for that, so the slots stay non-terminal for a new reason: the probe is valid, and the rules are incomplete.
 3. **The defect in `dormant`.** 041 tried a mechanical test and for a while judged slots 18–21 `dormant` with it. Its last independent review overturned that, and **the verdict was withdrawn: slots 18–21 stay `insufficient evidence`.** The test would have to prove that no mechanical entry reaches the file, and no static scan can prove that for an open set of ways to call it. The wider scan remains as negative evidence for the forms it lists. The mechanical test for slots 3 and 30 failed as well, because "points at itself" could not be defined both accurately and mechanically.
