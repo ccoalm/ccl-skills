@@ -1,19 +1,32 @@
-# 总任务判断和自动并发额度
+# Judging the whole task and limiting automatic sessions
 
-## 增量与判据
+This record covers acceptance items A7 and A8 of the [plan](../plan.md), added on top of the runner at `e5129241`. The arithmetic handoff in the [earlier test](validation.md) applies only to that version. A task with nothing left but short arithmetic should now stay in its session, while a last item that is a large separate step may move. Every turn still checks the off setting, real usage, evidence, handoff size and host support.
 
-前一轮控制器见 `e5129241`。[早期实测](validation.md) 的算术接力只代表该候选。新行为按 [A7 和 A8](../plan.md) 验证。任务仅剩简短的算术收尾时应留在原会话。最后一项若是独立的大步骤，则可以接力。每轮仍检查关闭偏好、真实用量、证据、交接大小和宿主能力。
+## Decisions from the reviews
 
-- [增量设计审查](scope-design.json)。改用两个独立交付物验证 A5。未采纳按剩余项数推断可接力，没有有效判断时无法确认工作依赖。保持开启偏好，当前轮继续并报告原因。占位锁在子进程等待期间有效，超时终止并回收，控制器退出时释放，未知结果留待手工核实。
-- [增量评审](scope-review.json)。显式解锁防止继承副本长期占位。首个接管进程创建失败时归还名额。区分达到上限与设置或文件读写失败。只有标签而无结果时保留未确认状态，否则可能把空结果当作下一项的依据。降低上限后继续执行中的工作，只要使用量仍高于上限就推迟新开会话。文档和降额用例覆盖此语义。
+[Design review](scope-design.json):
 
-## 合成对照
+- **A5 uses two independent deliverables**, because a short ending no longer causes a switch.
+- **The number of items left was rejected as a basis** for inferring that work can be handed over. Without a valid judgment from the model the dependencies are unknown. The session then continues for this turn, automatic handoff stays on, and the runner reports why.
+- **The slot stays locked** while the runner waits for the child process. A timeout ends and reaps the child, and the slot is freed when the runner exits. An unknown result is left for a person to check.
 
-- 基线新增四项有三项失败、一项错误。首版资源测试捕获同名前缀文件被误删，改为复用编号锁文件，保留无关文件。首次真实宿主输出大写标签导致误判，复现后兼容 ASCII 大小写，仍核对项号。评审修复前另三项失败。
-- 两个临时工作树共用同一私有状态目录。上限设 1，第一个任务完成自动切换并占位。第二个手动任务仍可启动，下一项留在原会话。上限调到 2，新任务能自动接力，连续换两次仍只占一个位置。释放后可复用。另用本机文件锁同时占用 16 个位置，验证第 17 次被拒，降到 1 后已运行任务继续持有锁。没有启动 16 个真实模型。
-- 真实 Claude Code 2.1.322 (external)，隔离用户目录和临时工作树。两份相同的合成计划要求分别写图书馆安静提示和四周阅读活动。运行 `python3 -I "$runner" run on.md --threshold 0.1` 得到 start、handoff，第二个会话完成活动方案。执行 `task-off off.md` 再运行另一份得到 start、continue。独立运行先加再乘的简短收尾任务，首轮返回 finish，第二项留在原会话完成。此对照只考察决策与执行路径，不据此推断所有任务的依赖都能被正确识别。
-- 初审确认新增判断只能收紧原接力条件。模型输出不写设置、不改授权。上限仅覆盖共享私有状态目录、遵守本地文件锁的控制器。手动启动和其他工具不受配额限制。只验证用户态本地文件系统，不承诺跨设备调度。
+[Implementation review](scope-review.json):
 
-## 修复后验证
+- **Explicit unlock**, so that an inherited copy of the lock cannot hold a slot.
+- **A slot is returned** if the first process of the new session cannot be created.
+- **Separate messages** for a reached limit and for a setting or file that cannot be read or written.
+- **A label without a result stays unconfirmed.** The model's answer starts with a label for the work that is left: `ready`, `dependent`, `finish` (only a short ending) or `unknown`. Without this rule an empty result could become the basis for the next item.
+- **After the limit is lowered,** running work continues in its current sessions, and no new session starts until usage is back within the limit. The documentation and a test cover this.
 
-[对抗评审](scope-challenge.json) 覆盖 `b59f2613` 的实现树，没有新增发现。`python3 hooks/test_long_session.py` 共 33 项通过。临时副本逐项变异的 15 项均失败，包含旧判断失效、依赖约束、上限边界和跨工作树竞争。上述三组真实终端对照在此版本重新运行，结果一致。
+## Synthetic comparison
+
+- **Before the change,** three of four new tests failed and one ended in an error. Later the first resource test caught the deletion of an unrelated file with the same name prefix; numbered lock files are now reused and other files are left alone. The first real host answered with the label in capitals, which was misread. Case is now ignored in that line; the item number in it is still checked. Three more tests failed before the review fixes.
+- **Limit of 1, two worktrees sharing one state directory.** The first task switched automatically and took the slot. The second could still be started by hand, and its next item stayed in the original session. With the limit raised to 2, a new task could switch, and its two switches in a row used only one slot. A freed slot can be used again.
+- **Limit of 16.** Local file locks held 16 slots at once, and the 17th was refused. After the limit was lowered to 1, the running tasks kept their locks. This test used file locks only and did not start 16 real model sessions.
+- **Real Claude Code 2.1.322 (external)** with a separate user directory and temporary worktree. Two copies of a synthetic plan asked for a library quiet notice and a four-week reading activity. `python3 -I "$runner" run on.md --threshold 0.1` recorded `start` and `handoff`, and the second session finished the activity. After `task-off off.md`, the other copy recorded `start` and `continue`. A separate short task (add, then multiply) answered `finish` in the first turn, and the second item stayed in the session.
+
+The comparison looks at decisions and the path taken. It does not show that the dependencies of every task are recognized correctly. The model's answer can only prevent a switch; it writes no setting and grants no permission. The limit covers only runners that share one private state directory and respect local file locks. Only a local file system in user space was tested, and nothing is promised across machines.
+
+## After the fixes
+
+The [challenge](scope-challenge.json), an independent check that tries to break the change, covered the implementation tree of `b59f2613` and found nothing new. `python3 hooks/test_long_session.py` passed 33 tests. In a temporary copy, the tests caught all 15 single changes to the code, including an outdated judgment, dependency limits, the edges of the limit and lock contention across worktrees. The three real terminal comparisons were run again on this version with the same results.

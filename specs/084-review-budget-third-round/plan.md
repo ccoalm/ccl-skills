@@ -1,213 +1,206 @@
-# 084 — 抽取 lane 的第三轮评审：绑定落地候选的对抗轮
+# 084: A third review round when a fix changes what lands
 
-Owner 集合：`skill-extraction-workflow`（闸文本、wrapper、closeout validator）+ `code-review`（链契约、controller）。
-风险 tags：`shared-gate`（主）、`release-ops`、`api-contract`。`visible-ui` not-applicable（`visible surface: no`）。
-`security-review`: not-applicable — security posture unchanged（不触碰信任边界、不可信输入面、敏感 sink、凭据或数据可见性；被放宽的是 agent 自授权的流程预算，人工 `continuation_authorization` 逃生阀与 reviewer 只读/有界 packet 姿态均不变）。
+**Status:** landed on 2026-09-01 through PR #104 into `dev`. Most of it is gone. On 2026-09-11 [the review lane was simplified](../127-review-lane-simplify/evidence/) through PR #156 (commit 176f19b5). The limit on review rounds, the third round, the ledger of all reviews and its validator were removed, and a simpler check took the place of the one at merge (see [round 085](../085-p1-disposition-debt/plan.md)). Today every change made after the last review gets a review of just that change, and no hash ties the reviews together. One thing from this page still applies, in `code-review`: the rule for starting a review chain that continues an earlier one. It has changed since, as D3 says. Today's rule for the lane, and why the hashes are no longer compared, are in `skills/skill-extraction-workflow/references/dual-track-review-gate.md`, under "The extraction review lane: one review, one challenge". The rest of this page describes how it worked until then.
 
-## Extraction Charter
+**Classification:** risk tags `shared-gate` (the main one), `release-ops` and `api-contract`. No user interface changes. Security review was not required, because the security posture did not change: no trust boundary, untrusted input, sensitive sink, credential or visibility of data is touched. What was relaxed is how many review rounds the agent may run on its own. A person can still authorize more reviews (`continuation_authorization`), and the reviewer still only reads and gets a limited input.
 
-| Field | Answer |
+Terms on this page and in rounds 085, 107 and 112:
+
+- An AI agent writes a change and starts its reviews; it is also called the **author**. Another AI model does the reviews. The **user** gives the task and decides on the merge.
+- The **lane** is the review path for changes to shared skills: one review, then one **challenge**, a review that tries to break the change. Each of these steps is a **round**. With a number, as in "round 085", a round is a whole piece of work with its own folder in `specs/`. Numbers with # are pull requests.
+- The **candidate** is the diff that is about to land. It is **frozen** into one file, the **packet**, which the reviewer gets, and identified by the hash of that packet, `candidate_sha256`.
+- A **chain** is a sequence of rounds under one ID, with a fixed number of challenges, its **budget**. A **succession** is a second chain that continues an earlier one. It starts with a challenge.
+- The **controller**, `skills/code-review/scripts/review_gate.py`, runs each round and prints the result as JSON: the findings, each graded from P0 (the most serious) to P2, and the hash of the candidate. The author saves it as a file, the **receipt**. The **wrapper**, `extraction_review_gate.sh`, starts the controller with the budget of the lane.
+- At the end the author writes a **closeout ledger**, `closeout.json`, which lists the receipts. A **validator** (`validate_extraction_review_state.py`, since removed) checked it.
+- The **owner** of a rule is the skill that the rule belongs to. The hash of the **owner's package** covers that skill's `SKILL.md` and `references/`.
+
+## The problem
+
+The gate text, the rules for this lane in `dual-track-review-gate.md`, contradicted itself. It said that every non-trivial fix needs at least one more challenge. It also set the schedule to one review and one challenge, with all fixes held back until after the challenge. Under that schedule the extra challenge could never run. The rule dated from a budget of zero to four challenges. Round 068 cut the budget to one, to stop reviews that never came to an end, and round 077 spelled out that fixes are held back. Neither round reread the list of bad practices, where the old rule stood.
+
+So the fixes made after the challenge landed without any challenge. The validator could not accept a ledger for the code that landed, and the only check left was a person reading the PR. The same text says that a person's review without a challenge does not count.
+
+### Causes, by weight
+
+1. **Main cause: nothing compared what landed with what was reviewed.** The validator was strict inside the ledger, where every receipt that counted as a round had to match the ledger's candidate. But the author supplied that candidate, and nothing tied it to the merged tree. With such a check, this failure would not have happened.
+2. **Not a cause, but what exposed it: the outdated rule.** Without it the hole would still be there, only unseen. The most visible symptom was not the root cause.
+3. **A second control that failed.** The closeout reported lanes and rounds, not which candidate they covered, so fixes that landed without a challenge never showed up as a failure. The report was kept all the same, as a second control.
+4. **Two possible causes, each with a single clue.** Nothing was done about them. A comment in the validator said that a future change of the budget would need an edit in only one place of that file. It expected another number, not a budget that depends on whether the candidate changed. And receipts had recorded `candidate_sha256` all along, but nobody had asked whether it matched what landed.
+
+The fix is a check for this class of failure, not for this one case: the candidate that lands must have been through a challenge, and there must be a way to satisfy that. Without such a way, the check would block every change that needed a fix after its challenge.
+
+### Rejected
+
+- **Delete the rule.** The contradiction would disappear, and the hole would become permanent and invisible.
+- **Raise the budget to two.** Of the 14 result files already in the repository, 13 record a budget of one and would become invalid; the other is a run without a verdict. Every change would also pay for one more challenge, the most expensive step, even when nothing had been fixed.
+
+## Scope and evidence
+
+- **In scope:** the gate text, the wrapper, the validator and their two test suites; in `code-review`, the rules for chains (`references/staged-review-contract.md`), the controller and its chain tests; rows in the source register, the table that records the reason and the evidence for changes to shared skills.
+- **Out of scope, unchanged:** the general limit of zero to four challenges per chain, the meaning of a person's `continuation_authorization`, and the choice of reviewer clients and what is sent to them. The single review for wording-only changes was to stay as well, but the check that landed asked for a ledger there too (D7).
+- **Affected:** the implementation, the tests, the review gate itself, the next agent who reads the schedule, and CI, which reads the receipts but cannot see how they were made. Product intent and user interface are not affected.
+- **Kind of result:** it corrects a failure that was really observed.
+- **Depth:** `generator/tooling change` and `full workflow extraction`, two of the levels that `skill-extraction-workflow` defines, because this change alters how a gate decides, and the code behind that decision, not only wording.
+- **Sources:** the 14 old result files, found with `find specs -path "*/review/*" -name "*.json"` and read for budget, round and number of findings; the code of the controller, the validator and the wrapper; the gate text; and the two register rows that had set and then hardened the budget. No outside source: the change encodes a constraint of this repository and claims nothing about the state of the art. No source that keeps growing either, so there is no `covered-through` mark, which says how far such a source was read.
+- **Done when:** every test layer has cases that failed before the change, and removing a condition that protects something makes the right case fail; the old receipts are still valid under the new validator; this change passes the old rule itself; the impact-chain gate, which wants a register row for every changed skill on its list, passes when `CCL_SKILL_BASE_REF` names the base to compare with; the new tests are registered; and all of CI is green.
+
+## Design
+
+### D1: The trigger is a changed candidate, not a label
+
+A third round is required when the candidate that lands has a different `candidate_sha256` from the one the last challenge read.
+
+The other option was "a P0 or P1 finding was marked as fixed". But the author sets that mark, and the gate text itself says that a label which no test can confirm is only the author's judgment of their own work. A hash cannot be changed by editing a label, only by changing the bytes, and it is exactly the property that matters: a challenge has seen what lands. If nothing changed, because every finding was accepted, refuted or older than the change, there is no third round and no extra cost.
+
+### D2: A second chain, not a larger budget
+
+Every round of a chain must have the same budget, and the budget is part of the hash of the review's scope. It cannot be raised halfway: that breaks the chain. A conditional budget is therefore impossible inside one chain.
+
+- **Phase one:** a chain with a budget of one, a review and a challenge, both on candidate A. Its receipts need nothing that the old ones lack, so the old ones stay valid. New ones also carry the fields of D3, left empty.
+- **Phase two, only when D1 applies:** a second chain, also with a budget of one. It starts with a **challenge** on candidate B, which is A plus the whole batch of fixes. The receipt of that challenge points to the last receipt of the first chain.
+
+This is not a workaround. A fix to the owner's `SKILL.md` or to Markdown in its `references/` breaks the chain anyway, because the chain is bound to the hash of the owner's package.
+
+One long-standing misreading was corrected on the way: a changed candidate alone does not break a chain. The controller only records it as a reason for the author to check the change again. What breaks the chain is the hash of the owner's package, and that hash leaves out `scripts/`. After a fix that touches only scripts or tests, the same chain can go on, as far as its budget allows.
+
+### D3: When a challenge may open a chain
+
+A chain may start with a challenge only if `--predecessor-chain-result-file` names a receipt that meets all of these conditions:
+
+- It has schema version 3 and the status `passed` or `findings`, and it belongs to a chain that the controller tracked.
+- It is the last round of that chain.
+- Its review scope equals the current one. If the stage, the depth, the risk tags or the budget of the review differ, the chain is refused. The hash of the owner's package may differ, because a fix changes it.
+- Its candidate **differs** from the current one. The same candidate is a repeated round, not a succession, and is refused. Otherwise the mechanism could be used to buy extra budget.
+
+The version that landed also required the same controller and the same choice of owner skills, and it refused a predecessor that was itself a succession. The rule has changed since:
+
+- Round 085 added that a chain cannot continue itself. The controller refuses it (`skills/code-review/scripts/review_gate_plan.py`), but the contract named below does not mention it.
+- Since 2026-09-09 (commit 141ea8ed) the reviewer of the earlier round may have been given more to read than the candidate.
+- Since 2026-09-10 (commit 7b8c1c8a) the earlier chain may also have ended with its review, as long as the receipt of that review shows the challenge as unused.
+
+The rest of today's rule is in `skills/code-review/references/staged-review-contract.md`, under "Chain succession".
+
+The focus of the new challenge, the question that it is told to examine, must differ from every focus of the first chain. Receipts gained the fields `predecessor_chain_id`, `predecessor_result_sha256` and `predecessor_candidate_sha256`. A fourth, `predecessor_challenge_focuses`, was added during the reviews, because without it the controller's last step, `complete`, refused every succession.
+
+### D4: The wrapper does not change
+
+The first draft wanted the wrapper to let the succession options through and to refuse a third chain. Reading its 22 lines showed that the first was not needed and the second not possible. Its only check on options was a loop that refused `--challenge-b*`, so the new option passed through already. And it keeps no state between rounds, so it cannot count chains. The limits of the lane are therefore all in the validator (D5).
+
+### D5: Two cases in the validator
+
+The wrapper's budget stays at one. Two constants were added, `LANE_MAX_CHAINS = 2` and `LANE_MAX_ROUNDS = 3`, and every number is still derived from the constants. This keeps the earlier rule that the budget is fixed in only two places, the wrapper and the validator.
+
+- **The ledger names the candidate that phase one reviewed.** Nothing was fixed. The old checks apply, each one unchanged. All old receipts belong here.
+- **The ledger names a different candidate.** Something was fixed. There must be a phase-two challenge bound to the ledger's candidate, with a valid pointer to phase one. If it is missing, the validator fails. **This is the new refusal.** The old rule, that every receipt that counts matches the ledger's candidate, became: receipts of phase one match candidate A, which the pointer names, and receipts of phase two match candidate B.
+
+An earlier hardening refused a chain with more rounds than the wrapper can produce. It stays, as two limits: at most two rounds per chain, and at most three rounds in at most two chains for one change. Only one new shape is allowed, a third receipt with a valid pointer.
+
+The plan gave the new form of the ledger schema version 4. The ledgers that landed still say 3.
+
+### D6: The gate text
+
+- The schedule has three rounds. The third is marked as conditional, and the condition is named.
+- The rule "always do at least one re-challenge after a non-trivial fix" becomes conditional, on the same condition as in D1.
+- The description of the validator covers the two cases.
+- The count across chains is at most two chains and three rounds. As before, starting over with a new chain does not reset it.
+- The sentence that a person's review of the PR does not count stays **word for word**. It was right all along. The gate had silently relied on such a review; now it no longer does.
+
+What the rewritten rule keeps, point by point:
+
+| In the old text | Now |
 | --- | --- |
-| Purpose | 防止两类漂移：(a) 闸文档承载**不可达的义务**——`dual-track-review-gate.md:616` 要求「fix 之后至少再 challenge 一次」，而 `:610` 的 cadence 加 hold-fixes 规则使其在 1+1 下永远无法执行；(b) 修复批**走出闸的管辖范围**后，唯一兜底是人工 MR 评审，而同一份文档 `:644` 明写「Human PR review without an explicit challenge framing」不算 dual-track——即依赖了一条被自己判定为不算数的 lane。 |
-| Scope | In：`skill-extraction-workflow`（`references/dual-track-review-gate.md`、`scripts/extraction_review_gate.sh`、`scripts/validate_extraction_review_state.py`、两套回归、`references/source-register.md` 影响链行）、`code-review`（`references/staged-review-contract.md`、`scripts/review_gate.py`、链回归）。Out：generic transport 的 0..4 轮上限（不动）、人工 `continuation_authorization` 的授权语义（不动）、wording-only 单评审通道（不动）、reviewer 客户端路由与 egress（不动）。无 `covered-through` 水位线（非迭代式 program 源）。 |
-| Depth | Generator/tooling change + full workflow extraction：改的是确定性闸的判定语义与其可执行实现，不是措辞。 |
-| Result classification | **failure/correction**。支撑观察：`:616` 与 `:610` 在同一份文件里互相否定，且 `:616` 的执行前提（fix 后候选进入一轮外部评审）在现行 wrapper 固定预算下不可满足；`validate_extraction_review_state.py:389-394` 进一步证实 fix 后账本无法收尾——不是"漏检"，是修复批整体离开闸。 |
-| Matching analysis | 见下节 RCA。 |
-| Failure mode | 弱提炼会走两条歧路：① 直接删掉 `:616` ——矛盾消失、洞永久化且不再可见；② 直接把 `WRAPPER_CHALLENGE_BUDGET` 抬到 2 ——仓内 14 份历史收据（记 `challenge_budget=1`）集体失效，且对没有任何 fix 的轮也强收一轮最贵的 challenge。 |
-| Lifecycle impact | 实现（wrapper/controller/validator）、测试（三套回归 + 历史语料复验）、评审闸（本闸自身）、团队 onboarding（读 cadence 的下一个 agent）、无源访问使用（消费收据的 CI 校验）。产品意图/设计 UX：not-applicable（无人机可见面）。 |
-| Evidence plan | **第一源类＝既产工件**：各轮 spec 目录下 `*/evidence/review/**` 的 14 份历史收据（枚举命令 `find specs -path "*/review/*" -name "*.json"`），已按链读取 `challenge_budget` / `autonomous_review_index` / findings 数。第二：代码语料——`review_gate.py` 链校验段（2930–3075）、`validate_extraction_review_state.py` 预算与候选绑定段、`extraction_review_gate.sh` 全文（22 行）。第三：闸文本 `dual-track-review-gate.md`（:509–:660）。第四：`source-register.md` 行 464/465（本预算的既有裁决与其后加固）。外部权威源：not-applicable —— 本轮不作任何 state-of-the-art 主张，编码的是仓内运行约束。 |
-| Completion standard | 每层 RED-first 证据（含对保护性谓词的**已施加** mutation 及右因归因）；14 份历史收据在新 validator 下仍全部合法；本轮自身过 dual-track（按**旧的** 1+1 规则，新规则尚未落地）；impact-chain 闸带 `CCL_SKILL_BASE_REF` 通过；回归注册自审通过；CI 全 lane 绿。 |
+| The reason: fixes from the first round can bring in bugs themselves | Kept, as the reason for the third round |
+| Challenge at least once more after a fix | Kept, with a condition: if the candidate that lands differs from the challenged one, challenge once more. It can now be satisfied and checked |
+| Do not stop after a single challenge (the heading of that rule) | The plan kept the heading. The version that landed has a new one, "Landing a fix batch no round ever saw" |
+| Do not open a new round for every tiny edit | Unchanged. D1 does not contradict it: the third round comes once, for the whole batch of fixes, and only if the candidate changed. The plan also said that a change of wording does not trigger it, but the hash makes no such difference: every changed byte counts |
 
-## RCA（加宽后再排因果权重）
+### D7: A check at merge
 
-贡献因子（跨类别枚举，不是单链）：
+This is the part that carries the weight. Before this change, neither the CI workflows nor `check-ccl-skills.sh` looked at the closeout state, the ledger, the receipts or the chains. The agent ran the validator if it chose to, and filled in the candidate itself. A third round alone would have changed nothing that a machine checks; it would have been one more duty in a document. The repository's own rule says that a duty which nothing enforces is a defect of the gate and needs a mechanism.
 
-1. **触发/路由**：预算 1+1 由 068 轮定（反发散），hold-fixes 由 077 轮显式化，两轮都没有回读 anti-pattern 清单，`:616` 作为 0..4 轮时代的化石存活下来。
-2. **过时的过程模型**：cadence 的"fix → re-challenge"写于预算是 `0..4` 的时期，预算收窄时未同步。
-3. **缺失的机械控制**：没有任何检查断言"实际落地的对象＝账本收尾的候选"。validator 内部一致性很强（每轮受计收据都绑账本候选），但账本候选由调用方提供，与合并对象之间没有绑定。
-4. **缺失的反馈**：收尾按 lane 名与轮次报告，不按候选身份报告，所以修复批离开闸这件事从不显红。
-5. **更早埋下的潜伏条件**：`WRAPPER_CHALLENGE_BUDGET` 旁的注释写着"future budget change lands in exactly one place"——设计预期了预算会变，但预期的是**换一个常数**，没预期"按候选是否改变而条件性生效"。
-6. **检测缺口**：收据本来就记 `candidate_sha256`，这个洞一直是机器可判的，只是没人问这个问题。
+So a change under `skills/` must carry a valid closeout ledger bound to **the candidate that lands**. A new script, `review_ledger_binding.py` (since removed), checked this in CI. The plan exempted wording-only changes. The version that landed did not, because the check could not tell a real proof of such a change from a file written by hand.
 
-反事实排序：
+A ledger cannot contain its own hash. If the ledger counted as part of the candidate, the tree that holds it could never match it. So the candidate covers `skills/` only (the version that landed also covered `.github`):
 
-- 移除因子 3（即：存在候选覆盖断言）→ 失败不发生。**必要因子，因果权重最高。**
-- 移除因子 1/2（即：`:616` 从未成为化石）→ 洞依然存在，只是不再有人注意到。所以化石条款是**检测资产**，不是原因——它是唯一让这个洞被看见的东西。这条纠正了直觉排序：最刺眼的症状不是根因。
-- 因子 4 是**失效的次级控制**（defence-in-depth），保留为次要控制，不丢弃。
-- 因子 5、6 是单迹象假设，标为概率性，不进本轮可执行改动。
+- The last round freezes the diff of those paths, `git diff <merge base> -- skills`.
+- The ledger and evidence go into the `evidence/` folder next to the plan, **outside the candidate**, so committing them does not change the hash.
+- In a clean checkout, CI computes the SHA-256 of the same diff, requires it to equal the ledger's `candidate_sha256`, and runs the validator on the ledger.
 
-机械控制（落在失败**类**上，不是这一个实例）：把"落地候选必须被某一轮对抗评审绑定"变成 closeout validator 的一条断言，并同时提供使其**可满足**的机制（链继承）——只加断言不加机制等于把闸变成死锁。
+It follows that the last round must run on a **committed, clean tree**. In a dirty one the packet contains uncommitted changes, and CI can never compute the same hash.
 
-## Owner-generalization / target-output map
+The check has limits. A ledger for a packet that the author assembled by hand (`--diff-file`) cannot be recomputed in CI, so it is refused, not waved through. The check cannot detect an author who leaves out earlier rounds or forges a ledger. As before, keeping the ledger complete and genuine is the author's responsibility.
 
-| owner | direction | status | changed-file-or-reason |
-| --- | --- | --- | --- |
-| `skill-extraction-workflow` | 本体 | updated | `references/dual-track-review-gate.md`、`scripts/extraction_review_gate.sh`、`scripts/validate_extraction_review_state.py`、`scripts/test_extraction_review_gate.sh`、`scripts/test_validate_extraction_review_state.sh`、`references/source-register.md` |
-| `code-review` | sibling（链契约拥有者） | updated | `references/staged-review-contract.md`、`scripts/review_gate.py`、新增 `scripts/test_review_chain_succession.sh` |
-| `testing-strategy` | upstream（测试层策略） | unchanged | 本轮不新增测试层策略；沿用既有 bash+python 回归层与 mutation 证据规则，无新层选择规则可落 |
-| `product-rd-workflow` | upstream（生命周期闸） | unchanged | shared-gate 分类与独立评审要求已覆盖本轮形态，无新增 lifecycle 规则；本轮按其 shared-gate 分类执行 |
-| `feature-risk-router` | upstream（风险分类） | unchanged | `shared-gate` tag 与其 gate 集合已覆盖，无新 tag |
-| `worktree-isolation` | sibling | not-applicable | 仅消费其 Step 0，无机制变更 |
-| `defect-diagnosis` | sibling | not-applicable | 非单缺陷诊断轮 |
-| 外部安装包（`superpowers:*` / `gstack-*`） | external | not-applicable | 本闸是 CCL 自有的抽取 lane 契约，外部包不拥有其收据 schema 或链语义 |
+## Does the design hold up in use?
 
-## 设计裁决
-
-### D1 — 触发谓词用候选哈希差，不用 disposition 标签
-
-第三轮的触发条件是：**落地候选的 `candidate_sha256` ≠ 阶段一终轮 challenge 所绑定的候选哈希**。
-
-不用"本轮有 P0/P1 被处置为 fixed"，理由是闸文档 `:540` 自己的规则：分类动词若没有一个能产出该分类的具名测试，就是自裁决条款；而 disposition 标签正是作者自填的。候选哈希是控制自己拥有的不变量——改标签没用，改字节才算，且它恰好就是我们真正关心的性质（落地的那个对象被对抗轮看过）。
-
-顺带得到"效率"那一半：候选未变（所有发现都是 accepted / pre-existing / source_refuted）→ 第三轮不触发，仍是 1+1，零额外成本。
-
-### D2 — per-chain 预算保持 1，第三轮走第二条链（两阶段账本）
-
-强制约束（读代码得出，不是推测）：`review_gate.py:2995` 要求同一条链内每轮的 `challenge_budget` 一致，且它参与 `review_scope_sha256`。**预算必须在 round 1 之前定死，不能中途追加**——否则改 scope 摘要、当场断链。因此"条件性预算"不可能实现为"先 1 后 2"。
-
-可行形态：
-
-- 阶段一：链 C1，`challenge_budget=1`，round 1 review + round 2 challenge，绑候选 A。**收据形状与今天逐字节相同，14 份历史收据继续合法。**
-- 阶段二（仅当 D1 触发）：链 C2，`challenge_budget=1`，round 1 直接是 **challenge**，绑候选 B（= A + 整批 fix），携带指向 C1 终轮收据的继承指针。
-
-走第二条链不是妥协，是机制的实然形态：fix 只要触碰 owner 包的 `SKILL.md` 或 `references/**.md`，`_stable_binding_matches`（`review_gate.py:3003`）就判 `review_chain_invalid`，链本来就断。
-
-（附带修正一条长期误读：候选变化**本身**不断链——`review_gate.py:3060` 附近只把它记为 `material_candidate_change` 自审触发器，不 raise。断链的是 owner 包摘要，而该摘要不含 `scripts/`，所以修复若只落在脚本/测试上，同链内即可续跑。）
-
-### D3 — `code-review`：链继承指针
-
-`review_gate.py` 放开 `mode == "challenge" && autonomous_review_index == 1`，条件是提供 `--predecessor-chain-result-file`，且该收据通过全部校验：
-
-- `schema_version == 3`、`status ∈ {passed, findings}`、`review_chain_tracked is True`；
-- 是其所属链的终轮（`autonomous_review_index == challenge_budget + 1`）；
-- 其 `review_scope` 除 `selected_skills_sha256` 外与当前一致——owner 包摘要的移动正是被修复这一事实本身，其余 scope 字段（stage / depth / risk_tags / budget）任一不一致即拒；
-- 其 `candidate_sha256` **≠** 当前 packet hash。候选相同的"继承"不是继承，是重复轮，拒绝——这条堵住把继承机制当额外预算刷的路径；
-- `prior_challenge_focuses` 从前一条链带过来，阶段二的 focus 必须与阶段一的所有 focus 相异。
-
-新收据字段：`predecessor_chain_id`、`predecessor_result_sha256`、`predecessor_candidate_sha256`。
-
-### D4 — wrapper：不改（原裁决已作废）
-
-初稿写的是"wrapper 放行继承参数并拒绝第三条链"。读源后作废：`extraction_review_gate.sh` 全文 22 行，只有一条 `--challenge-b*` 拒绝循环，**没有参数白名单**，继承指针参数天然透传；而"拒绝第三条链"它也执行不了——它是无状态 exec 包装，跨轮状态不在它手里。lane 上限（**≤2 条链、≤3 轮**）全部落在 closeout validator。wrapper 本轮零改动。
-
-### D7 — 合并面执行力（本轮的承重半）
-
-实测事实：`.github/workflows/` 与 `check-ccl-skills.sh` 对 `extraction_review_state` / closeout / receipt / review_chain 的引用数为 **0**。评审账本今天完全没有合并时的执行力——validator 由 agent 自愿跑，账本候选由 agent 自填，CI 全程不看。因此**只加第三轮不改变任何机械结果**：那只是给文档加一条义务。按本仓提炼纪律（规则存在但不触发＝验证闸缺陷，必须落触发机制），本轮必须同时落执行面。
-
-新增闸：non-wording 的 `skills/**` 改动，必须携带一份绑定**本次落地候选**的合法 closeout 账本。
-
-自指问题及其解：账本若被计入候选，则"含账本的树"的哈希永远无法被账本自己记录。解法是把候选钉在 `skills/` 上——
-
-- controller 侧：终轮以 `--base <merge-base> --paths skills` 冻结 packet（`freeze_packet` 的 `--base` 分支即 `git diff <base> -- skills`）；
-- 账本与证据写在各轮 spec 目录的 `<round>/evidence/` 下，**不在候选内**，提交它不扰动 packet hash；
-- CI 侧：在干净检出上复算 `git diff <base> -- skills` 的 SHA-256，要求等于账本 `candidate_sha256`，并调用 validator 校验账本本身。
-
-推论（可执行纪律，不是建议）：终轮必须在**已提交的干净树**上跑——工作区脏则 packet 含未提交状态，CI 复算必不相等。这正好是"被评审的对象＝落地的对象"的机械形态。
-
-边界（不假装收窄）：`--diff-file` 自组包的账本无法被 CI 复算，按声明拒绝而非默默放行；omitted history、账本伪造仍是 caller-owned，与今天相同。
-
-### D5 — closeout validator（schema v4，v3 收据向后兼容）
-
-`WRAPPER_CHALLENGE_BUDGET = 1` 不动 → 历史收据零改动继续合法。新增两个模块常量 `LANE_MAX_CHAINS = 2`、`LANE_MAX_ROUNDS = 3`，所有数值边界继续从常量导出（沿用行 464 已确立的"预算只钉在两处"纪律）。
-
-收尾判定分两支：
-
-- **账本候选 == 阶段一候选**（无 fix 落地）：完全走今天的 v3 路径，逐条断言不变。这是向后兼容支，也是 14 份历史收据的支。
-- **账本候选 ≠ 阶段一候选**（有 fix 落地）：必须存在一份绑定账本候选、且携带合法继承指针的阶段二 challenge 收据；缺失即 fail（**这是本轮新增的那条红**）。`:392` 的"每轮受计收据都绑账本候选"改述为：阶段一收据绑继承指针里记录的候选 A，阶段二收据绑账本候选 B。
-
-行 465 当年那条"拒绝超出 wrapper 可铸造轮数的链"的加固不废除，改述为两条边界：per-chain ≤ 2 轮 **且** lane 累计 ≤ 3 轮 / ≤ 2 条链。放宽的只是"第三份收据"这一个形状，且只在它携带合法继承指针时。
-
-### D6 — 闸文本
-
-- `:610` cadence 改为三轮，第三轮标注条件性触发与其机械谓词；
-- `:616` 的 anti-pattern 从不可达的绝对句（"Always do at least one re-challenge after a non-trivial fix-up"）改写为条件形态，与 D1 谓词一致；
-- `:534-535` 的 v3 描述更新为 v4 双支判定；
-- `:546` / `:549` 的跨链算术更新为 ≤2 链 / ≤3 轮，并保留"重启链花的是同一份预算"这条不变式；
-- `:644`（人工 PR 评审不算 dual-track）**保持原文不动**——它一直是对的，本轮改动使它不再被隐性依赖。
-
-## Design-time operability check（四条腿）
-
-| 腿 | 结论 |
+| Question | Answer |
 | --- | --- |
-| author-dogfood | 本轮自身在 CI 的 base 解析下走完新闸：本轮的 fix 批会改 owner Markdown → 必然触发阶段二 → 用自己的机制收尾自己。若跑不通，就是设计不成立。 |
-| marginal-cost | 最便宜的常规改动（无发现或全部 accepted）**零额外成本**，与今天完全一致；有 fix 的轮多付一个 challenge 轮（review 的 2–5 倍 token）。成本由用户本轮显式接受（"质量和效率，成本可接受"）。 |
-| trust-model fit | 防的是"落地对象未经对抗评审"。**不防**调用方省略历史、伪造账本候选或跳过 wrapper —— 这些仍是 caller-owned 边界，与今天相同，本轮不扩大也不假装收窄。 |
-| premise check（收紧向） | 当前语料跑绿**不算证据**：14 份历史收据全部落在"候选未变"支，天然通过新断言。因此必须另造有 fix 落地的 fixture 才谈得上验证这条新红。 |
+| Does it work on its own author? | This change has to pass the new check itself, against the same base that CI uses. Its fixes change the owner's Markdown, so they need phase two, and the change has to close itself with its own mechanism. If that fails, the design is wrong. |
+| What does the cheapest routine change pay? | Nothing extra. A change with no findings, or with all findings accepted, costs the same as before. A change with fixes pays for one more challenge, two to five times the tokens of a review. The user accepted this cost explicitly. |
+| What does it protect against? | Content that lands without having been challenged. **Not** an author who leaves out history, forges the ledger's candidate or skips the wrapper. |
+| Is there evidence that the new refusal works? | Not from old receipts. They all belong to the case without a fix and pass trivially. Fixtures with a landed fix have to be built. |
 
-## 零损失义务表（`:616` 改写）
+## Tests
 
-| 改写前义务 | 去向 |
-| --- | --- |
-| "round-1 的修复本身可能引入 bug" | 存活：作为第三轮的动机句保留在改写后的 anti-pattern 与 cadence 第三轮说明中 |
-| "fix 之后至少再 challenge 一次" | **条件化后存活**：改为"落地候选与被 challenge 的候选不同时，必须再 challenge 一次"——义务未删除，改为可满足且可机械判定 |
-| "不要单轮 challenge 就收工" | 存活：anti-pattern 标题句不变 |
-| （隐含）"每次微小编辑都自动开新轮"仍是反模式 | 存活：`:619` 该条不动，且 D1 谓词与它不冲突——只有候选真变了才触发，措辞变动不触发 |
+| Layer | What | Expected before the change |
+| --- | --- | --- |
+| Wrapper, `test_extraction_review_gate.sh` | Refuses `--challenge-b*`, lets the succession option through, refuses a third chain | fail |
+| Validator, `test_validate_extraction_review_state.sh` (since removed) | The case without a fix passes; a missing phase two fails; with phase two the ledger is accepted; a false succession on the same candidate fails; over the lane limit fails | fail |
+| Controller, `skills/code-review/scripts/test_review_gate.sh` | A first-round challenge needs a valid predecessor; another scope, the same candidate or a repeated focus is refused | fail |
+| Old receipts | All valid under the new validator | pass, and must stay so |
+| Registration | Every new `test_*.sh` is registered in the regression runner; passing locally does not mean CI runs it | fail until registered |
+| Impact chain | `check-ccl-skills.sh` with `CCL_SKILL_BASE_REF` | fail until the register row lands |
+| End to end, device, browser | Not applicable: nothing runs on a device or in a browser | none |
 
-无义务被静默丢弃。
+Every condition that protects something must be removed once on purpose, as a **mutation**, to prove that a test depends on it. Removing one condition of D3 must turn exactly the assertion for that condition red. Removing the lane limit must turn the over-limit fixture red. A non-zero exit alone does not count.
 
-## 测试层决策表
+Two things turned out differently. The wrapper did not change (D4), so its suite did not either. The controller tests went into the existing suite that the table names; the plan had wanted a separate file.
 
-| 层 | 决策 | 命令 / 证据 | 当前预期 |
-| --- | --- | --- | --- |
-| unit（bash，wrapper） | add | `test_extraction_review_gate.sh`：拒绝 `--challenge-b*`、放行继承参数、拒绝第三条链 | fail（新断言） |
-| unit（python，validator） | add | `test_validate_extraction_review_state.sh`：兼容支、缺阶段二 fail、有阶段二 ready、同候选伪继承 fail、超 lane 上限 fail | fail（新断言） |
-| contract（python，controller） | add | 新增 `test_review_chain_succession.sh`：index 1 challenge 需合法前驱、scope 不符拒、同候选拒、focus 重复拒 | fail（新断言） |
-| corpus 复验 | run | 14 份历史收据在新 validator 下全部合法 | pass-existing（必须保持） |
-| CI 注册自审 | run | 新增 `test_*.sh` 必须进回归 runner 注册（本地绿 ≠ CI 会跑） | fail until registered |
-| impact-chain 闸 | run | 带 `CCL_SKILL_BASE_REF` 跑 `check-ccl-skills.sh` | fail until 台账行落 |
-| E2E / 设备 / 浏览器 | not applicable | 无运行宿主、无渲染面 | — |
+**Register rules for this change.** The plan was to touch the register only once; in this repository even an added comment counts as touching it a second time. In the end eight commits added 13 rows. Each row must carry `behavioral-evidence: RED-baseline` (a test failed before the change), `observed-failure: yes`, `result-class: failure` and a `firing-path:`, the pointer to the new test command. An **anchor**, the phrase in a rule's text that a row points to, must be unique, have at least 16 characters and contain one of the gate's words of obligation, such as "must". The two older rows on the budget are never edited in place; the first new row points at them as superseded.
 
-Mutation 证据要求（保护性谓词，须**已施加**且右因归因，差分判定）：删掉继承校验的任一条（前驱终轮性、scope 同一性、候选相异性）必须让**其所属断言**转红且无非属主断言转红；删掉 lane 上限必须让超限 fixture 转红。仅"非零退出"不算数。
+## This change under its own gate
 
-## 台账与 register
+Here the plan contradicts itself. The table under [Does the design hold up in use?](#does-the-design-hold-up-in-use) expects this change to close itself with the new phase two. This section of the plan required it to pass under the **old** rule: a review and a challenge, every fix held, the challenge bound to the frozen first candidate, and the whole batch of fixes landing afterwards. It forbade reviewing this change with the third round that the change was adding, because that would be circular. In the end the table was right: the fixes changed the candidate, and the change closed with a succession, the third round that it had just added.
 
-- 影响链台账：本交付**只追加一次**（memory 教训：一个交付里台账只能动一次，只加注释也算触碰）。
-- register 行须含 `behavioral-evidence: RED-baseline`（本轮 `observed-failure: yes`）、`result-class: failure`、`firing-path:` 指向新回归命令，锚点 ≥16 字符、唯一、含白名单规范词。
-- 行 464 / 465 按 append-only 契约**不得原地编辑**，以 supersede-by-pointer 方式指出预算形态的变更。
+## Results
 
-## 本轮自身的闸
+These numbers were taken while the work was still going on. Where the final number is known, it is given as well.
 
-本轮改的是 dual-track 闸自己，但必须按**改动前的 1+1** 过闸：review + challenge，fix 全程 HELD，challenge 绑冻结的 round-1 候选，整批 fix 在闸后随 MR 落地。不得用本轮正在新增的第三轮来评审本轮自己——那是循环自证。
+- **Controller:** 257 checks pass, 261 in the final version. The six succession cases failed on the unchanged controller and pass with the change; the existing checks were not affected.
+- **Validator:** all pass, including seven succession cases. With the validator put back to the old version, the case with a valid phase two fails with "controller receipt 1 does not bind the ledger candidate", exactly the rule this change replaces.
+- **Check at merge:** 11 cases pass, 21 in the version that landed. The check accepts and refuses what it should, does not refuse valid input, and does not disturb the tree that it hashes.
+- **Fast regressions:** 41 suites pass, the new ones registered, none unregistered.
+- **Repository checks:** rc=0 with `CCL_SKILL_BASE_REF=origin/dev`, including the private-name scan, the impact chain and the table of pinned phrases (`contract-anchors.tsv`).
+- **On itself:** without a ledger, the new check refused this very change and named its candidate at that time, `ecdde3a2…`. With the ledger for the final candidate, it passed.
+- **Old receipts:** the budget constant did not move, so they stay valid byte for byte. A ledger without a succession takes the old path, check by check.
 
-## 执行记录（实测，非声称）
+### Two traps, found and fixed
 
-| 项 | 结果 |
-| --- | --- |
-| controller 套件 | 257 ok / 0 fail；6 条继承用例在**未改动的 controller** 下红、改后绿，既有断言不受影响（差分归因成立） |
-| validator 套件 | 全绿含 7 条继承用例；把 validator 回退到 HEAD 后 `succession-ready` 红在 `controller receipt 1 does not bind the ledger candidate`——正是本轮要改的那条不变量 |
-| 合并面闸套件 | 11 条全绿（通过、拒绝、precision、以及"不得扰动被哈希的树"） |
-| 快回归 lane | 41 套全绿；新增套件已进注册，`--list-unregistered` 空 |
-| 仓库闸全套 | `CCL_SKILL_BASE_REF=origin/dev` 下 rc=0（含 R0 private-ok、影响链、契约锚点） |
-| author-dogfood | 合并面闸对**本轮自己**返回 rc=1 并点名 `ecdde3a2…`——闸有牙齿是实测的，不是声称的 |
-| 历史收据兼容 | per-chain 预算常量未动，14 份历史收据保持逐字节合法；无继承的账本走原路径逐条不变 |
+1. **Tests that passed without the change.** The four refusal cases for succession first checked only `reason_code=review_chain_invalid`. The **old controller returns the same code** for the same options, so they passed before anything was written. They now check the message specific to succession, and the case without a predecessor also checks that this message does **not** appear. An assertion must depend on something the defect changes.
+2. **A check that disturbed the tree it hashed.** The check at merge imported the controller, and Python wrote `__pycache__` under the reviewed path. The untracked binary file made it impossible to freeze the input. The script now sets `sys.dont_write_bytecode = True` before any import, and its own suite tests for this kind of defect, a measurement that changes what it measures.
 
-## 本轮踩到并已修的两个坑
+### Where the work left the plan
 
-1. **假绿断言**：继承的四条拒绝用例最初只断言 `reason_code=review_chain_invalid`——而**旧 controller 对同样参数也返回这个码**（`index != challenge_index + 1`）。它们在没有实现时就"通过"了。改为钉在继承专属诊断文本上，并给"无前驱"那条加了反向断言（必须**不**出现继承诊断）。判据仍是那条老规矩：断言要锚在会随缺陷变化的量上。
-2. **闸扰动了它要哈希的树**：合并面闸用 `importlib` 导入 controller，Python 在被评审路径下写了 `__pycache__`，未跟踪二进制文件当场让 packet 冻结失败。已在任何 import 之前 `sys.dont_write_bytecode = True`。这类"测量行为改变被测对象"的缺陷，探针写在自己的套件里。
+- **The planned change to the wrapper was dropped** (D4).
+- **Order of the tests.** The controller half was written test first. In the validator half the code came first and the cases after. The failing baseline was obtained afterwards, by running the cases against the old version. This is recorded as a deviation and not reported as test first.
+- **Register row.** The first draft of the `code-review` row named a path in the `skill-extraction-workflow` package, and the impact-chain gate refused it (`impact_chain_row_ambiguous`). Each row now names one owner's package.
+- **An old anchor.** Rewriting the first item of a list in the gate text broke the anchor of an existing register row, and the gate reported `register_firing_path_unresolved`. The duty in the old phrase still held for the first two rounds, so the phrase was kept; no exemption was made.
 
-## 与设计的偏差（如实记录）
+### Final state
 
-- **D4 作废**：wrapper 零改动（读源后发现它无参数白名单、且无状态无法计链），lane 上限全部落在 validator。
-- **TDD 顺序**：controller 半程是严格 RED-first；**validator 半程是实现在先、用例在后**，事后用"回退到 HEAD 再跑"取得真实 RED 基线。这是顺序上的偏差，如实记录，不按 TDD 报告。
-- **register 行**：初稿在 `code-review` 行里引了 `skill-extraction-workflow` 的包路径，被影响链闸判 `impact_chain_row_ambiguous`（memory 已有此坑）；已收窄为一行一 owner 包。
-- **firing-path 锚**：改写 enumeration item 1 时打断了 register 行 487 的锚，闸报 `register_firing_path_unresolved`；原短语所载义务在 round 1–2 仍然成立，故原样保留该短语而非豁免。
+The candidate that landed has the hash `348ac98f…`. Its [ledger](evidence/closeout.json) holds three receipts, the [review](evidence/round1-review.json), the [challenge](evidence/round2-challenge.json) and the [succession](evidence/round3-succession.json), and the validator accepted it with the state `continuation_authorization_required`. The merge was the user's decision.
 
-## 终态（本轮实际结果，取代上文"执行记录"中的中途数字）
+When this part was written, the candidate was still `57e7b766…`. Four chains had run on this change and returned 21 findings, and two more attempts had been voided, because the base had moved and because the change had touched the controller itself. After that, the succession ran three more times on new candidates and returned 2, 1 and 2 findings. The ledger lists only three of all these rounds: the review, the challenge and the last run of the succession. The validator cannot see the others. Every chain found real defects, since every chain read code that this change had just added. Each batch of fixes changed the candidate and gave the next chain something new. That is the "iterate until there are no findings" that the gate text forbids. It also says where to stop: at the end of the budget, the last step is a decision about each finding, not another chain. When the last round still has findings, the state is `continuation_authorization_required`, and a person gets the change together with the open findings. The ledger lists six open findings, five of them P1. [Round 085](../085-p1-disposition-debt/plan.md) settled three of the points they raise.
 
-- 落地候选 `57e7b766`；账本 `evidence/closeout.json` 三份收据（review + frozen-candidate challenge + succession），validator 通过，终态 `continuation_authorization_required`。
-- 合并面闸对本分支自证：账本存在前拒绝、存在后绑定通过。
-- 套件：controller 261、fast lane 41 套、仓库闸 `ccl_skill_check_clean_ok`（带 `CCL_SKILL_BASE_REF`）。
-- PR #104（base=dev），合并授权仍在用户手上。
+### What this change taught
 
-### 四条链、21 条发现——以及为什么没有"修到零"
+1. **A succession cannot reach across a change to the controller.** The predecessor's receipt records the controller's hash, and the change has moved it. It was tried twice; the refusal was the rule working as intended. The succession in the final ledger was possible because the controller did not change after the review.
+2. **All fixes come before the ledger.** The ledger is bound to bytes, and any later fix voids it. The succession round had to be repeated for this reason.
+3. **A measurement must not disturb what it measures,** as in the second trap.
+4. **An assertion must accept every valid output.** One test compared the last commit with the one before it and accepted only a hash. The commit that added the evidence touched no covered path, so the check rightly answered `no_change`, and the test failed. The succession round had reported this as a P2 a few minutes earlier.
+5. **Pinning a phrase in a file outside the skills breaks other suites.** The table `contract-anchors.tsv` lists phrases that must stay in their files. The test suites build small throwaway repositories. When a phrase from `.github/workflows/ci.yml` was added to the table, the check on it failed first in the throwaway repository of another suite, and two unrelated suites went down with it.
 
-外部链跑了四轮（084-r1 / 084-r4 / 084-close / 084-succession，另有两次因基线漂移与控制器自改而作废的尝试）。每一链都返回真实缺陷，因为被评审的是本轮刚写的新代码。修完一批候选就移动，于是下一链又有新面可打——这正是闸文档禁止的"迭代到零发现"。停在这里的依据是它自己的条款：预算尽头的终态是**处置**，不是再开一链；终轮自身带发现即 `continuation_authorization_required`，发现随变更走给人。
+## Owners
 
-### 这轮暴露的、值得记住的机制事实
-
-1. **改评审器自身的轮次不能对自己用继承**——前驱无法保留一个本轮刚移动的控制器摘要。实测两次，是规则在工作。
-2. **修复必须在账本之前全部落定**：账本绑定的是字节，任何后续修复都让它失效；本轮为此重跑了继承轮。
-3. **测量不能扰动被测对象**：闸导入 controller 时写 `__pycache__` 进被哈希的树，当场把 packet 冻结打挂。
-4. **断言要接受被测对象所有合法输出**：只认哈希、不认 `no_change` 的断言，在证据提交后当场变红——继承轮把它作为 P2 预言，几分钟后应验。
-5. **跨界契约锚点会打挂合成夹具**：把 `.github/workflows/ci.yml` 钉进锚点表，锚点闸在别的套件的合成仓里先红并连累两条无关套件。
+- **Changed:** `skill-extraction-workflow` (gate text, validator, the new check at merge, their tests, register) and `code-review` (rules for chains, controller, their tests).
+- **Checked and unchanged,** because their rules already cover this case: `testing-strategy` for the test layers and mutation evidence, `product-rd-workflow` for the shared-gate classification and the independent review, and `feature-risk-router` for the risk tag and its gates.
+- **Not part of this change:** `worktree-isolation`, whose first step was only used; `defect-diagnosis`, since this was not the diagnosis of a single defect; and external skill packages, which own neither the receipt format nor the chain rules.

@@ -1,50 +1,65 @@
-# 独立评审与处置
+# Reviews and dispositions
 
-核验对象为 [计划](../plan.md) A1–A6。控制器结论保留候选摘要和发现索引，移除临时路径、运行诊断和原始上下文。行号沿用评审输入，定位以函数为准。
+The reviews checked acceptance items A1 to A6 of the [plan](../plan.md). The saved results keep the candidate digest and an index of the findings, without temporary paths, run diagnostics or raw context. Line numbers follow the reviewed input, so find a place by function. A challenge is a second independent check that tries to break the change.
 
-## 设计审查
+The design review, implementation review, challenge and delta review all reached a conclusion. The design review had two P1, both fixed; the other three had no P0 or P1. Each result covers only the version it read, and the last two adjustments after the delta review were checked by this change's own regression tests. A review of the pull request followed.
 
-[设计结论](design.json) 的两项 P1 已处理。宿主工具清单和 MCP 服务必须为空，回执逐项核对。中断后可查看未确认项，核查进程退出和实际结果，再显式登记。另四项均落实，包括任务恢复跟随全局、每项前后核验、限定为分析和草拟、工作树锁跨分支有效。
+## Design review
 
-## 实现评审
+[Result](design.json): two P1 and four others, all put into effect.
 
-[独立评审](review.json) 覆盖首版实现与目录契约。按发现顺序列出处置。
+- **P1, tools.** The host's tool list and MCP servers must be empty, and the receipt is checked item by item.
+- **P1, recovery.** After an interruption the unconfirmed item can be viewed. A person checks that the process exited and what really happened, then registers it explicitly.
+- **Others.** A task can follow the global setting again (`task-reset`); the snapshot is checked before and after each item; the scope is limited to analysis and drafts; the worktree lock holds across branches.
 
-1. 保留此前的窗口判断。三项任务第二项切换失败，人工确认后第三项仍可接力。
-2. 仅显式请求时显示待核实的宿主标识。运行期间输入改变时隔离已收答案，不推进进度或复用旧证据。
-3. 逐回合预检全部必需选项。真实终端完成开启和关闭两类运行。
-4. 已知缺创建能力且可恢复时继续旧会话。进程创建失败且未投递时也可回退。拒绝把所有非零退出当作未投递，离线宿主先读取完整请求再退出即为反例，重试会重复执行。
-5. 分别覆盖空记录、校验错误及重新计算校验后仍缺宿主的记录。手动确认首项有单独记录。
-6. 多模型按末次回复的模型匹配窗口，无依据时不切换。用不同窗口验证分支。
-7. 按块读取宿主输出，超限立即终止并回收，真实子进程测试在自然退出前触发。
-8. 对改动的子模块或嵌套仓库给出诊断，拒绝跳过其内容核验。
+## Implementation review
 
-## 对抗评审
+[Result](review.json), for the first version and the `AGENTS.md` rules of its directory. Dispositions follow the order of the findings.
 
-[对抗结论](challenge.json) 对应 `e59dcdd0`。两项均采纳。原会话只补发新核实的结果和当前项。新会话交接保留完整计划和答案，超出请求上限回到原会话。回归用例检查 100000 字节的计划续跑请求低于 1000 字节。行内代码包含反引号时不打开围栏，四反引号围栏内的较短标记不结束代码块。
+1. The usage measured before a manual confirmation still counts. If the switch at item two of three fails, item three can still be handed over after a person confirms.
+2. The host session to be checked is shown only on request (`status --show-session`). If the input changes during a run, the answer received is set aside: progress does not move and old evidence is not reused.
+3. Every required host option is checked before each turn. Real terminal runs covered handoff on and off.
+4. If the host is known to lack the option to create a session and can resume, the old session continues. The same applies if the process could not be created and nothing was delivered. A non-zero exit alone does not mean "not delivered": an offline host that reads the whole request and then exits is the counterexample, and a retry would repeat the work.
+5. Tests now cover an empty record, a checksum error, and a record whose checksum is valid but whose host is missing. Confirming the first item by hand has its own record.
+6. With several models, the window is matched to the model of the last answer. Without a match there is no switch. Tests use different window sizes.
+7. Host output is read in blocks. Over the limit, the process is ended and reaped at once; a real child process test triggers this before the process would exit by itself.
+8. A changed submodule or nested repository stops the run with a diagnostic. The runner refuses to go on with that content unchecked.
 
-## 增量复查
+## Challenge
 
-[增量结论](delta.json) 只审查以上修复。最终实现为 `5d0b482c`，复查后按源码和先红后绿的结果逐项处置。
+[Result](challenge.json) for `e59dcdd0`. Both findings were accepted.
 
-1. 100 KiB 计划和 30 KiB 手工结论导致首项恢复超限。确认前预估后续请求，超限则保持待确认，换短结论后可恢复。测试先失败再通过。
-2. 启动前校验计划、转义、最长项和恢复余量，说明同步。大量引号的用例先发生投递，修复后投递次数为零。
-3. 旧格式只存在于本功能尚未发布的中间版本。基线 `git ls-tree -r 2505e4e9 -- hooks/long_session.py` 无条目，无需引入跨版本迁移。本轮合成状态隔离，各次实测重新创建。最终实现只传此前未发出的人工核实项，成功后计数归零。
+- **What a resumed session gets.** The original session receives only newly verified results and the current item. A new session still receives the whole plan and answers, and falls back to the original session above the request limit. In the regression test, the follow-up request for a 100000-byte plan is under 1000 bytes.
+- **Code fences.** Inline code with backticks does not open a fence, and a shorter mark inside a four-backtick fence does not close it.
 
-四轮均产生结论。设计两项 P1 已处理，后三轮无 P0 或 P1。评审结果只覆盖相应候选，最终两处调整另外用本轮回归验证。
+## Delta review
 
-## PR 评审：运行中查看进度
+[Result](delta.json), limited to those fixes. The final implementation is `5d0b482c`.
 
-[PR 评审](pr-review.json) 针对 `b9920c91`，三项处置如下。
+1. A 100 KiB plan with a 30 KiB manual conclusion made recovery of the first item exceed the limit. The size of the next request is now estimated before the confirmation. If it is too large, the item stays unconfirmed, and a shorter conclusion works. The test failed first and passed after.
+2. The plan, its escaping, the longest item and room for recovery are checked before the start, and the documentation says so. A plan with many quotation marks used to be sent before the problem showed; now nothing is sent.
+3. The old record format existed only in unpublished versions of this feature: `git ls-tree -r 2505e4e9 -- hooks/long_session.py` lists nothing. No migration was added. Only manual conclusions that have not been sent yet are passed on, and their count returns to zero after success.
 
-1. 窗口按模型名匹配。真实宿主打印模式实测，末条回复与用量汇总的模型名一致，均为同一默认模型，窗口 1M。名称不一致时留在原会话，符合缺信号不切换的约定，不改。
-2. 运行期间 `status` 报工作树占用。已修复，见下文。
-3. 宿主可能加载仓库记忆文件。宿主帮助说明 `--safe-mode` 关闭含 CLAUDE.md 在内的全部定制，控制器始终传入，不成立。
+## Pull request review: seeing progress during a run
 
-第 2 项修复经过两版。
+[Result](pr-review.json) for `b9920c91`.
 
-- 首版让 `status` 用工作树锁判断运行，后来改为按回合加锁。[评审](status-review-1.json)、[对抗](status-challenge-1.json) 和 [增量复查](status-delta-1.json) 反复指出同类竞态：其他计划误判为运行中、只读请求互相阻塞、校验中的恢复被当成进行中的回合、无界等待。
-- 定稿改为按计划标记运行者。`run`、`resume`、`reconcile` 先取工作树锁，再在整个命令期间持有该计划的标记，最多重试 5 秒。`status` 不取工作树锁，不创建标记，只在读取进度时以共享方式短暂探测，读完即释放，再做 Git 核验。待确认项照常显示，`running` 为真时由工作树锁阻止 `reconcile`。
-- [重审](status-review-2.json) 的三项 P2 已修复：共享探测、可写句柄（NFS 锁要求）、启动阶段输出完整字段。空记录与缺失记录分开处理，测试补齐截止、快照前释放和仅工作树锁的阻断。升级兼容项不改：本 PR 未合并，没有已安装的旧版运行者。
-- [对抗](status-challenge-2.json) 的 P1 已修复，拒绝多链接的标记文件，运行和查看两路均有用例。运行中删除私有标记属于手工破坏私有状态，与删除进度记录同类，不支持。恢复命令校验期间 `running` 也为真，说明改为运行者仍在时先不登记。新建私有目录是所有命令的既有行为，不在本次范围。
-- [增量复查](status-delta-2.json) 针对 `431cc2bb`，无发现。新用例对原 PR 头失败；去掉重试截止、改回独占探测、快照期间持锁、合并空记录与缺失记录这四种变体均被用例拦下。
+1. **Window matched by model name.** Not changed. In real print mode, the last answer and the usage summary gave the same model name, the same default model with a 1M window. If the names differ, the session stays, which is the agreed behavior when the usage is missing.
+2. **`status` said the worktree was busy during a run.** Fixed, see below.
+3. **The host might load repository memory files.** Rejected. The host's help says that `--safe-mode` turns off all customization including `CLAUDE.md`, and the runner always passes it.
+
+### How `status` works now
+
+The first version used the worktree lock, and later a lock per turn, to tell whether something was running. The [review](status-review-1.json), [challenge](status-challenge-1.json) and [delta review](status-delta-1.json) kept finding the same kind of race: another plan was wrongly reported as running, read requests blocked each other, a recovery being validated looked like a turn in progress, and a wait had no time limit.
+
+The final version uses one marker file per plan:
+
+- `run`, `resume` and `reconcile` take the worktree lock, then keep that plan's marker file locked for the whole command. They retry for up to 5 seconds.
+- `status` does not take the worktree lock and creates no marker. It probes the marker briefly in shared mode while it reads the progress, releases it, and then checks Git.
+- An unconfirmed item is still shown. While `running` is true, the worktree lock blocks `reconcile`.
+
+Further reviews of this version:
+
+- **[Second review](status-review-2.json).** Three P2 fixed: a shared probe, a writable handle (which NFS locks need), and complete fields in the output during startup. An empty record and a missing one are handled separately. Tests were added for the deadline, the release before the snapshot, and a block by the worktree lock alone. Compatibility with older runners was not added, because the PR was not merged and none was installed.
+- **[Second challenge](status-challenge-2.json).** The P1 is fixed: a marker file with several hard links is refused when running and when viewing, each with a test. Deleting a private marker during a run is manual damage to private state, like deleting the progress record, and is not supported. `running` is also true while a recovery command validates; the documentation now says not to register a result while a runner is active. Creating the private directory is existing behavior of every command and out of scope.
+- **[Second delta review](status-delta-2.json)** for `431cc2bb`: no findings. The new tests fail on the original PR head. They also catch four deliberate changes to the code: no retry deadline, an exclusive probe, a lock held during the snapshot, and empty and missing records treated alike.
