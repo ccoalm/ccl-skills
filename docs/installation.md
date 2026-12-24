@@ -122,7 +122,7 @@ This installs the latest release from the branch `stable`, but only if the relea
 - **Test a branch:** `make update BRANCH=<branch>` installs another branch of the official repository, for example `main`, and prints its commit. The installers and hooks of a branch may never have been released, so do this only with a branch that you trust. Restart your tools to test it. To go back to the release, run `make update` and restart them again. A scheduled update goes back too, because `BRANCH` applies to one run only.
 - **Work on the skills:** `make update-local` installs the files from your checkout, except for Claude Code and Codex. These two still install from the plugin marketplace that you registered.
 
-`make install` and `make update` need a `HOME` without symbolic links. If yours has one, run `cd "$HOME" && pwd -P` and set `HOME` to that path for the command. The plugin folders cannot be symbolic links either.
+`make install` and `make update` need a `HOME` without symbolic links. If yours has one, find the real path with `(cd "$HOME" && pwd -P)`, and set `HOME` to it for the command. The plugin folders cannot be symbolic links either.
 
 ### Differences between the tools
 
@@ -219,7 +219,7 @@ These files stay on your disk. Delete them yourself if nothing else uses them:
 | --- | --- |
 | Claude Code | Run `claude plugin uninstall ccl-skills@ccl-skills`, and then `claude plugin marketplace remove ccl-skills` |
 | Codex | Run `codex plugin remove ccl-skills@ccl-skills`, and then `codex plugin marketplace remove ccl-skills` |
-| OpenCode | Delete the files that the table above lists. After `make update-opencode`, the same skills are in `~/.agents/skills` too |
+| OpenCode | Delete the files that the table above lists. If you have used `make install-opencode` or `make update-opencode`, the same skills are in `~/.agents/skills` too |
 | Antigravity | Run `agy plugin uninstall ccl-skills` |
 | dsh | Run `bash scripts/install-dsh.sh uninstall` to see what it would remove. Add `--yes` to remove it |
 

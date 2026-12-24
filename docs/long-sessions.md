@@ -67,12 +67,12 @@ You can start more tasks by hand at any time. Each worktree can have only one ru
 
 ### After an interruption
 
-Look at `status` first. If `running` is `true`, the runner is still working, so wait for it. If `uncertain_item` is empty, continue with `resume`.
+Look at `status` first, and keep its output to yourself, because it contains your plan and all answers. If `running` is `true`, the runner is still working, so wait for it. If `uncertain_item` is empty, continue with `resume`.
 
 If `uncertain_item` has a number, the runner does not know whether this item was answered. It never sends an item twice, so you have to settle it by hand:
 
 1. Make sure that the Claude Code process has ended. It can keep running for a while after its runner was stopped.
-2. Look for the answer. `status plan.md --show-session` shows the ID of the session as `uncertain_session`, and `claude --resume <ID>` opens it. If the worktree changed during the item, the answer is in `unverified_answer`. Undo the change before you continue.
+2. Look for the answer. `status plan.md --show-session` shows the ID of the session as `uncertain_session`, and `claude --resume <ID>` opens it. Only read there. A message would change the history that the runner continues with, and the agent could change your files. If the worktree changed during the item, the answer is in `unverified_answer`. Undo the change before you continue.
 3. Check the answer and save it, here for item 3. Do not put a secret into it, because the next message sends it to Claude.
 
    ```bash

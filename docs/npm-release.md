@@ -37,9 +37,9 @@ The version is in `packages/ccl-skills-npm/package.json`, and twice in the `pack
 
 First look at the version in the files, the versions on npm and the tags. If the release maintainer has named a version, use it. If they have frozen the version, leave it as it is. Otherwise:
 
-1. Take the latest version on npm, and raise its patch number. Raise the minor number instead if the release changes behavior in every tool: when the hooks let the agent end its turn, or what `agent-context/session-start.md` tells the agent at the start of a session.
-2. If the result is already on npm or has a tag, go on to the next number.
-3. If the files already contain this version or a higher one that is neither on npm nor tagged, somebody has prepared it for this release. Keep it.
+1. Find the highest version that is on npm or has a release tag. A version can have a tag without being on npm, because its release stopped halfway.
+2. Raise the patch number of this version. Raise the minor number instead if the release changes behavior in every tool: when the hooks let the agent end its turn, or what `agent-context/session-start.md` tells the agent at the start of a session.
+3. If the files already contain the result or a higher version, somebody has prepared it for this release. Keep it.
 
 If the content changes after the review, it needs a new review, a new package and new checks, even if the version stays the same.
 

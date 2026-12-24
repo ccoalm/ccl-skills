@@ -24,7 +24,8 @@ Left out, because the condition is met or over: what to do before the package is
 ### Hooks in a session
 
 - The check at the end of a turn has no effect in OpenCode. OpenCode 1 does not pass the last message on. In OpenCode 2 the plugin passes it on, but nothing that identifies the turn, so the hook skips the check. This was tried with the plugin and the real hook: two last messages that must lead to a question led to none.
-- One message from the user leads to at most one reminder, and the reminder about an edited document is part of it. The page now names the two exceptions: a second one in Codex, and a check of the form in which the agent hands a decision back.
+- The hook has reminders that the old page did not name: about a worktree after a merge, and about messages that arrived while the agent was working. The new page lists them.
+- One message from the user leads to at most one reminder, which gives all reasons together. The page now names the three exceptions: a message that arrived during the work, a second reminder in Codex, and a check of the form in which the agent hands a decision back.
 - The agent changes the setting for automatic continuation itself when the user asks for it, in any language. The old page gave only a Chinese sentence.
 
 ### Long checklists
@@ -42,7 +43,7 @@ New facts from the code: Codex runs the test script itself before the runner run
 - The page follows the steps of a release. The first use of the branch `stable` is left out, because it is done.
 - Before the tag, the guide asked for `make test` and `make npm-publish-dry` on the maintainer's machine. CI has already run both on the same commit, so the guide now asks for them only if CI is not available. The repository contract says the same about `make test`.
 - After the release, three commands are enough for a normal one, because the workflow compares the package, the page and its files itself before it moves `stable`. The longer tests stay for a release that changes how something is built, published or installed.
-- The two rules for the version are now one list: which number goes up, and when a version that is already in the files stays. The old page allowed a prepared version only "for the same release batch".
+- The two rules for the version are now one list: which number goes up, and when a version that is already in the files stays. The list starts from the highest version that is on npm or has a tag, because a release can stop between the two. The old page allowed a prepared version only "for the same release batch".
 - `smoke:host` does not install the package that it is given. It unpacks it and starts its command. The packages that it installs are built from the checkout.
 - The message about workflow files has two meanings. Before the package is on npm, every difference from `main` stops the job. After that, only a file that the release would bring to `stable` counts.
 - The settings are described as they are now, read from GitHub and npm. GitHub refuses to delete `stable` or to force a push, but it does not stop a normal push by someone with write access. The package has one maintainer on npm. The old page asked for two, and the new one still recommends it.
