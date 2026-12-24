@@ -59,6 +59,7 @@ in status aggregation and the Feishu report.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -75,6 +76,13 @@ DATE_TODAY = datetime.now().strftime("%Y-%m-%d")
 
 _CI_ENV_VARS = ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "JENKINS_URL",
                 "BUILDKITE", "TF_BUILD", "CODEBUILD_BUILD_ID")
+
+# Per CI system: a variable that only this system sets, and the one that names the current run.
+# The name stays the same when a job is tried again within the run. BUILD_TAG proves nothing by
+# itself, because projects use it for their own purposes too.
+_CI_RUN_VARS = (("GITHUB_ACTIONS", "GITHUB_RUN_ID"),
+                ("GITLAB_CI", "CI_PIPELINE_ID"),
+                ("JENKINS_HOME", "BUILD_TAG"))
 
 def _git_clean_env() -> dict[str, str]:
     clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -290,8 +298,30 @@ def _last_run_path() -> Path:
 
 # ── vs-last-run diff (regression delta) ───────────────────────────────────────
 
-def load_last_run(path: Path) -> dict:
+def _run_key(suites: list[dict]) -> str:
+    """Name the run that the current results belong to.
+
+    The report and the PR comment are two commands of one run. Both must be compared with the
+    run before it, so the second one has to recognize the snapshot that the first one saved.
+    Outside the CI systems in _CI_RUN_VARS, the content of the result files names the run.
+    """
+    for system, run_id in _CI_RUN_VARS:
+        if os.environ.get(system) and os.environ.get(run_id):
+            return f"{run_id}={os.environ[run_id]}"
+    digest = hashlib.sha256()
+    for suite in suites:
+        try:
+            digest.update(Path(suite.get("results_file") or "").read_bytes())
+        except OSError:
+            continue  # collect_results reports a suite without results
+    return digest.hexdigest()
+
+
+def load_last_run(path: Path, run: str = "") -> dict:
     """Load previous run's snapshot. Returns {} on first run or read error.
+
+    `run` names the current run. If this run already saved the snapshot, its own results are
+    not the previous ones: return what it was compared with instead.
 
     Reads `schema_version` if present; treats older bare-key snapshots as
     cold-start (returns {}). This avoids a false `no_longer_seen` storm
@@ -308,24 +338,31 @@ def load_last_run(path: Path) -> dict:
         # Old schema → don't diff against it (would noise-flood the report).
         # Treat as cold start; the next save will write the new schema.
         return {}
+    if run and snap.get("run") == run:
+        return {"linked": snap.get("previous", {})}
     return snap
 
 
 LAST_RUN_SCHEMA_VERSION = 2
 
 
-def save_last_run(path: Path, linked: dict[str, str]) -> None:
-    """Persist this run's linked results for next time's diff."""
+def save_last_run(path: Path, linked: dict[str, str], run: str = "") -> None:
+    """Persist this run's linked results for next time's diff, together with the results that
+    this run is compared with, for later commands of the same run."""
+    previous = load_last_run(path, run).get("linked", {})
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         snapshot = {
             "schema_version": LAST_RUN_SCHEMA_VERSION,
             "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "run": run,
             "linked": linked,
+            "previous": previous,
         }
         path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
-    except OSError:
-        pass
+    except OSError as exc:
+        print(f"  ⚠ Could not save {path}: {exc} — the next run cannot be compared with this one",
+              file=sys.stderr)
 
 
 def diff_vs_last_run(current: dict[str, str], previous: dict) -> dict:
@@ -1817,9 +1854,11 @@ def _untracked_section(untracked: list[dict]) -> list[str]:
 
 
 def build_pr_summary(results: dict, coverage: dict | None,
-                      last_run_diff: dict | None) -> str:
+                      last_run_diff: dict | None, *, tc_only: bool = False) -> str:
     """Build a short Markdown summary suitable for a PR / MR comment.
-    Format: 1-line overview + vs-last-run delta. No Bitable fields needed."""
+    Format: 1-line overview + vs-last-run delta. No Bitable fields needed.
+
+    `tc_only`: the delta covers only tests linked to a TC (Bitable mode)."""
     linked = results.get("linked", {})
     untracked = results.get("untracked", [])
     missing_files = results.get("missing_files", [])
@@ -1880,7 +1919,17 @@ def build_pr_summary(results: dict, coverage: dict | None,
             if len(fx) > 10:
                 lines.append(f"- ... 另外 {len(fx) - 10} 个")
             lines.append("")
-        if not (nf or fx):
+        not_compared = []
+        if missing_files:
+            not_compared.append(f"{len(missing_files)} 个未产出 XML 的套件")
+        if last_run_diff["no_longer_seen"]:
+            not_compared.append(f"{len(last_run_diff['no_longer_seen'])} 个上次有结果但本次没有结果的测试")
+        unlinked = [u for u in untracked if u["status"] in ("失败", "阻塞")]
+        if tc_only and unlinked:
+            not_compared.append(f"{len(unlinked)} 个未链接 TC 的失败 / 阻塞测试")
+        if not_compared:
+            lines += [f"⚠ 与上次运行的对比不完整，没有参与对比的有：{'、'.join(not_compared)}。", ""]
+        elif not (nf or fx):
             lines.append("✅ 相比上次运行，无新增失败或修复。")
             lines.append("")
 
@@ -2458,7 +2507,7 @@ def save_doc_url(config_path: str, url: str) -> None:
 
 def _exit_with_gate(args: argparse.Namespace, suite_failed: bool,
                     results: dict, current_snapshot: dict,
-                    *, needs_results: bool = True) -> None:
+                    *, needs_results: bool = True, save_snapshot: bool = True) -> None:
     """Single exit point. Saves the last-run snapshot (non-dry-run only) and
     exits per --fail-on policy.
 
@@ -2467,10 +2516,14 @@ def _exit_with_gate(args: argparse.Namespace, suite_failed: bool,
     "tests not run yet", NOT an infra failure. With this flag set, the gate
     only fires on suite_failed (when --run-tests was used in the same command).
 
+    `save_snapshot=False` is for the matrix check. It leaves out suites with
+    `matrix_gate: false`, so its results are not those of a whole run.
+
     Snapshot save policy (independent of `--run-tests`, because report-only
     aggregation may parse existing XML without running suites in this process):
       - dry-run → never save
       - utility mode (needs_results=False) → never save
+      - matrix check (save_snapshot=False) → never save
       - missing_files non-empty → INFRA HARD-FAIL:
         preserve baseline (don't overwrite incomplete/missing suite runs on top of a good snapshot)
       - otherwise → save (even an empty `linked` from a project with no markers
@@ -2482,8 +2535,8 @@ def _exit_with_gate(args: argparse.Namespace, suite_failed: bool,
             print("  ⚠ Configured test suite(s) failed to produce valid JUnit XML — "
                   "treating as infra failure; preserving previous last-run.json",
                   file=sys.stderr)
-        else:
-            save_last_run(_last_run_path(), current_snapshot)
+        elif save_snapshot:
+            save_last_run(_last_run_path(), current_snapshot, results.get("run", ""))
     if needs_results:
         rc = _compute_exit_code(args.fail_on, suite_failed, results)
     else:
@@ -2693,7 +2746,8 @@ def main() -> None:
         print(f"  Code coverage: {r * 100:.1f}%", file=sys.stderr)
 
     # ── vs-last-run diff (also persists this run for next time) ─────────────
-    previous = load_last_run(_last_run_path())
+    results["run"] = _run_key(suites)
+    previous = load_last_run(_last_run_path(), results["run"])
     if has_bitable:
         # Bitable mode: keys are TC IDs only (no namespace prefix needed)
         current_snapshot = dict(results["linked"])
@@ -2712,7 +2766,7 @@ def main() -> None:
 
     # ── PR-summary mode (CI integration) ────────────────────────────────────
     if args.pr_summary:
-        print(build_pr_summary(results, coverage, last_run_diff))
+        print(build_pr_summary(results, coverage, last_run_diff, tc_only=has_bitable))
         _exit_with_gate(args, suite_failed, results, current_snapshot)
 
     # ── Minimal mode (no Bitable) ──────────────────────────────────────────────
@@ -2781,6 +2835,7 @@ def main() -> None:
             results,
             current_snapshot,
             needs_results=args.matrix_drift_gate == "fail",
+            save_snapshot=False,
         )
 
     if args.unfreeze:
