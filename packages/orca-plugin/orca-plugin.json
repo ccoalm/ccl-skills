@@ -17,7 +17,7 @@
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "orca/worker.mjs",
-  "capabilities": ["workspace:read"],
+  "capabilities": [{ "kind": "workspace:read" }],
   "contributes": {
     "hooks": [{ "event": "agent.launch.before" }]
   }
