@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""按**冻结判据**测删除候选。判据见 frozen-rubric.json（独立通道产出，先于本脚本任何运行提交）。
+"""Test deletion candidates against the *frozen standard* in frozen-rubric.json, which an independent reviewer wrote and which was committed before any run of this script.
 
-设计：双向解离——同时移除多个候选，各自充当对方的对照。
-仪器有效性 = 至少一个臂在某条义务上相对 full 下降 >= 30% 运行数。
-不满足则整次读数作废（探针测不出删除，任何"可删"结论无意义）。
-判分方看不到臂来源。阈值与判定序已随判据冻结，事后不得只改有利那格。
+Design: double dissociation. Several candidates are removed in the same experiment, and each is the control for the other.
+The instrument is valid if at least one arm drops by >= 30% of the runs against full on some obligation.
+Otherwise the whole reading is void: the probe detects no deletion, and "can be deleted" would mean nothing.
+The grader cannot see which arm an answer came from. The thresholds and the order of decisions are frozen with
+the standard; afterwards nobody may change only the cell that suits them.
 """
 import json, re, subprocess, sys, tempfile, itertools
 REPO="/Users/asen/work/code/src/github.com/ccoalm/ccl-skills/.work/worktrees/042-criteria-terminal-set"
