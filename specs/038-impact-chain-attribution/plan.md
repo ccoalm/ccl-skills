@@ -29,7 +29,7 @@ The three forms turned out to have two causes:
 
 ### Forms 1 and 2: fixed
 
-- **Two separate questions.** First, which owner does this row name? Then, did that owner change? If not, the gate refuses with `impact_chain_row_vouches_for_unchanged_owner`. This also catches misspelled and outdated names.
+- **Two separate questions.** First, which owner does this row name? Then, did that owner change? If not, the gate refuses with `impact_chain_row_vouches_for_unchanged_owner`. The plan expected this to catch misspelled names too. It does not, because the gate looks only for names it knows (next point).
 - **An owner is recognized by name anywhere in a path.** The gate looks in the evidence cell for a known owner name followed by a slash (`(?<![\w-])<name>/`). The names are a closed list that the gate owns: the skills it covers, plus the names a renamed skill had before.
 - **The wider matching applies only to rows that make a claim.** The register holds other tables with five columns, and rows without that marker are treated exactly as before.
 - **A row that names several owners is refused** if it makes such a claim. Until then it was dropped with a warning.

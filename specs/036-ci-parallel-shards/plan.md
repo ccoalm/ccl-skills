@@ -9,7 +9,7 @@ After 035, the slowest job was `code-review-regressions` at 12m11s, with 15 suit
 ## What changed
 
 - **`test-code-review` is split into `test-code-review-1` and `test-code-review-2`,** each with its own CI job. The suites are divided by their measured times, so that both jobs take about as long. A comment in the Makefile records the times. Use it to rebalance when a suite is added.
-- **The runner has a new mode, `--heavy-only`.** `regression-heavy` uses it, and a new job, `regression-fast`, runs `--fast`. CI no longer calls `--full`; it remains the local command for everything. `--fast` and `--full` behave as before.
+- **The runner has a new mode, `--heavy-only`.** `regression-heavy` uses it, and a new job, `regression-fast`, runs `--fast`. CI no longer calls `--full`; it remains the local command for everything. `--fast` and `--full` still run the same suites.
 - **A suite that is not registered in a lane stops every lane.** It used to be only a warning, backed by a test that was itself registered in the fast lane. If that test had been removed from the list, nothing would have failed. Whoever adds a `test_*.sh` file must now register it before any lane passes.
 - **A new test, `test_regression_runner_lanes.sh`,** uses stub suites to check that each mode runs exactly its own lane, that no suite is in two lanes, that a failing suite fails the whole run, and that an unregistered suite is refused.
 
@@ -19,7 +19,7 @@ Three or more shards were not worth it: the longest single suite, `init_policy_m
 
 Splitting a job removes its old name, and branch protection lists jobs by name. The final list for `main` is `repository-gates`, `npm-packages`, `regression-heavy`, `regression-fast`, `code-review-regressions-1` and `code-review-regressions-2`; `code-review-regressions` goes away.
 
-**Replace the whole list in one PATCH request and read it back before `dev` is merged into `main`.** Adding and removing names in separate steps leaves a window in which a red shard could be merged. If an old name stays in the list by mistake, the merge waits forever, which is inconvenient but safe. The change to the repository setting was left to the user; `main` required all six on 2026-12-24. PR #25 went into `dev`, which was not protected, so it did not depend on the setting.
+**Replace the whole list in one PATCH request and read it back before `dev` is merged into `main`.** Adding and removing names in separate steps leaves a window in which a red shard could be merged. If an old name stays in the list by mistake, the merge waits forever, which is inconvenient but safe. The change to the repository setting was left to the user. On 2026-12-24, `gh api repos/ccoalm/ccl-skills/branches/main/protection/required_status_checks` listed all six. PR #25 went into `dev`, which was not protected, so it did not depend on the setting.
 
 A temporary job under the old name was suggested twice and rejected. A stale name can only block a merge, and the extra job would have to wait for both shards and be removed again later.
 

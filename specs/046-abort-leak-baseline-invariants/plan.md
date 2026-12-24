@@ -50,7 +50,7 @@ Three other explanations were tested and ruled out:
    - The marker file, which must not exist when the kill is sent, exists afterwards, so the wrapper ended through its own limit. This replaces "still alive right after the kill".
 4. **The probe forces the order of events.** It freezes the wrapper's whole process group with SIGSTOP before it interrupts the suite, and wakes it with SIGCONT when the suite is gone. A frozen process cannot write the marker too early. If the marker already exists at that point, the limit has fired before the interrupt and the scenario is set up again. (This record first planned to delete the marker there. The script does not do that, because it would hide exactly this case.) It has to be the group, because in one stub the countdown runs in a child process.
 5. **If the scenario cannot be set up, the probe tries again,** at most twice, each time with a full run of the suite. **A failed assertion is never retried.**
-6. **On failure it prints** the wrapper's state, whether the marker exists, and the contents of the work directory.
+6. **On failure it prints** the wrapper's process ID and state, and whether the marker exists. The plan also wanted the contents of the work directory; the script does not print them.
 
 ## Acceptance matrix
 
@@ -86,6 +86,6 @@ Seven rounds with 9 findings. Eight had the same shape: a check could pass even 
 ## Still open
 
 - **The reason for the early exit in CI is unknown,** as described above. A failure in row C or E now has the right name but still needs an explanation.
-- **`code-review-abort-leak-1` and `-2` were not yet required checks of `main` when this record was closed,** a step left over from 040. They are now.
+- **`code-review-abort-leak-1` and `-2` were not yet required checks of `main` when this record was closed,** a step left over from 040. It has been done since: on 2026-12-24, `gh api repos/ccoalm/ccl-skills/branches/main/protection/required_status_checks` listed both.
 - **`probe_group_is_ours` is sometimes wrong on macOS.** It answered "no" for a group that the path search found at the same moment. The cause is unknown. Cleanup then stops the processes one by one, which still works. It was reported in a code comment and not fixed here.
 - **Retries can make the job longer,** at worst about three runs of the suite. That is far below the 20-minute limit of the job.

@@ -97,7 +97,7 @@ If a future `hang` case needs longer than 300 s, raise that limit too. The longe
 
 ## Left open at the time, done since
 
-The jobs `code-review-abort-leak-1` and `code-review-abort-leak-2` had to be added to the required checks of `main`, because a job that is not required does not block a merge. Reviews raised this eight times; it is a repository setting and could not be part of the change. Both are required checks now.
+The jobs `code-review-abort-leak-1` and `code-review-abort-leak-2` had to be added to the required checks of `main`, because a job that is not required does not block a merge. Reviews raised this eight times; it is a repository setting and could not be part of the change. It has been done since: on 2026-12-24, `gh api repos/ccoalm/ccl-skills/branches/main/protection/required_status_checks` listed both.
 
 ## Reviews
 
