@@ -190,3 +190,4 @@ How to use them:
 - "Our CI is too slow" alone does not justify a change. "Lead time is N days against a target of < 1 day, and the CI build is N% of it, so optimize the build cache" does.
 - Do not treat the metrics as KPIs to hit (Goodhart's law). They are something to observe, not a mandatory target.
 - Incident retros, 5-Why and blameless post-mortems go through `problem-resolution-and-learning.md`, which covers production symptoms, 5-Why, evidence capture and learning routing.
+- Keep live dependency, browser, or real-data checks separate from fast default tests, but require them for release-critical workflows when mocks cannot prove integration behavior.

@@ -154,3 +154,17 @@ Operational microcopy patterns. The bullets below are the operative criteria; bi
 - **Success / confirmation**: say what succeeded and what comes next, not only `Done`.
 - **Empty state**: see "Full-page error / empty state" above. It must include a recovery or next action.
 - **Voice consistency**: (a) no internal code names; (b) one term per action or object; (c) no unexplained jargon; (d) no translated-sounding text; (e) consistent tense, person and capitalization.
+
+## Review Checklist
+
+This checklist contributes interaction criteria to the applicable design record; it cannot issue ready/complete. Apply it to every affected client owner in `delivery-contract.md` and close only through the complete design/test/producer/client binding set, Test Phase 1, and design verdict.
+
+- The primary loop is visible without reading documentation.
+- The next action is clear in happy, empty, loading, error, and partial states.
+- Feedback strength matches the canonical ladder in this file.
+- Mobile screens handle keyboard, safe area, return navigation, long labels, and one-handed action placement.
+- Web screens handle collapsed navigation, selected state, filters, task/process entries, detail drawers, and responsive secondary panels.
+- Mini-app, ordinary CLI or terminal/TUI, other-Web, Electron/desktop/TV, and composite-host surfaces add their actual owner-specific input, host, geometry, fallback, bridge, and recovery checks; the Mobile/Web bullets are examples, not a closed platform set.
+- AI flows include generating, failed, reviewed, editable, source/citation, and regenerate paths.
+- Trust-sensitive actions include source, timestamp, confirmation, retry, and audit-friendly state labels.
+- Domain terms from source Figma/code have been translated or discarded.
