@@ -239,23 +239,24 @@ def _is_clear(links: list[dict], results: list[dict]) -> bool:
     """Whether these results are the tests of these links, which all have the same name.
 
     No test writes more links to a case than it has results. So with fewer links than results, one of
-    the tests has no link, and nothing tells which one. And nothing tells which folder a result comes
-    from. So if the tests of several folders have the same name, all of them need the same cases, and
-    each needs a result.
+    the tests has no link, and nothing tells which one. Nothing tells either which of several linked
+    tests a result belongs to. So all of them need the same cases, and each folder needs a result.
     """
-    tests = len(results)
-    if ".py::" in links[0]["test"]:
-        # pytest writes several results for one test if its body and its clean-up both fail, or if a
-        # plugin runs it again.
-        tests = len({result["file"] for result in results})
-    cases: dict[str, set[str]] = defaultdict(set)
+    # Each run writes suites of its own: one, or one for each test file or Go package.
+    suites = len({result["suite"] for result in results})
+    # pytest writes several results for one test if its body and its clean-up both fail, or if a
+    # plugin runs it again. But it writes one suite for the whole run, and runs each test in it once.
+    tests = suites if ".py::" in links[0]["test"] else len(results)
+    cases: dict[object, set[str]] = defaultdict(set)
     written: dict[str, int] = defaultdict(int)
-    for link in links:
-        cases[link["root"]].update(link["tc_ids"])
+    for number, link in enumerate(links):
+        # A test can have several links. Only the Dart helper always writes one for each test.
+        test = number if ".dart::" in link["test"] else (link["root"], link["test"])
+        cases[test].update(link["tc_ids"])
         for tc_id in set(link["tc_ids"]):
             written[tc_id] += 1
-    return (min(written.values()) >= tests and len(results) >= len(cases)
-            and all(ids == cases[links[0]["root"]] for ids in cases.values()))
+    return (min(written.values()) >= tests and suites >= len({link["root"] for link in links})
+            and all(ids == set(written) for ids in cases.values()))
 
 
 def _junit_status(tc_el: ET.Element) -> str:
@@ -279,7 +280,7 @@ def _junit_status(tc_el: ET.Element) -> str:
 def _read_junit(results_file: str) -> tuple[list[dict], str | None]:
     """
     The tests in a JUnit XML file, and what is wrong with the file if it cannot be read:
-      [{"file", "classname", "name", "status", "tc_ids"}, ...]
+      [{"suite", "classname", "name", "status", "tc_ids"}, ...]
     `tc_ids` has the TC IDs that the test tool itself wrote, as `<property name="tc" value="...">`.
     """
     p = Path(results_file)
@@ -300,13 +301,13 @@ def _read_junit(results_file: str) -> tuple[list[dict], str | None]:
         print(f"  ⚠ Non-JUnit XML root <{root.tag}> in {results_file} — skipping", file=sys.stderr)
         return [], f"unexpected root <{root.tag}>"
     return [{
-        "file": results_file,
+        "suite": (results_file, number),
         "classname": tc_el.get("classname", ""),
         "name": tc_el.get("name", ""),
         "status": _junit_status(tc_el),
         "tc_ids": [_normalize_tc_id(prop.get("value")) for prop in tc_el.iterfind("properties/property")
-                   if prop.get("name") == "tc" and prop.get("value")],
-    } for tc_el in root.findall(".//testcase")], None
+                   if prop.get("name") == "tc" and prop.get("value", "").strip()],
+    } for number, suite in enumerate(root.iter()) for tc_el in suite.findall("testcase")], None
 
 
 def _by_tc(tests: list[dict]) -> dict:
@@ -1965,7 +1966,7 @@ def _lost_links_section(lost_links: list[dict]) -> list[str]:
     for link in lost_links[:20]:
         reason = ("无法读取" if not link["tc_ids"] else  # see load_sidecar
                   "有多个同名测试，分不清是哪一个" if link["found"] else "结果里没有这个测试")
-        lines.append(f"| {_md_cell(link['test'])} | {', '.join(link['tc_ids'])} | {reason} |")
+        lines.append(f"| {_md_cell(link['test'])} | {_md_cell(', '.join(link['tc_ids']))} | {reason} |")
     if len(lost_links) > 20:
         lines += ["", f"另外 {len(lost_links) - 20} 个未列出。"]
     lines.append("")

@@ -141,17 +141,20 @@ def _link(test, *ids, root="/work/shop"):
 
 def _collect(tmp_path, monkeypatch, links, **files):
     """What gen_report.py makes of these links and result files.
-    A result is a class name, a name, and what the test tool put into it, such as `failure`."""
+    A result is a class name, a name, and what the test tool put into it, such as `failure`.
+    A file has the results of one suite, or a list for each of its suites."""
     lines = [json.dumps(link, ensure_ascii=False) for link in links]
     (tmp_path / "links.jsonl").write_text("\n".join(lines), encoding="utf-8")
     monkeypatch.setenv("TC_SIDECAR", str(tmp_path / "links.jsonl"))
     for file, results in files.items():
-        suite = ET.Element("testsuite")
-        for classname, name, *content in results:
-            testcase = ET.SubElement(suite, "testcase", classname=classname, name=name)
-            for tag in content:
-                ET.SubElement(testcase, tag)
-        ET.ElementTree(suite).write(tmp_path / f"{file}.xml", encoding="utf-8")
+        root = ET.Element("testsuites")
+        for suite_results in results if isinstance(results[0], list) else [results]:
+            suite = ET.SubElement(root, "testsuite")
+            for classname, name, *content in suite_results:
+                testcase = ET.SubElement(suite, "testcase", classname=classname, name=name)
+                for tag in content:
+                    ET.SubElement(testcase, tag)
+        ET.ElementTree(root).write(tmp_path / f"{file}.xml", encoding="utf-8")
     return g.collect_results([{"name": file, "results_file": str(tmp_path / f"{file}.xml")} for file in files])
 
 
@@ -161,14 +164,14 @@ def _collect(tmp_path, monkeypatch, links, **files):
     ([_link("a.test.ts::row", "TC-1")] * 2,
      [("a.test.ts", "row"), ("a.test.ts", "row", "failure")], {"TC-1": "失败"}),
     ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-1", root="/work/admin")],
-     [("a.test.ts", "login"), ("a.test.ts", "login", "failure")], {"TC-1": "失败"}),
+     [[("a.test.ts", "login")], [("a.test.ts", "login", "failure")]], {"TC-1": "失败"}),
     ([_link("tests/test_a.py::test_login", "TC-1")],
      [("tests.test_a", "test_login", "failure"), ("tests.test_a", "test_login", "error")], {"TC-1": "失败"}),
     ([_link("tests/test_a.py::test_login", "TC-1")],
      [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")], {"TC-1": "失败"}),
     ([_link("tests/test_a.py::test_login", "TC-1", root="/work/web"),
       _link("tests/test_a.py::test_login", "TC-1", root="/work/admin")],
-     [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")], {"TC-1": "失败"}),
+     [[("tests.test_a", "test_login")], [("tests.test_a", "test_login", "failure")]], {"TC-1": "失败"}),
     ([_link("a.test.ts::login", "TC-1")], [("a.test.ts", " login")], {"TC-1": "通过"}),
     ([_link("a.test.ts::two\nlines\r\nand a\ttab", "TC-1")], [("a.test.ts", "two lines and a tab")], {"TC-1": "通过"}),
     ([_link("a.test.ts::Auth\u2028login", "TC-1")], [("a.test.ts", "Auth\u2028login")], {"TC-1": "通过"}),
@@ -217,6 +220,7 @@ def test_links_file_that_cannot_be_read_is_reported(tmp_path, monkeypatch):
 
 
 _TWO_LOGINS = [("a.test.ts", "login"), ("a.test.ts", "login", "failure")]
+_PYTEST_LOGINS = [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")]
 
 
 @pytest.mark.parametrize("links, results, same_name", [
@@ -226,9 +230,16 @@ _TWO_LOGINS = [("a.test.ts", "login"), ("a.test.ts", "login", "failure")]
      [("a.test.ts", "login")], 1),
     ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-1", root="/work/admin")],
      [("a.test.ts", "login")], 1),
+    ([_link("a.test.ts::login", "TC-1", root=root) for root in ("/work/web", "/work/web", "/work/admin")], _TWO_LOGINS, 2),
+    ([_link("a.test.ts::login", "TC-1", root="/work/web"), _link("a.test.ts::login", "TC-2", root="/work/admin")] * 2,
+     [_TWO_LOGINS[:1], _TWO_LOGINS[1:]], 2),
+    ([_link("tests/test_a.py::test_login", "TC-1", root=root) for root in ("/work/web", "/work/admin")], _PYTEST_LOGINS, 2),
     ([_link("tests/test_a.py::test_login", "TC-1", root="/work/web"),
-      _link("tests/test_a.py::test_login", "TC-2", root="/work/admin")],
-     [("tests.test_a", "test_login"), ("tests.test_a", "test_login", "failure")], 2),
+      _link("tests/test_a.py::test_login", "TC-2", root="/work/admin")], [_PYTEST_LOGINS[:1], _PYTEST_LOGINS[1:]], 2),
+    ([_link("tests/test_a.py::test_login", "TC-1")], [_PYTEST_LOGINS[:1], _PYTEST_LOGINS[1:]], 2),
+    ([_link("tests/a/test_a.py::test_login", "TC-1"), _link("tests/a.test_a.py::test_login", "TC-2")],
+     [("tests.a.test_a", "test_login"), ("tests.a.test_a", "test_login", "failure")], 2),
+    ([_link("test/a_test.dart::login", "TC-1"), _link("test/a_test.dart::login", "TC-2")], [("test.a", "login")], 1),
     ([_link("a.test.ts::Auth login", "TC-1"), _link("a.test.ts::Auth login", "TC-2")],
      [("a.test.ts", "Auth login"), ("a.test.ts", " Auth login", "failure")], 2),
     ([_link("tests/test_a.py::test_login", "TC-1")], [("orders.tests.test_a", "test_login")], 0),
@@ -236,13 +247,19 @@ _TWO_LOGINS = [("a.test.ts", "login"), ("a.test.ts", "login", "failure")]
     ([_link("login", "TC-1")], [("a.test.ts", "login")], 0),
 ], ids=["another test with this name has no case", "two tests with this name have different cases",
         "one of two folders has no result", "one of two folders has no result, and both have the same case",
+        "one of two folders has no result, and the other one has two rows with the same title",
+        "one of two folders has no result, and two suites ran the tests of the other one",
+        "pytest: one of two folders has no result, and the other one ran the test again",
         "pytest: one file has the results of two folders with different cases",
+        "pytest: one file has the results of two folders, and only one has a case",
+        "pytest: two test files get the same class name",
+        "Dart: two tests with this name have different cases, and only one ran",
         "Jest: a test in a group and one outside of it", "another folder has a file with this name",
         "another file has a test with this name", "a link without a file"])
 def test_link_counts_for_no_test_if_its_own_is_missing_or_not_clear(links, results, same_name, tmp_path, monkeypatch):
     found = _collect(tmp_path, monkeypatch, links, unit=results)
     assert found["linked"] == {}
-    assert len(found["untracked"]) == len(results)
+    assert len(found["untracked"]) == sum(len(suite) if isinstance(suite, list) else 1 for suite in results)
     assert found["lost_links"] == [  # each link only once
         {"test": test, "tc_ids": [tc_id], "found": same_name}
         for test, tc_id in dict.fromkeys((link["test"], *link["tc_ids"]) for link in links)]
@@ -284,8 +301,10 @@ def test_result_can_name_its_own_cases(tmp_path):
     j = tmp_path / "j.xml"
     j.write_text("""<testsuite><testcase classname="a.spec.ts" name="login"><properties>
   <property name="tc" value="TC_SY_001"/><property name="tc" value="TC-SY-002"/>
-  <property name="tc" value=""/><property name="owner" value="TC-SY-003"/>
-</properties><failure/></testcase><testcase classname="a.spec.ts" name="other"/></testsuite>""")
+  <property name="owner" value="TC-SY-003"/>
+</properties><failure/></testcase><testcase classname="a.spec.ts" name="other"><properties>
+  <property name="tc"/><property name="tc" value=""/><property name="tc" value=" "/>
+</properties></testcase></testsuite>""")
     out = g.parse_junit(str(j), [])
     assert out["linked"] == {"TC-SY-001": "失败", "TC-SY-002": "失败"}
     assert [test["name"] for test in out["untracked"]] == ["other"]
@@ -3313,6 +3332,11 @@ def test_lost_links_section_gives_the_reason_and_shortens_a_long_list():
     assert section.count("a.test.ts::") == 20
     assert "| tc-map.jsonl:3 |  | 无法读取 |" in g._lost_links_section([{"test": "tc-map.jsonl:3", "tc_ids": [], "found": 0}])
     assert "另外 5 个" in section
+
+
+def test_lost_links_section_escapes_the_test_and_its_cases():
+    section = g._lost_links_section([{"test": "a.test.ts::a|b", "tc_ids": ["TC-1|2"], "found": 0}])
+    assert "| a.test.ts::a\\|b | TC-1\\|2 | 结果里没有这个测试 |" in section
 
 
 # ── Links of tests that do not run in the folder of the unit ──────────────────

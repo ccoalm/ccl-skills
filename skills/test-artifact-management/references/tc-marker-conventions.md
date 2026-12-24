@@ -57,9 +57,9 @@ the IDs of all of them. Tests without a link are left out of the Bitable sync.
 **A link is used only if it is clear which test it means.** Otherwise it could write a wrong status
 into a test case. It is not clear if
 
-- a test without a link has the same file and name
-- two folders of the unit have a test with the same path and name, but the two tests have different IDs,
-  or only one of them has a result
+- another test with the same file and name has no link, or has other IDs
+- two folders of the unit have a linked test with the same path and name, and only one of the two tests
+  has a result
 
 ### Links without a test
 

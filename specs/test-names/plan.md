@@ -41,14 +41,15 @@ The script knows what each tool makes of it:
 | Dart, `junitreport` | `test/my-app/auth_test.dart::Auth login` | `test.my_app.auth` | `Auth login` |
 | Flutter, `junitreport` | the same | `.work.shop.test.my_app.auth` (the full path) | `Auth login` |
 
-The helper joins the names of the groups in the same way as its tool. The script compares the names exactly, because two tests can have names that differ only in blanks. It knows two exceptions: `jest-junit` writes a blank in front of a test outside of all groups, so blanks at the start of a name do not count, and a tab or a line break in a Vitest or Jest name becomes a blank when the XML file is read. If this makes the names of two tests equal, their links are reported as unclear.
+The helper joins the names of the groups in the same way as its tool. The script compares the names exactly, because two tests can have names that differ only in blanks. It knows two exceptions: `jest-junit` writes a blank in front of a test outside of all groups, so blanks at the start of a name do not count, and a tab or a line break in a Vitest or Jest name becomes a blank when the XML file is read. If this makes the names of two tests equal, they count as two tests with the same name, see below.
 
 **A link is used only if it is clear.** It is not clear if
 
 - more tests have this name than links with this ID were written: one of the tests has no link, and nobody can say which one
-- links from different folders have the same path and name, but not the same IDs, or there are fewer results than folders
+- several linked tests have this name, but not the same IDs: nobody can say which result belongs to which of them
+- linked tests of two folders have the same path and name, and only one of the folders has a result
 
-pytest writes several results for one test if its body and its clean-up both fail, or if a plugin runs it again. So for pytest, the script counts the result files that have the name, not the results.
+Each run writes `<testsuite>` elements of its own: one, or one for each test file or Go package. So the number of those that contain the name shows how many folders have a result. pytest writes several results for one test if its body and its clean-up both fail, or if a plugin runs it again. But it writes one `<testsuite>` for the whole run. So for pytest, the script compares the links with the number of these elements, not with the number of results.
 
 **Playwright names the case in the result itself.** It writes the annotations of a test into its result file. The script takes the IDs from there, so no name has to match:
 
@@ -140,15 +141,18 @@ Four more cases are not reported:
 - Two folders of a project have a test file with the same path and a test with the same name, only one
   of the two is linked, and exactly this one has no result. Then the link counts for the other test. The
   result file does not say in which folder its tool was started. If both have the same case, one without
-  a result is noticed, unless the other one has several results: from rows with the same title, or
-  because pytest ran it again.
+  a result is noticed, unless two suites run the other one. With pytest, the link counts for both tests
+  if a tool such as `junit-report-merger` has put the results of both folders into one `<testsuite>`:
+  that looks like one test that ran twice.
 - pytest gives the tests of `tests/a/b/test_x.py` and of `tests/a.b/test_x.py` the same name, if it can
-  run both files at all. The case of one of them then gets the worse result of the two.
-- Two Dart or Flutter tests in one file have the same full name and the same case, and only one of them
-  runs, because of `--exclude-tags`, or because `--fail-fast` stops the run in between. The case then
-  gets the result of the one that ran. The links file can have more links than there are results for
-  other reasons too, for example after a check of the test matrix, so the script does not report it.
-  Vitest and Jest write the results of all tests of a file, or of none.
+  run both files at all. If only one of the two tests has a case, this case gets the worse result of
+  the two.
+- Several Dart or Flutter tests in one file have the same full name, and some of them do not run, because
+  of `--exclude-tags`, or because `--fail-fast` stops the run in between. The script notices this only if
+  the links name different cases, or if there are fewer links than results. Otherwise the case of a test
+  that did not run gets the result of those that ran. More links than results are no proof: they also
+  come from a check of the test matrix, for example. Vitest and Jest write the results of all tests of a
+  file, or of none.
 
 ## Runs that end differently
 

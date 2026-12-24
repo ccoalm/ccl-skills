@@ -111,6 +111,9 @@ func Mark(t *testing.T, ids ...string) {
 var startFolder, _ = os.Getwd()
 
 var comment = regexp.MustCompile(`//.*`)
+
+// Go takes the path of the module bare or in double quotes, and also in a block with brackets.
+// It refuses backquotes, single quotes, and a closing bracket on the line of the path.
 var moduleLine = regexp.MustCompile(`(?m)^\s*module[\s("]+([^\s"]+)`)
 
 // packagePath returns the path of the package under test, as `go test` prints it, and the

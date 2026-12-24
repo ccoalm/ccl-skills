@@ -17,6 +17,8 @@ Rules:
 - A test must not write more links to a case than it gets results, even if it runs again or names the
   case twice, once as `TC_SY_001` and once as `TC-SY-001`. `gen_report.py` compares the two numbers, so
   an extra link would hide that another test with the same name has none.
+- The Dart helper must write exactly one link for each test. For `gen_report.py`, two links with the
+  same name are two tests there, and in the other languages they can belong to one.
 - Add focused tests for marker parsing or report-shape changes.
 - Target repos copy `tc.ts` into their own source, so it must pass a strict
   consumer type-check: `strict`, `noUncheckedIndexedAccess`,
