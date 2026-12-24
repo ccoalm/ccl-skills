@@ -1,21 +1,21 @@
-# 减少交付过程中的误报
+# Fewer false alarms during delivery
 
-一次只改文档的交付遇到两次 CI 失败和一次错误的清理提醒，都与改动无关。逐个复现后，确认是检查、hook 和测试自己的问题。
+A PR that changed only documents ran into two CI failures and one wrong cleanup reminder, none of them related to the change. Each was reproduced, and each turned out to be a fault in a check, a hook or a test.
 
-| 现象 | 原因 | 修复 |
+| What happened | Cause | Fix |
 | --- | --- | --- |
-| 只改了文档，CI 却要求提交评审结果 | 检查直接比较目标分支的最新提交和本分支。分支落后时，别人刚合入的 `hooks/` 改动也算到了它头上。本地命令传的是分叉点，所以本地通过、CI 失败 | `check_review_evidence_present.py` 改为从分叉点比较，并去掉与目标分支完全相同的文件；`AGENTS.md` 的本地命令改为直接传目标分支，与 CI 一致 |
-| 还没合并，却提醒清理工作树 | 只跳过了 `--help` 参数，没有跳过 `gh help pr merge` 这种写法，而合并授权检查正是让人改用这种写法看帮助 | `host-input.py` 不再把 `help` 子命令当成合并 |
-| OpenCode 的一个测试偶发失败 | 测试里的假脚本不读输入就退出，插件写入时收到 EPIPE，按出错处理并丢掉提示 | 假脚本先读完输入，和真实 hook 一致 |
-| 同类问题：`subagent-start.sh` 也不读输入 | 任务说明很长时，OpenCode 会拒绝派发子任务 | 先读完输入，再输出 |
+| Only documents had changed, but CI asked for review results | The check compared the tip of the target branch with the branch directly. On a branch that was behind, `hooks/` changes that someone else had just merged were attributed to it. The documented local command compared from the fork point (the merge base), so it passed locally and failed in CI | `check_review_evidence_present.py` compares from the fork point and leaves out files identical to the target branch. The local command in `AGENTS.md` passes the target branch itself, as CI does |
+| A reminder to clean up the worktree, before anything was merged | Only `--help` was skipped, not `gh help pr merge`, which is the form the merge-authorization check tells people to use for help | `host-input.py` no longer treats the `help` subcommand as a merge |
+| One OpenCode test failed now and then | A fake script in the test exited without reading its input. This repository's OpenCode plugin got EPIPE while writing to it, treated that as an error and dropped the hook's message | The fake script reads all its input first, like the real hook |
+| The same kind of fault elsewhere: with a long task description, OpenCode would refuse to dispatch the subtask | `subagent-start.sh` did not read its input either | It reads all input before it prints |
 
-## 验证
+## Verification
 
-- 前两项和 `subagent-start.sh` 都先加测试，在旧代码上失败，修复后通过。
-- 偶发失败没能用原测试直接复现。把命令加长到 200 KB 后，旧的假脚本稳定失败，断言与 CI 上的一致；先读输入的版本通过。
+- For the first two and for `subagent-start.sh`, a test was added first; it failed on the old code and passes after the fix.
+- The occasional failure could not be reproduced directly with the original test. With the command lengthened to 200 KB, the old fake script fails every time with the same assertion as in CI, and the version that reads its input first passes.
 
-## 边界
+## Limits
 
-- 检查放宽后，分支自己改了 `skills/` 或 `hooks/` 仍要有评审结果；落后分支的这种情况也有测试。分支和目标互相合并过时有两个分叉点，目标上别人的评审结果也不能算作这个分支的，同样有测试。
-- 插件对 EPIPE 的处理不变：把“没读完输入”当成功，会让没看完命令的拦截检查也算通过。
-- 命令长到 200 KB 时，合并授权检查要跑约 17 秒，会超时。Linux 单个参数上限约 128 KB，这样的命令本来就执行不了，所以不处理。
+- The check is now looser, but a branch that changes `skills/` or `hooks/` itself still needs review results, even when it is behind; that case has a test. If the branch and the target have both merged each other, there are two fork points, and someone else's review results on the target still do not count for this branch. That has a test too.
+- The plugin still treats EPIPE as an error. Counting unread input as success would let a guard pass that had not read the whole command.
+- For a 200 KB command, the merge-authorization check takes about 17 seconds and times out. This is not handled: Linux limits a single argument to about 128 KB, so such a command cannot run anyway.

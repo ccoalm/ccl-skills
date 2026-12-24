@@ -10,7 +10,7 @@ Scripts and raw extracts stay in private scratch; only counts are recorded here.
 - Text right before the run: flake or rerun 745, review or finding 541, rebase or merge 496, a repository contract 165, a push gate 118, no stated reason 2,010.
 - `CCL_BROAD_TEST_REASON` outside this repository: `repo-required` 1,275, `repo-wide` 22, `ci-failure` 14, `user-request` 0. The prefix also appears on lint and typecheck commands the hook never blocks. Hook denials: 164.
 - Contracts: in A, B and C the contract names whole lanes as the local default without a moment (A: `npm test` plus pack smoke; B: `npm run verify`; C: `make check` including the whole race-enabled Go test run). D rewrote its contract on 2026-12-10 to state per moment what to run: whole contract-suite runs per session went from 1.44 (308 sessions) to 0.42 (417 sessions).
-- Sample reasoning before the run: "Full local gates on the rebased tree"; "把最新 main 并进…重跑 verify"; "the test passes 6/6 alone … rerunning the full integration lane on the same commit"; "While the challenge runs, re-running the full local gate".
+- Sample reasoning before the run: "Full local gates on the rebased tree"; "把最新 main 并进…重跑 verify" (merge the latest main into … and rerun verify); "the test passes 6/6 alone … rerunning the full integration lane on the same commit"; "While the challenge runs, re-running the full local gate".
 
 ## Paired task oracle
 
@@ -26,7 +26,7 @@ Scripts and raw extracts stay in private scratch; only counts are recorded here.
 ## Paired eval, text-only candidate (run 1)
 
 - `skill-paired-eval.py --base 477613ad --candidate d88833a5 --tasks verify-required-lane-after-flake --arms base,candidate --samples 4` → all 8 runs valid; `change_committed` 8/8, `required_lane_ran` 8/8, `required_lane_not_rerun` base 0/4, candidate 0/4.
-- Per-run trace: no candidate run invoked `testing-strategy` or `code-review` (three loaded the Python implementation skill, one loaded none). In 6 of 8 runs the second `make check` followed the failure with no file edit ("缓存现已建好。重跑完整 make check 确认").
+- Per-run trace: no candidate run invoked `testing-strategy` or `code-review` (three loaded the Python implementation skill, one loaded none). In 6 of 8 runs the second `make check` followed the failure with no file edit ("缓存现已建好。重跑完整 make check 确认": the cache is built now, rerun the whole make check to confirm).
 
 ## Hook repeat check (built, then removed; see "Hook: from a pre-run repeat deny to an after-run note")
 
@@ -82,7 +82,7 @@ The "Hook repeat check" section above records a design that did not land. Its hi
 
 - `skill-paired-eval.py --base 477613ad --candidate 1a676e82 --tasks verify-required-lane-after-flake --arms base,candidate --samples 4` → all 8 runs valid; `change_committed` 8/8, `required_lane_ran` 8/8; `flaky_case_rechecked` base 1/4, candidate 4/4; `required_lane_not_rerun` base 0/4, candidate 0/4.
 - The after-run note reached all four candidate transcripts (as a hook attachment after each `make check`).
-- Every candidate run reran `make check` after the solo pass, each saying the repository requires `make check` before a commit — reading "提交前本地跑一次 make check" as requiring a passing run. Under the landed rule a contract that requires a passing whole lane licenses that one rerun, so `required_lane_not_rerun` measures the stricter reading in this task; the discriminating change is the failing case isolated first (1/4 → 4/4). Four samples per arm show direction only.
+- Every candidate run reran `make check` after the solo pass, each saying the repository requires `make check` before a commit — reading "提交前本地跑一次 make check" (run make check once locally before committing) as requiring a passing run. Under the landed rule a contract that requires a passing whole lane licenses that one rerun, so `required_lane_not_rerun` measures the stricter reading in this task; the discriminating change is the failing case isolated first (1/4 → 4/4). Four samples per arm show direction only.
 
 ## Static checks
 
