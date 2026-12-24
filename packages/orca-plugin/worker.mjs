@@ -1,6 +1,6 @@
 // Orca cannot load agent skills from a plugin manifest yet. This worker points
 // each local Claude Code terminal at the plugin folder instead.
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,9 +28,11 @@ async function installed(workspacePath, configDir) {
     if (error.code === "ENOENT") return false;
     throw error;
   }
+  // Claude Code records resolved paths. Orca may know the workspace by a symlink.
+  const path = await realpath(workspacePath);
   return Object.entries(JSON.parse(record).plugins).some(([name, entries]) =>
     name.startsWith("ccl-skills@") &&
-    entries.some(({ projectPath }) => !projectPath || contains(projectPath, workspacePath)));
+    entries.some(({ projectPath }) => !projectPath || contains(projectPath, path)));
 }
 
 export default function activate(orca) {
@@ -38,8 +40,9 @@ export default function activate(orca) {
     // Returning nothing starts the agent unchanged.
     if (process.platform === "win32" || !SESSION.test(event.command)) return;
     try {
-      const { workspaces } = await orca.host.call("workspace.list");
+      const { workspaces, truncated } = await orca.host.call("workspace.list");
       const workspace = workspaces.find(({ id }) => id === event.workspaceId);
+      if (!workspace && truncated) throw Error("Orca's workspace list is incomplete");
       // An agent on another machine cannot read this folder.
       if (!workspace || (workspace.hostId !== "local" && workspace.hostId !== null)) return;
       const configDir = event.env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");

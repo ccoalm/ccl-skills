@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -17,7 +17,6 @@ const gitIn = (cwd, env = process.env) => (...args) =>
   execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
 
 const event = over => ({ agent: "claude", workspaceId: "w", workspaceKind: "worktree", env: {}, command: "claude", ...over });
-const here = { id: "w", hostId: "local", path: "/work/app" };
 
 // Runs the real worker from a folder whose name needs shell quoting.
 async function launcher(t) {
@@ -27,21 +26,24 @@ async function launcher(t) {
   writeFileSync(file, readFileSync(join(repo, "packages/orca-plugin/worker.mjs")));
   const { default: activate } = await import(pathToFileURL(file));
   const config = join(home, "config");
+  const work = realpathSync(home);
+  mkdirSync(join(work, "app/sub"), { recursive: true });
+  const here = { id: "w", hostId: "local", path: join(work, "app") };
   const log = [];
-  let workspaces = [here], handler;
+  let workspaces = [here], truncated = false, handler;
   activate({
     log: line => log.push(line),
     hooks: { on: (name, run) => { assert.equal(name, "agent.launch.before"); handler = run; } },
     host: { call: async method => {
       assert.equal(method, "workspace.list");
       if (workspaces instanceof Error) throw workspaces;
-      return { workspaces, truncated: false };
+      return { workspaces, truncated };
     } },
   });
   return {
-    folder, log,
+    folder, log, here, work,
     fire: over => handler(event({ env: { CLAUDE_CONFIG_DIR: config }, ...over }), changed => changed),
-    host: value => { workspaces = value; },
+    host: (value, cut = false) => { workspaces = value; truncated = cut; },
     record: text => {
       mkdirSync(join(config, "plugins"), { recursive: true });
       writeFileSync(join(config, "plugins/installed_plugins.json"), text);
@@ -69,7 +71,7 @@ test("a local Claude session gets the plugin folder and keeps its own arguments"
 });
 
 test("other launches stay unchanged", async t => {
-  const { fire, host, log } = await launcher(t);
+  const { fire, host, log, here } = await launcher(t);
   for (const over of [
     { agent: "codex", command: "codex" },
     { command: "claude mcp list" },
@@ -97,7 +99,7 @@ test("Windows launches stay unchanged", async t => {
 });
 
 test("an existing CCL Skills install in Claude Code wins", async t => {
-  const { fire, record: save } = await launcher(t);
+  const { fire, host, record: save, here, work } = await launcher(t);
   const adds = async () => Boolean(await fire());
   assert.equal(await adds(), true, "no record");
   save(record({ "other@market": [{ scope: "user" }], "ccl-skills@old": [] }));
@@ -106,10 +108,14 @@ test("an existing CCL Skills install in Claude Code wins", async t => {
     save(record({ ["ccl-skills@" + market]: [{ scope: "user" }] }));
     assert.equal(await adds(), false, market);
   }
-  for (const [projectPath, expected] of [["/work/app", false], ["/work", false], ["/work/ap", true], ["/work/app/sub", true]]) {
-    save(record({ "ccl-skills@ccl-skills": [{ scope: "project", projectPath }] }));
+  for (const [projectPath, expected] of [["app", false], ["", false], ["ap", true], ["app/sub", true]]) {
+    save(record({ "ccl-skills@ccl-skills": [{ scope: "project", projectPath: join(work, projectPath) }] }));
     assert.equal(await adds(), expected, projectPath);
   }
+  save(record({ "ccl-skills@ccl-skills": [{ scope: "project", projectPath: here.path }] }));
+  symlinkSync(here.path, join(work, "link"));
+  host([{ ...here, path: join(work, "link") }]);
+  assert.equal(await adds(), false, "a symlink to the project");
 });
 
 test("an error is logged and leaves the launch unchanged", async t => {
@@ -119,8 +125,11 @@ test("an error is logged and leaves the launch unchanged", async t => {
   save(record({}));
   host(Error("workspace.list refused"));
   assert.equal(await fire(), undefined);
-  assert.equal(log.length, 2);
+  host([], true);
+  assert.equal(await fire(), undefined);
+  assert.equal(log.length, 3);
   assert.match(log[1], /not added.*workspace\.list refused/);
+  assert.match(log[2], /list is incomplete/);
 });
 
 test("this checkout builds a complete plugin within Orca's limits", t => {
@@ -143,13 +152,15 @@ test("this checkout builds a complete plugin within Orca's limits", t => {
   const files = git("ls-tree", "-r", "--name-only", commit).split("\n");
   assert.deepEqual([...new Set(files.map(path => path.split("/")[0]))].sort(),
     [".claude-plugin", "LICENSE", "README.md", "agent-context", "hooks", "orca", "orca-plugin.json", "scripts", "skills"]);
-  assert.deepEqual(files.filter(path => /^hooks\/test_|^skills\/[^/]+\/scripts\/test_|\/test\.sh$/.test(path)), []);
+  assert.deepEqual(files.filter(path => /^hooks\/test_|^skills\/[^/]+\/scripts\/test_|[/.]test\.sh$/.test(path)), []);
   assert.deepEqual(files.filter(path => path.startsWith("scripts/") && !path.startsWith("scripts/owner-dispatch/")), []);
   const skills = names => names.filter(path => /^skills\/[^/]+\/SKILL\.md$/.test(path));
   assert.deepEqual(skills(files), skills(git("ls-files").split("\n")));
 
   const manifest = JSON.parse(readFileSync(join(out, "orca-plugin.json")));
   assert.equal(manifest.version, "1.2.3");
+  const written = JSON.parse(readFileSync(join(repo, "packages/orca-plugin/orca-plugin.json")));
+  assert.deepEqual([written.version, written.publisher], [undefined, undefined], "the release and Orca set these");
   assert.ok(existsSync(join(out, manifest.main)));
   // Claude Code runs these commands directly, so they need the execute bit.
   const hooks = JSON.stringify(JSON.parse(readFileSync(join(out, "hooks/hooks.json"))));
