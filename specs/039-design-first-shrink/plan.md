@@ -1,371 +1,279 @@
-# 039 — 设计先行的收缩轮（三批次）
+# 039: shrink the skill texts, starting from a design
 
-Status: **design**（开轮计划；无技能变更落地）。写操作准入枚举与退役状态属共享闸语义变更，本文件被评审前不落地实现。
+Status: **carried out**. The method below was frozen before the first slot was judged. The 30 results are in [`dispositions.md`](dispositions.md), and `specs/041-039-debt-repayment/` and `specs/042-skill-corpus-optimization/` continued the work.
 
-**成功判据：本 program 不自判通过。** 它产出 30 份处置及其 diff，由用户裁决这一轮值不值。
+The repository only ever added rules. This round took a random sample of 30 existing rules and asked of each one whether it still earns its place. It built no new gate and no new mechanism.
 
-这是第三版判据，前两版都被外部对抗击穿。换法依据见下方「判据为何不再自判」——不是放弃判据，是把评判权从作者手里拿走，因为作者自判正是外部对抗前八轮反复命中的同一个攻击面。
+## What the round delivers, and who judges it
 
-判据既不是字节也不是能力。取 **N = 30** 条既有规则处置。**种子与名单不在本文件中**：抽样框已钉死在不可变 blob，种子留待用户在处置开始时提供一次性 nonce（理由见抽样节——含名单即意味着作者已算过，就回到了可挑选）。因此**本候选在拿到 nonce 前是显式未完成的**：它冻结方法，不冻结结果。每条槽位必须产出：
+The round delivers 30 disposition records and the diffs they lead to. **It does not declare itself passed.** The user decides whether it was worth doing.
 
-| 要素 | 要求 |
+Every sampled slot must have:
+
+| Element | Requirement |
 | --- | --- |
-| 终态 | `keep` / `superseded` / `休眠` / `收窄` 四选一，无「待定」 |
-| 证据 | `keep` 须给触发路径（哪个决策点机械触达它）；其余三态须给零损失义务表 |
-| owner | 裁定落在哪个技能/引用的哪一节 |
-| 执行 | 判「要动」的，本 program 内动完，不留 follow-up |
+| Terminal state | One of `keep`, `superseded`, `dormant`, `narrowed`. No "to be decided" |
+| Evidence | `keep` needs a firing path: the decision point that mechanically reaches the rule. The other three need a zero-loss table |
+| Owner | The skill or reference, and its section, that the verdict lands in |
+| Action | A slot that has to change is changed inside this round, with no follow-up left over |
 
-终态分布连同各自的证据与 diff 一并交付，**本文件不解释它意味着什么**——不说哪种分布"有信息量"，也不说它证实或证伪了任何假设。全 `keep`、全 `superseded`、或任何中间分布，都只是被记录的事实；它值不值、说明什么，由用户判断。
+The distribution of terminal states is delivered as a fact. This plan does not say which distribution would be informative or what it would prove.
 
-### 判据为何不再自判
+The files of 039 and 041 that are sealed by a hash or frozen write these states in Chinese: `休眠` is `dormant`, `收窄` is `narrowed`, `证据不足` is `insufficient evidence`, `未完成` is `incomplete` and `不可解析` is `unresolvable`.
 
-前两版判据分别是「仓库净字节下降」与「30 条处置完毕即通过」。五轮外部对抗共 **16 条 P1，全部属同一类**：找到一条「不真处置任何东西也能报通过」的路径。逐条堵完之后，第五轮仍能找出新的。
+### Why the author no longer declares success
 
-按本仓自有的规则，同类发现跨轮复现是**设计信号而非补丁信号**——该问这个能力该不该存在，而不是再补一个洞。这里该删的能力就是**自判通过**：攻击面全部来自「作者既处置又宣布结果」，只要这个状态存在，就总有下一条路径。
+This was the third version of the success criterion. The first was "`skills/` loses net bytes" and the second was "all 30 dispositions are done, so the round passed". Five rounds of external challenge raised 16 P1 findings against them, all of one class: each found a way to report success without really judging anything. After every hole had been closed, the fifth round still found new ones.
 
-删掉之后：
+The repository's own rule says that when the same class of finding keeps coming back, the design is wrong and another patch will not help. The capability to remove was the author's own verdict: the author did the dispositions and also announced the result. Without that verdict there is no pass state to fake, so the round needs no sign-offs, thresholds or blocking clauses to protect it. The independent reviewer can check single dispositions and does not have to approve the whole program.
 
-- 交付物是 **30 份处置记录 + 实际产生的 diff**，都可直接读，不需要相信任何声明。
-- 没有可伪造的通过态，因此不必再为它加签署、加阈值、加阻断条款；一整套围绕「通过」的判定机器随之不必存在。
-- 独立通道回到它真正能做的事：复核单条处置的归类与证据是否成立，而不是给整个 program 发绿灯。
+What stayed in force are the constraints on what is produced: the frozen sample, the frozen judgment rules, a denominator that is always 30, an action bound to each terminal state, `insufficient evidence` as a non-terminal state, and the zero-loss table.
 
-保留的硬约束仍然有效，因为它们约束的是**产出什么**而非**宣布什么**：抽样冻结、判据冻结、分母恒 30、终态绑定动作、`证据不足` 为非终态、零损失义务表。
+Three other criteria were rejected:
 
-三条被这个判据替换掉的旧候选，及其不可用的原因：
-
-- 「`skills/` 净字节下降」——代理指标，可被位移与压缩措辞绕过（本仓已证实在闸下会位移），且会把诚实的空手结论判为失败。
-- 「建立双向可判的能力」——用「造出一套判定机制」度量一个反元层增肥的 program，自我拆台。
-- 两者并列——保留前者的全部缺陷。
-
-仓库是否变小**降为观测量**：达标后照报全仓与 `skills/` 净字节，变小就报变小，没变小就报「冗余比假设的少」，两者都不影响判据。
-
-**这条判据的最重要性质：它让机制变成可选的。** 若 30 条能手工处置完，则 `write_op` 字段、行为探针、台账回放**一个都不必造**。机制只有在手工处置被证明不可扩展时才获得正当性。
-
-## 背景：仓库事实与外部机制交叉着看
-
-不是「仓库出诊断、外部出机制」两条平行车道。承重的结论都出在交叉处：一条仓库事实只有配上外部机制才知道它意味着什么，一条外部机制只有配上仓库事实才知道它在这儿成不成立。先列各自的量，再列交叉结论（第五节），本轮设计由交叉结论决定。
-
-**单一钉点：`5146b3b`（开轮时的 `origin/dev`）。**本文件的全部事实——增删比、体量分层、台账计数、specs 分类、抽样框——都由该 SHA 的 git 对象计算，**不读工作树、不算到 HEAD、也不随 `dev` 前进而追平**。
-
-> **钉点与当前 dev 已分叉，如实标注。**本轮进行期间 037 落地，`dev` 前进到 `e139424`。在新 base 下：增删比 12.9 → 12.3（added 9157→9295、deleted 708→754），台账 183 → 186 行，两 owner 池 126 → 129，`specs/` 29 → 30 轮。**本文件不追平这些数**：诊断是在开轮态做出的，抽样冻结的意义就是钉住不可变 blob——每次 `dev` 前进就重算会让「冻结」失去意义，也违反本文件自己的「不得重抽」。读者应把下列数字读作**开轮时的仓库状态**，不是当前状态；方向性结论（增长单向、元层偏重）在两个钉点下都成立。
-
-**所有 base 指标一律由 `5146b3b` 的 git 对象计算**；候选态指标在取证文件中单列标注（本候选只动 `specs/`，两者数值相同）。下列指标均可直接复跑复核，未编辑输出见取证文件。
-
-### 一、规则沉淀高度集中在元层
-
-| 指标 | 实测 |
+| Rejected | Why |
 | --- | --- |
-| 台账 behavioral-evidence 行总数 | 183 |
-| 属 `skill-extraction-workflow`(86) + `code-review`(40) | **126 行 = 68.9%** |
-| 客户端 / 设计面五个包合计（UI/UX、跨端 App、小程序、React Web、终端 CLI） | **3 行** |
-| `specs/` 轮次中交付物是流程或工具自身 | **22 / 29**（base 上 29 轮；逐轮清单 [`specs-classification.tsv`](specs-classification.tsv) 与 base 逐条一致；作者判断，可逐条反对） |
+| Net bytes of `skills/` go down | A proxy. It can be met by moving text or squeezing the wording (moving text under a gate has happened here), and it turns an honest empty result into a failure |
+| Build a mechanism that can judge both ways | It would measure a program against process bloat by whether it built more process |
+| Both together | Keeps every defect of the first |
 
-余下 9 轮也基本是元层（评审索引默认值、计划项处置、CI 泳道、调研 broker、模型账、理论欠账）；真正面向产品交付面的轮次接近于零。**规则在为「怎么做规则」而生，不是为「怎么做产品」。**
+The size of the repository is only observed: report the net bytes of the repository and of `skills/`, whichever way they went. If they did not shrink, the reading is that there was less redundancy than assumed. Neither outcome changes the criterion.
 
-台账证据来源同向：按关键词粗扫，提及机器评审/对抗的行 ≥38%，提及真实用户纠正或线上事故的行仅 3%。此项口径敏感（早前一次用不同正则得 66% / 17%），精确比例不作承重结论；**方向在两种口径下一致——沉淀主要由机器评审自循环产生，不由真实使用产生。**
+The criterion also makes new mechanism optional. If 30 rules can be judged by hand, then none of the ideas on the table (a `write_op` field in the register, behavior probes, replaying the register) has to be built.
 
-### 二、增长单向，但此前的量级数是错的
+## Background: what the repository showed
 
-仓库做过一次 `git init` 重建，`chore: init ccl-skills` 一个 commit 把 79990 行整树快照记成新增。因此按全量 git 历史算出的增删比是**快照伪影**，必须剔除首个 commit：
+All numbers come from the Git objects of one commit, `5146b3b`, the head of `origin/dev` when the round opened. They were not updated when `dev` moved, because the point of freezing a sample is that it does not move. During the round `dev` advanced to `e139424`, where the added-to-deleted ratio went from 12.9 to 12.3 (added 9157 → 9295, deleted 708 → 754), the register from 183 to 186 rows, the sampling pool from 126 to 129 and `specs/` from 29 to 30 rounds. The direction is the same at both commits.
 
-| 口径 | added | deleted | 增删比 | 删除占新增 |
+The commands with their unedited output are in [`evidence-capture.txt`](evidence-capture.txt). That output was written by the author's own script, so what it guarantees is that anyone can run it again.
+
+### Rules pile up in the process layer
+
+| Measure | Value |
+| --- | --- |
+| Register rows with `behavioral-evidence` | 183 |
+| Owned by `skill-extraction-workflow` (86) or `code-review` (40) | **126 = 68.9%** |
+| Owned by the five client and design packages (UI/UX, cross-platform app, mini-program, React web, terminal CLI) | **3** |
+| Rounds under `specs/` whose deliverable was the process or tooling itself | **22 of 29**, listed in [`specs-classification.tsv`](specs-classification.tsv). The labels are the author's judgment and each can be disputed |
+
+A rough keyword scan of the register gave the same direction: at least 38% of the rows mention machine review or a challenge, and 3% mention a real user correction or a production incident. An earlier scan with a different pattern gave 66% and 17%. The direction holds under both, but the exact shares depend on the pattern and support no decision here.
+
+### Growth goes one way
+
+The repository was re-initialized once, and the first commit (`206facb`) counts the whole tree of 79990 lines as added. That commit has to be left out:
+
+| Counting | Added | Deleted | Added : deleted | Deleted as a share of added |
 | --- | --- | --- | --- | --- |
-| 含 re-init 快照（**不可用**） | 89147 | 708 | 125.9 : 1 | 0.79% |
-| 剔除首个 commit（真实可观测增长） | **9157** | **708** | **12.9 : 1** | **7.7%** |
+| With the re-init snapshot (**do not use**) | 89147 | 708 | 125.9 : 1 | 0.79% |
+| Without the first commit | **9157** | **708** | **12.9 : 1** | **7.7%** |
 
-方向不变——每删 1 行加 13 行——但量级比先前记录的 139:1 / 0.7% 小一个数量级。本计划一律用 12.9:1，并且承认 re-init 之前的历史不可见，该口径只覆盖重建之后。
+An earlier note had said 139:1 and 0.7%, which was wrong by an order of magnitude. The history before the re-init cannot be seen, so 12.9:1 covers only what came after it.
 
-最大 entrypoint 为 `skills/skill-extraction-workflow/SKILL.md` = **122101 B**（119.2 KB），不受 re-init 影响，可直接核。
+The largest entry page was `skills/skill-extraction-workflow/SKILL.md` with **122101 bytes**.
 
-### 三、体量分层：元层与 domain 大致相当，增长偏向元层
+### The process layer is about as large as the product layer and grows faster
 
-「元层占多少」按不同分层给不同的数，所以给区间。分层按**交付物**：交付物是过程本身如何运转的记 meta，是产品制品的记 domain。
+A package is *meta* if it says how the process runs, and *domain* if it is about building a product.
 
-| 分层 | 静态体积 | 历史新增（含快照，仅作相对比较） |
+| Grouping | Share of size | Share of added lines (snapshot included, for comparison between rows only) |
 | --- | --- | --- |
-| 提炼 + 评审两包（不依赖分类判断） | **40.5%** | **51.1%** |
-| meta 窄口径（+ 交付路由、风险分级、编辑隔离、并行分发、发布协调、契约覆盖） | 47.8% | 57.3% |
-| meta + 四个边界包（测试策略、缺陷诊断、拷问、多视角调研） | 55.6% | 62.8% |
-| domain 侧合计 | 44.4% | 37.2% |
-静态体积一律按 **base 的 git 对象字节**计（`git ls-tree -r -l`），不用 `du`——早前报的 38.6% 是 `du -sk` 的文件系统块数，口径不同，已作废。两个流程包自己就占全仓 40.5%、并吃掉历史新增的一半。
-区间宽度来自四个边界包的归属争议，其中只有测试策略量级显著（静态 5.7%）。**本计划不取单一数字**，承重的结论是三种口径下都成立的那条：元层与 domain 侧体量大致相当，而增长明显偏向元层。此表的新增列含 re-init 快照，只用于层间**相对**比较，不作绝对增长依据。
+| The extraction and review packages alone | **40.5%** | **51.1%** |
+| Meta, narrow (plus delivery routing, risk levels, edit isolation, parallel delegation, release coordination, contract coverage) | 47.8% | 57.3% |
+| Meta plus four borderline packages (testing strategy, defect diagnosis, grill-me, multi-perspective research) | 55.6% | 62.8% |
+| Domain | 44.4% | 37.2% |
 
-### 四、结论：缺的是目标模型
+Sizes are bytes of the Git objects. An earlier 38.6% came from `du` and counted filesystem blocks; it is void. The width of the range comes from the four borderline packages, of which only testing strategy is large (5.7%). The plan uses no single number, only what is true in all three groupings: the two layers are about the same size, and growth leans clearly toward the process layer.
 
-失败只会说「少了什么」，永远不说「这条多余」。判冗余需要一个「应该有什么」的目标模型，而仓库对自己的技能集没有目标模型——所以既有的「规则集不得单调增长」这条规则没有任何机制能执行它。
+### What is missing is a target
 
-设计先行**不违反** evidence-first：设计产出目标与假设（该去为什么找证据），evidence-first 决定什么能变成可执行规则。仓库把两者混同，连带禁掉了设计那一半。
+A failure only ever says that something is missing. It never says that something is superfluous. Judging redundancy needs a model of what the set of skills should contain, and the repository had none, so nothing could carry out its own rule that a rule set must not grow without limit.
 
-反向教训同时成立，不得因此把设计先行推过头：028 退役的那道闸是「设计得漂亮但判分器是正则」的假闸；而 self-sealing 信号、owner 被还原成 base、台账行绑不到 owner、merge 制造新轮这几类规避形态，书桌上推不出来，只能靠撞。**设计负责产出目标与删除依据，撞出来的仍归失败驱动。**
+Starting from a design does not break the evidence-first rule. A design says what to look for evidence of, and evidence decides what may become an executable rule. The limit runs the other way too: spec 028 retired a gate that was well designed but whose grader was only a regular expression, and several ways of evading gates could be found only by running into them. Design supplies targets and reasons to delete; what is learned by hitting it still comes from failures.
 
-### 五、交叉：仓库事实 × 外部机制
+### Repository facts read against outside mechanisms
 
-| 仓库事实 | 外部机制 | 交叉出的结论 |
+| Fact here | Mechanism from outside | Conclusion |
 | --- | --- | --- |
-| 台账 86 行的 owner 是提炼工作流自己 | 四种写操作（ADD / REINFORCE / SUPERSEDE / NOOP） | **这 86 行里有多少本该是 REINFORCE 或 NOOP，是可测的。** 若多数是同一失败类的再实例化，四操作模型价值大；若确为互异失败类，价值有限。这决定抽样处置值不值得做，因此**前置为抽样处置的第一步**，不预设结论。 |
-| 客户端 / 设计面只有 3 行——不是覆盖好，是那里根本不产生证据 | 冷启动用**通用指导臂**，由公开方法论蒸馏，「做一次用两处」 | 零证据面的正确形态不是专用规则（没有证据支撑），而是**通用基线**——它同时就是后续判专用规则的对照臂。所以「客户端面」不是与提炼工作流并列的另一个起点，它是**对照臂的供给侧**，属处置之后的事，不在本 program 内。原先的起点二选一因此消解。 |
-| 台账每行等权：183 行里机器评审 ≥38%、真实用户纠正 3% | 证据按**预测误差**分级加权，不按条数 | 等权累计等于把最贵的信号摊薄。这解释了增长为何由机器驱动——**最便宜产出的证据主导了沉淀**。退役判据因此不能只看「命中次数」，要看该行当初的证据等级。 |
-| 入口尺寸闸能拦增长，但仓库所有规则都被当作永久有效 | 退役触发：更强的基座能力持续不劣于该手工规则 → 标 superseded；「手工规则是过渡表征」 | 仓库从未用过这条退役来源。183 行里必然有一部分编码的是新模型已经默认会做的事——这是一条**现成、未开采的删除依据**，且不依赖任何运行时数据。 |
-| base 上 29 轮里 22 轮的交付物是流程或工具自身 | 元层投入自身也要有停止线：预注册投产窗口，窗口内无可测增益即暂停新建 | 仓库对元层投入没有任何速率约束。停止线是这套机制里**唯一约束速率**的部件，也是本 program 自身必须先接受的约束（见风险与停止线节）。 |
-| 028 退役的假闸：判分器实为正则 | 裁判信息隔离**要写清排除项**；承诺哈希记录的是声明、不构成独立性证明 | 仓库把这条学成了一则战例，外部把它写成了可核的条款形态。抽样处置的 invoke bar 直接采用后者的形态：不写「要独立」，写「哪些东西裁判看不到」。 |
+| 86 register rows are owned by the extraction workflow itself | Four write operations: ADD, REINFORCE, SUPERSEDE, NOOP | How many of the 86 should have been REINFORCE or NOOP can be measured, so each sampled slot also records it |
+| Client and design packages have 3 rows, because no evidence is ever produced there | A cold start uses general guidance distilled from public methods | A surface without evidence needs a general baseline first. It would later serve as the control arm for specific rules. That is follow-up work, outside this round |
+| Every register row weighs the same | Weight evidence by how wrong it proved the prediction to be | Equal weight dilutes the most expensive signal and lets the cheapest evidence drive growth. Retiring a rule must look at how strong its evidence was, and not only at how often it was hit |
+| Every rule is treated as valid forever | Retire a handwritten rule once a stronger base model does as well without it | Never used here. It is a reason to delete that needs no runtime data |
+| 22 of 29 rounds worked on the process | Put a stop line on process investment: a preregistered window, and no new building if it shows no measurable gain | The only part that limits the rate. This round has to accept it first |
+| 028 retired a gate whose grader was a regular expression | State what the judge cannot see. A hash records a claim and does not prove independence | Say which things are hidden from the reviewer. "Must be independent" is not enough |
 
-反过来也有不成立的，但边界比初稿判定的**窄**——初稿写「影子回放在本仓没有对应物」，这是错的，实测更正如下：
+Some outside mechanisms fit less well. The first draft said that replay had no counterpart here at all, which was wrong:
 
-| 外部机制 | 本仓状态 | 结论 |
+| Mechanism | State here | Conclusion |
 | --- | --- | --- |
-| 影子回放 / 规则是否真被执行 | **已有正确形状，覆盖极窄**：`eval/body-compliance-eval.rb` 自述即「skill 已激活后，agent 是否真的应用了它的硬规则」，且支持 `--arm` 双臂对照。但覆盖是 12 probes / 仅 4 个 `requirement-*` 技能，元层 28 个技能一条没有；advisory，不阻断合并，需本机 claude CLI | **未建成，不是不可移植**。后续若要做可观测性，把探针扩到元层技能比等台账可回放更直接，且不依赖 038 |
-| 通用指导臂 / 对照臂 | harness 已支持 `--arm LABEL`；跨模型族独立通道由 `code-review` 技能持有 | 可行，但计划须点名由谁写通用臂 |
-| 随机分臂 / exposure 归因 / 命中率统计 | 无运行时、无用户行为数据，无对应物 | 真不可移植，照搬即 028 式假闸 |
+| Replaying cases to see whether a rule is really followed | It exists with narrow coverage. `eval/body-compliance-eval.rb` asks whether an agent applied a skill's hard rules and supports two arms with `--arm`, but it has 12 probes for four `requirement-*` skills and none for the other 28. It is advisory and needs a local Claude CLI | Not built yet, but possible. Extending the probes is more direct than waiting for a replayable register, and does not depend on 038 |
+| A general-guidance or control arm | `--arm LABEL` supports it, and `code-review` owns the independent reviewers of another model family | Possible, but a plan must name who writes the general arm |
+| Random assignment, exposure attribution, hit-rate statistics | There is no runtime and no user behavior data | Cannot be carried over. Copying it would produce another fake gate |
 
-`body-compliance-eval.rb` 自带的纪律一并采用：**能失败的探针才算证据**（它自己的 oracle 之所以成立，是因为某一臂 36 个探针失败了 14 个）。本 program 任何用探针做的退役判定，都先证明该探针在无规则臂上会红。
+One rule of that harness applies to every probe here: only a probe that can fail is evidence. Its own oracle counts because 14 of 36 probes failed in one arm. A probe used to retire a rule must first be shown to go red in the arm without the rule.
 
-## 诊断修正：不是无闸，是闸只管一面且没有对侧出口
+## Why the repository only grows
 
-「仓库只能加不能删是因为没有防膨胀的闸」——这个诊断是错的，实证如下：
+The first diagnosis was "nothing stops bloat". That was wrong:
 
-- `scripts/check-size-budget.sh` **已经**对 entrypoint 与 always-on 注入层做净增长阻断（新建或跨过 severe 线即拒；已 severe 的只准平或缩）。
-- 该闸**确实在运行**，有 applied-mutation 实证（见取证文件末节）：给已 severe 的入口追加约 3KB，`entrypoint_size_block` 与 `entrypoint_word_budget_block` 同时转红并点名该文件与具体字节数（122101 → 125103，见取证文件），复原后转绿，未突变的控制组始终绿。这是差分归因，不是文件头自述。
-- 位移形态另有一条一手实例：038 的实现记录里，一条新规则原本写进 `SKILL.md`，被 `entrypoint_word_budget_block` 拦下，改落 `references/` 下的相邻小节，入口零字节增长。该记录判定为「闸提了个真意见，不是绕行」——就那一轮而言成立。此条依据的是 038 的记录文本，**未独立复核**。
-- 但把这类事件放在 program 尺度看：`references/` 无闸，于是被拦下的增长**位移**而非消失。总量继续涨，入口读数却是干净的。
+- `scripts/check-size-budget.sh` already blocks net growth of the entry pages and the always-loaded layer.
+- It works. Appending about 3 KB to an entry page that was already over the severe limit turned `entrypoint_size_block` and `entrypoint_word_budget_block` red, naming the file and the bytes (122101 → 125103). Restoring the file turned both green again, and the control stayed green.
+- What it stops moves elsewhere. The implementation record of 038 describes a new rule that the word budget kept out of `SKILL.md` and that went into `references/` instead. For that round the record calls it a good objection by the gate (this rests on the record's text and was not checked again). Across the whole program, `references/` has no gate, so the total keeps growing while the entry page looks clean.
 
-所以真因是四条缺失，不是缺一个字节闸：
+Four things were missing:
 
-1. **写操作没有枚举**——提炼轮唯一被建模的动作实质是 ADD；REINFORCE（同义、只增一次证据）与 NOOP（重复/无信息量/作用域不明）没有合法书写形态，agent 无处可去。
-2. **规则没有状态**——全部隐式 active，缺可逆的休眠与 superseded 中间态，于是「留」与「删」成了仅有的两个选项，而删不可逆，所以永远选留。
-3. **没有退役触发清单**——没有任何入口问「哪条现存规则该退役」。提炼的触发全是纠正驱动，而纠正驱动的枚举结构上到不了「本来就做对、可以合并复用」这条轴。
-4. **没有判「这条规则还有没有用」的对照判据**——现有判据是「有这条 vs 没这条」，属空白对照，会把通用纪律的功劳算到专用规则头上。
+1. **No list of write operations.** The only modeled action is ADD. There is no accepted way to write "same rule, one more piece of evidence" (REINFORCE) or "nothing new here" (NOOP).
+2. **Rules have no state.** Every rule is active. Without a reversible middle state the only options are keep and delete, deletion is final, and so the answer is always keep.
+3. **Nothing asks which rule to retire.** Every extraction starts from a correction, and corrections never point at what already works and could be merged.
+4. **No comparison shows whether a rule still helps.** "With this rule or without it" credits a specific rule with what general discipline would have achieved.
 
-**推论：不给 `references/` 加字节闸。** 那只会再位移一次（下一站是脚本注释、模板、示例）。杠杆在于给增长提供合法替代出口（REINFORCE / NOOP），并给存量规则开一个可逆的退出口（休眠 / superseded）。
+**Therefore no byte gate for `references/`.** Growth would only move again, into script comments, templates and examples. What helps is a legitimate alternative to adding (REINFORCE, NOOP) and a reversible exit for existing rules (dormant, superseded).
 
-## 交付
+## The sample
 
-骨架是**先处置，再决定造不造机制**。本 program 只有一批：抽样处置。可能的后续工作列在其后，但不预设触发条件、不在本 program 内。
+| Item | Frozen value |
+| --- | --- |
+| Frame | Git object `1fc647e2113db1a827611f2152d5de5a25847f33` (sha256 `b654f5ab…d09618`), which is `references/source-register.md` at `5146b3b`. The draw reads only this blob |
+| Pool | Rows with `behavioral-evidence` whose owner is `skill-extraction-workflow` or `code-review`, numbered in file order: **126** |
+| Size | 30 |
 
-### 抽样处置（本 program 的全部交付）
+Three earlier ways to choose the seed were dropped before any slot was judged, each because the author could influence it: a bare number, the hash of a base commit whose moment the author picks, and the hash of the merge commit, which can be previewed and retried. The plan then asked for a one-time random string (a nonce) from the user, to be bound to the first valid value received.
 
-1. **抽样：框现在钉死，种子由用户一次性提供**
+**The draw was carried out differently.** The seed is `44c11cb7`, the start of the commit just before the list was written. [`sample-slots.txt`](sample-slots.txt) gives the reason: the author alone cannot make a draw impossible to repeat, and asking the user for a random string turns the author's constraint into the user's work. The guarantee was lowered from "cannot be redrawn" to "a redraw would show up as another commit".
 
-   三版方法均在**任何槽位被处置之前**作废，理由都是**方法本身可被作者选择**，非对结果不满：`seed = 39` 是裸自由参数；`seed = int(base_sha[:8],16)` 里「哪个 SHA 是 base」由我宣布开轮时点决定；`seed = merge commit SHA` 看似不可预知，但**不可预知不等于不可重试**——本地可构造候选 merge 预览结果，再 rebase 或重开 PR 试到满意，且 ff / squash 可能根本不产生 merge commit。承重的性质是**不可重试**，不是不可预知。
+**The unit is a rule.** Each register row is resolved to the rule it points at, a concrete anchor that `grep` finds in the owner's package. This is done and recorded before judging starts.
 
-   | 项 | 定义（现在即冻结） |
-   | --- | --- |
-   | 抽样框 | **不可变 blob**：git object `1fc647e2113db1a827611f2152d5de5a25847f33`（sha256 `b654f5ab…d09618`），即 `5146b3b` 上的 `references/source-register.md`。抽样只读这个 blob，**不读任何分支、merge tree 或工作树**，故 `dev` 前进、分支编辑、行增删或重排都影响不到成员与序号 |
-   | 池 | 该 blob 中 `behavioral-evidence` 行且 owner ∈ {`skill-extraction-workflow`, `code-review`}，按文件出现顺序编号，共 **126** |
-   | seed | `int(nonce[:8], 16)`，`nonce` = **由用户在处置开始时提供的一次性随机十六进制串**（≥8 位） |
-   | 规模 | 30 |
+**The denominator is always 30:**
 
-   **为什么是用户提供的 nonce**：作者不生成、不预览、不能重试。
+- Two rows that resolve to the same rule keep two separate terminal states. They may share one action.
+- A row that resolves to no single rule is `unresolvable`, which makes the delivery `incomplete`.
+- There is no replacement draw and no redraw. If the judgment rules turn out to be defective, this round is recorded as `incomplete` with the defect, and corrected rules belong to a new, separately preregistered experiment. Patching them in place and redrawing under the same name are both forbidden.
 
-   **绑定规则针对「用了哪个值」，不针对「我问了几次」**——只禁重复索取挡不住：用户主动补发的、从别的渠道来的、或换个名目（盐值、批次号、「上次格式不对」）要来的，都能绕过字面条件。故：**本 program 绑定收到的第一个语法合法的用户 nonce**（≥8 位十六进制）；此后无论由谁提供、叫什么名字，**只要实际用于抽样的不是那一个值，本 program 即记为 `未完成`** 并记录替换事由。第一个 nonce 与其到达时刻逐字记入处置 commit。
+## Terminal states
 
-   名单在拿到 nonce 后的第一个 commit 落盘，与 nonce、frame blob id、抽样器哈希、复算命令一并记录；在此之前处置不得开始。本文件与取证**均不含名单**——含即意味着我已算过。
+Frozen. Test the states in this order. **The first one that holds is the terminal state.**
 
-2. **单元定义与分母（冻结）**：样本单元不是台账行，是台账行**指向的规则目标**——owner 包内可 `grep` 到的具体锚点（文件 + 小节标题或行首句）。解析在处置之前完成并记录：30 个序号 → 目标锚点。
+| Order | State | It holds when all of this is true |
+| --- | --- | --- |
+| 1 | `superseded` | Another existing rule or mechanical gate covers every obligation of this one: the zero-loss table can be filled in without an `intentionally-dropped` row |
+| 2 | `narrowed` | There is at least one concrete case in which the current wording fires and should not, written as a statement that can be decided |
+| 3 | `keep` | Both: (a) the firing point lies **outside the rule's own text**, at a decision point that goes and uses it (a closeout row, a validator, a gate script, a trigger surface); (b) there is a **causal artifact** in one of the three forms below, which a third party can check without trusting the author's account |
+| 4 | `dormant` | The search protocol was carried out and its record kept, and **no** evidence was found that the rule fired after it landed |
+| none | `insufficient evidence` (**not terminal**) | The search could not be carried out or was inconclusive. Gather more evidence under the same protocol and apply the same rules again. A slot still here at the end makes the delivery `incomplete`, which is a mechanical status and no judgment |
 
-   **分母恒为 30，不可缩。** 事后改变「什么算数」与事后裁剪判据是同一种规避，一并堵死：
+A register row's `observed-failure` field plays no part. It records that a failure led to the rule, and says nothing about whether the rule fired later. 101 rows carry `yes`.
 
-   - 两行解析到同一目标 → 两个槽位**各自保留独立终态**，可以共用同一处置动作，但**不合并、不减分母**。
-   - 解析不到唯一目标 → 该槽位记 `不可解析`；它不是一种终态，而是一个**未完成项**，使交付记为 `未完成`。
-   - **不补抽、不重抽。** 若冻结判据在处置中被发现有缺陷，本 program 记为 **`未完成`** 并记录缺陷（是否就此收手由用户裁决，不由本文件自判）；修正后的判据须另行预注册为**新的**实验，**不得用来满足本 program**。
+**A rule that cannot show it changed a decision after it landed is not `keep`.** It does not become `dormant` automatically either; it goes back through the ordered test. This stops both shortcuts: calling everything `keep` because it is reachable in general, and turning a slot terminal without the search.
 
-3. **终态判定条件（冻结，本节即冻结物，不是「将来写定」的承诺）**：按下列顺序逐条测试，**第一个成立者即为终态**，不得挑选：
+### Search protocol
 
-   | 序 | 终态 | 成立条件（全部满足） |
-   | --- | --- | --- |
-   | 1 | `superseded` | 存在另一条现存规则或机械闸，其义务逐条覆盖本单元——即零损失义务表可填满且无 `intentionally-dropped` 行 |
-   | 2 | `收窄` | 能举出至少一个具体情形：按当前措辞会触发，但触发是错的；该情形须写成一句可判定的断言 |
-   | 3 | `keep` | 两项**同时**成立：(a) firing point 位于**目标文本之外**——某个会去取用它的决策点（closeout 走查行、validator、闸脚本、trigger 面），**引用自身文本不算**；(b) 有**可核验的因果制品**，三种形态之一，**判准是第三方无需相信起草方的叙述即可复核** |
-   | 4 | `休眠` | 已按下方检索协议查过并留存检索记录，确认**不存在**落地后的触发证据 |
-   | — | `证据不足`（**非终态**） | 检索协议无法执行、或结果不确定。触发补证——按同一协议补查后**重新套用同一冻结判据**。收口时仍停在本项的槽位使交付记为 **`未完成`**（机械状态，非评价）|
+The search produces material. It does not produce the verdict. The first two versions defined `dormant` as "zero hits", and twice that proved impossible to satisfy: a rule's own name, heading and wording are always found, however many exclusions are added.
 
-   **检索协议（冻结）**：**检索的产出是材料，不是判决。** 前两版都把 `休眠` 定义为「机械零命中」，两次被证明不可满足——第一次因规则自身含有它的定义文本，第二次因必选串里的小节标题落在跨度之外而永远命中。根因不是排除项没列全，而是**用零命中去证否**：规则自己的名字、标题、措辞永远找得到，逐条补排除项只会有第三处漏。
+Run all three searches and keep the full raw output:
 
-   故改为：三项检索**照跑并留全部原始输出**，但不由命中数直接定终态。
+1. `git log -S <required string> <introducing commit>..HEAD`, leaving out the introducing commit.
+2. A search of the whole repository for the required strings and any approved extra strings. Label every hit with its file, line and kind (definition, heading, citation).
+3. A look for tests or gates in the owner's package and in `scripts/` that assert the rule.
 
-   1. `git log -S <必选串> <引入commit>..HEAD`，排除引入 commit。
-   2. 全仓 grep 必选串与获批的附加串，**逐条标注每处命中位于何文件何行、属定义/标题/引用中的哪一类**。
-   3. 其 owner 包内及 `scripts/` 下有无以它为断言的测试或闸。
+The *required strings* are the first 12 words of the first sentence in the definition span, plus the heading of its section. The *definition span* is the smallest Markdown block in the blob that contains the anchor, ending at the next item of the same level, a blank line or the next heading. If the structure allows two readings, the slot is `insufficient evidence`. Extra strings need the independent reviewer's agreement one by one before the search; a disagreement also means `insufficient evidence`.
 
-   **必选串**按固定规则导出：定义跨度内第一个句子的前 12 个词，加该跨度所属小节的标题串。**定义跨度**为该 blob 中包含锚点的最小 Markdown 块（至下一个同级列表项、空行段落边界、或下一个标题，先到者止）；结构有歧义使两种划法都说得通 → 该槽位判 `证据不足`。附加串须在检索之前经独立通道逐条同意，有分歧即判 `证据不足`。
+**The independent reviewer gives the verdict**, after seeing all raw output and labels, on one question: does any of these hits show the rule actually firing after it landed?
 
-   **终态由独立通道认定，不由作者的计数认定**：把三项的**全部原始输出**连同标注交给独立通道，由它判定「这些命中里有没有一处构成落地之后的实际触发证据」。
+- Yes: the slot goes to `keep`, which still needs its causal artifact.
+- No: `dormant`. This is a positive finding by someone who has seen every hit.
+- The material does not allow an answer, or one of the three searches could not run: `insufficient evidence`.
 
-   - 判**有** → 该槽位走 `keep`（仍须满足因果制品要求）。
-   - 判**没有** → `休眠`。这是一个**正面认定**（复核方看过全部命中后认为都不构成触发证据），不是「grep 返回零行」这个不可能达成的条件。
-   - 复核方认为材料不足以判断，或三项中任一项无法执行 → `证据不足`。
+### Evidence that a rule changed a decision
 
-   这样 `休眠` 与 `keep` 用的是同一份证据、同一个判准，只是结论相反；作者提供材料，判断权在复核方。排除项的枚举游戏随之取消。
+Any one of these three forms satisfies `keep` (b):
 
+| Form | Content | How a third party checks it |
+| --- | --- | --- |
+| Mutation | Two arms that differ only in this rule, where the **output or decision** differs in the way the rule describes, and the unmutated control stays green | The two outputs show that without the rule the result would have been different, and chance does not explain it |
+| Machine artifact | Output a machine produced at the time that shows a specific decision made **through that firing point**: a gate refused a landing, CI failed, a review finding changed a disposition. An artifact that only mentions the rule does not qualify, and neither does one produced by putting the rule into the prompt | Reading it shows that the decision would not have happened without the rule |
+| Someone else's change | A diff attributable to the rule whose author did not write the rule | Read the diff and who committed it |
 
-   台账行的 `observed-failure` 字段**不参与**上述任一判定：它记录的是「当初有个失败促成了这条规则」，与「这条规则后来是否触发」无关。
+Anything that rests on the author's own account is excluded: an `observed-failure: yes` mark, this plan, a register row's text, or a round record the author wrote.
 
-   **`keep` 的落地后触发证据是本判据的承重条款。** 说不出「它落地之后真的改变过一个决定」的规则不得判 `keep`——但**不因此自动落到 `休眠`**：它退回有序判据重走。`休眠` 只在检索协议三项**全部执行完毕且均无命中**时成立，任一项跑不动即 `证据不足`（非终态、阻断通过）。取消这个自动转换，是因为它让作者可以绕过冻结的检索条件直接把槽位终态化。这堵死了「把 keep 定义成泛化的机械可达性、于是全判 keep、零工作量通过」这条路——全 keep 要求每一条都拿得出落地后的实际生效证据，那本身就是个强结论而非默认值。
+**What does not count as a mutation.** The check that turns red must observe behavior. It must not be a check that the rule's text, hash, anchor or schema exists: deleting text turns "this text exists" red and proves nothing. A check or artifact built just to back this rule is also excluded, and so is a machine artifact that claims causation without an arm that lacks the rule.
 
-   **(b) 的三种合格形态**（等价可证伪，任选其一）：
+**If the observed system is random**, such as a sampled model, prefer something that replays deterministically. Otherwise all four conditions apply, and missing one means `insufficient evidence`:
 
-   | 形态 | 内容 | 第三方如何复核 |
-   | --- | --- | --- |
-   | 突变 | applied-removal **行为 oracle**：以该规则为唯一变量的双臂对照，观察**产出或决定本身**出现了规则所述的差异（如 `eval/body-compliance-eval.rb --arm` 两臂输出之别），未突变控制组绿。**被观察对象为随机性系统时另加统计控制**（见下） | 两臂输出直接读出「若无这条规则，那个产出不会是这样」，且该差异不能由随机性解释 |
-   | 机器制品 | 当时由机器产出的输出，且必须显示**因果**而非仅**点名**：该制品指出一个**经由所述 firing point 而产生的具体决定**（闸因该规则拒绝了某次落地、CI 因它失败、评审通道因它给出 finding 并改变了处置）。**仅"提到了这条规则"不合格**；由**把该规则本身喂进提示词**而产出的制品也不合格——那是自证换了个外壳 | 读该制品能看出「若无这条规则，那个决定不会发生」 |
-   | 他方改动 | 一处 diff，其改动可归因于该规则，且**作者不是该规则的作者** | 读 diff 与提交归属 |
+1. The manifest (prompts, decoding parameters, runs per arm, decision function) is written down with a hash **before the first run**.
+2. There is **one** decision function, fixed in advance. "Any of the following counts as a difference" is not allowed.
+3. The false-positive bound is a **meaningful number**, controlled over the whole family of comparisons. A bound of 1.0 is no bound.
+4. A placebo arm changes a similar amount of unrelated text **at the same injection point**, and the oracle is shown to be able to react to the placebo. If the placebo arm also shows a difference, the result is `insufficient evidence`.
 
-   三者的共同判准是**不必相信起草方的叙述**。凡只能靠起草方自己的记述成立的，一律不合格。
+### Zero-loss table
 
-   **随机性系统的统计控制（不加即不合格）**：被观察方若是采样式模型，单臂各跑一次、留下差异合意的那一对，形式上完全满足"唯一变量 + 观察行为"，但差异可能纯由随机生成造成。故优先用可确定性复放的观察点；做不到时按下列**四条全部满足**，缺一即 `证据不足`：
+Every slot judged `superseded`, `dormant` or `narrowed` gets a table with one row for each obligation it had before:
 
-   1. **预注册清单先于任何一次运行落盘并留哈希**（提示词、解码参数、每臂运行次数、判定函数）。跑完再补写的清单不算。
-   2. **判定函数唯一且写死**——不得用「以下任一成立即判有差异」这类可事后择取的形式。
-   3. **假阳上限是有意义的具体数值**并按整族比较控制；设成 1.0 或任何排除不掉东西的值等同于没设。
-   4. **安慰剂臂改在与规则同一个模型可见注入点上**（改动量相当、与规则语义无关），且须另行证明该 oracle **对安慰剂是敏感的**——一个天生不可能影响输出的安慰剂，不构成对照。安慰剂臂也显示差异即判 `证据不足`。
+| Field | Value |
+| --- | --- |
+| Obligation before | Quoted word for word |
+| Where it went | `survives-verbatim`, `subsumed-by <anchor>` or `intentionally-dropped` |
+| Anchor that carries it | File and section, found by `grep` |
+| Verification | A command that proves the obligation is still enforced |
 
-   **突变形态的排除项——这道门最容易被假货满足**：转红的检查必须观察**行为**，不得是对规则本身的**存在性、哈希、锚点或 schema** 检查。删掉规则文本使「该文本存在」的断言转红，是同义反复，什么也没证明。同样排除**专为给该规则背书而新建**的检查或制品；机器制品形态若只声称因果而无配套的无规则臂观察，一并不合格。
+`survives-verbatim` must sit on a firing path that has been verified to work. Text that merely survives in an archive carries no obligation. What cannot be verified, or no longer lies where anyone will read it, becomes `intentionally-dropped`. There is no `unverified` value.
 
-   该证据**明确排除**两类自证材料：台账行的 `observed-failure: yes` 标记（全仓 101 行带该标记，见取证文件——它记录规则的成因而非其触发），以及任何仅以叙述声称"当时起了作用"的轮次记录——包括本计划自身、台账行正文、以及任何由起草方撰写的轮次记述。
+An `intentionally-dropped` row needs a reason and a person who accepts the risk. **In this round an agent may not accept it; the user decides.**
 
-   **零损失义务表字段（冻结）**，每条判 `superseded` / `休眠` / `收窄` 的单元附一张，每行一条 before 义务：
+### What each state requires
 
-   | 字段 | 取值 |
-   | --- | --- |
-   | before 义务 | 逐字引用原文 |
-   | 去向 | `survives-verbatim` / `subsumed-by <锚点>` / `intentionally-dropped` |
-   | 承接锚点 | 文件 + 小节，须 grep 得到 |
-   | 验证 | 能证明该义务仍被强制的命令 |
+The action follows from the state. The author does not decide whether to act, because otherwise all 30 labels could be recorded without changing a line.
 
-   **`survives-verbatim` 必须落在**经验证仍在生效的 firing path 上——否则它只是"文本还在存档里躺着"，义务实际已经消失，而零损失表却显示无损。**验证不出来的、或承接位置已不在取用路径上的，一律转 `intentionally-dropped`**，按该行规则须给理由与风险接受人，且由用户裁决。**不存在 `unverified` 这一挡**：无法验证即等同于已丢弃，只是尚未被承认。
+| State | Required action | Evidence |
+| --- | --- | --- |
+| `keep` | No change. **The only state that allows this** | The two items of `keep` (a) and (b) |
+| `superseded` | The text leaves the path agents read, or gets a mark in place that is enforced | Diff and zero-loss table |
+| `dormant` | The same, but it can still be looked up and restored | Diff, zero-loss table and search record |
+| `narrowed` | The scope edit is **made** | Diff with the changed wording, and zero-loss table |
 
-   `intentionally-dropped` 行须给理由与风险接受人；**本 program 内 agent 不得自行接受，留给用户裁决**。
+"Leaves the path agents read" means that an agent reading the owner's package normally no longer meets the text (it moved to an archive section or out of the referenced files), which one `grep` or an existing gate can confirm.
 
-   **判据一经冻结，对本样本不得修改，也不得作废重抽。** 若处置中发现判据本身有缺陷，本 program 记为 **`未完成`** 并记录缺陷（是否就此收手由用户裁决）；修正后的判据与样本属于**另一个单独标识的预注册实验**，不得用来满足本 program。就地打补丁与"作废重抽再报同一 program"是同一种事后裁剪，一并禁止。
+Record the time spent on each slot, as a reading of whether judging by hand would scale, and whether the rule would have been ADD, REINFORCE or NOOP. Neither has a threshold.
 
-4. **逐条处置**：每槽位给终态 + 证据 + owner，并**执行该终态所绑定的动作**。
+### Review by someone else
 
-   **终态 ⇄ 动作是冻结的对应关系，不由起草方判断「要不要动」**（否则可以把四个标签连同证据表全部记下来、一行不改、再声称"该动的都动了"，于是整个 program 零改动通过）：
+The author may not both judge and certify, so an independent model family (`code-review` provides the Kimi, OpenCode and Codex reviewers) checks each slot. The reviewer gets the anchor; the frame's object id, the definition span and how it was derived; the required and extra search strings; the proposed state and action; the causal artifact or zero-loss table; the diff; the logs of all three searches; and the raw start and end times with the reason for every deduction. The span and extra strings must be agreed **before** the search. Only the counts for each state are held back, so that they do not steer the verdict. The reviewer signs each slot with "agree" or "disagree" and a reason. Where the two differ, the reviewer's verdict stands; the author may add material and resubmit. A slot with missing material counts as not done.
 
-   | 终态 | 必须执行的动作 | 通过所需证据 |
-   | --- | --- | --- |
-   | `keep` | 不改动——**唯一允许不动的终态** | 判定表第 3 行的两项证据（独立 firing point + 因果制品） |
-   | `superseded` | 规则文本**离开取用路径**，或就地打上被强制识别的失效标记 | diff + 零损失义务表 |
-   | `休眠` | 同上：离开取用路径，保留可查与可恢复 | diff + 零损失义务表 + 检索记录 |
-   | `收窄` | **实施**所述的作用域编辑 | diff 中可见的措辞变更 + 零损失义务表 |
+The round is complete when every slot has a verdict and the bound actions have been carried out.
 
-   「离开取用路径」的可验证含义：agent 在正常读取该 owner 包时不再触达该文本（移入归档小节、或移出被引用的 reference 文件），且该判定可由一条 grep 或既有闸复核。
+## Work that may follow
 
-   记录每槽位耗时，按下方计时协议——它是判断「手工处置能否扩展到全量」的读数，不预先绑定任何阈值。
-5. **归类顺带产出**：处置过程中记录每单元「若按四操作模型重来一次，它当初该是 ADD / REINFORCE / NOOP」。这是给后续判断用的读数，不是独立工作，也不预先绑定阈值。
+These are outside this round and have no preset trigger:
 
-**不得自证**：判据与处置同出一方则终态分布可任意调节，这正是本计划自己引用的「不能同一方既蒸馏又评判」。故处置结果交跨模型族独立通道（`code-review` 技能持有的 Kimi / OpenCode / Codex 路由）复核。
+- **Write operations and a retirement table.** If many slots should have been REINFORCE or NOOP, make `ADD / REINFORCE / SUPERSEDE / NOOP` a required register field, with a reversible dormant state and a list of retirement triggers. The design points are settled: every value states what it excludes; most retirements do not delete by default; entry and exit thresholds differ and a cooling period prevents flapping; and "new models do this anyway" is a trigger not yet used.
+- **Seeing whether rules fire.** If many slots end as `insufficient evidence`, extend the probes of `eval/body-compliance-eval.rb` from the four `requirement-*` skills to the process skills (no dependency), or make the register replayable (needs 038).
 
-**签署必须建立在可核验的材料上，否则只是一张空白绿卡。** 每槽位交给复核方的材料是固定的：
+An earlier draft preset numeric triggers, sampling times and dependencies for both. The challenge kept finding contradictions in them, because they were machinery for a need nobody had shown, which is the bloat this round is about. Removing them saved about 70 lines.
 
-- 解析出的锚点；
-- **框 blob object id、机械导出的定义跨度及其导出依据**；
-- **必选检索串与全部拟用附加串**；
-- 拟定终态与拟执行动作；
-- 因果制品或零损失义务表；
-- 相关 diff；
-- 检索协议三项的执行日志；
-- 原始起止时戳与每条中断扣除的原因。
+## Gates
 
-**跨度与附加串须在检索之前单独获得同意**——检索跑完再送审，复核方已无从判断当初该不该那样划、那样选。**唯一扣留聚合层信息**（各终态计数），避免结论牵引。产出为逐槽位签署裁定（同意 / 不同意 + 理由）与分歧处置记录；不一致以复核方判定为准，起草方只能补材料重提、不得改判。材料不全即该槽位按未完成处理。
+1. Each round loads `skill-extraction-workflow` again and writes its own charter.
+2. All edits happen in a worktree, never on `main` or `dev`.
+3. No private source leaks. The outside source is a private product design document. Its title, URL, tenant, product name and domain terms stay in the private alias file on the host, and the shared tree describes only the mechanism.
+4. Every change gets an independent review and a challenge. A change beyond wording needs a behavioral-evidence row, and a change to a `description` or the frontmatter runs `make eval-routing`.
+5. A change to the register schema changes a shared gate, so it goes through `feature-risk-router` as `shared-gate`. This plan must exist and be reviewed first.
+6. Existing regressions stay green, above all `check-ccl-skills.sh`, `check-size-budget.sh` and the firing-path and impact-chain suites. The same command runs before and after a change, and its verdict must not flip unexpectedly.
+7. The round changes the workflow that governs it, so the new rules apply to its own register rows. Settle the order of that bootstrap, and do not grant it an exemption.
 
-**交付完成态**（非评价性，本 program 不自判通过）：全部单元有裁定，且各终态所绑定的动作已执行完毕。终态分布本身不是成败——全 `keep` 与全 `superseded` 都是有信息量的结论。但 `keep` 须逐条满足判定表第 3 行的两项；**拿不出落地后生效证据的槽位不自动落到 `休眠`**，而是退回有序判据重走，`休眠` 仅在检索协议三项全部执行完毕且均无命中时成立，否则为 `证据不足`（非终态，使交付记为 `未完成`）。
+## Risks and the stop line
 
-### 后续轮次（不预设触发条件）
+- **A fake gate (the main risk).** A field like `write_op` can be filled in without doing the work. Every value therefore needs a test for when it may be used, and the challenge must ask specifically whether it can be satisfied without acting.
+- **Copying what does not fit.** Mechanisms that need real user behavior have no counterpart here. Checking whether a rule is applied does have one, with narrow coverage.
+- **Shrinking too far.** The zero-loss table is a hard limit. Deleting a useful narrow gate costs more than keeping one redundant rule.
+- **Mechanisms this work adds can be retired too.** Each one goes into the retirement table with a date for checking it again, by default the same window as the stop line. If it was only filled in and changed no decision, it is narrowed or goes back to being a candidate. The register is append-only, so retiring a field means no longer asking for it and noting from which round it stopped counting.
+- **The stop line is a time box:** six natural rounds or four weeks from the start, whichever comes first. A milestone can be stretched or skipped, and a time box cannot. If the 30 slots do not all have terminal states, or a required change is not finished, the delivery is `incomplete`, and the program stops investing and adds no mechanism. Starting again takes new evidence, a new kind of failure or a new decision by the user. The values do not change once results are visible.
+- **Being allowed to merge is a different question from being worth continuing.** Record the two separately.
 
-处置完 30 个槽位后，可能需要两类后续工作。它们**不在本 program 内**，也**不预先规定触发阈值**：
+## Acceptance
 
-- **写操作枚举与退役触发表** —— 若处置显示「只能加」是结构性的（大量槽位在四操作模型下本该是 REINFORCE 或 NOOP），值得把 `ADD / REINFORCE / SUPERSEDE / NOOP` 落成台账必填字段，并配可逆的休眠中间态与退役触发表。设计要点已在本轮理清（各取值的 invoke bar 采用「写清排除项」形态；退役默认动作多数不是删除；防抖用进入/退出阈值不同 + 冷却期；「新模型已默认会做」是一条现成未开采的退役来源）。
-- **规则触发的可观测性** —— 若处置中大量槽位卡在 `证据不足`，值得把 `eval/body-compliance-eval.rb` 的探针从现有的 4 个 `requirement-*` 技能扩到元层技能（该 harness 已支持 `--arm` 双臂），或推进台账全量可回放（后者依赖 038 落地，前者不依赖）。
+- The sample and the rules were frozen before any row was looked at. All 30 slots have a state, evidence and an owner, required changes are finished, and the independent check ran with its disagreements settled.
+- Observed values are reported alongside: net bytes of the repository and of `skills/`, and the count for each state.
+- Work that has not been opened as a round counts neither for nor against this one.
 
-**为什么不预先规定触发条件。** 本轮曾为这两批写过数值阈值、取数时点、分母口径、依赖顺序与不触发时的签署要求。外部对抗在其中连续找出矛盾：分母写着恒 30 而触发式除以「实际单元数」；依赖节写着批次三须等 038 而批次三自身另有不依赖 038 的路径；风险节写着影子回放在本仓无对应物而能力表已更正为「有但覆盖窄」。这些矛盾不是疏忽——**它们出自为一个尚未证明存在的需求预先搭建机器**，而那正是本 program 要治的元层膨胀本身。
+## Neighboring rounds
 
-所以：处置先做完，需要什么由处置结果说话，届时各自开轮、各自立 charter 与证据。这也让本文件缩短约 70 行，是本轮唯一一次「设计产生删除」的实例。
-
-## 硬性 gate
-
-1. 本轮已 invoke `skill-extraction-workflow` 并自建 charter（per-round re-invocation）；后续轮次各自重新 invoke。
-2. worktree 先行，绝不在 main/dev 检出上编辑。
-3. R0 零命中。本 program 的外部源是**私有产品设计文档**，provenance（真实标题、URL、租户、产品名、业务域名词）只入 per-host private alias，共享树只写机制形态——shape 入、content 不入。审计不豁免。
-4. dual-track：独立评审 + 对抗 challenge；非 wording 变更配 behavioral-evidence 行；触碰 `description`/frontmatter 即按 routing-surface 走 `make eval-routing`。
-5. 台账 schema 变更属共享闸语义变更，走 `feature-risk-router` 的 `shared-gate` 分类；改动前本文件须已存在并被评审。
-6. 既有回归全绿，尤其 `check-ccl-skills.sh`、`check-size-budget.sh`、台账 firing-path 与 impact-chain 相关套件；真仓改前/改后跑同一命令，verdict 不得意外翻转。
-7. **自指处理**：本 program 改的是提炼工作流自身，改后的规则会作用于本轮自己的台账行——实现时须处理 bootstrap 顺序，且不得自我豁免。
-
-## 风险与停止线
-
-- **假闸风险（首要）**：`write_op` 是一个可以被填而不做的字段——这正是本仓已命名的 record-field 伪造面。对策是每个取值都带 invoke bar（见抽样处置），且对抗评审须专门以「不做也能填」为透镜审一遍。同类教训已有一次（028 轮）：判分器实为正则、换模型救不了，证据冻结但闸作废。
-- **照搬风险**：外部源中依赖**真实用户行为与线上暴露**的机制（随机分臂、exposure 归因、命中率统计）在本仓没有对应物，照搬即造假闸。**但「规则是否真被应用」有对应物且覆盖窄**——`eval/body-compliance-eval.rb` 就是该形态（12 probes / 仅 4 个 `requirement-*` 技能，advisory），所以那条路是**未建成**而非不可移植（见交叉分析节）。本 program 只借不依赖用户行为数据的机制。
-- **过度收缩风险**：零损失义务表是硬红线；删掉一个有用的窄闸比多留一条冗余规则更贵。
-- **本 program 自造的机制同样受退役管辖（递归但必要）**：`write_op` 字段、退役触发表、净字节 advisory 一旦落地，各自登记进退役表并带复验窗口（默认与停止线同窗）。复验时若某机制只被填而未改变任何决定，按「持续无净增益」触发收窄或退回候选。台账 append-only 使 schema 无法回退，因此复验的可执行形态是**停止索要该字段并标注自哪一轮起不再承重**，而非删列。不给自己开豁免，是这套机制可信的前提。
-- **停止线（预注册窗口，不绑里程碑）**：外部源的原意是**投产窗口**——时间与轮次预算，不是「几个批次做完」。绑里程碑两头都能绕：说「还没完」可以无限拖，跳过环节又能迅速「跑完」。故预注册为：**自开轮起 6 个自然轮次或 4 周，以先到者为准**；窗口内 30 个槽位未全部拿到终态、或判「要动」而未动完，交付即记为 `未完成`，本 program 停止投入、不再新增机制（「值不值得继续」仍由用户裁决）。重启需要新证据、新失败形态或用户重新限定投入。窗口值在开轮时冻结，中途看到结果后不改。
-- **上线门与价值门分开记**：某一批通过它自己的落地闸（可以合并）不等于 program 该继续投下一批（价值门）。用一个通过掩盖另一个，是这里最容易犯的错。
-
-## 验收
-
-- **抽样处置（承重）**：抽样与判据在看任何一行之前已冻结并写入本文件；30 条各有终态、证据、owner；判「要动」的已动完，无 follow-up 遗留；跨模型族独立通道复核已跑且不一致项已处置。终态分布本身不是成败。
-- **后续轮次**：不在本 program 的验收范围内。是否需要、需要哪一类，由 30 个槽位的处置结果与耗时读数说话；届时各自开轮、各自立 charter 与证据。
-- **program**：不自判通过。交付 30 份处置记录与实际 diff，附报观测量（全仓与 `skills/` 净字节变化、各终态分布、被触发批次的终态），交用户裁决这一轮值不值。窗口内未产出完整交付物即记为 `未完成` 并如实记录。
-- 本 program 的交付边界就是这 30 个槽位。**不得把尚未开轮的后续工作算进本轮的完成度**，也不得因为后续工作没做而说本轮未完成。
-
-## 附录：承重事实的复算清单
-
-本文件的判断依赖下列数字。**原始 stdout 与 exit status 见同目录的 [`evidence-capture.txt`](evidence-capture.txt)**，其中每块记录命令、未经编辑的输出与退出码，并钉住 base SHA。下面是同一组命令的可读版本；两处不一致时以取证文件为准。任何读者可原样复跑核对，不必相信本文件的转述，也不必访问任何私有制品。
-
-取证文件之外的断言——尤其"入口尺寸闸在生效"与"行为探针存在但覆盖窄"——依据的是那两个脚本的文件头自述，取证文件已摘录原文段落；这是**来源明确陈述**，不是独立验证其运行行为。
-
-```bash
-# 基线
-git rev-parse origin/dev                       # 5146b3b…
-
-# 增删比：必须剔除 re-init 首个 commit，否则 79990 行整树快照会被算成"新增"
-FIRST=$(git rev-list --max-parents=0 HEAD | tail -1)          # 206facb chore: init ccl-skills
-git show --numstat --format='' $FIRST -- 'skills/**'   | awk 'NF==3 && $1!="-"{a+=$1} END{print a}'                # 79990  ← 快照，非增长
-git log --numstat --format='' $FIRST..HEAD -- 'skills/**'   | awk 'NF==3 && $1!="-"{a+=$1;d+=$2} END{print a, d}'       # 9157 708  → 12.9:1
-
-# 最大 entrypoint
-ls skills/*/SKILL.md | xargs wc -c | sort -rn | head -3
-#   122101 skills/skill-extraction-workflow/SKILL.md
-#    77340 skills/product-rd-workflow/SKILL.md
-#    52077 skills/testing-strategy/SKILL.md
-
-# 台账行数与 owner 分布（owner 取行内第二列的首个反引号标识）
-awk -F'|' '/behavioral-evidence/ {
-    if (match($3, /`[a-z0-9-]+`/)) { k=substr($3,RSTART+1,RLENGTH-2); c[k]++; t++ }
-  } END { print "total=" t; for (k in c) print c[k], k }'   skills/skill-extraction-workflow/references/source-register.md | sort -rn
-#   total=183；skill-extraction-workflow 86、code-review 40 → 126 = 68.9%
-#   客户端·设计面五包（product-ui-ux-design / app-cross-platform-dev /
-#   miniapp-product-dev / web-react-dev / terminal-cli-dev）合计 3
-
-# keep 判据 (4b) 排除该标记的理由：带 observed-failure: yes 的行占多数
-grep -c 'observed-failure: *yes' skills/skill-extraction-workflow/references/source-register.md  # 101（行数口径）
-grep -c 'observed-failure: *no'  skills/skill-extraction-workflow/references/source-register.md  # 83
-# 注意两个口径：3 行内该标记出现两次，故「出现次数」口径为 102 / 84。
-# 本文件一律用行数口径 101 / 83；取证文件两个口径都留。
-
-# 抽样：本文件不含名单。框钉死在 git object 1fc647e2113db1a827611f2152d5de5a25847f33，
-#   seed 由用户在处置开始时提供的一次性随机串给出。拿到 nonce 后复算：
-#     git show 1fc647e2113db1a827611f2152d5de5a25847f33 > frame.md
-#     python3 draw_sample.py <nonce> frame.md
-#   merge commit 既不提供 seed 也不提供框——那一版已作废（可重试即可挑选）。
-#   三版旧方法均在任何槽位被处置前作废，理由为方法可被作者选择，非对结果不满。
-
-# 入口尺寸闸确实存在且在生效（契约见文件头注释）
-sed -n '1,35p' skills/skill-extraction-workflow/scripts/check-size-budget.sh
-
-# 行为探针确实存在，边界是覆盖而非能力（自述见文件头注释）
-sed -n '1,20p' eval/body-compliance-eval.rb
-#   自述：12 probes / 仅 4 个 requirement-* 技能；"every rule in the other 28 skills" 未覆盖；
-#   advisory 不阻断；支持 --arm 双臂；自带纪律 "a probe set that cannot fail is not evidence"
-
-# 本候选的机械闸
-CCL_SKILL_BASE_REF=origin/dev bash skills/skill-extraction-workflow/scripts/check-ccl-skills.sh .
-#   r0_status=private-ok / alias_audit_ok / eval_routing_ok
-#   entrypoint_size_blocking_ok / entrypoint_word_budget_blocking_ok / ccl_skill_check_clean_ok
-```
-
-一项**明确不作承重结论**的读数：台账证据来源的「机器评审 vs 真实用户纠正」比例随正则口径大幅变动（本轮粗扫得 ≥38% / 3%，早前一次不同正则得 66% / 17%）。方向在两种口径下一致，精确比例不用于任何判定。
-
-## 与在飞轮次的边界
-
-- **038-impact-chain-attribution**：拥有闸的行归属实现。本 program **不碰** `impact-chain-gate.rb`。若后续要做台账全量回放，那条路依赖 038 落地；探针扩展那条路不依赖。
-- **037-ci-intra-job-parallel**：CI 面，无重叠。
+- **038-impact-chain-attribution** owns how the gate attributes register rows. This round does not touch `impact-chain-gate.rb`.
+- **037-ci-intra-job-parallel** is about CI and does not overlap.

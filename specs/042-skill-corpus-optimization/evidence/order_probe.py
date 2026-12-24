@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""零成本方案的事实测量：把 Conflict Resolution 两条矛盾 bullet 对调，
-看模型在「既域特定、又防数据丢失」这道题上选 discard 的比率是否下降。
+"""Measure the option that costs nothing: swap the two contradicting bullets of Conflict Resolution and
+see whether the model chooses discard less often for a rule that is domain-specific and also prevents data loss.
 
-**不用判分标准**——只统计模型自己说出的处置词（keep/merge/discard）。
-没有判据就没有作者下手的地方，这是本轮学到的偏差的最直接规避。
-两臂文本均由 HEAD 取，仅交换两行顺序，无任何措辞改动。
+*No grading standard is used.* The script only counts the word the model itself gives (keep/merge/discard).
+Without a standard the author has nothing to tilt, which is the most direct way around the bias found in this round.
+Both arms come from HEAD and differ only in the order of the two lines, not in any wording.
 """
 import re, subprocess, sys, tempfile, json, collections
 REPO="/Users/asen/work/code/src/github.com/ccoalm/ccl-skills/.work/worktrees/042-criteria-terminal-set"

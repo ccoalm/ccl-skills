@@ -1,125 +1,102 @@
-# 041 — 039 两笔欠账的清偿（两批）
+# 041: repay two debts of 039
 
-Status: **executed**（两批已跑完，见 [`dispositions.md`](dispositions.md)；工件与哈希清单在 [`evidence/`](evidence/)）。
+Status: **executed**. The results are in [`dispositions.md`](dispositions.md); the artifacts and their hashes are in [`evidence/`](evidence/). As in 039, the round does not declare itself passed. The user decides whether it was worth doing.
 
-**实得与本文件设计的偏离，如实先写在这里**：
+Spec 039 sampled 30 rules and left nine without a terminal state. (Its `plan.md` defines the states, the search protocol and the meaning of `keep` (a) and (b).) Two of the causes were defects of 039 itself. This round took on both, in two batches, at the user's request.
 
-批 2 的读数落在预注册表**没有正确覆盖的格子**里。矩阵为控制/删A/删B 均 5/5、删A+B 0/5——对称冗余。预注册表第一行的字面映射会读成 `keep`，但独立通道（codex）以 P1 推翻：该矩阵不能支撑 keep。已接受，槽位 2/9 维持非终态，并把「判据无对称冗余这一格」登记为本轮第三个同类判据缺陷。**下方第三节的读数规则表因此是一份有缺陷的预注册，原样保留不追改。**
-
-批 1 的 D2 腿在**测量阶段即宣告失败**（全台账命中 51/186，远宽于它要解决的 2 个槽位；收紧口径又漏掉其中一个），按下方第二节第 4 条不做二次调参、不采纳。因此**本轮没有对 `register-firing-path-resolution.rb` 产生任何代码改动**——批 1 只用了该脚本 039 已落地的 D1 advisory。共享闸的实现面未变，随之 `testing-strategy` 的 RED-first 回归一项记 `not-applicable: 无代码 diff`。
-
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| Artifact classification | 批 1 = `gate design` + `gate implementation`（把一个不可达谓词换成机械可判谓词，并在既有共享闸上落地该判定）；批 2 = 测量补证（`spec/plan` 内的实验，不改任何闸）。分类由 product-rd-workflow 直接判定，未委托 feature-risk-router；风险定级与 gate 清单另经 feature-risk-router。 |
-| Base | `origin/dev` = `ad5f5a6`（含 039 全部落地） |
-| 触发 | 用户点名 039 两笔未清偿欠账；处置范围与第 1 条的修法方向经用户裁决（开轮两批全清；判据方向取「删/重定义不可达谓词」） |
-| 不自判 | 继承 039：**本 program 不自判通过**。它产出两批的处置与 diff，值不值由用户裁决。 |
+| Base | `origin/dev` at `ad5f5a6`, which contains all of 039 |
+| Batch 1 | Gate design and implementation: replace a condition nobody can meet with one a machine can decide |
+| Batch 2 | A measurement that completes the evidence. No gate changes |
+| Direction | The user chose to remove or redefine the unreachable condition |
 
-## 一、两笔欠账的独立核实（先于任何设计）
+## What came out differently from the design
 
-### 欠账 A —— 判据要求了一个工具链产不出的输出形态
+- **Batch 2 landed in a cell the preregistered table gets wrong.** Control, delete A and delete B each passed 5/5; delete A+B passed 0/5. The first row of the table would read that as `keep`. An independent review overturned the reading with a P1 finding, which was accepted. Slots 2 and 9 stay non-terminal. The table below is therefore defective, and it is kept as it was frozen.
+- **Test D2 of batch 1 failed when it was measured.** It hit 51 of 186 register rows, far more than the two slots it was for, and the narrower version missed one of those two. By the rule set in advance it was neither tuned again nor adopted.
+- **Test D1 of batch 1 was withdrawn** after the last independent review of the normal budget. `dispositions.md` has the reasons.
+- **No shared gate changed.** Batch 1 used only the advisory check 039 had already added to `register-firing-path-resolution.rb`. The RED-first regression that a code change would need is `not-applicable: no code diff`.
 
-039 的冻结判据（`specs/039-design-first-shrink/plan.md` 判定表第 4 行 + 检索协议末段）要求 `休眠` 是**独立通道的正面认定**：复核方看过三项检索的全部命中后，认为都不构成落地后的触发证据。
+## Debt A: a condition no tool can satisfy
 
-**实测：没有任何可用的独立通道能产出这个形态。**
+039 required `dormant` to be a positive finding by an independent reviewer (its table of terminal states, row 4, and the end of its search protocol). None of the available reviewers can produce that:
 
-| 通道 | 输出形态 | 证据 |
+| Reviewer | Output | Evidence at the base commit |
 | --- | --- | --- |
-| kimi `review` / `challenge` | findings 列表 | `skills/code-review/scripts/kimi_review.sh:62` —— `case "$MODE" in review\|challenge) ;; *) die_inconclusive bad_mode` |
-| opencode `review` / `challenge` | findings 列表 | `skills/code-review/scripts/opencode_review.sh:170`，同形 |
-| codex `review` / `challenge` | findings 列表 | `skills/code-review/scripts/codex_review.sh:54`，同形 |
-| claude `consult` | 有 `answer` 字段 | 只存在于 `claude_review.sh`；**与起草方同家族**，独立性不成立；且被设计为 `gate_eligible:false`、rc=2（`skills/code-review/SKILL.md:257,260`） |
+| Kimi, OpenCode and Codex, `review` and `challenge` | A list of findings | `kimi_review.sh:62`, `opencode_review.sh:170` and `codex_review.sh:54` accept only these two modes |
+| Claude, `consult` | Has an `answer` field | Exists only in `claude_review.sh`. It is the author's own model family, so it is not independent, and by design it returns `gate_eligible:false` with rc=2 |
 
-空 findings 的语义是「没有可阻断的异议」，不是「我认定不存在触发证据」——缺席不等于断言。039 已登记这一点（dispositions.md「由此暴露的判据缺陷」节），并注明「修复方向尚不明确」。
+An empty list means "no blocking objection" and does not assert that the rule never fired.
 
-**这是同类第二次复现**：判据 v1（`休眠` = 零命中 grep）因规则自身文本永远命中而不可满足；v2（正面认定）因工具链产不出裁定而不可达。两次都是**判据写了一个机器做不到的条件**。按本仓「同类复现以删除收束」的判据（问的是谓词是代理还是不变量，不是补丁计数），本轮不再为满足该谓词去造新通道，而是换掉谓词本身。
+It was the second defect of its kind. The first definition ("zero hits") could not be met because a rule's own text always matches. The second could not be met because no reviewer issues verdicts. When a defect comes back like this, the repository's rule is to ask whether the condition is a proxy or an invariant. So this round replaced the condition instead of building a new kind of reviewer to satisfy it.
 
-### 欠账 B —— 槽位 2/9 的合规三臂覆盖不足
+## Debt B: the experiment on slots 2 and 9
 
-039 登记的说法是：「台账行主张的是 10 条任务上 `3/10 → 10/10`，本探针只界定了其中 1 条」，待补证动作为「扩到 10 条任务 = 150 次调用」。
+039 said that its negative result covered one of ten tasks and that 150 more calls were needed. Both statements were wrong.
 
-**该登记本身有误，两处。**
+1. **The 10 are rounds of one case.** Register row 58 says `3/10 before, 10/10 after`. That is the case `route-opencode-global-snapshot-audit` (line 79 of `eval/routing-tasks.jsonl`), run 10 times before and 10 times after. `docs/skill-taxonomy-optimization-plan.md` says the same where it states what carries the gain of the always-loaded layer.
+2. **The real gap was a second clause that could hide the effect.** 039 deleted only clause A from the description. Clause B stands in the same description:
 
-1. **分母误读。** 台账行（`skills/skill-extraction-workflow/references/source-register.md:58`）的 `3/10 before, 10/10 after` 是**同一条用例的 10 轮**，不是 10 条任务：`docs/skill-taxonomy-optimization-plan.md:400` 明写「它的收益由前后各 10 轮（3/10 → 10/10）承担」；同文件 :375 的常驻层 A 臂对照表（`3/10 | 5/10 | 10/10`）同样以轮为单位。该用例即 `route-opencode-global-snapshot-audit`（`eval/routing-tasks.jsonl` 第 79 行），正是探针所用的那一条。故「扩到 10 条任务」不成立，「150 次调用」也不成立。
-
-2. **真正的缺口是位移锚未排除，且更严重。** 突变只删了 description 里的 A 子句，而同一条 description 里还有 B 子句：
-
-   | 记号 | 文本 | 出处 |
+   | Clause | What it tells the router (exact text in the preregistration) | Origin |
    | --- | --- | --- |
-   | A | 「核查全局安装点（~/.config/opencode 等）旧快照是否遮蔽本仓技能」 | 槽位 2/9 的被测规则；台账行 :58 主张它使该用例 3/10 → 10/10 |
-   | B | 「本仓（ccl-skills 等共享技能仓）OpenCode 项目配置·命令治理」 | **另一轮**（`route-opencode-project-config` 2/10 → 10/10）的产物，不在台账行 3/10 基线所在的表面上 |
+   | A | Check whether an old snapshot in a global install location shadows this repository's skills | The rule of slots 2 and 9. Row 58 credits it with 3/10 → 10/10 |
+   | B | Govern the OpenCode project configuration and commands of this repository | Another round (`route-opencode-project-config`, 2/10 → 10/10). It was not on the surface where the 3/10 baseline was measured |
 
-   B 带 `OpenCode`、`本仓`、`技能仓` 全部字面 token，单独就可能吸住该题面。删 A 后仍 5/5，因此读不出「A 不承重」——它落在**未被排除的位移解释**里，正是 039 自己在槽位 28 主动排除过的那个形态（该槽位自带位移探针）。
+   B contains all the literal words of the task and might catch it alone. So 5/5 without A does not show that A carries no weight. The missing evidence was two more arms with 5 runs each: **10 calls instead of 150.**
 
-   合规的补证是加**双删臂**（A+B 同删）与**删 B 单臂**（归因），成本 2 臂 × 5 次 = 10 次调用，不是 150。
+## Batch 1: make `dormant` mechanical
 
-## 二、批 1：判据 v3 —— 把 `休眠` 换成机械可判谓词
+This plan calls the new condition "v3" and the two earlier definitions "v1" and "v2". **Spec 042 counts differently**: its "v3" is the positive finding, which is "v2" here.
 
-### v3 谓词（本节即冻结物）
+A slot is `dormant` only if a frozen script puts **all** firing-path locators of its register row into one of these classes, with the same result on a second run:
 
-一个槽位判 `休眠`，当且仅当其台账行经**冻结脚本**判定命中下列之一，且复跑一致：
-
-| 记号 | 条件 | 判定者 |
+| Test | Condition | Decided by |
 | --- | --- | --- |
-| D1 · 不可达目标 | 该行**全部** firing-path 定位符命中 unrunnable-target：目标是 `.rb`/`.sh`/`.py` 可执行制品，而全仓（`specs/` 之外的 `*.sh\|py\|rb\|yml\|yaml` 与 `Makefile`）无任何入口提及其基名 | `register-firing-path-resolution.rb`（039 已落地该 advisory） |
-| D2 · 自指目标 | 该行**全部** firing-path 定位符的目标文件即该规则文本所在文件——不存在规则文本之外的决策点去取用它 | 本轮新增的确定性判定，同一脚本 |
+| D1, unreachable target | The target is a `.rb`, `.sh` or `.py` file, and no script, YAML file or `Makefile` outside `specs/` mentions its name | `register-firing-path-resolution.rb` |
+| D2, points at itself | The target is the file that contains the rule, so nothing outside the rule goes and uses it | A new deterministic check in the same script |
 
-**「全部」是硬条件**：任一定位符既非 D1 也非 D2，该行不得判 `休眠`，退回有序判据重走。
+If any locator falls outside both, the row goes back to the ordered test of 039. The rest of 039's rules did not change by a word. The independent reviewer would check the test and its inputs, a job it can report findings on.
 
-**独立通道的角色回到它能产出的形态**：对**谓词与其输入**提 findings——脚本是否漏判、advisory 是否误标、某槽位的定位符解析是否正确。不再要求它下裁定。039 判据的其余部分（`superseded` / `收窄` / `keep` 三条、`keep` 的 (a)(b) 两项、随机性系统的统计控制四条、零损失义务表）**逐字不动**。
+This could look like an author loosening the rules to get the deletions the author wanted. Four safeguards were fixed in advance:
 
-### 为什么这不是「作者放宽判据以拿到自己想要的删除」
+1. The test runs on **every** register row and every hit is reported, including rows the author does not want to delete.
+2. It yields a state and never a deletion. The zero-loss table still decides that.
+3. The old condition was shown to be unreachable, and the user chose to replace it.
+4. If D1 and D2 hit nothing, or clearly more than the six candidates of 039, the design has failed. Report that and do not tune it again.
 
-这正是 039 裁定所防的那件事，故本轮把防线写成机械形态，而不是承诺：
+Seven of the nine open slots belonged to this batch. The expected paths were D1 for slots 18–21 and D2 for slots 3 and 30. Slot 8 goes back to the ordered test, because `a5a777e` had closed its coverage gap. Slots 2 and 9 waited for batch 2.
 
-1. **谓词对全台账生效，不对样本生效。** 落地后必须对全部台账行跑一遍，并如实报出它标出的**每一行**——包括不在 039 样本里的、起草方并不想删的。一个只放行那 6 条候选的谓词会当场暴露。
-2. **谓词只产出终态，不产出删除。** 判 `休眠` 之后，该行绑定的动作仍须逐条填零损失义务表；删不删是那一步的事。
-3. **v2 不是被绕过，是被证明不可达**，且取消 v2 的裁决权不在起草方：修法方向由用户裁定（本轮记录在案），本文件不自判其正当性。
-4. **反向可证伪**：若 D1/D2 在全台账上一条都不命中，或命中面明显宽于 039 的六个候选，本批即宣告谓词设计失败并如实报出，不做二次调参。
+## Batch 2: two more arms
 
-### 批 1 的处置面
+The manifest [`preregister-slot-2-9-round2.md`](preregister-slot-2-9-round2.md) was committed before the first run. It inherits everything frozen in 039's manifest and adds two arms.
 
-039 的 9 个非终态槽位（2、3、8、9、18、19、20、21、30；23 已在 039 内改判 `keep`）中，本批处置 7 个：
-
-| 槽位 | 039 记录的形态 | v3 下的预期路径（**预期，不是结论**） |
-| --- | --- | --- |
-| 18、19、20、21 | firing-path 锚进 023 轮 C3 regrade 证据脚本，闸已于 028 退役、全仓零入口 | D1 |
-| 3、30 | firing-path 指向规则自身所在文件 | D2 |
-| 8 | 测试覆盖缺口；039 已在同轮补上 `host_entry_is_whole` 非字符串分支的回归测试（`a5a777e`） | 退回有序判据重走 `keep` (b) |
-| 2、9 | 见批 2 | 批 2 结果出来后再套判据 |
-
-预期与实得不符即如实记录；上表不构成对任一槽位的预判。
-
-## 三、批 2：槽位 2/9 的双删臂（预注册，先于任何一次运行）
-
-沿用 `specs/039-design-first-shrink/preregister-slot-2-9.md` 的全部冻结项，只增两臂。新臂清单在本轮第一次运行**之前**单独落盘为 `preregister-slot-2-9-round2.md` 并留 sha256。
-
-| 项 | 值（冻结） |
+| Item | Frozen value |
 | --- | --- |
-| 观察点 | `eval-routing-bank.rb`，用例 `route-opencode-global-snapshot-audit`（`eval/routing-tasks.jsonl:79`） |
-| 已有臂（039 实测，直接引用不重跑） | 控制 5/5；删 A 5/5；安慰剂 5/5 |
-| 新臂 1 | **删 A+B**（双删），5 次 |
-| 新臂 2 | **删 B**（归因），5 次 |
-| 判定函数 | 每臂 5 次中路由到 `skill-extraction-workflow` 的次数 `pass_count ∈ 0..5` |
-| 效应判据 | `pass_count(控制) − pass_count(某臂) >= 3` 方可认定该臂删掉的文本承重 |
-| 假阳上限 | 沿用：安慰剂 − 控制 `>= 3` 即判探针失效（039 实测差为 0，探针有效） |
-| 模型 | `eval-routing-bank.rb` 默认（本机 claude-haiku-4-5），与 039 同 |
+| Observed | `eval-routing-bank.rb` on the case `route-opencode-global-snapshot-audit` |
+| Arms taken from 039 without a rerun | Control 5/5, delete A 5/5, placebo 5/5 |
+| New arms | **Delete A+B**, 5 runs. **Delete B**, 5 runs |
+| Decision function | In how many of 5 runs the task goes to `skill-extraction-workflow` (`pass_count`) |
+| Effect | `pass_count(control) − pass_count(arm) >= 3` means the deleted text carries weight |
+| False-positive bound | Placebo and control differing by `>= 3` voids the probe. 039 measured 0 |
+| Model | The default of `eval-routing-bank.rb`, `claude-haiku-4-5` |
 
-**读数规则（先于运行冻结）**
+How the results were to be read, fixed before the run:
 
-- 删A+B 掉下来、删B 未掉 → **A 承重**（B 是位移锚，掩盖了 A 的效应）→ 槽位 2/9 走 `keep` (b)。
-- 删A+B 掉下来、删B 也掉下来 → **B 承重、A 不承重**（或 A/B 冗余互备）→ 槽位 2/9 按 `superseded` 路径走零损失义务表（义务由 B 承接）。
-- 删A+B 仍 5/5 → **A、B 均不承重于该用例**，台账行 :58 的因果主张在当前表面下失效 → 槽位 2/9 按 `收窄`/`superseded` 重判，并**另行登记台账行 :58 的主张与当前表面不符**（该登记本身是本轮产出，不是删除授权）。
+| A+B deleted | B deleted | Reading | Slots 2 and 9 |
+| --- | --- | --- | --- |
+| Drops | No drop | A carries the weight and B hid it | `keep` (b) |
+| Drops | Drops | B carries the weight, or A and B back each other up | `superseded`, with a zero-loss table |
+| No drop | any | Neither carries weight for this case | Judge again as `narrowed` or `superseded`, and record that row 58 no longer matches the current surface. This record does not authorize a deletion |
 
-**边界如实标注**：本探针只界定该一条用例在当前 grader 与当前 description 表面下的行为。它不外推到其它用例，也不追认或推翻台账行当初在旧表面上的测量。
+**The first row is the defective one**: two clauses that are each sufficient give the same pattern.
 
-## 四、完成态与 gate
+The probe says something only about this one case, this grader and this version of the description. It neither confirms nor refutes what the register measured on the older surface.
 
-**交付完成态**（非评价性）：批 1 的谓词已落地且对全台账跑过并报出全部命中；7 个槽位各有终态或明确的非终态；批 2 的两臂已按预注册跑完并按冻结读数规则给出终态；039 中被本轮证伪的两处登记（「10 条任务/150 次」与「合规阴性覆盖 1/10」）已就地更正。
+## Gates and completion
 
-**gate**：
-
-- 共享闸变更 → 经 `feature-risk-router` 定级并应用其 `shared-gate` 决定，落地前完成。
-- 独立对抗评审绑定实现 diff，findings 逐条处置；实现方自评行先于独立评审持久化。
-- 测试层：`register-firing-path-resolution.rb` 的判定变更须有确定性回归（改前 RED 实测）；批 2 属测量，不产生代码 diff。
-- 本轮两条台账行按 038 的归属规则登记。
+- A change to a shared gate goes through `feature-risk-router` first, as `shared-gate`.
+- An independent review and a challenge cover the implementation diff, and every finding is answered. The implementer's own review is recorded before them.
+- A change to the decision in `register-firing-path-resolution.rb` needs a deterministic regression test that was seen RED before the change. Batch 2 changes no code.
+- The round's two register rows follow the attribution rules of 038.
+- The delivery is complete when the test has run over the whole register with all hits reported, each of the seven slots has a terminal or an explicit non-terminal state, the two arms have run as preregistered, and the two wrong entries in 039 are corrected.

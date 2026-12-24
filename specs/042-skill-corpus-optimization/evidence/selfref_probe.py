@@ -24,9 +24,9 @@ for n,locs,ev in rows:
         else: ks.add("other")
     if ks=={"selftext"}: cand+=1
 print("corrected 自指(全部定位符指向本行落地文本):",cand,"/",len(rows))
-# 谓词（042 修正版）：一行的**全部** firing-path 定位符都指向该行自己的落地文本时计一次。
-#   - command: 目标、或扩展名为 .sh/.py/.rb 的 file: 目标 = 可执行体，按 keep(a) 是合法 firing point，不计。
-#   - .md 目标且该路径出现在本行 Evidence 列 = 指向自身落地文本，计。
-#   - .md 目标但不在 Evidence 列 = 指向他处文本（可能是别的技能的 closeout 走查行），不计。
-# 与 041 `d2_strict.py` 的差别见 control-legs-out.txt：那一版按「目标 ∈ Evidence 文件集合」判，
-# 会把 Evidence 里顺带列出的可执行体也算成自指，因此对 13 行的改指修复不响应。
+# The condition (corrected in 042): count a row when *all* its firing-path locators point at the text the row itself landed in.
+#   - A command: target, or a file: target ending in .sh/.py/.rb, is executable. By keep (a) it is a valid firing point. Not counted.
+#   - A .md target that also appears in the row's Evidence column points at the row's own text. Counted.
+#   - A .md target that is not in the Evidence column points at other text, perhaps another skill's closeout row. Not counted.
+# For the difference from 041's `d2_strict.py`, see control-legs-out.txt. That version asks whether the target is one of the files
+# in the Evidence column. It also counts an executable that is merely listed there, so it does not react when the 13 rows are repaired.

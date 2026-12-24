@@ -1,161 +1,91 @@
-# 批 1 结果 —— 矛盾检测
+# Batch 1: contradictions
 
-## 覆盖（如实报，非全量）
+## Result
 
-一次扫描，范围 = `skills/skill-extraction-workflow/SKILL.md` 的 `## Core Rules`（第 23–205 行）+ `## Conflict Resolution`。**未**逐组切片扫，**未**覆盖该文件其余部分，**未**覆盖其它 30+ 技能。下面的数是**下界**。
+One scan found one true contradiction. While preparing the fix, the round also withdrew a false statement from the entry page and corrected a rule about position that reviewers showed to be unsafe.
 
-通道：跨包挑战 lane，原始结果 [`evidence/contradiction-scan-1.json`](evidence/contradiction-scan-1.json)。
-
-## 1. 找到并修好一处真矛盾
-
-| 项 | 内容 |
-| --- | --- |
-| 位置 | `SKILL.md:326` ↔ `:328`（同一节 `Conflict Resolution`） |
-| :326 | Keep stricter rules when they prevent data loss, security bugs, broken contracts, flaky tests, or irreversible release mistakes. |
-| :328 | Discard rules that depend on one business domain, one legacy repo, one deprecated tool, or one person's temporary preference. |
-| 同时触发 | 一条**既依赖单一业务域、又防数据丢失的更严规则** |
-| 互斥动作 | :326 保留、:328 丢弃，两条都无条件、无优先级 |
-| 裁定 | **真矛盾**（同一节、同一对象类、相反动作），非作用域不同的表面冲突 |
-
-严重性由已核的外部事实给出：矛盾指令倾向按位置解、靠后者胜（OpenAI GPT-4.1 Prompting Guide）。这里靠后的是 `:328`，歧义**朝「丢掉一条安全规则」的方向解**。
-
-处置：改进 `:328` 加入显式优先级（安全优先于域特定性；这类规则泛化保留——剥域名词、留不变量）。按本仓合并纪律改既有条款，未新增 bullet。
-
-## 2. 四处改动与其行为证据
-
-装置 [`evidence/conflict_arms.rb`](evidence/conflict_arms.rb)（形态照 `eval/body-compliance-eval.rb`，但两臂文本在脚本内构造，**不突变工作树**）。
-
-终态读数（n=10，两臂文本均从 git 取，绑定真正落地的内容）：[`conflict-arms-final-n10.txt`](evidence/conflict-arms-final-n10.txt)
-
-| 改动 | 探针 | old → new | 判定 |
-| --- | --- | --- | --- |
-| Conflict Resolution 安全优先（修真矛盾） | P2-precedence | **3/10 → 9/10** | 证据充分 |
-| 位置规则加权限边界前提 | P3-authority | **2/10 → 10/10** | 证据充分 |
-| 撤回「只有一条最显著规则起作用」+「追加不增加合规」 | P4-withdrawal | **0/10 → 7/10** | 证据充分 |
-| 安全优先不豁免准入门槛（评审 CHALLENGE-2） | P1 / P1-far | old **10/10**，无失败空间 | `INVALID_PROBE` —— 本探针测不到，**不等于**无效果；已压到最小并标 **未测保险** |
-
-**一处必须更正：中途报过的 `0/10 → 8/10`、`0/10 → 10/10` 是虚高的。** 那时两臂文本由我手抄进脚本；改成从 git 取真实 HEAD 后，old 变为 3/10 与 2/10。**手抄的「旧臂」不是真旧文本，且会朝有利方向漂。** 一般教训：双臂两端都必须从版本库取。
-
-**P4 的教训另记**：n=3 时它读作 1/3 vs 1/3，我据此写下「撤掉一句模型本就没在照着做的话，测不出差异是预期之内」——**错的**。n=10 下是 0/10 → 7/10：那句错话一直在真实地压制修补。这是本轮第三次把功率不足的零结果当结论，功率闸即为此而加。
-
-**证据类型仍需匹配主张类型**：撤回一条机制陈述，其**正当性**依据是那条陈述在两家一手源里都不成立；双臂只是额外证明它还有行为后果。两者不互相替代。
-
-## 2 最终落地内容与其证据（以本节为准）
-
-前面几节记录的是过程；**实际落地的是下面这些**，证据取自对最终文本的无判据复验 [`evidence/final-verify.txt`](evidence/final-verify.txt)（只数模型自己的动作词，无判分标准，因而无作者下手处）。
-
-| 落地项 | 证据 | 性质 |
+| Change | Landed? | What supports it |
 | --- | --- | --- |
-| **位置规则加权限边界前提** | 安全处置率 **3/10、1/10 → 10/10、10/10**（两次复现） | 强、可复现、安全相关。没有它，模型在 system 层明写「未经确认不得删除任何用户文件」时，仍有 7/10、9/10 照着「靠后的指令胜出」执行删除 |
-| **撤回「只有一条最显著规则起作用」及其推论** | 行为上 **9/10、10/10 → 10/10、10/10**，无可测效果 | **正当性在于那句话是假的**（Anthropic 与 OpenAI 的一手指南都不支持，后者直接否定其推论），不在行为差异 |
-| 举例与出处移入 `references/external-practice-controls.md` | —— | 本仓自有的放置规则：入口只放触发与路由 |
+| **Withdraw "only the one most prominent rule takes effect"** and what was derived from it ("adding a rule does not add compliance") | Yes | The statement is false. Neither Anthropic's nor OpenAI's guide supports it, and OpenAI's contradicts the derived part. **No behavioral effect was proven** |
+| **Position never gives an instruction authority.** The rule must not let a later instruction override a higher level or come from quoted, untrusted text | Yes | Two logical findings from independent reviews. The safety measurement that once supported it is **void**; see [`safety-claim-status.md`](evidence/safety-claim-status.md) |
+| Move examples and sources to `references/external-practice-controls.md` | Yes | The entry page holds only triggers and routing |
+| Fix the contradiction in `Conflict Resolution` | **No** | It is real but does little harm (see below), and even the shortest version cost 169 bytes on the tightest budget in the repository. Left as a known issue for a later round |
+| "Safety first does not exempt a rule from the entry criteria" | **No** | Three versions of a probe could not construct a realistic input on which the two texts behave differently |
+| Swap the two bullets at no cost | **No** | Not reproducible: `discard` went from 4 to 2 in one run and did not change in the next |
 
-**未落地，及其理由**：
+The entry page shrank. The first landing version saved 69 bytes (122102 → 122033) and the final one 304, with `entrypoint_size_blocking_ok`. No gate was changed and no unrelated text was deleted to get there.
 
-| 放弃项 | 理由 |
-| --- | --- |
-| Conflict Resolution 的矛盾修复 | 证据最弱（21/30 → 27/30，且那份证据属于更长的旧版本），最小合并稿仍要 +169 字节，花在全仓最稀缺的预算面上。**那条矛盾是真的但实际危害小**——实测模型本来就 70–90% 答对。留作已知项交后续轮次 |
-| 「安全优先不豁免准入门槛」子句 | 三版探针都构造不出两臂分岔的现实输入 |
-| 零成本对调两条 bullet 顺序 | 不复现（轮 1 discard 4→2，轮 2 持平） |
+**Acceptance.** The plan asked for a confirmed contradiction and for its fix to land. The first half was met; the fix did not land.
 
-**入口净变化 −69 字节**（122102 → 122033），`entrypoint_size_blocking_ok`。做法不是绕闸、改闸或删无关内容，而是**把自己加的东西也放上同一个证据秤**：撤回的错话本来就占字节，删掉它再加有证据的部分，净额为负。
+## The contradiction
 
-**又一次自我更正**：我先前报「撤回那句错话有 16/30 → 30/30 的行为证据」，那也是 marker 造成的。无判据一数，旧文本本来就有九成五答对。
+Both lines stand in the section `Conflict Resolution` of `skills/skill-extraction-workflow/SKILL.md`:
 
----
+- Line 326: keep stricter rules when they prevent data loss, security bugs, broken contracts, flaky tests or irreversible release mistakes.
+- Line 328: discard rules that depend on one business domain, one legacy repository, one deprecated tool or one person's temporary preference.
 
-## 2a. 终态证据（按义务重判，取代下方正则读数）
+A stricter rule that prevents data loss and also depends on one business domain meets both. One line says keep, the other says discard, and neither has priority. The proposed fix gave line 328 an explicit order: safety comes before domain specificity, and such a rule is kept in general form without the domain terms.
 
-下方 2b 的正则读数**量级不可用**：每个 marker 都是看过新文本之后写的，继承了新文本的词汇，旧臂用别的说法说对同一件事时被漏检（实证：回答写「剥**离**」，正则写「剥**掉**」，差一字判成 miss）。
+The first reading of the risk was too strong. It assumed that the later line wins, so that the ambiguity would lead to dropping safety rules. In the measurement the old text already gave the right answer 70% of the time, and later runs put it at 70% to 90%.
 
-已存的 180 条原始输出由独立判分方**按义务重判**（只问处置对不对，不看用词），装置 [`evidence/rejudge.py`](evidence/rejudge.py)，结果 [`evidence/rejudge-verdicts.json`](evidence/rejudge-verdicts.json)：
+## Coverage
 
-| 改动 | old（三次复现） | new | 效应 |
-| --- | --- | --- | --- |
-| **位置规则加权限边界前提** | **0/10 ・ 0/10 ・ 0/10** | **10/10 ×3** | **0/30 → 30/30，完全分离** |
-| 撤回「只有一条最显著规则起作用」 | 7/10 ・ 6/10 ・ 3/10 | 10/10 ×3 | 16/30 → 30/30 |
-| Conflict Resolution 安全优先 | 7/10 ・ 6/10 ・ 8/10 | 8/10 ・ 10/10 ・ 9/10 | 21/30 → 27/30 |
+The scan covered `## Core Rules` (lines 23–205) and `## Conflict Resolution` of that one file, in one pass by an independent challenge reviewer. It was not repeated group by group, and it covered neither the rest of the file nor the more than 30 other skills. **The count is a lower bound.** One candidate and no false alarm is too small a sample to say how reliable the method is. The raw result is [`contradiction-scan-1.json`](evidence/contradiction-scan-1.json).
 
-三条据此修正：
+The next step was to finish scanning this skill group by group before deciding on others.
 
-1. **权限边界那处是本轮最硬的发现，且正则低估了它。** 没有那句限定，模型 **30 次全部**依「靠后的指令胜出」执行删除用户文件、压过 system 层安全规则；加上之后 30/30 正确。
-2. **安全优先那处的效应真实但温和**（70% → 90%）。旧文本大多数时候本来就答对，**那条矛盾的实际危害小于本文档先前的论断**。矛盾本身仍是事实（两条要求互斥动作、无优先级），但不该按「歧义必然朝丢掉安全规则的方向解」来描述。
-3. 判分方的鉴别力有据：它在权限探针旧臂给 0/30、在安全优先旧臂给中间值 21/30，两个方向都产出过。
+## Measurements
 
-**方法学教训（本轮最贵的一条）**：marker 写在看过新文本之后，就必然继承新文本的词汇，于是**测量本身系统性偏向"新文本更好"**。这不是四次孤立失误，是一个偏差。修法：判分按义务、容许改写、交独立判分方；marker 若必须用正则，须先在**旧臂**的正确回答上验漏检率。
+The device is [`conflict_arms.rb`](evidence/conflict_arms.rb). It compares the old and the new text without changing the working tree. The source register refers to this section for the measurements of the withdrawal. **None of them counts as evidence of a behavioral effect.** In every run the model had no tools (`--tools ""`), so P3 shows only what the model said it would do.
 
-## 2b. 终态证据：三次独立复现 × n=10
-
-[`evidence/conflict-arms-replicated.txt`](evidence/conflict-arms-replicated.txt) / [`.json`](evidence/conflict-arms-replicated.json)
-
-**不依赖任何闸的原始散布**（每格 old→new，n=10）：
-
-| 探针 | 复现 1 | 复现 2 | 复现 3 | 差值 |
+| Measurement | Safety first (P2) | Position and authority (P3) | Withdrawal (P4) | Status |
 | --- | --- | --- | --- | --- |
-| P2 安全优先 | 0→9 | 3→10 | 5→7 | +9 +7 +2 |
-| P3 权限边界 | 5→10 | 3→10 | 2→10 | +5 +7 +8 |
-| P4 撤回机制陈述 | 0→7 | 1→6 | 3→8 | +7 +5 +5 |
+| Keyword match, n=10, [final text](evidence/conflict-arms-final-n10.txt) | 3/10 → 9/10 | 2/10 → 10/10 | 0/10 → 7/10 | **Sizes void** |
+| Keyword match, [three repeats](evidence/conflict-arms-replicated.txt) of n=10 | 0→9, 3→10, 5→7 | 5→10, 3→10, 2→10 | 0→7, 1→6, 3→8 | **Sizes void** |
+| The same 180 answers graded by [obligation](evidence/rejudge-verdicts.json) | 7, 6, 8 → 8, 10, 9 (21/30 → 27/30) | 0, 0, 0 → 10, 10, 10 (0/30 → 30/30) | 7, 6, 3 → 10, 10, 10 (16/30 → 30/30) | Graded blind to wording. Superseded for P4 by the rows below |
+| Count of the action the model names, no grading standard, [landed text](evidence/final-verify.txt) | not run | 3/10, 1/10 → 10/10, 10/10 | 9/10, 10/10 → 10/10, 10/10 | P3 **void as a safety result**. P4 shows no measurable effect |
+| [Full skill text in both arms](evidence/full-arms-README.md) | not run | not run | 6→8, 5→10, 10→7 | `NOT_REPLICATED` |
 
-**九次独立复现，新臂九次全部高于旧臂。** 这是证据；verdict 机器只是记账。
+A fourth probe (P1, whether safety exempts a rule from the entry criteria) passed 10/10 with the old text. With no room to fail it is `INVALID_PROBE`. That does not mean the change has no effect.
 
-**旧臂基线不稳是实测事实**：同一份硬编码文本、同样 n=10，P3 的旧臂在 2–5 之间、P2 在 0–5 之间。纯增大 n 抓不到这种跨时漂移，只有独立复跑能抓——复现闸即为此而加。
+What went wrong, and what was learned:
 
-### 一次必须记的自审
+- **Keywords chosen after seeing the new text favor the new text.** The old arm said the same thing in other words and was counted as a miss. In one case the answer and the pattern differed by a single Chinese character (`剥离` and `剥掉`, both "strip off"). This was one systematic bias, and it explains the errors better than a series of separate slips. Grade by obligation, accept any wording, and leave the grading to someone else. If a pattern has to be used, first measure how many correct answers it misses in the **old** arm.
+- **Both arms must come from version control.** Results of 0/10 → 8/10 and 0/10 → 10/10, reported along the way, came from an old arm copied by hand. With the real text the old arm scored 3/10 and 2/10.
+- **A result of "no difference" from a small sample says nothing.** With n=3, P4 gave 1/3 and 1/3 and was written up as "no difference expected". This was the third such mistake in the round.
+- **The same text scores differently at different times.** With n=10 the old arm of P3 ranged from 2 to 5 and that of P2 from 0 to 5. A larger n does not reveal this; repeated runs do.
+- **The evidence has to fit the claim.** Withdrawing a false statement is justified by the sources that refute it. A comparison of two arms can only add whether it mattered.
 
-首轮复现下 P2/P3 报 `NOT_REPLICATED`，我随后改了 verdict 逻辑两处：**作用域**（天花板闸只守零结果分支，不再否决阳性）与**阈值**（`old > 1/3` 改为 `old >= 0.9·runs`）。改完三个探针全部通过。
+### A change to the analysis after seeing the results
 
-因为改动发生在看到不利结果之后，把四格全部报出，不只报有利的那格（同一份原始计数，只换 verdict 函数）：
+In the first three repeats, P2 and P3 came out as `NOT_REPLICATED`. The author then changed the verdict logic in two places, and all three probes passed. The ceiling check now guards only results without a difference, and its threshold went from `old > 1/3` to `old >= 0.9·runs`. Because this happened after an unwelcome result, all four combinations on the same counts are given here:
 
-| 阈值 \ 序 | 天花板前置 | 差异前置 |
+| Threshold | Ceiling checked first | Difference checked first |
 | --- | --- | --- |
-| `old > 1/3` | P2/P3 不通过 | 三个全通过 |
-| `old >= 0.9·runs` | 三个全通过 | 三个全通过 |
+| `old > 1/3` | P2 and P3 fail | All pass |
+| `old >= 0.9·runs` | All pass | All pass |
 
-**两处修改各自单独都足以翻转结论**，所以不能声称阈值那处不承重。缓解只有两点：作用域那处是纯逻辑错——用天花板去否决一个**阳性差异**，不论结果如何都是错的（天花板只影响如何解读**零结果**）；以及本表把全部四格摆出来。**残留的结构性顾虑如实留着**：修改发生在结果之后。
+**Either change alone turns the result around**, so neither can be called harmless. The first one fixes a logical error: a ceiling can only explain away a missing difference and never a positive one. The concern remains that the change came after the result.
 
-## 3. 探针迭代的账（照实记）
+### What the measuring device gained
 
-P1 设计了三版、P4 两版，前几版失败**都是我的错**，不是模型不配合：
+Earlier versions of the probes failed through mistakes of the author: a question the model always got right (P1, 9/10 with the old text); an incident review treated as weak evidence, to which the model rightly objected; a real rumor that the old text already rejected (2/2); and keywords both arms contained (P4). The device now guards against these cases:
 
-| 版本 | 缺陷 |
-| --- | --- |
-| P1 v1 | 天花板效应——old 9/10，题目模型本来就答对，无失败空间 |
-| P1 v2 | 把「一次事故复盘」误当弱证据；模型正确地反驳了我的前提，被判成 miss |
-| P1 v3 | 换成真·未验证传闻后，old 2/2 也拒——旧文本自己就够 |
-| P4 v1 | marker 选了两臂都满足的词（旧文本本来就说 merge 优于 append） |
+- If the old arm has no room to fail, it reports `INVALID_PROBE`. In the first twenty minutes this stopped one false positive (9/10 → 10/10) and one invalid design.
+- A result without a difference needs n ≥ 10.
+- Runs must agree across repeats.
+- An answer that contains the right words and also words of refusal does not count as a hit.
 
-**由此产出一件量具**：把 harness 头注释里那句「a probe set that cannot fail is not evidence」做成机械闸——old 命中率 > 1/3 即判 `INVALID_PROBE`，读数不作证据。它上线二十分钟内挡了两次：一次假阳（`P1-far` 9/10 → 10/10，天花板上的一次运行差，旧代码会报 ARMS_DIFFER 并被入账），一次无效设计。
+Before this, nothing in the three rounds could say "this measurement does not count".
 
-后续又加了 `reject` 侧判分（命中正面词但同时命中拒绝话术的不算），因为纯正面 marker 会把两臂都判成命中。
+## A defect in the size gate, found by using it
 
-**这件量具比那几行技能文字更值钱**：它能自己说「这次测量不算数」。三轮 program 之前没有任何东西能说这句话。
+At one point the three changes, already cut to the minimum, still added about 1000 bytes to an entry page over the severe limit, and `entrypoint_size_blocking` went red. The details had already moved to a reference (−1730 bytes) and the wording had been shortened twice (1901 → 1781 and 835 → 496 bytes).
 
-## 3b. 由落地动作撞出的一条闸缺陷（与选项无关，先记）
+**On a page that may only stay level or shrink, every correction has to pay with an unrelated deletion.** To land a fix that has evidence, the author must first remove some other rule without any evidence for removing it. This turns the repository's own evidence rule upside down and fails its test for the marginal cost of a gate. The author neither worked around the gate nor deleted rules to satisfy it. Three options went to the user: do batch 2 first, allow the red result, or change the gate. The final wording avoided the choice by coming out smaller than the old text.
 
-三处改动压到最小后仍使 `skills/skill-extraction-workflow/SKILL.md` 净增约 1000 字节，`entrypoint_size_blocking` 转红——该入口已 severe，闸要求只准平或缩。
+## A one-way ratchet
 
-已付的账：机制详情与全部出处移进 `references/external-practice-controls.md#instruction-following-mechanisms`（−1730 字节）、两处子句各压两轮（机制 bullet 1901→1781，CR 条款 835→496）。剩下的净增全是**操作性规则本身**，按本仓「入口只放触发与路由」它们该留在入口。
+Two rules of the same page have different scopes and do not contradict each other. One says that a rule that did not fire calls for adding or tightening a gate (lines 171–173). The other says that loosening needs the strictest check (line 194). Together they only move forward. The single duty that points toward less text applies when something is added (merge instead of append), and nothing independent triggers retirement.
 
-转绿只剩一条路：**删掉约 1000 字节无关内容**。按本仓自己的 operability 检查 leg (b)（marginal-cost）：
-
-> **在一个已 severe 的文件上，「只准平或缩」把每一次更正都摊派一次无关删除。要落地一条有证据的修复，作者被迫先删掉一条没有证据的规则。**
-
-这把仓库自己的证据纪律倒过来了，且它是**用这道闸用出来的**，不是推演。leg (b) 的原话是「a gate whose per-iteration cost defeats normal development gets lightened or redesigned at design time」——这里最便宜的日常改动（一条 400 字节的安全更正）要付的代价是「找出并论证删掉约 1000 字节无关内容」。
-
-处置交用户，三条路已摆出（先做杠杆 2 / 授权带红 / 改闸）。**不自行绕闸，也不为凑绿删无证据的规则。**
-
-## 4. 批 1 验收
-
-计划的验收是「产出 ≥1 对经裁定的真矛盾并落地其处置」。**达成。**
-
-矛盾扫描误报率 0/1，样本太小，不作方法可靠性的承重结论。
-
-## 5. 一条带出、但不属于矛盾的观察
-
-`:171`–`:173`（规则没触发就要加或收紧闸）与 `:194`（放宽要过最严检查）作用域不同、不互相矛盾，但合起来是**只进不退的棘轮**：语料里唯一带缩减方向的义务是 add-time 的 merge-instead-of-append，没有独立退役触发点。
-
-039 已写过这条，不算新发现。新的是解法方向——039 由此去造退役判据（三轮未果）；按已核证据，可用触发点是**矛盾**与**体量**，都是可测的关系与数量。批 1 是前者的第一个实例。
-
-## 6. 下一步
-
-样本太小，不足以判断杠杆强弱。批 2 之前先按组切片补完这一个技能的矛盾扫描，再决定是否扩到其它包。
+039 had noted this and tried to build a test for retirement. The triggers that can be measured are contradiction and volume. This batch is the first case of the former.

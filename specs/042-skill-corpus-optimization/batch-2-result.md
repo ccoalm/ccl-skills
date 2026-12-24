@@ -1,140 +1,76 @@
-# 批 2 结果 —— 重测定案（前两版结论均已作废）
+# Batch 2: can anything be deleted?
 
-> 本文件经历三版。**以本节为准**；下面两节保留作记录：第二节是被撤回的原结论及其撤回理由，第三节是原文。
+## Result
 
-## 定案（第三版：冻结判据 + 盲判义务 + 双向解离）
+Two long rules of the largest entry page were tested by deleting them. **Lines 106 and 107 of `skills/skill-extraction-workflow/SKILL.md` both carry weight and stay.** Nothing was deleted.
 
-| 装置要素 | 做法 | 为什么必须这样 |
+This is the third version of the result. The first two were wrong and are [described below](#the-two-withdrawn-versions).
+
+What this does not show: that the file has nothing to delete. **Two** of the 104 bullets of at least 400 bytes were tested, at **one** decision point (what a closeout has to produce). What is established is that these two rules stay and that a usable method now exists.
+
+## The valid measurement
+
+| Part | How it was done | Why |
 | --- | --- | --- |
-| 判据 | 由**独立通道**依完整规则组与题面产出 9 条义务，提示词不提删除、不提候选；[`frozen-rubric.md`](evidence/frozen-rubric.md) 先于任何一次运行提交（`a82058c`） | 设计测量的人是被测改动的作者时，设计错误不随机——本轮九个缺陷全部偏向"我的改动有效" |
-| 判分 | 独立判分方按**义务**判，容许任何措辞，看不到臂来源 | 正则 marker 写在看过新文本之后，必然继承其词汇 |
-| 对照 | **双向解离**：同时移除两个候选，各作对方的对照 | 证"删了无害"是零结果，与"仪器测不出任何东西"不可区分 |
+| Grading standard | An independent reviewer derived nine obligations from the full group of rules and the task. The prompt mentioned neither deletion nor candidates. [`frozen-rubric.md`](evidence/frozen-rubric.md) was committed before any run (`96871383`, recorded at the time as `a82058c`) | When the author of a change also designs its measurement, the design errors are not random. Nine defects in this round all leaned toward "my change works" |
+| Grading | An independent grader decided for each obligation whether the answer asks for it, accepted any wording and did not see which arm an answer came from | A keyword pattern written after reading the new text inherits its words |
+| Control | Both candidates were tested in the same experiment, each as the control for the other | "Deleting it does no harm" is a result without a difference. It looks the same as an instrument that detects nothing |
 
-**读数**（n=10 × 2 复现）：
+Runs that met each obligation, n=10, two repeats ([raw output](evidence/frozen-rubric-run.txt)):
 
-```
-复现 1  minus_L106: O3 10→0, O4 10→7   O5 保持 8      只杀自己的义务
-        minus_L107: O5  9→1            O3/O4 保持 10/10
-复现 2  minus_L106: O3 10→1, O4 10→0   O5 反升到 10
-        minus_L107: O5  6→4（较噪）
-final: {106: LOAD_BEARING, 107: LOAD_BEARING}
-```
-
-**L106、L107 均承重，不可删。** 双向解离在复现 1 上干净成立，复现 2 上主模式保持但 minus_L107 另有噪声（O1/O2/O4 亦有跌幅），故 L107 的读数弱于 L106。
-
-## 这次推翻了我自己的撤回
-
-撤回批 2 时我说「L106 的义务在删掉它之后由 L103 承接，即冗余」，依据是肉眼读了两条回答、看到里面有 `direction(upstream/downstream/sibling)` 这个格式串。
-
-**错在拿一眼扫到的相似措辞替代了判据。** 冻结判据的 O4 要的是「impact-chain 映射至少覆盖实现技能、测试/评审 owner、产品工作流 owner 三者」——格式串里出现那几个字，不等于要求了那件事。独立判分方判 O4 从 10 掉到 0。
-
-同一问题三种方法给了三个答案，而变化跟踪的是**方法质量**：我写的正则说承重（结论碰巧对但由同义反复得出，不作数）；我肉眼读两条说冗余（错）；冻结判据 + 盲判 + 对照说承重（有有效性对照）。**临时肉眼核查感觉最直接，实际最容易把相似措辞当成义务。**
-
-## 覆盖与不能外推的部分
-
-- 只测了 **2 条**，取自 104 条 ≥400 字节的 bullet；只测了**一道**决策点（closeout 产出什么）。
-- **不成立**的推论："本文件没有可删内容"。成立的只有：这两条不可删，且**测法现在可用了**。
-- 已知局限（判据冻结时即记，未事后修改）：O3 把「双向义务」与「落在 `source-register.md` 及其列名」捆在一句，单看 O3 无法区分义务与制品命名——但 **O4 是纯义务表述且同样归零**，结论不依赖 O3 单独成立。
-
-## 对 size 闸裁决的影响
-
-A（先删够字节再一起落）**没有被证伪，但也没有兑现**：测法已可用，只是这两条不可删。继续 A 需要逐条测更多候选，每条约 85 次调用。是否继续投入交用户。
-
----
-
-# 以下为第二版（已撤回的结论及其撤回理由）
-
-# 批 2 结果 —— 结论已撤回：测法无效
-
-> **本文件下方的结论（「零条可删、039 的冗余前提不成立」）已撤回。** 用户质疑实验是否成立，复核后确认**测法有致命缺陷**，其负结果不构成证据。撤回依据见本节；原文保留在下方，作为该测法为何失效的记录。
-
-## 撤回：marker 测的是词汇回声，不是义务
-
-给 L106 的 marker 是 `source-register` / `impact-chain-gate`——**这两个词只有 L106 提到**。删掉该行，模型自然说不出没见过的词。`10/10 → 0/10` 这个"完全分离"近乎**同义反复**：它证明的是「删掉唯一提到某词的行，模型不再说那个词」，不是「closeout 会做得更差」。对照臂救不了——它用的是同一种同义反复（`route-to-shared` 也只在 L107）。
-
-**直接反证**（读 `minus_L106` 臂的实际回答，两次均如此）：
-
-> 覆盖范围：lifecycle owners + **upstream/downstream** + siblings
-> 格式：`owner | direction(**upstream/downstream**/sibling) | status | changed-file-or-reason`
-
-**L106 的实质义务（双向映射）在它被删掉之后依然在**，由 L103 的映射格式承接——那一行字面就写着 `direction(upstream/downstream/sibling)`。所以 L106 与 L103 在双向义务上**重叠**，这恰恰是冗余的证据，方向与本文原结论相反。
-
-## 隔离闸主动制造了这个错误
-
-我为「候选 marker 必须组内唯一承载」建的机械闸，**逼我只能选那些只有这一行提到的词**——也就是逼我做同义反复。一个方法缺陷被我做成了闸，然后用它挡掉别的读数。这条比单次误判更该记：**把未经检验的方法假设机械化，等于把它变成不可见的系统性偏差。**
-
-## 其余三条威胁（均指向高估承重）
-
-| 威胁 | 方向 |
-| --- | --- |
-| 喂的是 22 行切片而非 338 行全文；从 22 行删 1 行的相对扰动远大于真实情况 | 系统性**高估**承重 |
-| 只测一个决策点（closeout 产出什么） | 双向，更可能低估 |
-| 单模型、单措辞、无随机化 | 未知 |
-
-两条最强威胁都指向本文原本得出的那个结论。**一个系统性偏向某结论的实验，得出那个结论时不算证据。**
-
-## 正确的测法应该是什么
-
-1. **按义务判分，不按词汇**：marker 换成该规则**要求做到的事**（容许改写），最好由独立判分方读回答，不用正则。
-2. **候选 marker 不要求唯一承载**（该要求只适用于对照臂），否则必然退化成同义反复。
-3. **用全文，不用切片**，或至少同时报切片与全文两种读数。
-4. 同一条规则测**多个决策点**，不只一个。
-
-## 连带撤回
-
-- 「039 的冗余前提不成立」——**未证**。第一次认真看反而发现 L103/L106 重叠。
-- 基于该负结果推荐改 size 闸（选项 C）——**撤回**。用一个有偏的负结果去论证放松一道闸，方向正好是最危险的那个。
-
----
-
-# 以下为已撤回的原文（保留作记录）
-
-## 结论
-
-**杠杆 2 在本仓（至少在 `skill-extraction-workflow` 上）无收益。** 按计划第 1 节的判据，产不出改动就如实报——这就是那个结论。
-
-## 覆盖
-
-范围：`skills/skill-extraction-workflow/SKILL.md` 的 `Owner-generalization / target-output / impact-chain` 组（L101–L122）。**未**覆盖该文件其余部分，**未**覆盖其它技能。四条被测行是**结构筛**从 104 条 ≥400 字节的 bullet 里挑出的，不是随机取。
-
-## 测量
-
-装置 [`evidence/deletion_arms.rb`](evidence/deletion_arms.rb)：三臂+（full / 每候选各减一 / 减对照）。
-
-**为什么必须有对照臂**：证「删了不掉」是零结果主张。两臂给出「没差异」时分不清「这段没用」与「探针测不出任何删除」。对照臂删掉一条**已知承重且 marker 组内唯一承载**的行——它若不掉，说明探针失效，候选的零结果无意义。
-
-| 行 | 字节 | 判定 | 读数 |
+| Repeat | Line deleted | Obligations that dropped | The other line's obligations |
 | --- | --- | --- | --- |
-| L106 impact-chain 双向映射 | 1936 | **LOAD_BEARING** | 候选臂 10/10 → 0/10，两轮复现一致 |
-| L113 相邻维度扫描 | 597 | **LOAD_BEARING** | 掉 6/10、5/10 |
-| L107 sibling mini-map | 859 | **LOAD_BEARING** | 作对照，9/10 → 0/10 |
-| L120 install-drift | 924 | NOT_REPLICATED | 一轮判可删（掉 0/10）、一轮判承重（掉 3/10）；完整臂基线仅 4–5/10，信号弱，不作结论 |
+| 1 | 106 | O3 10→0, O4 10→7 | O5 9→8 |
+| 1 | 107 | O5 9→1 | O3 and O4 stay at 10 |
+| 2 | 106 | O3 10→1, O4 10→0, O2 10→6 | O5 rises 6→10 |
+| 2 | 107 | O5 6→4, and O1 10→5, O2 10→6, O4 10→7 | O3 10→9 |
 
-装置有效性两轮均通过（对照臂掉 7/10、8/10）。
+The verdict in both repeats was `LOAD_BEARING` for both lines. In the first repeat the separation is clean. In the second, deleting line 107 lowered its own obligation O5 only from 6 to 4, and the verdict came from the drops in O1, O2 and O4. **The reading for line 107 is therefore weaker than the one for line 106.**
 
-## 免费结构筛（不花模型调用）
+A limit recorded when the standard was frozen, and not changed afterwards: O3 combines a duty (map in both directions) with the name of a file and its columns, so it cannot tell which of the two went missing. O4 states only a duty and dropped as well, so the conclusion does not depend on O3.
 
-对 104 条 ≥400 字节的 bullet，统计其显著 token 在全文的独有率：
+## What it means for the size gate
 
-| 类 | 独有率 | 实测 |
-| --- | --- | --- |
-| L106 / L107（实测承重） | 52% / 43% | 承重 |
-| 榜首九条（L120/L160/L54/L113/L44/L52/L121/L57/L197，合计 5234 字节） | **0%** | 测了其中两条，均承重或不可判 |
+Batch 1 had left a choice: delete enough bytes first and then land everything together (option A), or change the gate (option C). Option A is neither refuted nor delivered. The method works, but these two rules cannot go. Going on means testing more candidates one by one, at about 85 model calls each. **Whether to invest that is the user's decision.**
 
-筛子把「该花调用测哪条」从瞎猜变成有依据的挑选，但**它标出的最佳候选实测并不可删**——独有 token 低只说明词汇共享，不说明义务冗余。
+## The two withdrawn versions
 
-## 这推翻了什么
+**Version 1: "nothing can be deleted, so 039 was wrong to assume redundancy."** Withdrawn, because the measurement was circular. The device [`deletion_arms.rb`](evidence/deletion_arms.rb) counted words that only one line used, such as `source-register`. Delete the line and the model stops using a word it has not seen. That measures the vanished word and not a worse closeout. The control, line 107, had the same flaw.
 
-039 的诊断链是：仓库只能加不能删 → **所以存在冗余可删** → 需要一套退役判据。
+| Line | Bytes | Version 1 said (all void) | Reading |
+| --- | --- | --- | --- |
+| 106, impact chain in both directions | 1936 | Carries weight | 10/10 → 0/10 in both repeats |
+| 113, look at the neighboring dimension | 597 | Carries weight | Dropped by 6/10 and 5/10 |
+| 107, small map of sibling stacks | 859 | Carries weight (used as control) | 9/10 → 0/10 |
+| 120, install drift | 924 | Not reproduced | Dropped by 0/10 and 3/10, from a base of only 4–5/10 |
 
-第一次真正测「能不能删」，答案是**不能**。文件大不是因为被冗余撑大，是因为**它编码了很多条互不重复、各自在起作用的规则**。
+A gate the author had built made this worse. It demanded that the counted word occur in one line only, which forced circular choices and screened out other readings. **An untested assumption about method, turned into a gate, becomes a bias nobody sees.** The demand is right for the control, where a loss must be visible. It is wrong for a candidate, because the same content in another line is exactly the evidence of redundancy.
 
-后果有三：
+Three more weaknesses:
 
-1. **杠杆 2 没有可下手处**，本批到此为止，不硬删。
-2. **size 闸的 flat-or-shrink 在这个文件上是不可满足的**：内容既然承重，「只准平或缩」就等于要求删掉正在起作用的东西才能落地一条有证据的更正。批 1 记的那条闸缺陷，现在有实测支撑。
-3. **真问题换了个样子**：规则各自有用、但合起来超出注意力预算。这不是「删」能解的，是**杠杆 3（位置/结构）**——把规则挪到它触发的地方，让决策点上只有相关的那些进上下文。
+| Weakness | Direction |
+| --- | --- |
+| The model saw a cut of 22 lines and not the 338-line file, so losing one line weighed much more than in reality | Overstates weight |
+| Only one decision point | Either way, more likely understates |
+| One model, one wording, no random order | Unknown |
 
-## 方法学副产品
+An experiment that leans toward a conclusion provides no evidence when it reaches that conclusion. Two claims were withdrawn with it: that 039's assumption of redundancy fails (**not proven**), and the recommendation to loosen the size gate (option C). Using a biased negative result to loosen a gate is the most dangerous direction.
 
-隔离闸的作用域先前被我用错：它只该管**对照臂**（必须唯一承载，否则测不出损失）；**候选臂正相反**——marker 在别处也有承载，正是「这条与那条冗余」的证据本身。拿对照的规矩去卡候选，等于把要测的现象当噪声筛掉。已修正并写进脚本注释。
+**Version 2: "line 106 is redundant, because line 103 takes over its duty."** Also wrong. It came from reading two answers by eye and seeing `direction(upstream/downstream/sibling)` in them. A format string with those words does not demand what O4 demands: that the map covers at least the implementation skill, the test or review owner and the product workflow owner. The independent grader found that O4 dropped from 10 to 0.
+
+So one question got three answers, and they followed the quality of the method. Reading by eye felt the most direct and most easily took similar wording for a duty.
+
+## How to measure a deletion
+
+1. Grade by what the rule requires, accept any wording, and preferably let someone independent do the grading.
+2. Do not demand that a candidate's content is unique. That demand is only for the control.
+3. Use the full text, or report the full text and the cut side by side.
+4. Test one rule at several decision points.
+
+## A free filter for choosing candidates
+
+For each of the 104 long bullets, count how many of its significant words occur nowhere else in the file. The two rules shown to carry weight have 52% (line 106) and 43% (line 107). Nine bullets have **0%**: lines 120, 160, 54, 113, 44, 52, 121, 57 and 197, together 5234 bytes. Two of these (113 and 120) were in the void version 1, which called one of them load-bearing and could not decide the other.
+
+The filter turns guessing into a reasoned choice of what to test. A low share only says that vocabulary is shared. It does not show that a duty is redundant.
+
+Version 1 also concluded that the size gate cannot be satisfied on this file and that the real lever is position. Both conclusions rested on the void measurement.
