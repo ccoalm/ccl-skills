@@ -23,9 +23,9 @@ actually runs, so skipped tests are not covered:
         ...
 
 Each registration appends one JSONL line to `test/results/tc-map.jsonl` in the
-folder of the unit (configurable via `TC_SIDECAR` env). gen_report.py joins
-JUnit XML against the sidecar by pytest nodeid (e.g.
-`tests/test_auth.py::test_login_success`).
+folder of the unit (configurable via `TC_SIDECAR` env). gen_report.py finds the
+test in the JUnit XML by its node ID (e.g.
+`tests/test_auth.py::TestLogin::test_success`).
 
 ## Install
 
@@ -50,9 +50,9 @@ JUnit XML against the sidecar by pytest nodeid (e.g.
 4. The Makefile `test` target truncates the sidecar before each run (so
    deleted tests do not leave stale entries).
 
-5. Set `TC_SIDECAR_STRICT=1` in CI so sidecar write failures fail the test
-   (otherwise a permission/disk error silently leaves Bitable stale while
-   CI passes).
+5. Set `TC_SIDECAR_STRICT=1` in CI, so that a link that cannot be written
+   fails the test (otherwise a permission/disk error leaves Bitable stale
+   while CI passes).
 """
 
 from __future__ import annotations
@@ -60,6 +60,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import warnings
 from pathlib import Path
 
 
@@ -67,6 +68,7 @@ _lock = threading.Lock()
 
 
 _START = Path.cwd()  # read here, because a test can change the working directory
+_root = _START  # the folder in which the paths of the test files start, see pytest_configure
 
 
 def _sidecar_path() -> Path:
@@ -81,32 +83,28 @@ def _sidecar_path() -> Path:
     return _START / path
 
 
-def _append_entry(test_name: str, ids: list[str]) -> None:
-    """Append one JSONL line for (test_name, ids). Safe under thread parallelism.
+def _strict() -> bool:
+    return os.environ.get("TC_SIDECAR_STRICT", "").lower() in ("1", "true", "yes")
+
+
+def _append_entry(test: str, ids: list[str]) -> None:
+    """Append one JSONL line for the test with this node ID. Safe under thread parallelism.
 
     Best-effort by default (CI sidecar write failures don't fail the test).
     Set TC_SIDECAR_STRICT=1 (recommended in CI) to raise on write failure —
     otherwise a permissions/disk error silently turns linked tests into
     untracked tests and Bitable goes stale while CI passes.
     """
-    if not ids or not test_name:
-        return
     path = _sidecar_path()
-    line = json.dumps({"test": test_name, "tc_ids": list(ids)}, ensure_ascii=False)
-    strict = os.environ.get("TC_SIDECAR_STRICT", "").lower() in ("1", "true", "yes")
+    line = json.dumps({"test": test, "root": str(_root), "tc_ids": ids}, ensure_ascii=False)
     try:
         with _lock:
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")
     except OSError:
-        if strict:
+        if _strict():
             raise
-
-
-def _current_test_nodeid() -> str:
-    raw = os.environ.get("PYTEST_CURRENT_TEST", "")
-    return raw.split(" ")[0] if raw else ""
 
 
 def tc(*ids: str) -> None:
@@ -119,12 +117,22 @@ def tc(*ids: str) -> None:
     """
     if not ids:
         return
-    _append_entry(_current_test_nodeid(), list(ids))
+    # "<node ID> (<phase>)". The node ID can have blanks and brackets too.
+    test = os.environ.get("PYTEST_CURRENT_TEST", "").rpartition(" (")[0]
+    if test:
+        _append_entry(test, list(ids))
+        return
+    message = f"tc() was called while no test is running, so {', '.join(ids)} is not linked"
+    if _strict():
+        raise RuntimeError(message)
+    warnings.warn(message, stacklevel=2)
 
 
 # ── pytest plugin: marker registration + collection-time sidecar write ──────
 
 def pytest_configure(config):
+    global _root
+    _root = config.rootpath
     config.addinivalue_line(
         "markers",
         "tc(*ids): link this test to one or more TC IDs (e.g. @pytest.mark.tc(\"TC-SY-001\")). "
@@ -132,11 +140,15 @@ def pytest_configure(config):
     )
 
 
-def pytest_collection_modifyitems(config, items):
-    """Record TC IDs from @pytest.mark.tc markers at collection time.
+def pytest_collection_finish(session):
+    """Record TC IDs from @pytest.mark.tc markers at the end of the collection.
     This catches @skip / @skipif / setup-failure cases (the test body never
-    runs in those, so the in-body tc() call wouldn't be reached)."""
-    for item in items:
+    runs in those, so the in-body tc() call wouldn't be reached). Tests that
+    -k or -m leaves out are gone by now, so they get no link."""
+    # With pytest-xdist, every worker collects all tests. Each test needs one link, not one per worker.
+    if getattr(session.config, "workerinput", {}).get("workerid", "gw0") != "gw0":
+        return
+    for item in session.items:
         ids: list[str] = []
         for marker in item.iter_markers(name="tc"):
             for arg in marker.args:

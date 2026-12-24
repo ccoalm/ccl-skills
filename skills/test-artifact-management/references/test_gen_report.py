@@ -3272,6 +3272,131 @@ _GO_LAYOUTS = {  # the folder of go.mod, and how the unit `web` starts its Go te
 }
 
 
+# Tests of all kinds. The ID of a case says if it must get "failed" or "skipped".
+_GO_NAMES = """package auth_test
+
+import (
+	"testing"
+
+	"example.test/shop/testkit/tc"
+)
+
+func TestLogin(t *testing.T) {
+	tc.Mark(t, "TC-PASS-01")
+}
+
+func TestTable(t *testing.T) {
+	tc.Mark(t, "TC-FAIL-02")
+	for _, name := range []string{"a b", "c/d"} {
+		t.Run(name, func(t *testing.T) {
+			tc.Mark(t, "TC-FAIL-02")
+			t.Fail()
+		})
+	}
+}
+
+type suite struct{ t *testing.T }
+
+func (s suite) TestLogin() {
+	tc.Mark(s.t, "TC-PASS-03")
+}
+
+func TestSuite(t *testing.T) {
+	tc.Mark(t, "TC-PASS-03")
+	t.Run("TestLogin", func(t *testing.T) { suite{t}.TestLogin() })
+}
+
+func smoke(t *testing.T) {
+	tc.Mark(t, "TC-PASS-04")
+}
+
+func TestSmoke(t *testing.T) {
+	smoke(t)
+}
+
+func TestSkipped(t *testing.T) {
+	tc.Mark(t, "TC-SKIP-05")
+	t.Skip()
+}
+"""
+_PYTHON_NAMES = """import pytest
+from tc import tc
+
+
+@pytest.fixture
+def before():
+    assert False
+
+
+@pytest.fixture
+def after():
+    yield
+    assert False
+
+
+@pytest.mark.tc("TC-PASS-01")
+def test_login():
+    pass
+
+
+class TestLogin:
+    @pytest.mark.tc("TC-FAIL-02")
+    def test_login(self):
+        assert False
+
+    class TestAdmin:
+        @pytest.mark.tc("TC-PASS-03")
+        def test_login(self):
+            pass
+
+    @pytest.mark.parametrize("name", ["a b", "c::d (e)", "f/g.py", "h[i]"])
+    def test_in_the_body(self, name):
+        tc("TC-PASS-04")
+
+
+@pytest.mark.tc("TC-SKIP-05")
+@pytest.mark.skip
+def test_skipped():
+    pass
+
+
+@pytest.mark.tc("TC-FAIL-06")
+def test_fixture_fails(before):
+    pass
+
+
+@pytest.mark.tc("TC-FAIL-07")
+def test_body_and_cleanup_fail(after):
+    assert False
+
+
+@pytest.mark.slow
+@pytest.mark.tc("TC-PASS-08")
+def test_that_the_command_leaves_out():
+    pass
+"""
+
+
+def _without_links(code):
+    """The same tests, but they do not say which case they belong to."""
+    code = re.sub(r" *@pytest\.mark\.tc\(.*\)\n|tc\.Mark\(.*\)", "", code)
+    return re.sub(r"\btc\(.*\)", "pass", code).replace('"example.test', '_ "example.test')
+
+
+def _assert_every_link_finds_its_own_test(results, links):
+    tests, error = g._read_junit(str(results))
+    assert error is None
+    assert g._link_tests(g.load_sidecar(links), tests) == []
+    unlinked = [test for test in tests if "unlinked" in test["classname"]]
+    assert 0 < len(unlinked) < len(tests)
+    for test in tests:
+        if test in unlinked:
+            assert test["tc_ids"] == [], test
+        else:
+            [tc] = test["tc_ids"]
+            assert test["status"] == {"FAIL": "失败", "SKIP": "跳过"}.get(tc.split("-")[1], "通过"), test
+
+
 def _skip_without(tool, found):
     if not found:
         assert not os.environ.get("CI"), f"{tool} is missing, and CI must not skip these tests"
@@ -3301,8 +3426,15 @@ class _GoProject(_Project):
         command = re.search(r"^\| `go\.mod` \| `(.*?)` \|", page, re.M)[1].replace("\\|", "|")
         go_test = re.search(r"go test .* -v", command)[0]
         (self.unit / "run_tests.sh").write_text(command.replace(go_test, start(go_test)))
-        self._tool("go-junit-report", """awk '/^--- PASS/ { test = $3 } /^ok/ { package = $2 }
-END { printf "<testsuite><testcase classname=\\"%s\\" name=\\"%s\\"/></testsuite>", package, test }'""")
+        self._tool("go-junit-report", """awk 'BEGIN { print "<testsuite>" } END { print "</testsuite>" }
+/^ *--- / { result[$3] = $2 }
+/^(ok|FAIL)[ \t]+[^ \t]/ {
+  for (test in result) {
+    tag = result[test] == "FAIL:" ? "<failure/>" : result[test] == "SKIP:" ? "<skipped/>" : ""
+    printf "<testcase classname=\\"%s\\" name=\\"%s\\">%s</testcase>\\n", $2, test, tag
+  }
+  delete result
+}'""")
         self.env.update(GOFLAGS="", GOPROXY="off", GOTOOLCHAIN="local", GOWORK="",
                         TMPDIR=str(self.tmp), TC_SIDECAR_STRICT="1")
 
@@ -3319,7 +3451,8 @@ class _PythonProject(_Project):
         shutil.copy(_REFERENCES / "tc_helpers/tc.py", self.unit / "test")
         (self.unit / "run_tests.sh").write_text(
             "mkdir -p test/results && cd api && python -m pytest -p tc --junit-xml=../test/results/python.xml\n")
-        self.env.update(PYTHONPATH=str(self.unit / "test"), TC_SIDECAR_STRICT="1")
+        self.env.update(PYTHONPATH=str(self.unit / "test"), TC_SIDECAR_STRICT="1",
+                        PYTEST_CURRENT_TEST="")  # pytest sets it for the test that runs this one
 
 
 @pytest.mark.parametrize("layout", _GO_LAYOUTS)
@@ -3330,6 +3463,19 @@ def test_go_test_is_linked_to_its_case(layout, tmp_path):
         assert done.returncode == 0, done.stdout + done.stderr
         assert project.links() == {_LINKS: [A]}
         assert project.case_updates() == run
+
+
+@pytest.mark.parametrize("language, files, code", [
+    (_GoProject, ("auth.v2/login_test.go", "unlinked/login_test.go"), _GO_NAMES),
+    (_PythonProject, ("api/v1.2/test_names.py", "api/unlinked/test_unlinked.py"), _PYTHON_NAMES)])
+def test_every_link_finds_its_own_test(language, files, code, tmp_path):
+    project = language(tmp_path)
+    for file, text in zip(files, (code, _without_links(code))):
+        (project.unit / file).parent.mkdir()
+        (project.unit / file).write_text(text, encoding="utf-8")
+    project.sh("make test", PYTEST_ADDOPTS="-m 'not slow'")
+    [results] = project.results.glob("*.xml")
+    _assert_every_link_finds_its_own_test(results, project.results / "tc-map.jsonl")
 
 
 @pytest.mark.parametrize("path, file", [
@@ -3389,6 +3535,28 @@ def test_go_test_outside_of_a_unit_says_that_it_is_not_linked(tmp_path):
     # A path in the environment still counts. The other commands of a CI job use it too.
     assert project.sh("make test", TC_SIDECAR=str(project.unit / "own/results/tc-map.jsonl")).returncode == 0
     assert project.links() == {_LINKS: [A], "web/own/results/tc-map.jsonl": [A]}
+
+
+def test_go_test_says_that_it_is_not_linked_if_its_package_is_not_known(tmp_path):
+    project = _GoProject(tmp_path)
+    project.use_an_absolute_path()
+    assert project.sh("go test -c -o ../tmp/auth.test ./auth").returncode == 0
+    run = "cd ../tmp && ./auth.test -test.v"  # like a test program that was copied to another machine
+    strict = project.sh(run)
+    assert strict.returncode != 0 and "go.mod" in strict.stdout
+    lenient = project.sh(run, TC_SIDECAR_STRICT="")
+    assert lenient.returncode == 0 and "go.mod" in lenient.stdout
+    assert project.links() == {}
+
+
+def test_python_call_says_that_it_is_not_linked_if_no_test_is_running(tmp_path):
+    project = _PythonProject(tmp_path)
+    (project.unit / "api/test_login.py").write_text(f"from tc import tc\ntc('{A}')\ndef test_login(): pass\n")
+    for strict in ("1", ""):
+        done = project.sh("make test", TC_SIDECAR_STRICT=strict)
+        assert (done.returncode != 0) == bool(strict)
+        assert "no test is running" in done.stdout
+    assert project.links() == {}
 
 
 def test_pytest_outside_of_a_unit_writes_the_links_where_it_starts(tmp_path):

@@ -15,8 +15,8 @@
 //	}
 //
 // Each Mark call appends one JSONL line to test/results/tc-map.jsonl in the
-// folder of the unit (configurable via TC_SIDECAR env). gen_report.py reads
-// the sidecar and joins by t.Name(). The Makefile test target should truncate
+// folder of the unit (configurable via TC_SIDECAR env). gen_report.py finds the
+// test by its package and t.Name(). The Makefile test target should truncate
 // the sidecar before running tests so deleted tests don't leave stale entries.
 package tc
 
@@ -24,8 +24,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
-	"runtime"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -33,126 +34,18 @@ import (
 
 var mu sync.Mutex
 
-// testKeyFromPC returns "<package-path>::<t.Name()>" so two TestLogin functions
-// in different packages don't collide. The PC argument MUST be captured at the
-// Mark callsite (runtime.Caller(1) inside Mark) — passing it explicitly avoids
-// brittleness around helper-function inlining: if testKey/Mark were inlined,
-// a fixed runtime.Caller(2) inside testKey would skip past the user's frame.
-//
-// Subtest closures register as "<pkg>.<TestName>.func1[.<n>...]" via
-// runtime.FuncForPC. We strip every trailing segment until we land on a test
-// entry function (prefix Test/Benchmark/Example/Fuzz), then strip ONCE more
-// to drop the test name and reveal the package path.
-//
-// If no Test* entry is ever found in the chain, the PC almost certainly
-// pointed at a wrapper helper (wrong extraSkip in MarkAt). In that case we
-// log loudly and — under TC_SIDECAR_STRICT — fail the test, because a
-// silently-wrong key turns a passing test into untracked and the bug only
-// surfaces during report review.
-func testKeyFromPC(t *testing.T, pc uintptr) string {
-	t.Helper()
-	name := t.Name()
-	fn := runtime.FuncForPC(pc)
-	if fn == nil {
-		warnBadFrame(t, "runtime.FuncForPC returned nil — wrong extraSkip in MarkAt?")
-		return name
-	}
-	full := fn.Name()
-	original := full
-	foundEntry := false
-	// Strip trailing segments until the last segment is a test entry.
-	for {
-		i := strings.LastIndex(full, ".")
-		if i < 0 {
-			break
-		}
-		last := full[i+1:]
-		if isTestEntry(last) {
-			full = full[:i] // drop the test name → leave package path
-			foundEntry = true
-			break
-		}
-		full = full[:i] // drop closure / numeric / func suffix and keep going
-	}
-	if !foundEntry {
-		warnBadFrame(t, "no Test*/Benchmark*/Example*/Fuzz* entry found in PC chain "+
-			"(captured "+original+"). Wrong extraSkip in MarkAt? "+
-			"If using a project wrapper, count how many helpers sit between the "+
-			"test and MarkAt; that's the extraSkip value.")
-		return name
-	}
-	if full == "" {
-		return name
-	}
-	return full + "::" + name
-}
-
-// warnBadFrame surfaces a wrong-frame attribution. Under TC_SIDECAR_STRICT
-// this becomes a test failure so CI catches the bug instead of silently
-// recording a sidecar key that won't join JUnit.
-func warnBadFrame(t *testing.T, msg string) {
-	t.Helper()
-	if strictMode() {
-		t.Fatalf("tc.MarkAt frame attribution failed: %s (TC_SIDECAR_STRICT=1)", msg)
-	} else {
-		t.Logf("⚠ tc.MarkAt frame attribution failed: %s", msg)
-	}
-}
-
-func isTestEntry(s string) bool {
-	return strings.HasPrefix(s, "Test") ||
-		strings.HasPrefix(s, "Benchmark") ||
-		strings.HasPrefix(s, "Example") ||
-		strings.HasPrefix(s, "Fuzz")
-}
-
 // Mark links the currently-running test to one or more TC IDs.
 // Safe under t.Parallel(); does not fail the test on I/O error (logged via t.Logf).
 //
 // MUST be called before any t.Skip / t.Skipf / setup that may call t.Fatal —
 // otherwise the sidecar entry is not written for that test.
 //
-// DO NOT wrap Mark in a project-local helper without using MarkAt: the
-// package-path detection reads the caller's PC, which would point to your
-// wrapper's package instead of the test's package, producing wrong sidecar
-// keys that don't join JUnit's classname.
+// A helper of your project can call Mark too: it links the test that t belongs to.
 func Mark(t *testing.T, ids ...string) {
 	t.Helper()
 	if len(ids) == 0 {
 		return
 	}
-	pc, _, _, _ := runtime.Caller(1) // caller of Mark = user test
-	markPC(t, pc, ids...)
-}
-
-// MarkAt lets a project-local wrapper register TC IDs while still attributing
-// them to the USER's test (not the wrapper's package). `extraSkip` is the
-// number of caller frames between the user's test code and the call to MarkAt.
-//
-// Examples:
-//
-//	// Single wrapper: TestX → Smoke → MarkAt; extraSkip = 1 (skip Smoke).
-//	func Smoke(t *testing.T, ids ...string) {
-//	    t.Helper()
-//	    tc.MarkAt(t, 1, ids...)
-//	}
-//
-//	// Two-level wrapper: TestX → Smoke → InnerMark → MarkAt; extraSkip = 2.
-func MarkAt(t *testing.T, extraSkip int, ids ...string) {
-	t.Helper()
-	if len(ids) == 0 {
-		return
-	}
-	// depth 0 = MarkAt; depth 1 = caller of MarkAt (the wrapper);
-	// depth 1+extraSkip = the user's test (one extra hop per wrapper frame).
-	pc, _, _, _ := runtime.Caller(1 + extraSkip)
-	markPC(t, pc, ids...)
-}
-
-// markPC is the shared implementation. PC must already point at the user's
-// test frame (so the package-path strip resolves to the test's package).
-func markPC(t *testing.T, pc uintptr, ids ...string) {
-	t.Helper()
 	mu.Lock()
 	defer mu.Unlock()
 	strict := strictMode()
@@ -164,6 +57,11 @@ func markPC(t *testing.T, pc uintptr, ids ...string) {
 			t.Fatalf("tc.Mark: %s: %v (TC_SIDECAR_STRICT=1)", what, err)
 		}
 		t.Logf("tc.Mark: %s: %v", what, err)
+	}
+	pkg, root, err := packagePath()
+	if err != nil {
+		fail(err, "no link recorded")
+		return
 	}
 	path, err := sidecarPath()
 	if err != nil {
@@ -180,7 +78,7 @@ func markPC(t *testing.T, pc uintptr, ids ...string) {
 		return
 	}
 	defer f.Close()
-	entry := map[string]any{"test": testKeyFromPC(t, pc), "tc_ids": ids}
+	entry := map[string]any{"test": pkg + "::" + t.Name(), "root": root, "tc_ids": ids}
 	line, err := json.Marshal(entry)
 	if err != nil {
 		fail(err, "marshal")
@@ -194,6 +92,28 @@ func markPC(t *testing.T, pc uintptr, ids ...string) {
 // startFolder is the folder of the package: `go test` starts its tests there.
 // It is read here because a test can change the working directory.
 var startFolder, _ = os.Getwd()
+
+var moduleLine = regexp.MustCompile(`(?m)^\s*module[\s("]+([^\s"]+)`)
+
+// packagePath returns the path of the package under test, as `go test` prints it, and the
+// folder of its module. The names on the call stack are no help: for a test in the package
+// auth_test they say auth_test, and in a helper of the project they name the helper.
+func packagePath() (string, string, error) {
+	for dir := startFolder; ; dir = filepath.Dir(dir) {
+		if file, err := os.ReadFile(filepath.Join(dir, "go.mod")); err == nil {
+			module := moduleLine.FindSubmatch(file)
+			if module == nil {
+				return "", "", fmt.Errorf("%s has no module line", filepath.Join(dir, "go.mod"))
+			}
+			folder, err := filepath.Rel(dir, startFolder)
+			return path.Join(string(module[1]), filepath.ToSlash(folder)), dir, err
+		}
+		if dir == filepath.Dir(dir) {
+			return "", "", fmt.Errorf("neither %s nor a folder above it has a go.mod, "+
+				"so the package of this test is not known", startFolder)
+		}
+	}
+}
 
 // sidecarPath returns the file that gen_report.py reads. A relative path starts
 // in the folder of the unit. That is the nearest folder that has
