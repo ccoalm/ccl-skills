@@ -534,16 +534,47 @@ class HostInputTests(unittest.TestCase):
                             ('failed-owner', [marker, request, failed]),
                             ('no-boundary', [request]),
                             ('completed-without-boundary', [request, success]),
+                            # A next-step reminder in a large session still takes a call, not a restored text.
+                            ('owner-put-back-by-the-host', [marker, self.restored('product-rd-workflow')]),
                             ('invalid-context', [marker, None])]:
-            for hook in ('skill-extraction-gate-stop.sh', 'proposed-next-stop.sh'):
-                with self.subTest(label=label, hook=hook):
-                    result = self.run_hook('hooks/' + hook, {
-                        'session_id': label, 'cwd': str(self.repo),
-                        'transcript_path': self.transcript([{'type': 'ignored'}] * 20001 + tail),
-                        'hook_event_name': 'Stop', 'stop_hook_active': False,
-                        'last_assistant_message': 'Checks recorded.'})
-                    self.assertIn('systemMessage', result)
+            for check, text in (('extraction-overflow', 'too large for the skill workflow check'),
+                                ('proposed-next', 'unverified: transcript scan')):
+                with self.subTest(label=label, check=check):
+                    result = self.ask(check, label, tail)
+                    self.assertIn(text, result.get('systemMessage', ''))
                     self.assertNotIn('decision', result)
+
+    def ask(self, check, session, tail):
+        """The answer of an end-of-turn check in a session that is too large to read from its start.
+
+        Asks the check itself: a shell wrapper hides a crash and may show the same notice for it.
+        """
+        result = subprocess.run(['python3', str(ROOT / 'hooks/host-input.py'), check], input=json.dumps({
+            'session_id': session, 'turn_id': session, 'cwd': str(self.repo),
+            'transcript_path': self.transcript([{'type': 'ignored'}] * 20001 + tail),
+            'hook_event_name': 'Stop', 'stop_hook_active': False,
+            'last_assistant_message': 'Checks recorded.'}),
+            text=True, capture_output=True, cwd=self.root, env=self.env)
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        return json.loads(result.stdout) if result.stdout else {}
+
+    def restored(self, name, ending=''):
+        """The record Claude Code writes when it puts a loaded skill back after a compaction."""
+        return {'type': 'attachment', 'attachment': {'type': 'invoked_skills', 'skills': [
+            {'name': 'ccl-skills:' + name, 'path': 'plugin:' + name, 'content': '# Rules' + ending}]}}
+
+    def test_large_session_shows_no_size_notice_when_the_host_put_the_workflow_back(self):
+        # The question is whether the session loaded the workflow, so a cut text answers it too.
+        cut = '\n\n[... skill content truncated for compaction; use Read on the skill path]'
+        for name, ending, quiet in (('skill-extraction-workflow', '', True),
+                                    ('skill-extraction-workflow', cut, True), ('tighten-doc', '', False)):
+            with self.subTest(name=name, ending=ending):
+                result = self.ask('extraction-overflow', name + ending[:4], [
+                    {'type': 'system', 'subtype': 'compact_boundary'}, self.restored(name, ending)])
+                if quiet:
+                    self.assertEqual(result, {})
+                else:
+                    self.assertIn('too large for the skill workflow check', result.get('systemMessage', ''))
 
     def test_large_session_is_rejected_before_parsing_records(self):
         path = self.root / 'large.jsonl'
