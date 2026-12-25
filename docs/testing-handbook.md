@@ -202,7 +202,7 @@ flowchart LR
   HOOK --> RPT["CI report (remaining risk, changes since the last run, MR comment)"]
 ```
 
-- Test cases live in the Bitable. Each test names its case with `tc("TC-XX")`, and `test/results/tc-map.jsonl` stores the link. There are helpers for four stacks: a pytest marker, `tc.Mark` in Go, and `tcTest` in Vitest and in Dart.
+- Test cases live in the Bitable. Each test names its case with `tc("TC-XX")`, and `test/results/tc-map.jsonl` stores the link. There are helpers for four stacks: a pytest marker, `tc.Mark` in Go, and `tcTest` in Vitest and in Dart. A Playwright test names its case with an annotation.
 - After a bug, `defect-diagnosis` finds the cause, `test-artifact-management` creates a P0 case labeled `[回归]` (regression), and the skill for your stack writes the test and links it.
 - When a requirement changes or a feature is removed, mark its cases `废弃` (retired), not `跳过` (skipped), and follow the feature deprecation steps in `product-rd-workflow`.
 

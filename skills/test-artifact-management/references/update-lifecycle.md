@@ -8,19 +8,19 @@ Field names, option values and the log text that `gen_report.py` writes stay exa
 
 After you mark a TC `废弃` (deprecated), carry out these steps at once. Do not leave them for a later iteration:
 
-1. Find the tests linked to the TC. Grep the sidecar `test/results/tc-map.jsonl` for test names and paths, and grep the source for `tc("<TC ID>")` / `tc.Mark(t, "<TC ID>")` / `tcTest([..."<TC ID>"]` / `@pytest.mark.tc("<TC ID>")` to find where they are declared
+1. Find the tests linked to the TC. You must run [both searches](tc-marker-conventions.md#discovery-grep-friendly): one in the sidecar `test/results/tc-map.jsonl`, and one for the ID in the test code, where it can be in a marker, in a call of the helper, or in the annotation of a Playwright test
 2. Decide whether the business code that the test covers is still in use, or has been deleted or taken offline with the feature. Use the import-graph command under "Deprecation cascade: is the business code still in use?" in the stack's dev skill, not grep alone:
    - Business code deleted or feature offline → delete the test function in the same commit
    - Business code still in use → do nothing by default (the TC may have been deprecated early, before the code was cleaned up)
-3. When one test is linked to several TCs (such as `tc("TC-SY-001", "TC-SY-002")`) and only some are deprecated → remove the deprecated IDs from the marker or `tc(...)` arguments; do not delete the whole test
-4. A test linked to no TC (neither a marker nor a `tc(...)` call) is outside this flow; see "Test code without a TC ID" below
+3. When one test is linked to several TCs (such as `tc("TC-SY-001", "TC-SY-002")`) and only some are deprecated → remove the deprecated IDs from the marker, the call or the annotation; do not delete the whole test
+4. A test linked to no TC (no marker, no call of the helper, no annotation) is outside this flow; see "Test code without a TC ID" below
 
 ## Test code without a TC ID
 
 Test code without a TC ID covers a wider range (unit logic, boundary conditions, internal invariants). By default, deprecating a TC does not affect it.
 When the business code itself is deleted or the feature goes offline, check further:
 
-1. Grep all test files for test functions that cover the deleted business code (no `tc(...)` call)
+1. Grep all test files for test functions that cover the deleted business code and have no TC ID
 2. Decide whether those tests are still worth anything, that is, whether what they test still exists:
    - It no longer exists → **ask the user whether to delete them**; never delete them automatically
    - It still exists → do nothing

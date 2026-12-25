@@ -2565,6 +2565,24 @@ class ProposedNextTests(unittest.TestCase):
                 self.events(self.doc_edit(relative))
                 self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=status)), {})
 
+    def test_doc_reminder_in_a_large_session_accepts_tighten_doc_put_back_by_the_host(self):
+        # Observed: 26 of 27 reminders in sessions over the size limit went to agents that had loaded it.
+        # Such a session is judged from its last compaction on, where only the host's record names the skill.
+        cut = '\n\n[... skill content truncated for compaction; use Read on the skill path]'
+        for name, ending, reminded in (('tighten-doc', '', False), ('tighten-doc', cut, False),
+                                       ('code-review', '', True)):
+            with self.subTest(name=name, ending=ending):
+                restored = {'type': 'attachment', 'attachment': {'type': 'invoked_skills', 'skills': [
+                    {'name': 'ccl-skills:' + name, 'path': 'plugin:' + name, 'content': '# Rules' + ending}]}}
+                self.events([_IGNORED_EVENT] * 20001 + [{'type': 'system', 'subtype': 'compact_boundary'}, restored]
+                            + self.doc_edit('docs/plans/rollout.md'))
+                result = self.run_hook(dict(
+                    self.payload, last_assistant_message='Plan updated.\nproposed-next: none — status only'))
+                if reminded:
+                    self.assertIn('Document closeout', result['reason'])
+                else:
+                    self.assertEqual(result, {})
+
     def test_doc_reminder_joins_a_continuation_reminder(self):
         self.events(self.doc_edit('docs/plans/rollout.md'))
         result = self.run_hook(dict(self.payload,

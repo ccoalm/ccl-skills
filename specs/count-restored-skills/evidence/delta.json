@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Detect extraction-overflow crashes instead of matching its identical fallback text",
+      "file": "hooks/test_host_input.py",
+      "line": 540,
+      "body": "On a 20,001-line transcript, `host-input.py transcript` truncates before `summarize` and exits 1 with `{\"truncated\": true}`, so `hooks/skill-extraction-gate-stop.sh` enters its `extraction-overflow` branch (lines 70–74), which is the only path that invokes `context_transcript` and `restored_skills`. If `extraction_overflow` or `restored_skills` crashes with an unhandled exception outside `main()`'s caught tuple (for example `KeyError`, `NameError`, or `RuntimeError`), `python3 \"$HELPER\" extraction-overflow` exits non-zero with discarded stderr and the wrapper's `|| jq -nc` fallback prints the exact same `\"Conversation history is too large for the skill workflow check. The check is incomplete; this does not block your task.\"` string as a healthy overflow. Every `skill-extraction-gate-stop.sh` subtest in `test_long_history_without_positive_current_evidence_stays_unknown` (lines 540–550) and the `quiet=False` branch in `test_large_session_shows_no_size_notice_when_the_host_put_the_workflow_back` (line 573) therefore still pass when the check crashes."
+    },
+    {
+      "severity": "P1",
+      "title": "Run the direct skill-loading crash check against isolated state",
+      "file": "hooks/test_skill_loading.py",
+      "line": 1423,
+      "body": "`assert_passes` invokes `self.run_hook(payload, hook)` first and then runs `hooks/skill-loading.py` directly on the exact same `payload` and shared `self.env` (`TMPDIR`). If `skill-loading.py` crashes with an unhandled exception after persisting a one-shot marker on disk—either after `state.claim_hazard('brief-check', epoch, 'note-')` inside `with_context` (hooks/skill-loading.py:594-595 and 628-633) or after `state.claim_attempt(lane, epoch)` when a restored skill was not recognized (hooks/skill-loading.py:614-646)—the shell wrapper in `run_hook` hides the non-zero exit and returns `{}`, and the subsequent direct subprocess sees the marker already present in `TMPDIR`, skips the crashing branch completely, and exits `(0, '')`, letting `assert_passes` pass despite the crash."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the plan's skill-name rule with delegation and document-closeout checks",
+      "file": "specs/count-restored-skills/plan.md",
+      "line": 41,
+      "body": "The updated design bullet states that the names that count are `ccl-skills:<name>`, or `<name>` for a skill installed on its own, which contradicts two of the four consumers listed in the plan at HEAD. When `multi-agent-delegation` is installed on its own and restored (or called) as bare `'multi-agent-delegation'`, `hooks/skill-loading.py:590` checks only `'ccl-skills:multi-agent-delegation' in loaded` and still denies the helper agent. Conversely, when another plugin restores (or calls) `'other:tighten-doc'`, `hooks/host-input.py:1196` checks `skill.split(':')[-1] == 'tighten-doc'` and suppresses the document-closeout reminder instead of rejecting another plugin's prefix; `test_a_name_counts_as_it_does_in_a_skill_call` (hooks/test_skill_loading.py:1453) only exercises `Edit` and does not cover either path."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "fb296b2e8df3a5418098a8ed26950ab00ab45f77",
+  "head": "6a1385abd1489c2e838c44d8667615da0ea607d4",
+  "candidate_digest": "5e5961de06bec8fb8051a22ba1bbbe0ab96181e1c7311965fbeebb2a2d5671b9",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "77101dbb5e4ae41712e4140a0908f05ededc44ae7fee60edc7d548b838ee113e",
+  "elapsed_seconds": 278.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 278.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T23:15:16+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T231516Z-review-630817.txt"
+}

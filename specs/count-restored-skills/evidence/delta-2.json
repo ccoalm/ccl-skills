@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Detect extraction-overflow crashes in unknown-evidence subtests",
+      "file": "hooks/test_host_input.py",
+      "line": 548,
+      "body": "Open finding (1) still holds for `test_long_history_without_positive_current_evidence_stays_unknown` (lines 540–550): the diff only narrows the comment at line 548 and leaves all seven `skill-extraction-gate-stop.sh` subtests (`empty-context`, `pending-owner`, `failed-owner`, `no-boundary`, `completed-without-boundary`, `owner-put-back-by-the-host`, and `invalid-context`) running through the shell wrapper. If `extraction_overflow`, `context_transcript`, or `restored_skills` crashes with an unhandled exception outside `host-input.py` `main()`'s caught tuple `(OSError, ValueError, TypeError, IndexError, AttributeError)` on any of those shapes—for example a `KeyError`, `NameError`, or `RuntimeError` on `invalid-context` (`[marker, None]`), `pending-owner`, `failed-owner`, `empty-context`, or `product-rd-workflow`—`hooks/skill-extraction-gate-stop.sh:71-72` discards stderr and runs its `|| jq -nc` fallback, emitting the exact same `\"Conversation history is too large for the skill workflow check. The check is incomplete; this does not block your task.\"` text with exit code 0, so every `skill-extraction-gate-stop.sh` subtest passes and `test_large_session_shows_no_size_notice_when_the_host_put_the_workflow_back` (which only exercises `[compact_boundary, restored('skill-extraction-workflow' | 'tighten-doc')]`) does not catch it either. (The `quiet=False` branch of `test_large_session_shows_no_size_notice_when_the_host_put_the_workflow_back` and open findings (2) and (3) no longer hold at HEAD.)"
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "6a1385abd1489c2e838c44d8667615da0ea607d4",
+  "head": "370b521c07f3de8e5b7ce021e5519a06c9351045",
+  "candidate_digest": "47a415f0618be50592409383e64cf0aaaab55b9bff827f213a4e4182055a3313",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "90890f817869ee4761c2a82e0f6bdec71075736d2e3b431aae9b56f1e16da2a5",
+  "elapsed_seconds": 271.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 270.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T23:27:15+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T232715Z-review-869278.txt"
+}

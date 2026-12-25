@@ -1,0 +1,92 @@
+<testsuites id="" name="" tests="8" failures="0" skipped="2" errors="2" time="1.8673279999999999">
+<testsuite name="tests/auth.spec.ts" timestamp="2026-12-24T16:53:57.490Z" hostname="" tests="4" failures="0" skipped="1" time="0.007" errors="1">
+<testcase name="login" classname="tests/auth.spec.ts" time="0.003">
+<properties>
+<property name="tc" value="TC-PASS-01">
+</property>
+</properties>
+</testcase>
+<testcase name="Auth › login" classname="tests/auth.spec.ts" time="0.002">
+<properties>
+<property name="tc" value="TC-FAIL-02">
+</property>
+</properties>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/tests-auth-Auth-login/error-context.md]]
+]]>
+</system-out>
+<error message="as planned" type="Error">
+<![CDATA[  tests/auth.spec.ts:6:3 › Auth › login ────────────────────────────────────────────────────────────
+
+    Error: as planned
+
+      4 |
+      5 | test.describe('Auth', () => {
+    > 6 |   test('login', { annotation: { type: 'tc', description: 'TC-FAIL-02' } }, () => { throw new Error('as planned') })
+        |                                                                                          ^
+      7 |   test.skip('skipped', { annotation: { type: 'tc', description: 'TC-SKIP-03' } }, () => {})
+      8 | })
+      9 |
+        at /mnt/shop/tests/auth.spec.ts:6:90
+
+    Error Context: test-results/tests-auth-Auth-login/error-context.md
+]]>
+</error>
+</testcase>
+<testcase name="Auth › skipped" classname="tests/auth.spec.ts">
+<properties>
+<property name="tc" value="TC-SKIP-03">
+</property>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="Billing › login" classname="tests/auth.spec.ts" time="0.002">
+<properties>
+<property name="tc" value="TC-PASS-04">
+</property>
+</properties>
+</testcase>
+</testsuite>
+<testsuite name="tests/unlinked.spec.ts" timestamp="2026-12-24T16:53:57.490Z" hostname="" tests="4" failures="0" skipped="1" time="0.006" errors="1">
+<testcase name="login" classname="tests/unlinked.spec.ts" time="0.002">
+</testcase>
+<testcase name="Auth › login" classname="tests/unlinked.spec.ts" time="0.001">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/tests-unlinked-Auth-login/error-context.md]]
+]]>
+</system-out>
+<error message="as planned" type="Error">
+<![CDATA[  tests/unlinked.spec.ts:6:3 › Auth › login ────────────────────────────────────────────────────────
+
+    Error: as planned
+
+      4 |
+      5 | test.describe('Auth', () => {
+    > 6 |   test('login', () => { throw new Error('as planned') })
+        |                               ^
+      7 |   test.skip('skipped', () => {})
+      8 | })
+      9 |
+        at /mnt/shop/tests/unlinked.spec.ts:6:31
+
+    Error Context: test-results/tests-unlinked-Auth-login/error-context.md
+]]>
+</error>
+</testcase>
+<testcase name="Auth › skipped" classname="tests/unlinked.spec.ts">
+<properties>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="Billing › login" classname="tests/unlinked.spec.ts" time="0.003">
+</testcase>
+</testsuite>
+</testsuites>
