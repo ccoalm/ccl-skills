@@ -72,7 +72,7 @@ CCL_SKILL_BASE_REF=origin/main make test-affected
 This always runs the main check `check-ccl-skills.sh`, the check of commit messages and branch names, and the check for missing `AGENTS.md` files. It selects all other tests by the paths that you have changed. To see which tests would run, use `test-affected-plan` instead of `test-affected`.
 
 - **Skipped tests:** the output marks slow tests as skipped. CI runs them, and also the tests that were not selected. If you have changed a skipped test, or the script that it tests, run it yourself.
-- **Tests that CI does not run:** there are two groups. If you change `multi-perspective-research`, `test-affected` itself selects its tests. If you change `scripts/verify-sandbox/`, you have to run `make test-verify-sandbox`, which needs Docker.
+- **Tests that CI does not run:** there are two groups. If you change `public-data-acquisition.md` in `multi-perspective-research`, `test-affected` itself selects its test. If you change `scripts/verify-sandbox/`, you have to run `make test-verify-sandbox`, which needs Docker.
 - **After a change to the npm package,** run
 
   ```bash
@@ -108,10 +108,12 @@ git config core.hooksPath .githooks
 
 ## 6. Get a review
 
-You start the reviews yourself. A change to a skill or a hook, unless it is only wording, needs two:
+You start the reviews yourself. A change to a skill or a hook needs two:
 
 1. an independent review by another model
 2. after you have dealt with its findings, a second pass that tries to break the change
+
+Only if a script can show that nothing but typing errors, punctuation or formatting has changed, the first review is enough. A description at the top of a `SKILL.md` always needs both.
 
 If you change something after the second pass, have that part checked once more. [The rules for reviews](../skills/skill-extraction-workflow/references/dual-track-review-gate.md) have the details and the commands. Each larger change has a folder of its own under `specs/`. Commit the results of the reviews there, to `<your change>/evidence/`, and check that nothing is missing:
 

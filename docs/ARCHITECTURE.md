@@ -59,21 +59,24 @@ You may have other packs of skills installed. Work still starts with a skill fro
 | The agent wants to stop | `Stop`, `SubagentStop` | If the project uses owner dispatch (explained below), the hook checks whether the owner was loaded. For the main agent, it also checks whether a change to a skill followed the workflow for that, and whether there is a next step that the agent can take. In a session that runs without a user, it checks whether something is still running in the background. [What the full install does in a session](session-behavior.md#when-the-agent-stops) has more about the next step |
 | The tool compacts the conversation | `PreCompact`, `PostCompact` | The skills that were loaded before count as not loaded, because their text is gone |
 
-Before an action, a hook does one of three things:
+Before an action, a hook can do this:
 
 **It blocks**
 
 - an edit in the main checkout, or in a worktree that is on the default branch. There are a few exceptions, for example files that Git ignores. If a repository has a file named `.worktree-only`, as this one does, there are no exceptions in the main checkout
 - merging a pull request, unless you have authorized it
-- pushing to the default branch, or merging into it on your machine, always
-- an edit when the owner that the project requires is not loaded. This is called owner dispatch: the project has a list of which skill owns which work. It runs only if the project has set it up
+- pushing to the default branch, or merging into it on your machine, always. Only bringing your copy up to date is allowed, for example with `git merge --ff-only origin/main`
+- a local run of a whole group of tests. The agent selects the tests that the change affects. Or it puts a reason in front of the command, `CCL_BROAD_TEST_REASON=`, with one of four values: `user-request`, `ci-failure`, `repo-wide` or `repo-required`
+- a question to you that does not say what it is about. The agent adds a sentence
 
 **It blocks once, and says what to do before trying again**
 
 - the first edit of a source file, if the skills for its language are not loaded. The agent loads them first
 - handing work to another agent, if the owner for that is not loaded. The agent loads it first
-- a local run of a whole group of tests. The agent selects the tests that the change affects. Or it puts a reason in front of the command, `CCL_BROAD_TEST_REASON=`, with one of four values: `user-request`, `ci-failure`, `repo-wide` or `repo-required`
-- a question to you that does not say what it is about. The agent adds a sentence
+
+**It stops until the agent has recorded who owns the change**
+
+This is called owner dispatch, and runs only if a project has set it up. The project says which files are product code. Before the first edit of such a file, the agent has to load the skills that own the change, and record their names. Without the record, the tool asks you, or only reminds the agent if the edit is a patch. In strict mode, the hook blocks the edit. At the end of the turn, the hook also checks that these skills were really loaded.
 
 **It only reminds the agent**
 
@@ -95,7 +98,9 @@ The loaded-skill check only blocks once: a second try goes through, and so does 
 | Antigravity | The `hooks.json` in the root calls [`agy-bridge.py`](../hooks/agy-bridge.py), which translates in both directions | It has no event for a compaction or for the end of a subagent, and questions to the user are not checked |
 | dsh, the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | Not at all | It gets only the skills |
 
-**If a script cannot run,** for example because `jq` is missing, Claude Code and Codex show a warning, and the action goes through. OpenCode and Antigravity block an edit or a delegation in that case. If the merge check is the one that cannot run, OpenCode blocks the commands that look like a merge. Antigravity blocks every command, because the text of a command does not reliably show whether it merges something. A reminder that cannot run is left out.
+**If `jq` is missing,** the checks of edits and merges only show a warning, and the action goes through, in every tool.
+
+**If a script breaks off or gives no readable answer,** the action goes through in Claude Code and Codex. OpenCode and Antigravity block an edit or a delegation in that case. If the merge check is the one that cannot run, OpenCode blocks the commands that look like a merge. Antigravity blocks every command, because the text of a command does not reliably show whether it merges something. A reminder that cannot run is left out.
 
 The contract for the scripts, with all details, is [`hooks/AGENTS.md`](../hooks/AGENTS.md).
 

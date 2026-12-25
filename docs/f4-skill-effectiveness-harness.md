@@ -35,7 +35,7 @@ T2, T3, B and P never block a merge by themselves. A model gave the answer, or a
 |---|---|---|
 | is a pull request of any kind | nothing more: CI runs the tests, with T1 | |
 | changes a hard rule in a skill, or a rule for when the agent may stop | B, with the questions for this skill: `ruby eval/body-compliance-eval.rb . --ids a,b` | Must run before the merge |
-| changes the `description` at the top of a `SKILL.md`, or a rule that sends work to another skill | T2, and in some cases T3. [The contract for the routing measurements](../skills/skill-extraction-workflow/references/eval-routing.md) says how to run T2, and when T3 is needed | T2 must run before the merge |
+| changes the `description` at the top of a `SKILL.md`, also the part that sends work to another skill, or what a task in `eval/routing-tasks.jsonl` expects | T2, and in some cases T3. [The contract for the routing measurements](../skills/skill-extraction-workflow/references/eval-routing.md) says how to run T2, and when T3 is needed | T2 must run before the merge |
 | changes how an agent works, and you can see it in what is left behind, such as branches, worktrees or files | P, with the commit before your change as `BASE` and your commit as `CANDIDATE` | One way to show the effect |
 | is none of these, but you want to know where the weak spots are | all of them, and `make eval-health` | Optional |
 
@@ -52,7 +52,7 @@ One track does not replace the other. We tried it: we added a sentence that canc
 - Use the default model only to find tasks that may have a problem. For a decision, use the model that works with the skill in practice (`--model`).
 - Measure the final text. A result for an earlier version does not count for a later one.
 - Also run the tasks of the skills that take similar requests, at least three times before and three times after the change. If one of them got worse, write it into the review as a blocking finding. Only the independent reviewer, that is, the other model or the person who reviews your change, can waive it.
-- If you delete a task, or change what counts as right, explain it in the [register](../skills/skill-extraction-workflow/references/source-register.md) in the same change. A better average never makes up for a lost task.
+- If you delete a task, or change what counts as right, add a row to the [register](../skills/skill-extraction-workflow/references/source-register.md) in the same change. It has to contain `case-retired: <id>` or `case-rescoped: <id>`, and the reason. The same holds for a golden trace of T3. Without the row, a test fails. A better average never makes up for a lost task.
 - Keep the command, the model, the version of the skills that you measured, and the path of the raw results together.
 
 ### T3: golden traces
