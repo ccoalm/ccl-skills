@@ -24,9 +24,9 @@ The 25 helpers of this kind made 120 calls, all with WebFetch.
 
 ## Cases that fail without the change
 
-The 12 new tests in `hooks/test_skill_loading.py`, run with the hook files of `main`: 7 fail and 5 pass. With the change, all pass. The 5 that pass on `main` protect what must stay.
+The 13 new tests in `hooks/test_skill_loading.py`, run with the hook files of `main`: 7 fail and 6 pass. With the change, all pass. The 6 that pass on `main` protect what must stay.
 
-The cases were written before the code. One came with it: an id that is too long for a file name.
+The cases were written before the code. One came with it: an id that is too long for a file name. The review of the change added three that failed before the fix: such an id in Chinese characters, a folder with the name of a record next to the real one, and a shell write while the main session's record cannot be used. The challenge added two for rules that no test covered.
 
 ## The real calls, repeated
 
@@ -64,7 +64,8 @@ Each of these changes to the new code, made one at a time in a copy, makes at le
 
 - the helper's own record is never read, or always, even if the main session has the skill
 - the id is not checked, or an error on the way to the file is not caught
-- one of the two places is left out, the first of two files is taken, or a folder counts as a file
+- one of the two places is left out, the first of two files is taken, only the first workflow folder is searched, or a folder counts as a file
+- it is not checked whether the event names the main session's record
 - the marks in the helper's own record hide its compactions, or what it loaded
 - the marks do not matter in the main session's record
 
@@ -109,12 +110,32 @@ An independent reviewer (Gemini) made every pass.
 | Pass | Commit | Compared with | Findings | Result |
 | --- | --- | --- | --- | --- |
 | Plan | `db69dfbd` | `89fad5a3` | 6 | [plan-review.json](plan-review.json) |
+| Review of the change | `90f86790` | `d60a0633` | 5 | [review.json](review.json) |
+| Challenge, an attempt to break the change | `8edeeedb` | `d60a0633` | 2 | [challenge.json](challenge.json) |
+| What changed after the challenge | `c1b201cc` | `8edeeedb` | 1 | [delta-1.json](delta-1.json) |
 
 What became of the findings on the plan:
 
 1. **P1: the mark on every entry of a helper's record also hides its compactions from the reader.** Correct. The plan spoke only of the other entries. It now names the compactions, and in the tests every entry has the mark.
 2. **P1: with the skills of both contexts added together, a helper passes when each context has only half of what the edit needs.** Correct. Each context is now judged alone, and a test covers a shared file and an edit in two languages.
-3. **P1: the plan ignores hosts that name the helper's own record in the event.** Partly correct. The statement that a helper passes when only the main session has the skill is true for Claude Code, not for OpenCode; the plan says so now. OpenCode names the record, and its entries have no such mark, so nothing changes there. Claude Code does not name it in this event, as the live session and its documentation show. If it does so one day, the check still finds the record in the folder, and a test covers that.
+3. **P1: the plan ignores hosts that name the helper's own record in the event.** Partly correct. The statement that a helper passes when only the main session has the skill is true for Claude Code, not for OpenCode; the plan says so now. OpenCode names the record, and its entries have no such mark, so nothing changes there. Claude Code does not name it in this event, as the live session and its documentation show. If it does so one day, the check still finds the record in the folder, and a test covers that for a helper without a compaction.
 4. **P2: if one of the two records cannot be read, that must not decide about the other.** Correct, and the code never did that. The plan now says what happens, and the tests include shell writes.
 5. **P2: after a compaction of the helper, the one stop would not come back.** Not the case. Claude Code runs the hooks for a compaction inside helpers, see above, and the check then allows one more stop. A test covers it.
 6. **P2: two files with the same id would be ambiguous.** None of the 713 records shares its id with another one of its session. Still, if there is more than one, the check now reads neither.
+
+What became of the findings of the review:
+
+1. **P1: an error during the search for the helper's record, such as a name that is too long or a locked folder, lets the call through.** Correct, reproduced with three of the four cases named. The fourth, a path with a zero byte, gave no error. The check now catches such errors and judges the helper by the main session's record. The limit on the length of the id is no longer needed and is gone. Letters of other alphabets stay allowed: they cannot lead to another folder.
+2. **P2: the question about the step that nobody has seen working is left out of a helper's shell write when only the helper's own record can be used.** Correct. It now comes whenever a loaded skill lets the write through.
+3. **P2: after a compaction of the helper, a shell write to an ordinary file is not stopped, although the plan says so.** Correct, and as on `main`. The plan was wrong and is corrected. The code stays, because this change is not meant to add stops. A test covers it.
+4. **P2: no test notices when a folder counts as a file.** Correct. The break that had been tried was a different one. A test now covers it.
+5. **P3: the hint about further skills for a file is left out when only the helper's own record can be used.** True, and as on `main`. Not changed: the hint is only advice. The plan names it as a limit.
+
+What became of the findings of the challenge:
+
+1. **P2: if the event names the helper's own record and that record marks its entries, the marks hide a compaction from the first reading.** Not changed. No host does this today: Claude Code does not name the record in this event, seen again in a live session with the final code, and OpenCode's entries have no such mark. The statement on this page about that case was too broad and is now limited to helpers without a compaction.
+2. **P3: two safeguards can be removed without a test noticing: the one for two workflow folders with the same record, and the one for an event without the main session's record.** Correct. Both have a test now, and removing either makes it fail.
+
+What became of the finding on what changed after the challenge:
+
+1. **P3: the test for an event without the main session's record does not tell a missing path from an empty one or from a number.** Not changed. No known host sends an empty path or a number there. The test shows that the safeguard as a whole is needed.
