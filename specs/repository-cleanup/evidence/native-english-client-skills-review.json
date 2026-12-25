@@ -1,0 +1,145 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restore non-boundary test literal migration rule instead of moving test literals into the mapper",
+      "file": "skills/app-cross-platform-dev/SKILL.md",
+      "line": 125,
+      "body": "Saying \"Test literals that are not at a boundary move there too\" reverses the contract in \u0060references/mobile-platform-boundaries.md\u0060 (and softening \u0060per\u0060 to \u0060See\u0060 weakens it to a pointer): non-boundary tests must migrate away from raw enum/string literals to use the centralized mapped symbols (or tag remaining uses with \u0060finite-value-debt\u0060), keeping raw literals only in boundary conversion tests. An agent following the rewritten sentence literally can try to move test literals into the centralized production mapper or skip migrating existing non-boundary test literals in the same PR."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore non-boundary test literal migration rule instead of moving test literals into the mapper",
+      "file": "skills/miniapp-product-dev/SKILL.md",
+      "line": 144,
+      "body": "Like \u0060app-cross-platform-dev\u0060, saying \"Test literals that are not at a boundary move there too. See \u0060references/contracts-and-state.md\u0060.\" distorts the old binding rule (\u0060Centralize ... and non-boundary test literal migration per references/contracts-and-state.md\u0060). An agent updating a mini-program enum or code boundary can misread \"move there too\" as moving test fixtures into the mapper instead of replacing raw literals in non-boundary tests with mapped symbols (or marking them with \u0060finite-value-debt\u0060) in the same pull request."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore systemic UI/UX redesign target-diffing trigger instead of systematic target comparison",
+      "file": "skills/miniapp-product-dev/SKILL.md",
+      "line": 124,
+      "body": "Changing \u0060systemic target diffing\u0060 to \u0060systematic comparison of the targets\u0060 mistranslates the \u0060systemic\u0060 delivery-depth trigger in \u0060references/qa-release.md\u0060 and changes what is compared. On a systemic UI/UX redesign slice, an agent reading \"systematic comparison of the targets\" can compare host outputs against each other instead of diffing the declared host target list against repo-configured build targets and classifying every configured target as shipped, permanently excluded, or temporarily skipped."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep late-callback fencing independent of session-epoch fencing in the shared adapter contract",
+      "file": "skills/miniapp-product-dev/SKILL.md",
+      "line": 67,
+      "body": "Writing \"fencing with the full session-epoch tuple, so that work from an old session is dropped; the same for late callbacks\" ties late-callback fencing to old sessions instead of keeping it as a separate contract item covering page lifecycle transitions (\u0060useDidHide\u0060, \u0060useUnload\u0060, route switches). An engineer implementing a shared web/mini-program runtime adapter can fence callbacks only against the auth/session epoch and let late callbacks within the same session mutate a hidden, unloaded, or switched page while still appearing to satisfy the adapter gate."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore \u0060Apply\u0060 modality and full scaffold-hygiene and simulator-verification scope",
+      "file": "skills/app-cross-platform-dev/SKILL.md",
+      "line": 86,
+      "body": "Splitting the old \u0060Apply\u0060 bullet downgraded \u0060references/flutter-dev.md\u0060 and \u0060references/ios-dev.md\u0060 from \u0060Apply\u0060 to \u0060Read\u0060 (while lines 85 and 87 kept \u0060Apply\u0060), and narrowed \"flutter create scaffold hygiene\" to \"cleaning up what \u0060flutter create\u0060 generates\" and \"iOS simulator registration\" to \"registering iOS simulators\". An agent adding a new platform target to an existing Flutter repo or debugging a downloaded-but-unusable iOS simulator runtime can treat the references as optional reading or miss \u0060.metadata\u0060 preservation, bundle/package ID alignment, build+runtime proof, and duplicate-runtime cleanup."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep mobile UX-state obligation on implementation instead of shifting it to the design",
+      "file": "skills/app-cross-platform-dev/SKILL.md",
+      "line": 74,
+      "body": "Rewriting \"Mobile UI must treat safe area, keyboard, orientation, foreground/background, weak network, and app restart as first-class UX states\" as \"UX states that the design must cover from the start\" shifts the obligation from mobile UI implementation onto design (\u0060product-ui-ux-design\u0060). When a task has no formal design spec or design does not specify technical states like weak network, foreground/background recovery, or app restart, an implementing agent can defer those states instead of handling them from the start in Step 5."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep \u0060AGENTS.md\u0060 update trigger scoped to moving a boundary or rule rather than affecting one",
+      "file": "skills/app-cross-platform-dev/SKILL.md",
+      "line": 31,
+      "body": "Widening \"when a change moves a stable boundary, generated surface, workflow, or directory-local rule\" to \"If a change affects a stable boundary, a generated surface, a workflow or a directory-level rule\" triggers \u0060AGENTS.md\u0060 edits on routine fixes or features that use a generated surface or touch an existing workflow without changing the boundary or rule, and diverges from \u0060terminal-cli-dev/SKILL.md\u0060 and \u0060web-react-dev/SKILL.md\u0060 which retain \u0060moves\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep \u0060AGENTS.md\u0060 update trigger scoped to moving a boundary or rule rather than affecting one",
+      "file": "skills/miniapp-product-dev/SKILL.md",
+      "line": 84,
+      "body": "As in \u0060app-cross-platform-dev\u0060, widening \u0060moves\u0060 to \u0060affects\u0060 requires updating the nearest \u0060AGENTS.md\u0060 (and triggering its review burden) whenever a change touches a workflow or generated surface even if no stable boundary or directory-local rule actually moved."
+    },
+    {
+      "severity": "P2",
+      "title": "Include the no-self-adjudicating-taste clause in obligation O0014's carrier",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 14,
+      "body": "Because the rewrite of \u0060skills/app-cross-platform-dev/SKILL.md:106\u0060 moved the semicolon before \u0060do not decide questions of taste yourself.\u0060, row O0014 (\u0060the app implementation waits on that design verdict instead of self-adjudicating taste.\u0060) now binds only to \u0060If a criterion for hierarchy, composition, behavior, safe area or keyboard, or one from the brief, fails, return that failure;\u0060 and omits the taste-adjudication prohibition entirely. If a future edit removes \u0060do not decide questions of taste yourself.\u0060 from \u0060app-cross-platform-dev/SKILL.md\u0060, \u0060obligation-ledger.py audit\u0060 will still pass while the tracked obligation is lost."
+    },
+    {
+      "severity": "P2",
+      "title": "Replace unrelated color-alone carrier added to obligation O0916",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 916,
+      "body": "To replace the broken codegen carrier removed from \u0060app-cross-platform-dev/SKILL.md\u0060, O0916 (\u0060the role word (\"button\") never appears inside the label.\u0060) adds \u0060skills/product-ui-ux-design/references/visual-craft.md:74\u0060 (\u0060Never encode actionable meaning by color alone\u0060) purely to satisfy the mechanical \u0060never\u0060 and \u0060label\u0060 lexical check. Because that rule governs color-blindness rather than omitting role words from accessible labels, the ledger marks O0916 as \u0060strengthened\u0060 and \u0060reviewed\u0060 using a carrier unrelated to the obligation."
+    },
+    {
+      "severity": "P2",
+      "title": "Replace unrelated color-alone carrier added to obligation O0917",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 917,
+      "body": "Like O0916, O0917 (\u0060Core functionality is never gesture-only (HIG)...\u0060) replaces the removed codegen carrier by adding \u0060skills/product-ui-ux-design/references/visual-craft.md:74\u0060 (\u0060Never encode actionable meaning by color alone\u0060) purely to match the literal tokens \u0060never\u0060 and \u0060action\u0060. An audit relying on O0917's carrier bundle will treat gesture-alternative coverage as satisfied by a color-contrast rule."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct inaccurate summary of how the 24 obligation-list rows changed",
+      "file": "specs/repository-cleanup/evidence/native-english-client-skills.md",
+      "line": 11,
+      "body": "The evidence record claims all 24 updated rows \"now quote the new text\" of these pages and that for 8 of them \"the text now stands in another place of its page than the rule it came from\". In fact, two rows (\u0060O0876\u0060, \u0060O0916\u0060) no longer quote either rewritten page at all (re-pointed to \u0060visual-craft.md\u0060 and \u0060external-ui-ux-quality-benchmarks.md\u0060), three more (\u0060O0888\u0060, \u0060O0917\u0060, \u0060O0920\u0060) added carriers from other files (\u0060platform-mobile-patterns.md\u0060, \u0060visual-craft.md\u0060, \u0060kotlin-multiplatform.md\u0060), and three (\u0060O0889\u0060, \u0060O0892\u0060, \u0060O0933\u0060) switched to different rules on \u0060app-cross-platform-dev/SKILL.md\u0060; meanwhile six of the eight newly \u0060rehosted\u0060 rows (\u0060O0016\u0060, \u0060O0017\u0060, \u0060O0018\u0060, \u0060O0046\u0060, \u0060O0047\u0060, \u0060O0050\u0060) stayed verbatim in the same bullet and section, changing \u0060carrier_chain\u0060 only because an earlier sentence in that bullet was reworded. A reviewer relying on this summary will miss cross-file carrier re-pointing."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile claim of identical shared-rule wording with actual differences across the two pages",
+      "file": "specs/repository-cleanup/evidence/native-english-client-skills.md",
+      "line": 9,
+      "body": "The evidence record asserts that shared rules—specifically citing \"what to do before an edit that users can see\"—have \"the same wording on both pages\". Yet \u0060skills/app-cross-platform-dev/SKILL.md:29\u0060 requires \"the Design brief and Test selection Phase 0 of the canonical UI/UX delivery contract before the first implementation edit\", while \u0060skills/miniapp-product-dev/SKILL.md:82\u0060 says \"the canonical Design brief and Test Phase 0 before implementation\", and the previously identical \u0060source-evidence-map.md\u0060 bullets now diverge into \"derive it again\" (\u0060skills/app-cross-platform-dev/SKILL.md:131\u0060) versus \"derive it anew\" (\u0060skills/miniapp-product-dev/SKILL.md:154\u0060)."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not record a \u0060RED-baseline\u0060 pass for \u0060app-cross-platform-dev\u0060 when the cited evidence shows no improvement",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1345,
+      "body": "This row logs \u0060behavioral-evidence: RED-baseline; observed-failure: yes;\u0060 and status \u0060updated\u0060 backed by \u0060specs/repository-cleanup/evidence/native-english-client-skills.md\u0060 (and writes \"marked 60 places\" ambiguously rather than \"60 and 60\"). However, the cited evidence file explicitly records after-change counts of \u006061, 37\u0060 against the \u006060, 60\u0060 baseline—one reading regressed—and concludes \"the count does not show an improvement\", so the row certifies a before-to-after behavioral improvement that its own evidence refutes."
+    },
+    {
+      "severity": "P3",
+      "title": "Refer to emitted output shape rather than \"shape of the generator\"",
+      "file": "skills/app-cross-platform-dev/SKILL.md",
+      "line": 83,
+      "body": "Rewriting \u0060fresh-regen smoke for generator-shape changes\u0060 as \u0060a smoke test with a fresh regeneration if the shape of the generator changes\u0060 misstates the trigger: the generator itself has no \"shape\", and line 80 specifies that the trigger is a change in the shape of the generated output after a generator or toolchain upgrade. An agent reading line 83 can misunderstand when \u0060go-microservice-dev\u0060's fresh-regen smoke applies."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep imperative framing and full host-config kill-switch review scope",
+      "file": "skills/miniapp-product-dev/SKILL.md",
+      "line": 117,
+      "body": "Changing \u0060Keep risky client flows no-op when their server-side feature flag is off\u0060 to the declarative \u0060A risky client flow does nothing while its feature flag on the server is off\u0060 softens a requirement into a statement of fact, and changing \u0060review submitted host-config changes for no-resubmission disablement before approval\u0060 to \u0060Before you approve a change of the host config that is submitted for review, check that the flow can be disabled without another submission\u0060 narrows the review in \u0060references/qa-release.md:110\u0060 to checking only that the client flow can be disabled (and reads as if the config change was already submitted) rather than reviewing client-only host-config effects for what happens if they must be disabled without resubmission."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "e3870075f150f2b2e42e6f7759dbfae5e4d041de",
+  "head": "933fcea6b7f99a7e54e9633a61a1ddac47ebd8c1",
+  "candidate_digest": "c16a1a807b8cd5e9f2736865dc12310b99d20733d61b8c6be168b5e505361c88",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "f133e5ecd31015d80554b94868f9258514d156a53280b50e4304c7695a184fdd",
+  "elapsed_seconds": 511.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 511.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T09:25:49+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T092549Z-review-1461642.txt"
+}

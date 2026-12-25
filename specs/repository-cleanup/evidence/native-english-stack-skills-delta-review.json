@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Append the three new source-register rows after the existing main rows",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1345,
+      "body": "During the rebase onto the newer \u0060main\u0060 (\u00608a4cb37a\u0060), the three new rows for \u0060go-microservice-dev\u0060, \u0060python-service-dev\u0060, and \u0060web-react-dev\u0060 were inserted at lines 1345–1347 above the two \u0060product-rd-workflow\u0060 rows already landed on \u0060main\u0060 (lines 1348–1349), violating the register's append-only contract (\"APPEND each row to this ledger\"). When an auditor inspects the tail of the ledger to trace landing order, this \u00608a4cb37a\u0060-based change appears before the earlier \u0060e3870075\u0060-based \u0060product-rd-workflow\u0060 rewrite, contradicting the base-commit ancestry recorded in \u0060native-english-delivery-workflow.md\u0060 and \u0060native-english-stack-skills.md\u0060."
+    },
+    {
+      "severity": "P3",
+      "title": "Update the stale \"several files\" wording in the evidence record",
+      "file": "specs/repository-cleanup/evidence/native-english-stack-skills.md",
+      "line": 9,
+      "body": "Line 9 still states that the current pages require an explicit plan for \"work on several files or a bug fix\", even though all three \u0060SKILL.md\u0060 files were corrected after the challenge to say \"more than one file\" and line 50 of this same evidence file explicitly notes that \u0060\"several\"\u0060 had wrongly seemed to leave out two-file changes and was fixed. An auditor reading this evidence record to verify the challenge corrections sees an internal contradiction between line 9, line 50, and the actual two-file explicit-plan trigger in the skill pages."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "8a4cb37ab38dab571471a3ac2c0d7b198cd65c0a",
+  "head": "92287707ad1b35a82dc65c2ea69d17368cbea262",
+  "candidate_digest": "a5ca079091e242b5324b12fc8f1fa3547b7561f2289202bad9b98cf0cb601860",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "94e6f537410358ef29c98365919bc316e2536830ebd6638f2ce68cfad7f1cd17",
+  "elapsed_seconds": 390.2,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 390.1,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T09:42:42+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T094242Z-review-1864380.txt"
+}
