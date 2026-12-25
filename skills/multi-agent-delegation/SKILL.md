@@ -99,7 +99,7 @@ Files a brief points to count as part of it.
 | A prompt | Approve only what the brief and your grants to this worker cover and you may do yourself. Trusting a workspace can start its hooks and servers: look first; never start unvetted code or a tool you denied. Refuse the rest at once and say how to go on; what is reserved for the user goes to the user |
 | A question, or work built on a fact you know is wrong | Answer at once, with one clear instruction. Otherwise send nothing: a message interrupts |
 | Real progress (a new part, fewer failing checks) | Leave it alone, however slow |
-| Its whole change is committed or returned | Scan new and changed files for secrets or strays, commit if needed, start its fresh reviewer now unless its brief says none or it is a later fix, then read it |
+| Its whole change is committed or returned | Scan new and changed files for secrets or strays, commit if needed, start its fresh reviewer now unless step 3's "none" applies or it is a later fix, then read it |
 | No progress since your last look, or about twice the time of similar workers | Read its last action and files. A long test or review can be silent for minutes: wait for its end or timeout. If unclear, ask one specific question; if that changes nothing, or it is hung, repeating itself or on the wrong goal, replace it |
 | It asks to start another agent, or tries to | Refuse, for good. If a child may have run, discard the whole return ("Hosts with weak controls") |
 | Exited, or out of quota | Make sure it cannot resume, and replace it as in item 6 unless the job can wait for the reset |
@@ -111,7 +111,7 @@ Files a brief points to count as part of it.
 
 ## 5. Check and join
 
-**Once a piece is committed, start its reviewer unless its brief says none, then check it** (first those others build on). Only when your check passes, start what waited for it; join it once its `Proof` passes too, never waiting for a review or the whole group.
+**Once a piece is committed, start the reviewer it gets, then check it** (first those others build on). Only when your check passes, start what waited for it; join it once its `Proof` passes too, never waiting for a review or the whole group.
 
 1. **Read all of it, in chunks:** many tools silently drop the middle of output beyond about 256 lines or 10 KiB. Confirm you saw the middle before accepting the work or calling anything missing. **List for the user every conflict, gap or workaround it reports, however well solved.**
 2. **Do not trust an agent's success report. Verify changed files, diff, tests, and stated evidence.**
