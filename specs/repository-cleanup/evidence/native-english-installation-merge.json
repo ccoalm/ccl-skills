@@ -1,0 +1,89 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Pass \".\" as cwd to buildCommit in the Orca manifest inspection command",
+      "file": "docs/npm-release.md",
+      "line": 186,
+      "body": "`buildCommit(source, version, cwd = root)` in `packages/ccl-skills-npm/scripts/orca-plugin.mjs` defaults `cwd` to `root`, which `packages/ccl-skills-npm/scripts/distribution.mjs` defines as the relative path `\"../..\"` for workflows whose working directory is `packages/ccl-skills-npm`. A maintainer who runs the snippet from the repository root (as required by the relative import `\"./packages/ccl-skills-npm/scripts/orca-plugin.mjs\"`) executes `git` two directories above the repository root, failing with `fatal: not a git repository` (or targeting an unrelated enclosing repository) and leaving `$commit` empty for `git archive`; running the snippet from `packages/ccl-skills-npm` fails immediately with `ERR_MODULE_NOT_FOUND`. Passing `\".\"` as the third argument (`buildCommit(\"HEAD\", \"0.0.1\", \".\")`) makes the command work from the repository root."
+    },
+    {
+      "severity": "P2",
+      "title": "Warn about Full access and what to verify before approving the Orca plugin",
+      "file": "docs/installation.md",
+      "line": 109,
+      "body": "Following the CLI command `orca plugin install ccoalm/ccl-skills` (which bypasses the GUI publisher check), a reader sees only \"Orca shows what the plugin may do, and prints the command that approves it\" and can blindly run the approval command without knowing that Orca requests Full access (`trusted-worker` in `packages/orca-plugin/orca-plugin.json`), what exact access CCL Skills actually needs (`workspace:read` and `agent.launch.before`, with no file writes or network calls), or the \"Before you install\" warnings (hooks apply to every project and code may be sent to another AI provider), because the link to `packages/orca-plugin/README.md` only appears at the end of line 111 after the approval step. In addition, \"prints the command that approves it\" is inaccurate for the **Settings → Plugins** GUI path just above it. I could not confirm whether `origin/main:docs/installation.md` carried these warnings inline because shell access is unavailable in this review."
+    },
+    {
+      "severity": "P2",
+      "title": "Document that restored sessions, Windows, and disabled Claude Code installs are skipped",
+      "file": "docs/installation.md",
+      "line": 111,
+      "body": "A user who previously turned CCL Skills off with `claude plugin disable` (shown later in `docs/installation.md`) or who resumes a session Orca restores on the same computer expects the Orca plugin to load CCL Skills in those Claude Code terminals, because line 111 only states \"If Claude Code already has CCL Skills, the plugin does nothing\" and omits restored sessions from the excluded cases; instead `packages/orca-plugin/worker.mjs` checks `plugins/installed_plugins.json` regardless of disabled state (as `packages/orca-plugin/README.md` warns with \"even if you disabled it\") and silently skips the launch with nothing written to `orca plugin logs ccoalm.ccl-skills`. Line 111 also defers the macOS/Linux and Orca >= 1.4.276 requirements to the README link after the install step, so a Windows user installs and approves the plugin before learning `worker.mjs` silently does nothing on `win32`. I could not confirm against `origin/main:docs/installation.md` which of these limits `main` stated inline because shell access is unavailable in this review."
+    },
+    {
+      "severity": "P2",
+      "title": "Warn not to set version or publisher in packages/orca-plugin/orca-plugin.json",
+      "file": "docs/npm-release.md",
+      "line": 48,
+      "body": "Step 2 tells maintainers not to write a version into `plugin.json` under `.claude-plugin/`, `.codex-plugin/`, and `.antigravity-plugin/`, while omitting `packages/orca-plugin/orca-plugin.json` even though `packages/orca-plugin/AGENTS.md` and `packages/ccl-skills-npm/test/orca-plugin.test.mjs` require both `version` and `publisher` to remain unset there because `orca-plugin.mjs` injects `version` during release and Orca derives `publisher` from the repository owner. A maintainer bumping versions for a release—or trying to satisfy `orca plugin inspect` after editing `packages/orca-plugin/orca-plugin.json`—who writes `\"version\"` into that file breaks `npm test` in CI and in the `publish` job. I could not confirm whether `origin/main:docs/npm-release.md` covered `orca-plugin.json` in this step because shell access is unavailable in this review."
+    },
+    {
+      "severity": "P2",
+      "title": "Check the Orca vX.Y.Z tag in the post-release verification step",
+      "file": "docs/npm-release.md",
+      "line": 107,
+      "body": "Step 6 says \"three commands are enough\" and checks only the GitHub Release, npm `latest`, and `refs/heads/stable`, omitting `refs/tags/v$version`. Because `packages/ccl-skills-npm/scripts/finish-release.mjs` runs `publishTag(release.sourceCommit, version)` last (after `stable` moves) and `distribution-audit.yml` does not audit Orca tags (`docs/npm-release.md:217`), a release whose Orca tag was never pushed passes all three commands in Step 6 and is never caught by the daily audit; the check also needs to note that `refs/tags/v$version` points to the plugin-only orphan commit rather than the commit of `$tag` and `stable`. I could not confirm whether `origin/main:docs/npm-release.md` checked `refs/tags/v$version` in Step 6 because shell access is unavailable in this review."
+    },
+    {
+      "severity": "P2",
+      "title": "Fix the job reference and ordering for the Orca vX.Y.Z tag",
+      "file": "docs/ARCHITECTURE.md",
+      "line": 82,
+      "body": "Right after saying \"the release workflow builds the npm package and the OpenCode and Antigravity archives from the same verified assets\", line 82 says \"The job then tags a plugin-only commit as `vX.Y.Z` for Orca, built from the same source commit\", ahead of the GitHub Release and moving the release branch. No job is named earlier in the paragraph, and the build runs in the `publish` job (`contents: read`), whereas `publishTag` actually runs in the separate `github-release` job (`contents: write`) as the final step of `packages/ccl-skills-npm/scripts/finish-release.mjs`—only after npm, the GitHub Release, and `stable` promotion are all verified, and never for superseded or historical releases. A maintainer investigating a failed release or missing `vX.Y.Z` tag from `docs/ARCHITECTURE.md` is pointed to the wrong job and the wrong stage order."
+    },
+    {
+      "severity": "P3",
+      "title": "Explain which cases Orca updates automatically",
+      "file": "docs/installation.md",
+      "line": 157,
+      "body": "Line 157 states that nothing updates itself unless turned on \"except for Claude Code after `make install`, OpenCode after `opencode plugin add`, and in some cases the plugin in Orca\", without explaining anywhere in `docs/installation.md` (or in `packages/orca-plugin/README.md`) what \"in some cases\" means. A reader who installs CCL Skills in Orca cannot determine from the page when Orca updates the plugin automatically versus when they must manually update or re-approve it (for example after a capability or hook change noted in `packages/orca-plugin/AGENTS.md`). I could not confirm how `origin/main:docs/installation.md` phrased Orca automatic updates because shell access is unavailable in this review."
+    },
+    {
+      "severity": "P3",
+      "title": "Clarify where npm test runs and the 50 MiB and regular-file limits",
+      "file": "docs/npm-release.md",
+      "line": 181,
+      "body": "Line 181 states \"Before anything is published, `npm test` builds the same commit, and finds a missing file or too many files.\" Running `npm test` from the repository root (where the surrounding commands in `docs/npm-release.md` run) fails with `Missing script: \"test\"` because the root `package.json` defines no `test` script; the command only exists in `packages/ccl-skills-npm` (`npm --prefix packages/ccl-skills-npm test`). In addition, `buildCommit` in `packages/ccl-skills-npm/scripts/orca-plugin.mjs` also fails when the plugin exceeds 50 MiB or contains non-regular files such as symlinks, limits not mentioned in `## Orca plugin`. I could not confirm whether `origin/main:docs/npm-release.md` stated these details because shell access is unavailable in this review."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "f3c529e04a6d7865ba7eed00dbcef06311d779a5",
+  "head": "06624840104a7c9381165926864445b19f8e3791",
+  "candidate_digest": "bf65f9e0e175e0e8adb01dd655cf8ddddd64e8846c3876d5e85c1ffa57c5ae6b",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "b8f34296a52afb2b607b9f9f909aa63434fdddea42ee5663686d53e6c784f252",
+  "elapsed_seconds": 290.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 290.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T23:37:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T233738Z-review-1049033.txt"
+}

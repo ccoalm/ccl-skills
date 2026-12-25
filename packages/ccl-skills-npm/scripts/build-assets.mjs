@@ -3,6 +3,7 @@ import { chmodSync, cpSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmS
 import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { execFileSync } from "node:child_process"
+import { REPO_TEST_ASSET_RE } from "./repo-test-assets.mjs"
 
 const pkg=resolve(dirname(fileURLToPath(import.meta.url)),".."),repo=resolve(pkg,"../.."),out=join(pkg,"dist/assets"),market=join(out,"marketplace"),plugin=join(market,"plugins/ccl-skills")
 const roots=[".claude-plugin",".codex-plugin",".antigravity-plugin","hooks.json","agent-context","skills","hooks","packages/opencode-plugin","scripts/owner-dispatch",".worktree-only"],sourceRoots=[...roots,"packages/ccl-skills-npm"]
@@ -13,7 +14,6 @@ function check(path){const st=lstatSync(path);if(st.isSymbolicLink()||(!st.isDir
 const hasGit=gitAvailable()
 if(!hasGit)throw Error("git is required to build the tracked runtime closure")
 rmSync(out,{recursive:true,force:true});mkdirSync(plugin,{recursive:true})
-const REPO_TEST_ASSET_RE=/^(?:hooks\/test_[^/]+|scripts\/owner-dispatch\/test\.sh|skills\/[^/]+\/scripts\/(?:test_[^/]+|[^/]+\.test\.sh))$/
 function listTrackedFromGit(){return execFileSync("git",["ls-files","--stage","-z","--",...roots],{cwd:repo,encoding:"buffer"}).toString().split("\0").filter(Boolean).map(record=>{const tab=record.indexOf("\t"),metadata=record.slice(0,tab).split(" "),source=record.slice(tab+1),gitMode=metadata[0],mode=gitMode==="100644"?0o644:gitMode==="100755"?0o755:null;if(tab<0||mode===null)throw Error(`unsupported git mode: ${source||record}`);return{source,mode}}).filter(({source})=>!REPO_TEST_ASSET_RE.test(source))}
 const tracked=listTrackedFromGit()
 if(!tracked.length)throw Error("tracked runtime closure is empty")

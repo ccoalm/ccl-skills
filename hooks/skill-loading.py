@@ -552,6 +552,11 @@ def handle(payload, base):
                     and proof_context == 'offset:' + str(offset))
             complete = complete and fresh and same
         loaded = summary.get('completed_skills', []) if complete else []
+        if complete and not payload.get('agent_id'):
+            # A text the host put back in full after a compaction is as good as a load. A helper's
+            # event names the main session's transcript, and what was put back there is not in the
+            # helper's context.
+            loaded = loaded + [name for name, whole in summary.get('restored_skills', {}).items() if whole]
         if lane == 'delegation' and 'ccl-skills:multi-agent-delegation' in loaded:
             return base
         if shell and (extraction_owner_loaded(loaded) if shared else not complete or ccl_skill_loaded(loaded)):

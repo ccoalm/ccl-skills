@@ -69,6 +69,7 @@ try:
     codex_shell_command = _records.codex_shell_command
     compact_boundary = _records.compact_boundary
     midtask_message_id = _records.midtask_message_id
+    restored_skills = _records.restored_skills
     successful_output = _records.successful_output
     track_midtask_replies = _records.track_midtask_replies
 except (AttributeError, ImportError, OSError, RuntimeError, SyntaxError) as exc:
@@ -294,6 +295,7 @@ def loads_instructions(name, args):
 
 def summarize(lines, cwd, current=False):
     requested, completed, edited = set(), set(), set()
+    restored = {}
     midtask, silent = {}, []
     pending = {}
     pending_reads, coverage, sources = {}, {}, {}
@@ -347,6 +349,10 @@ def summarize(lines, cwd, current=False):
             continue
         if current and event.get('isSidechain'):
             continue
+        if current:
+            # Kept apart from the loads: a whole-session audit has the original call, and
+            # each reader of the current context decides what a restored text proves.
+            restored.update(restored_skills(event))
         midtask_id = midtask_message_id(event)
         if midtask_id:
             midtask[midtask_id] = 0
@@ -497,6 +503,7 @@ def summarize(lines, cwd, current=False):
             if reads and successful_output(item.get('output')):
                 unverifiable_reads = not credit(reads, item['output'].partition('\nOutput:\n')[2]) or unverifiable_reads
     return {'requested_skills': sorted(requested), 'completed_skills': sorted(completed),
+            'restored_skills': restored,
             'edit_paths': sorted(edited), 'verifiable': verifiable and not invalid and not unverifiable_reads,
             'unverifiable_reads': unverifiable_reads, 'silent_midtask': silent,
             'prior_handoff': prior_handoff, 'continuation_contract_visible': contract_visible,
@@ -518,7 +525,7 @@ def context_transcript(path, cwd, start_offset=0):
     Unknown/incomplete context discards evidence; IDs contain no transcript text.
     """
     unknown = {'requested_skills': [], 'completed_skills': [], 'edit_paths': [], 'silent_midtask': [],
-               'verifiable': False, 'context_complete': False, 'context_id': None,
+               'restored_skills': {}, 'verifiable': False, 'context_complete': False, 'context_id': None,
                'unverifiable_reads': False, 'prior_handoff': False,
                'continuation_contract_visible': False}
     if type(start_offset) is not int or start_offset < 0:
@@ -757,7 +764,7 @@ def extraction_overflow(payload):
     cwd = payload.get('cwd')
     current = context_transcript(path, cwd if isinstance(cwd, str) else os.getcwd())
     if any(skill in ('skill-extraction-workflow', 'ccl-skills:skill-extraction-workflow')
-           for skill in current['requested_skills']):
+           for skill in (*current['requested_skills'], *current['restored_skills'])):
         # Positive current-context evidence also proves a session invocation.
         # Missing current evidence cannot prove a missing session invocation.
         return None
@@ -1396,7 +1403,8 @@ def doc_closeout_note(payload, summary):
         return ''
     cwd = payload.get('cwd')
     cwd = cwd if isinstance(cwd, str) else os.getcwd()
-    if any(skill.split(':')[-1] == 'tighten-doc' for skill in summary['completed_skills']):
+    if any(skill.split(':')[-1] == 'tighten-doc'
+           for skill in (*summary['completed_skills'], *summary['restored_skills'])):
         return ''
     docs = reader_docs(summary['edit_paths'], cwd)
     if not docs:

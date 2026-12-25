@@ -60,6 +60,26 @@ def compact_boundary(event):
              or (event.get('type') == 'compacted' and isinstance(event.get('payload'), dict))))
 
 
+# Claude Code ends a skill's text with this line when it cut the text to put it back.
+RESTORED_CUT = re.compile(r'\n\[\.\.\. skill content truncated[^\n]*\]\s*\Z')
+
+
+def restored_skills(event):
+    """{name: whether its text is whole} for the skills Claude Code put back after a compaction.
+
+    It puts loaded skills back into the context without a Skill call and records the text.
+    """
+    attachment = event.get('attachment') if event.get('type') == 'attachment' else None
+    if not isinstance(attachment, dict) or attachment.get('type') != 'invoked_skills':
+        return {}
+    skills, found = attachment.get('skills'), {}
+    for skill in skills if isinstance(skills, list) else ():
+        name, text = (skill.get('name'), skill.get('content')) if isinstance(skill, dict) else (None, None)
+        if isinstance(name, str) and name and isinstance(text, str) and text.strip():
+            found[name.lower()] = not RESTORED_CUT.search(text)
+    return found
+
+
 def midtask_message_id(event):
     """Identify a person's message the host absorbed into a running turn.
 
