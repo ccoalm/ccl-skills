@@ -18,7 +18,7 @@ This skill puts the steps in order and checks each one. It does **not** by itsel
 3. **Say what has to be tested.** Derive it from the confirmed diff. Leave a full test design to `testing-strategy`.
 4. **Update the release document.** Use `release-doc-writer` to write down the confirmed scope and how deep the evidence goes. Do this before you create the MR, and in any case before you merge or ask about the merge, even if the MR and the permission already exist.
 5. **Prepare the MR or PR.** Check that there is no duplicate. Read back its URL, source and target, head SHA, CI, whether it can be merged, its discussions, and the auto-merge and remove-source-branch flags. For the last flag, see [Cleanup after the merge](#cleanup-after-the-merge).
-6. **Merge.** Immediately before you merge, read back everything from step 5 again. If the source contains changes from others or outside the scope, settle that first. Follow `references/mr-merge-authorization.md` and the "Merge protocol" in `worktree-isolation`.
+6. **Merge.** Immediately before you merge, read back everything from step 5 again, and check that the version in the source is not below the highest released one (`references/tag-and-prod-pipeline-gate.md`). If the source contains changes from others or outside the scope, settle that first. Follow `references/mr-merge-authorization.md` and the "Merge protocol" in `worktree-isolation`.
 7. **Tag.** Check that the tag does not exist yet, and which commit it will point to. After the push, read back the remote tag, and check which pipeline and jobs it started and how they are doing.
 8. **Hand off changes to the running system.** `platform-release-engineering` handles configuration changes and rollouts. This skill collects the evidence.
 9. **Watch long-running steps.** Use a read-only watcher with a time limit. It stops when the step finishes, when a manual step is waiting, or when time runs out. Then compare its result with the current state.
@@ -102,7 +102,7 @@ If the task is only one of these, go straight to its owner.
 - `references/release-scope-confirmation.md`: step 2, and when to ask the user again.
 - `references/test-scope-prompt.md`: step 3, with a template for the text.
 - `references/mr-merge-authorization.md`: before you ask for permission to merge, or act on it.
-- `references/tag-and-prod-pipeline-gate.md`: step 7, and why the version in the source must never drop below a released one.
+- `references/tag-and-prod-pipeline-gate.md`: steps 6 and 7. The version in the source must never drop below a released one, so check it before the merge, not only at the tag.
 - `references/config-runtime-readback.md`: before a change to production configuration or resources.
 - `references/watcher-discipline.md`: step 9.
 - `references/release-closeout-evidence.md`: step 10, with the levels of evidence.

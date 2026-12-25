@@ -11,6 +11,8 @@ Each page was compared with its old version rule by rule. Commands, file names, 
 - Before writing "no config change", check every place where deployment sets a value, not only files.
 - `grill-me` needs an explicit request in all three cases.
 
+The challenge found a fifth: the list of references sent the reader to the version check only at the tag. The page now asks for it before the merge as well.
+
 One statement was wrong and is corrected. The old page about coverage said "An empty stub still counts as a gap". The script does not see that: a stub contains text, so the file is not empty and the check passes. The new page says so, and tells the agent to fill in every stub itself.
 
 These cases were tried in small repositories made for this purpose:
