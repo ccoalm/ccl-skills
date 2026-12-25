@@ -2227,6 +2227,27 @@ class ProposedNextTests(unittest.TestCase):
                     self.assert_block(result)
                     self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
 
+    def test_reserved_wait_on_a_host_that_keeps_no_prompts(self):
+        self.events(self.design_turn('claude', 'Draft the schema options.'))
+        line = 'proposed-next: blocked: reserved — 「Let me choose the schema before you implement」 (user message)'
+        cases = (
+            ('prompts kept', {}, line, 'Reserved-wait check'),
+            ('another value', {'user_prompts': 'partial'}, line, 'Reserved-wait check'),
+            ('no prompts', {'user_prompts': 'unavailable'}, line, None),
+            ('no quote', {'user_prompts': 'unavailable'}, 'proposed-next: blocked: reserved — I wait', 'Reserved-wait check'),
+            ('quote reserves nothing', {'user_prompts': 'unavailable'},
+             'proposed-next: blocked: reserved — 「the parser reads one line at a time」', 'Decision recheck'),
+            ('announced step', {'user_prompts': 'unavailable'}, line + " — next, I'll run the tests", 'Decision recheck'),
+        )
+        for name, extra, final, expected in cases:
+            with self.subTest(name):
+                result = self.run_hook(dict(self.payload, last_assistant_message=final, **extra))
+                if expected is None:
+                    self.assertEqual(result, {})
+                else:
+                    self.assert_block(result)
+                    self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
+
     def test_reserved_wait_challenge_edges(self):
         reserve = 'Let me choose the schema before you implement'
         quiet, recheck, correct = {}, 'Decision recheck', 'Reserved-wait check'

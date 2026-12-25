@@ -1,0 +1,47 @@
+{
+ "schema_version": 3,
+ "runner": "review_diff",
+ "host": "local",
+ "mode": "review",
+ "status": "findings",
+ "reason_code": null,
+ "findings": [
+  {
+   "severity": "P2",
+   "title": "Add negative tests for malformed line-range suffixes",
+   "file": "skills/code-review/scripts/test_review_diff.sh",
+   "line": 1749,
+   "body": "The new \u0060linerange\u0060 test only asserts that valid hyphen and en-dash ranges parse, and no case in \u0060skills/code-review/scripts/test_review_diff.sh\u0060 checks malformed suffixes after \u0060:<line>\u0060 such as \u0060a.py:2-\u0060, \u0060a.py:2, 4\u0060, \u0060a.py:2-4 and b.py:3\u0060, or \u0060a.py:2-4-6\u0060. If \u0060FINDING\u0060 in \u0060skills/code-review/scripts/review_diff.py\u0060 is widened after \u0060(\\d+)\u0060 to \u0060(?:[-–].*)?\\s*$\u0060 or \u0060.*$\u0060, a multi-location header like \u0060a.py:2-4 and b.py:3\u0060 is accepted as \u0060a.py:2\u0060 while silently dropping \u0060b.py:3\u0060, yet \u0060linerange\u0060 and every existing negative case (\u0060headeronly\u0060, \u0060spacepath\u0060, \u0060mixed\u0060, \u0060bullet\u0060, \u0060bold\u0060) still pass because none of them fails on characters following the line number."
+  },
+  {
+   "severity": "P3",
+   "title": "Reject inverted or zero-ended line ranges",
+   "file": "skills/code-review/scripts/review_diff.py",
+   "line": 69,
+   "body": "\u0060FINDING\u0060 matches \u0060(?:[-–]\\d+)?\u0060 without checking in \u0060parse_answer\u0060 that the second line number is at least the first. A malformed, truncated, or transposed range such as \u0060src/app.py:52-45\u0060, \u0060src/app.py:45-5\u0060, or \u0060src/app.py:45-0\u0060 was rejected as \u0060unparseable_answer\u0060 before this change, but is now accepted as a valid finding at line 52 or 45 instead of remaining unreadable as claimed in \u0060skills/skill-extraction-workflow/references/source-register.md\u0060."
+  }
+ ],
+ "selected_client": "gemini",
+ "reviewer_family": "gemini",
+ "implementer_family": "claude",
+ "base": "d60a0633b30e86a5bdaa81386d9e6919f715b397",
+ "head": "f20752699b90bb7f25138a7e6e2cea18ed385529",
+ "candidate_digest": "d7dd0ac0e4bb8335dd443d0ecf0f561f9b3ad4a458426955ebfb26c09416419a",
+ "worktree_clean": true,
+ "snapshot": false,
+ "untracked_files": [],
+ "intent_sha256": "8e6e952061d73dabd47faaf9a9c0e9d706d359a6dfd9d72d0c32f393120e55d6",
+ "elapsed_seconds": 311.7,
+ "attempts": [
+  {
+   "client": "gemini",
+   "status": "findings",
+   "returncode": 0,
+   "elapsed_seconds": 311.6,
+   "model": "gemini-4-neon"
+  }
+ ],
+ "skipped": [],
+ "recorded_at": "2026-12-25T03:51:04+00:00",
+ "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T035104Z-review-3402680.txt"
+}
