@@ -12,7 +12,7 @@ A second agent is worth having when the whole job gets done sooner or better wit
 | Several sizeable pieces that can run side by side, now or after one short shared step | Run one worker for each piece that is ready: usually two to four when they write code, six to eight when the pieces are small, alike and quick to check |
 | A long list in which every item counts, such as files, documents or call sites | Split the list if it is too long to read closely in one go, and check that every item has a result |
 | A broad search, or large parts nobody has looked at yet | Send out workers that only read, and read the core itself meanwhile |
-| Work shared among agents, for each piece in which you gave some part fewer than ten lines | Get a fresh reviewer that knows your words, not the brief |
+| Work shared among agents, for each piece on which your request and its documents give fewer than ten lines, or about one line for each item of a list | Get a fresh reviewer that knows your words, not the brief |
 | A piece this session should stop owning | Hand it to a new session, which then owns it completely |
 
 Work often becomes parallel halfway through a delivery, and that moment is easy to miss. You can also ask for it: "run a few agents in parallel", "have a subagent do it", "split this up".

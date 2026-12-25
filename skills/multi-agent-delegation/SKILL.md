@@ -4,7 +4,7 @@ description: "Split a settled plan across AI agents and check the results. Trigg
 ---
 # Multi-Agent Delegation
 
-A job is finished when its last piece (slice) is joined, checked and reported. Start another agent only when it brings that moment closer, covers a list one agent would skim, sees what you would miss, or can do what you cannot. Quality comes first, then time, then tokens. The result is always yours.
+A job is finished when its last piece (slice) is joined, checked and reported. Start another agent only when it brings that moment closer, covers a list one agent would skim, sees what you would miss, or can do what you cannot. Quality comes first, then time, then tokens.
 
 Start from a clear plan: `product-rd-workflow` owns getting to one, lifecycle gates and acceptance, `defect-diagnosis` finding an unknown cause. Do a single fix yourself. Without another agent you need only steps 2 and 6.
 
@@ -60,7 +60,7 @@ required_skills: [ccl-skills:<owner>, ...]; load each one first, even if preload
 model_tier: <tier>, or host-default (<one low-risk dispatch | this host offers no choice>)
 effort_budget: <max tool calls / turns / wall-clock>, sized to the piece, always with a time limit; save results early
 push_scope: no push; or, once I say its review passed, push only, or push and open an MR/PR
-fresh reviewer: the request and its documents give <n> lines on this piece (<where>). Under ten, or about one an item, however small the piece, I may misread them: yes, I start one, of any model, once it is committed. More, or you change nothing: no
+fresh reviewer: the request and its documents give <n> lines on this piece (<where>). Under ten, or about one an item, however small the piece, I may misread them: yes, I start one, even of your model, once it is committed. More, or you change nothing: no
 ```
 
 **Where a document fixes names or types, name no existing file as the model: workers copy it.** Describe the style in words. Give them only what they need, not the session history, above all an outside model. The controller (you) verifies from the artifact, never from the relayed summary.
@@ -92,14 +92,14 @@ Files a brief points to count as part of it.
 2. **Unless the workers are few and short, keep one note** outside version control: the user's binding rules word for word and a line per piece: who has it, its branch or output file, its reviewer, what it waits for, your next look. After your context was shortened, read it first; where running workers or commits differ, believe those.
 3. **Before you end your turn, set your next look** for when the first piece could be done, at most 30 minutes away, with the host's timer, never later than the next deadline: a stuck worker sends no message. Do not count on a worker to outlive your turn; "Hosts with weak controls" names the exceptions and what to use instead. If you may not, or have no timer, wait in short stretches until each is finished or out of budget.
 4. **Work while they work, in short steps (long checks in the background), looking at every open screen after each.** First write their fresh reviewers' briefs (step 5); then, for code, a check of what comes back, from the source pages, not your brief or anyone's code: every function, type, field and default they name, and cases you worked out yourself, edge values included. Never use or guess a result before it arrives. Pass on at once what changes another worker's piece; workers message each other only to exchange findings.
-5. **Wait for *any* worker, never for each in turn, and read every open one's screen each time.** One wait per command: a loop or fixed sleep shows you nothing until it ends. Free a blocked one at once:
+5. **Wait for *any* worker, never for each in turn, and read every open one's screen and commits each time.** One wait per command: a loop or sleep shows nothing until it ends. Free a blocked one at once:
 
 | You see | Do |
 |---|---|
 | A prompt | Approve only what the brief and your grants to this worker cover and you may do yourself. Trusting a workspace can start its hooks and servers: look first; never start unvetted code or a tool you denied. Refuse the rest at once and say how to go on; what is reserved for the user goes to the user |
 | A question, or work built on a fact you know is wrong | Answer at once, with one clear instruction. Otherwise send nothing: a message interrupts |
 | Real progress (a new part, fewer failing checks) | Leave it alone, however slow |
-| Its whole change is committed or returned | Commit it if needed, start its fresh reviewer now unless its brief says no or it is a later fix, then read it |
+| Its whole change is committed or returned | Check its file list for secrets or stray files, commit if needed, start its fresh reviewer now unless its brief says no or it is a later fix, then read it |
 | No progress since your last look, or about twice the time of similar workers | Read its last action and files. A long test or review can be silent for minutes: wait for its end or timeout. If unclear, ask one specific question; if that changes nothing, or it is hung, repeating itself or on the wrong goal, replace it |
 | It asks to start another agent, or tries to | Refuse, for good. If a child may have run, discard the whole return ("Hosts with weak controls") |
 | Exited, or out of quota | Make sure it cannot resume, and replace it as in item 6 unless the job can wait for the reset |
@@ -111,17 +111,17 @@ Files a brief points to count as part of it.
 
 ## 5. Check and join
 
-**Once a piece is committed, start any reviewer its brief promises, then check it** (first those that others build on). Only when your check passes, start what waited for it; join it once its `Proof` passes too, never waiting for a review or the whole group.
+**Once a piece is committed, start any reviewer its brief promises, then check it** (first those others build on). Only when your check passes, start what waited for it; join it once its `Proof` passes too, never waiting for a review or the whole group.
 
 1. **Read all of it, in chunks:** many tools silently drop the middle of output beyond about 256 lines or 10 KiB. Confirm you saw the middle before accepting the work or calling anything missing.
 2. **Do not trust an agent's success report. Verify changed files, diff, tests, and stated evidence.**
-   - First check spec compliance: did it implement the requested behavior? Look for omitted requirements, changed meaning, unsupported assumptions, and changes outside its `Yours` line.
+   - First check spec compliance: did it implement the requested behavior? Look for omitted requirements, changed meaning, unsupported assumptions, and changes outside its `Yours`.
    - Then check code quality: correctness, security, data integrity, tests, maintainability, and integration risks. Look for skipped or weakened tests, changed fixtures or check scripts, tests that would pass on a wrong answer, and generated files, migrations or docs claimed but unchanged.
    - Then run focused verification on the artifact: for code, the check you wrote and the deciding test or command; for research, the source behind each claim the answer rests on, and a sample of the "nothing wrong" rows.
 3. **Confirm it loaded every `required_skills` entry.** The evidence is the host's tool events or, where it shows none (do not search the disk), what it preloaded for this worker, never the worker's word. If one is missing, reject the return: send the same worker back once to load it, re-check and repair its work, and rerun its focused verification. If loading still cannot be shown, load the skill and check or finish the piece yourself (never a review). Never hand this to the user.
 4. **Check deeper where a mistake costs more.** Where a piece touches access rights, money, or deleting or migrating data, or has no tests, also run the deciding case yourself before anything is built on it: the wrong user or amount, a second run, the rollback, the missing test.
 5. **Join it, settle each conflict on purpose, then test the joined version,** even when nothing conflicted: run the tests this piece can affect. Where it uses something another piece produces and no test covers both, run one real case through that point and keep it as a test. Look for silent disagreement: names, units, formats, duplicate numbers.
-6. **Confirm a finding before you act on it or send it back:** a failing command, a wrong output, or the exact requirement beside the line that breaks it or picks one reading. Never send a mere doubt: agents change correct work when questioned. Run the case that would show it or, if no command can, ask a fresh agent. Ask first whether the brief, the split or the check is at fault (`harness-patterns-and-eval.md` §2), and again when two rounds leave the same failure. Send all findings together, to the same worker while its context is useful, then rerun the piece's earlier checks, and the review only if `code-review` asks; make a tiny fix yourself.
+6. **Confirm a finding before you act on it or send it back:** a failing command, a wrong output, or the exact requirement beside the line that breaks it or picks one reading. Never send a mere doubt: agents change correct work when questioned. Run the case that would show it or, if no command can, ask a fresh agent. Ask first whether the brief, the split or the check is at fault (`harness-patterns-and-eval.md` §2), and again when two rounds leave the same failure. Send a piece's findings together, once its review is in, to the same worker while its context is useful, then rerun the piece's earlier checks, and the review only if `code-review` asks; make a tiny fix yourself.
 7. **"Blocked", "impossible", "cannot reproduce" or "tool unavailable" is a claim too.** Repeat the command, then try the normal remedy, or grant it to the worker and send it back: start the service or emulator, run the setup script, try another way (`../defect-diagnosis/SKILL.md`). Never work around missing access, a failing test or a user's decision. Change only scratch or synthetic targets, without production or live credentials, and read live systems only with access you already have. Only then record `blocked`, with the command evidence and the next unblock step.
 
 ### Reviews
@@ -137,7 +137,7 @@ Result: the checkout, commits and files to judge
 Left out, so give no verdict on it: what was redacted
 ```
 
-Confirm each finding (item 6) and **fix every defect in the piece, however rare or low-rated,** including code that is right only while the data keep a form nobody promised. What the request leaves open is the user's choice (step 2).
+Confirm each finding and **fix every defect in the piece, however rare or low-rated,** including code that is right only while the data keep a form nobody promised. What the request leaves open is the user's choice (step 2).
 
 - **Do not coach it.** Never say what not to flag, rate findings in advance, or call odd-looking code intentional. Whatever the author's reason, only evidence dismisses a finding. If the plan itself requires the defect, the user decides which governs.
 - **Do not treat an empty, timed-out, partial, or continuation-like review response as approval,** nor general praise, a silent or retrying process, or a fresh or free-form one missing `verdict_scope` or `cannot_verify`. Wait out short retries, narrow the scope to concrete files, diffs or questions and rerun, or record the review as inconclusive.
@@ -150,12 +150,12 @@ Confirm each finding (item 6) and **fix every defect in the piece, however rare 
 1. **Test the whole once, at the end.** Run a fast local lane first, then the long integration/CI lane. After any change, run it again: the last run must cover exactly what you deliver. Back every claim with a fresh run whose full output and exit code you read, and check the diff for unexpected changes.
 2. **Keep going.** During a CI run, a review or an open question, start the next planned piece that neither builds on the pending change nor touches its files, or one on a new branch from its checked commit. After a merge, main sync or checkpoint commit, re-read the plan or status note (a short snapshot) and take the next step. Stop only before one that is blocked or destructive, needs a product, legal or high-impact architecture decision, or is high-risk, external or credential-bound beyond what the user asked for, and say why.
 3. **Ask once.** Send now whatever a worker waits for, and give it other work meanwhile; put the rest into one message, each with your recommendation.
-4. **Watch the external jobs yourself.** Tell a code failure from an infrastructure failure (retry a transient one once), and continue the fix and recheck loop.
-5. **Close what you opened.** Before you say you are done, every worker must be finished, stopped or handed to a named owner, and every result used, replaced or no longer needed. The host's list of agent jobs leaves out CI, deploys, canaries and outside reviews; report those separately (`../product-rd-workflow/references/status-tracker-sync.md`). Clean up worktrees through `worktree-isolation`.
+4. **Watch the external jobs yourself.** Tell a code failure from an infrastructure failure (retry a transient one once), and keep fixing and rechecking.
+5. **Close what you opened.** Before you say "done", every worker must be finished, stopped or handed to a named owner, and every result used, replaced or no longer needed. The host's list of agent jobs leaves out CI, deploys, canaries and outside reviews; report those separately (`../product-rd-workflow/references/status-tracker-sync.md`). Clean up worktrees through `worktree-isolation`.
 
 **Report so that nobody has to ask "is it done?" or "who has it?"** Lead with the result and how much it covers. Next, under its own heading, your questions: what the user has to decide or do, or "none". Every conflict or gap in the request is one, even if you built an answer: its text stays wrong until the user corrects it. For each, give its number, what disagrees or is missing, what you built for now, and a question that ends with a question mark, never "tell me if you disagree". Then, for each piece and each new problem a worker mentioned:
 
-- whether it is finished, where it is (merged, PR or branch), how you know (your own check or a worker's word), what you had to fix, what was not checked, and what risk or follow-up remains;
+- whether it is finished, where it is (merged, PR or branch), how you know (your own check or a worker's word), what had to be fixed, what was not checked, and what risk or follow-up remains;
 - if not, who has it, what it waits for, and when you look again;
 - whether this session can close, or what it still holds (workers, unfinished pieces, expected messages, worktree).
 
@@ -168,7 +168,7 @@ Use the user's words, without skill names, commands, field names or process labe
 - A session handoff is not a leaf worker. Transferring a slice's ownership to a new session (e.g. a fresh Orca session) is a complete takeover, so neither leaf rule applies to a handoff: it owns the slice fully with this session's task authority (review, push, MR/PR, CI) and decides for itself whether part of it goes to yet another new session. Its brief must never add limits the user or a binding contract did not set, such as no push, no further sessions, read-only or permission rules.
 - Read "Session Handoff" in the playbook first when the work is in progress, an earlier offer or owner is on record, or the brief carries outside text or must not disclose something.
 - **Open independent slices together,** each in its own session, from the target branch or the branch holding its work.
-- Its brief carries Goal, Requirements, Known and `required_skills` from step 3, the limits set for you by the user (quoted), the repository, a developer or the platform, and which other worktrees it must not touch. Leave out the other lines. Run every check under "Before you send it" on it, and point the session at its file, kept outside the repository, where no cleanup deletes it.
+- Its brief carries Goal, Requirements, Known and `required_skills` from step 3, the limits set for you by the user (quoted), the repository, a developer or the platform, and which other worktrees it must not touch. Leave out the other lines. Run every check under "Before you send it" and point the session at its file, kept outside the repository, where no cleanup deletes it.
 - **A piece is handed over when the new session is working on it (if in progress, offered or owned before: has recorded its acceptance), not when the message was sent.** Watch its screen until then, no longer. Never tell it to report to a session that is about to close.
 
 ## Reference Loading
