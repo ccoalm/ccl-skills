@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "List automatic backgrounding separately from delay and polling commands",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 100,
+      "body": "An agent modifying or reviewing automatic backgrounding for an ordinary long-running command (such as a build or test runner) reads step 6, sees \"the handling of delay and polling commands (including automatic backgrounding)\", and skips loading \u0060references/terminal-side-channels.md\u0060 because the change does not involve delay or polling commands—missing the gating, in-place detach, finality-flush, and stalled-output watchdog rules that \u0060skills/terminal-cli-dev/references/terminal-side-channels.md\u0060 applies to other long-running commands. Nesting \"(including automatic backgrounding)\" under \"the handling of delay and polling commands\" also suggests automatic backgrounding is a way of handling delay and polling commands, contradicting \u0060references/terminal-side-channels.md\u0060, which explicitly forbids automatically backgrounding pure delay commands (whereas the reference entry at line 166 lists \u0060delay and polling commands\u0060 and \u0060automatic backgrounding\u0060 as separate items). The wording on \u0060origin/main\u0060 could not be inspected directly because this review has no shell or git access."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "3e81b3b42f9606750b413b8a70496755facb1386",
+  "head": "0e44f0197a0fb147ae3535d5db892a0e239c1f17",
+  "candidate_digest": "c9a11a41fb4c1dd3421ba6b81dfd6bbec3fa65e0ac2b06c7a9b702c79be74f16",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "ef8cc43feb895902f882012252f4e724a4c0ac2f630bee4f89bcb7df3c38466d",
+  "elapsed_seconds": 215.2,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 215.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T06:29:08+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T062908Z-review-2877697.txt"
+}

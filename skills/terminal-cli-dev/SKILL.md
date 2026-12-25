@@ -5,98 +5,162 @@ description: "Design terminal UIs and CLI commands, flags and help. Triggers: TU
 
 # Terminal CLI Dev
 
-Use this skill for terminal and command-line product surfaces. It owns the user-facing command/subcommand/flag/default/help/output/exit/action/confirmation/progress/recovery contract, plus implementation mechanics for text UIs, console workflows, ANSI-rendered output, PTY-backed interaction, keyboard input, terminal capability handling, and real terminal verification. A language skill may own parser or library mechanics, but those mechanics do not displace this user-visible contract. This skill does not own web browsers, mobile apps, mini-program hosts, backend services, or product design judgment. After code/test edits, self-check and invoke `code-review` automatically before completion.
+Use this skill for everything a user sees or types in a terminal: command-line tools, console workflows and full-screen text interfaces (TUIs). It covers two things:
 
-## Routing
+- **The contract with the user.** This skill owns the whole command/subcommand/flag/default/help/output/exit/action/confirmation/progress/recovery contract.
+- **How to build it.** ANSI output, PTYs, keyboard input, terminal capabilities, and tests in a real terminal.
 
-- This skill covers CLI, terminal, console, PTY, ANSI, keyboard, and TUI design, implementation, refactoring, review, debugging, testing, and shipping. Skip only parser/library/tooling internals owned by a language skill ("用 Python 写个命令行工具" → python-service-dev, Go CLI → go-microservice-dev, Node.js CLI → nodejs-service-dev) that provably preserve every user-facing command tree, default/action path, help/output/exit behavior, confirmation, progress, and recovery path; compose both owners when user-visible semantics change.
-- Use `product-rd-workflow` first when the work spans product intent, design, implementation, testing, release, or postmortem follow-up.
-- A user-facing command/subcommand/flag/default/help/output/exit/action/confirmation/progress/recovery path is a terminal surface even when it emits only plain text and never enters an alternate screen.
-- Use `product-ui-ux-design` before or alongside coding for that user-facing terminal surface: hierarchy, density, interaction model, copy, states, accessibility, consequence, recovery, and visual/textual acceptance.
-- Use `testing-strategy` to choose unit, snapshot, PTY, integration, and real-terminal evidence; return here for terminal-specific implementation mechanics.
-- Use `defect-diagnosis` first for rendering regressions, input bugs, flicker, selection/copy issues, broken resize behavior, color/readability defects, or flaky terminal tests.
-- Use `platform-observability` for telemetry/log schema and `platform-release-engineering` for rollout of behavior-changing defaults, persisted settings migrations, or terminal capability fallbacks. Do not treat CLI package distribution, installer, or updater mechanics as covered unless the release skill has explicit terminal distribution guidance.
+A command is a terminal surface even when it emits only plain text and never enters an alternate screen.
+
+After you change code or tests, check your own work, then invoke `code-review` automatically before completion.
+
+## Which other skills to load
+
+- **The language of the tool.** The skill for the language owns the parser, the libraries and the internals. Skip only parser/library/tooling internals owned by a language skill ("用 Python 写个命令行工具" → python-service-dev, Go CLI → go-microservice-dev, Node.js CLI → nodejs-service-dev) that provably preserve every user-facing command tree, default/action path, help/output/exit behavior, confirmation, progress, and recovery path. If user-visible semantics change, load both skills. That includes exit codes, defaults and recovery, not only what is printed.
+- **Design** → `product-ui-ux-design`, before or while you write code for the terminal surface. It covers hierarchy, density, interaction, copy, states, accessibility, consequences, recovery and acceptance.
+- **Work that spans product intent, design, implementation, testing, release or a postmortem** → `product-rd-workflow` first.
+- **A defect** → `defect-diagnosis` first: broken rendering, input bugs, flicker, problems with selection, copying or resizing, unreadable colors, flaky terminal tests.
+- **Test layers** → `testing-strategy` decides between unit, snapshot, PTY, integration and real-terminal tests. How to do them in a terminal stays here.
+- **Telemetry and log schemas** → `platform-observability`.
+- **Rollout** of changed defaults, migrations of saved settings, or capability fallbacks → `platform-release-engineering`. Do not assume that it covers installers, updaters or package distribution for CLIs, unless it says so explicitly.
+
+Web browsers, mobile apps, mini-programs, backend services and product design judgment are out of scope.
+
+## Before you edit
+
+Plan first, so that somebody can review the change. How much depends on the risk:
+
+- **A small copy or formatting change:** a short note is enough.
+- **A new command, subcommand or flag path, a changed default, an interactive surface, a renderer, an input mode, a change in terminal capabilities, a high-risk action, release behavior or a bug fix:** write down the scenarios, the target terminals, the verification commands and the stop conditions.
+
+The repository's `AGENTS.md` files are part of the deliverable. If a change moves a stable boundary, a generated surface, a workflow or a directory convention, update the nearest `AGENTS.md` in the same MR and keep `AGENTS.md` coverage up to date. The spec / repo-contract sync gate in `product-rd-workflow` describes how.
 
 ## Core Workflow
 
-Before editing a user-facing command tree, flag/default/action path, help/output/exit behavior, confirmation/progress/recovery flow, terminal UI code, output formatting, keyboard handling, PTY integration, layout, color/theme logic, or terminal tests, complete enough analysis and planning for the change to be reviewable. Scale the plan to risk: a small copy or formatting change can use a short note; a new command path, changed default, interactive surface, renderer, input mode, terminal capability change, high-risk action, release behavior, or bug fix needs explicit scenarios, target terminal environments, verification commands, and stop conditions.
+### 1. Classify the surface
 
-Repo-local agent contracts (`AGENTS.md` at the repo root and in source directories) are part of the delivery contract: when a change moves a stable boundary, generated surface, workflow, or directory-local rule, update the nearest contract in the same MR and keep coverage in sync per `product-rd-workflow`'s spec / repo-contract sync gate.
+- **Kind:** one-shot output, interactive prompt, full-screen TUI, embedded terminal panel, log or status stream, diff or code viewer, installer or updater, or the display of a background task
+- **Input:** output only, keyboard input, mouse and selection, PTY-backed, or a mix
+- **Output:** plain text, ANSI styles, hyperlinks, alternate screen, preserved scrollback, or dependent on terminal queries
 
-When checking a terminal/CLI project against team standards, split conformance into deterministic and agent review evidence. Deterministic checks cover exit-code conventions (0 on success / non-zero on failure; `os.Exit`/`process.exit`/`sys.exit` only in the entrypoint, not the library layer), stdout-vs-stderr routing (primary/machine-readable output to stdout, logs/diagnostics/progress/prompts to stderr), `--help`/`--version`/`--json` (or `--plain`) flag presence in the parser tree, signal-handler registration, `NO_COLOR`/isatty handling, and absence of hardcoded ANSI escape literals outside the rendering module. Agent review checks cover terminal-state restoration on every exit path, capability-fallback completeness, the `NO_COLOR`/non-TTY/`TERM=dumb`/`--no-color` color-disable matrix, prompt-only-on-TTY (`--no-input` honored), error actionability, and whether tests prove real-terminal behavior rather than only string snapshots. For the per-language deterministic executor list (Go `errcheck`/`forbidigo`, Rust Clippy `print_stdout`/`exit`/`unwrap_used`, Ruff `T201`/`PLR1722`) and the shipped `client-terminal-ansi-check.py` (CB-1: flags hardcoded ANSI escape literals outside an allowlisted rendering module), see `testing-strategy/references/fitness-functions.md` §4.1.3 (client language-basics; spec 006). CLI/TUI invariants have almost no off-the-shelf CLI-aware linter, so most of this contract is agent-review plus a few repository checks — prefer a capability-aware lib over hand-emitted escapes.
+### 2. Define the contract before you code
 
-1. Classify the terminal surface.
-   - One-shot CLI output, interactive prompt, full-screen TUI, embedded terminal panel, log/status stream, diff/code viewer, installer/updater, or background task display.
-   - Output-only, input-driven, mouse/selection-aware, PTY-backed, or mixed.
-   - Plain text, ANSI-styled, hyperlink-capable, alternate-screen, scrollback-preserving, or terminal-query-dependent.
+- **Environments:** supported terminals, shells and operating systems, behavior over a remote connection, when headless (without a TTY) and in CI, and the fallback mode.
+- **Capabilities:** whether the feature needs a TTY, raw mode, cursor control, bracketed paste, mouse or focus reporting, hyperlinks, truecolor or control over scrollback. Also say what happens if a capability is missing, turned off by the user, blocked by a multiplexer, passed through a remote shell or unavailable in CI.
+- **State:** what owns the input focus, modal overlays, the selection, the scroll position, unseen output, pending operations and recovery after a resize.
 
-2. Define the terminal contract before coding.
-   - Supported terminals, shells, OS families, remote/headless behavior, CI behavior, and fallback mode.
-   - Whether the feature requires a TTY, raw mode, cursor control, bracketed paste, mouse reporting, focus reporting, hyperlinks, truecolor, or scrollback control.
-   - Behavior when capabilities are missing, disabled by user preference, blocked by a multiplexer, proxied through a remote shell, or unavailable in CI.
-   - State ownership for input focus, modal overlays, selection, scroll position, unseen output, pending operations, and resize recovery.
-   - For every user-facing terminal/CLI contract change—including command tree, subcommand, flag/default/action path, help/output/exit behavior, confirmation, progress, or recovery—load `../product-ui-ux-design/references/delivery-contract.md` and consume either its full Design brief + Phase 0 or its valid low-risk copy-only record + lightweight Phase 0 before coding. Only parser/library internals that preserve all of those user-visible semantics may mark UI/UX `not-applicable`, with the preservation evidence recorded. The lightweight path checks semantics, accessible text, localization/width, cell extent, and target-terminal render without inventing unrelated matrices; risk-bearing copy or behavior uses the full path. For full slices, map structure, state/adaptation matrices, behavior and criteria to the screen buffer/lifecycle; record terminal classes, dimensions, input/capability modes, resize/scrollback/selection, and preserved state.
-   - Before the first implementation edit, add the canonical `client_entry` defined there: local rule identifier or short quote and implementation decision, target surface/runtime, planned run/capture command, and behavior that must remain unchanged.
+**The design record.** For every user-facing terminal/CLI contract change—including command tree, subcommand, flag/default/action path, help/output/exit behavior, confirmation, progress, or recovery—load `../product-ui-ux-design/references/delivery-contract.md` before you code. It defines the Design brief and the test phases, and you need one of its two records:
 
-3. Render by terminal cells, not string length.
-   - Measure display width with ANSI-stripped, Unicode-aware logic. Cover combining marks, emoji, East Asian width, zero-width code points, variation selectors, and control characters.
-   - Preserve grapheme and wide-character boundaries when wrapping, truncating, slicing, highlighting, cursoring, or copying. Never split the trailing cell of a wide character into visible content.
-   - Keep a screen-buffer model for interactive surfaces: cell char, style, width, hyperlink, selectable/non-selectable status, soft-wrap continuation, and damage bounds.
-   - Treat soft-wrapped rows differently from hard newlines so selection/copy reconstructs logical text instead of copying padded screen rows.
+- the full Design brief + Phase 0. Risky copy or behavior changes always need this one. Map its structure, state and adaptation matrices, behavior and criteria to the screen buffer and its lifecycle. Record the terminal classes, dimensions, input and capability modes, resize, scrollback and selection behavior, and the state that is preserved.
+- a valid low-risk copy-only record + lightweight Phase 0. It checks the meaning, accessible text, localization and width, cell extent, and how it renders in the target terminal. It does not need unrelated matrices.
 
-4. Handle color and ANSI state deliberately.
-   - Respect explicit no-color or reduced-color settings.
-   - Choose truecolor, 256-color, or plain fallback from actual capability and user preference; avoid assuming environment variables are complete truth.
-   - Keep color as enhancement, not the only state carrier. Important states need text, symbols, underline, inverse, or another readable fallback.
-   - Strip or replace background/inverse styles intentionally for overlays such as selection and search highlights so existing syntax or status colors do not make the current target unreadable.
-   - Reset style transitions cleanly; avoid leaking style state across lines, prompts, streamed chunks, or restored screen regions.
+Only parser/library internals that preserve all of those user-visible semantics may mark UI/UX `not-applicable`, and the evidence for that has to be recorded.
 
-5. Make input, focus, and selection stateful.
-   - Parse keys and terminal responses separately; response sequences should not be mistaken for user keypresses.
-   - Gate shortcuts, mouse events, paste, focus, modal priority, and text input by active mode.
-   - Treat terminal paste/clipboard ingress as a stateful input boundary, configurable keybindings as an input-to-action control boundary, and modal (vi-like) text editing as a command-language state machine — never as ordinary text handling or independent shortcuts. Before touching any of these three surfaces, load `references/input-state-machines.md`; its per-surface bullets (bracketed-paste parser state, keymap schema/generation binding, operator/motion/register semantics, and each surface's bounded-diagnostics rule) are obligations, not advice.
-   - Model selection as anchor plus focus, not a transient highlight. Preserve copied text when scroll movement pushes selected rows out of the visible buffer.
-   - Support word/line selection with Unicode-aware boundaries where applicable, and mark gutters, borders, status chrome, or generated line numbers as non-selectable when copying content.
-   - Fence stale callbacks after mode changes, resize, unmount, stream finality, interrupted prompts, or screen replacement.
+Before the first implementation edit, add the canonical `client_entry` defined there: local rule identifier or short quote and implementation decision, target surface/runtime, planned run/capture command, and behavior that must remain unchanged.
 
-6. Layout for constrained terminals.
-   - Define minimum width/height behavior, truncation strategy, collapse order, and non-interactive fallback.
-   - Keep primary task content readable before decorative status, helper text, or secondary panels.
-   - Recompute layout on resize and clamp scroll/selection/cursor coordinates to valid bounds.
-   - Preserve scrollback intentionally: clear only the intended region, avoid destroying history unless the command contract says so, and use platform-specific clear behavior conservatively.
-   - For streaming output, keep user scroll position stable when they are reading history; show a jump/new-output affordance instead of force-pinning every frame.
-   - When streaming **rich/markdown** output into append-only scrollback, split the stream into a committed *stable* region and a mutable *tail*, because a later token can retroactively reshape earlier output and scrollback cannot be un-printed. The invariant: **never commit reshape-prone content to an irreversible surface; hold it mutable until it is stable** — and **sanitize terminal control sequences out of streamed content before rendering (a security boundary: untrusted content must not be able to deceive through the terminal)**. Before implementing or reviewing any streaming-rich-output path, load `references/streaming-rich-output.md` for the full contract: structural-boundary commits with one-line lookbehind, deferred-resolution construct holdback, bounded tail and re-render cost (CPU-DoS cap), finalize flush, the control-sequence/chrome-spoofing/Trojan-source defenses, adaptive drain pacing, and the no-baked-width rule.
-   - Terminal side channels — secondary guidance chrome (tips/nudges/notices), custom status lines and footers, progress indicators and notifications, terminal/tab titles and chrome metadata, host sleep-prevention leases, delay/polling command backgrounding, and session-background shortcuts — are never primary stdout, protocol output, transcript content, or proof of completion. Each carries capability/policy gating, generation-bound staleness rules, no-focus-theft/no-copy-pollution obligations, and a bounded-diagnostics rule (categories and counts, never raw bodies/paths/credentials). Before touching any of these surfaces, load `references/terminal-side-channels.md` for the per-surface contracts and their routing to `llm-inference-integration` / `platform-observability` / `platform-release-engineering` / `defect-diagnosis`.
+### 3. Lay out by terminal cells, not by string length
 
-7. Optimize without changing semantics.
-   - Use damage bounds, scroll hints, buffer reuse, lazy syntax/highlight loading, and bounded caches only when they preserve visible output, selection, copy text, and terminal state.
-   - Do not let performance shortcuts skip non-selectable marks, soft-wrap metadata, style resets, hyperlink state, or wide-character spacer cells.
-   - Bound queue sizes, redraw cost, and memory growth for long sessions or large output.
+- Strip ANSI codes, then measure the display width with Unicode-aware logic. Cover combining marks, emoji, East Asian width, zero-width code points, variation selectors and control characters.
+- Never cut a grapheme or a wide character in half when you wrap, truncate, slice, highlight, copy or move the cursor. The trailing cell of a wide character must never show up as visible content of its own.
+- For interactive surfaces, keep a model of the screen buffer: for each cell the character, style, width, hyperlink, whether it can be selected and whether it continues a soft-wrapped line, plus the damage bounds.
+- Treat soft-wrapped rows differently from hard newlines, so that copying returns the logical text and not padded screen rows.
 
-8. Verify on the real terminal surface.
-   - Unit-test width, wrapping, truncation, ANSI parsing, key parsing, state transitions, and capability fallback.
-   - When writing the test code itself (structure, naming, smells, fixtures, behavior-vs-state, coverage, isolation, parameterization), pick the matching § from the decision table in `testing-strategy/references/test-code-authoring-patterns.md`; enable the per-stack lint executors for its machine-decidable smells (conditional logic / sleep / assertion-free tests) per `testing-strategy/references/fitness-functions.md` §4.1.4, reusing the row for the implementation language (Go/Python/JS; Rust: sleep bans via `clippy::disallowed_methods`, conditional-logic and assertion-free checks stay agent-review).
-   - Snapshot at the cell/screen-buffer layer when possible; raw string snapshots alone are insufficient for interactive terminal behavior.
-   - Use a PTY or equivalent integration test for raw mode, resize, key/mouse/paste sequences, terminal responses, and process lifecycle.
-   - Run at least one real terminal smoke for visible interactive changes when lower layers cannot prove color, cursor, scrollback, focus, selection, or resize behavior.
-   - For UI/UX redesign evidence, include target terminal class, size and narrow/short stress size, color mode or no-color fallback, keyboard-only path, empty/loading/error/final states, scrollback behavior, selection/copy boundary, resize behavior, and screenshot/transcript/PTY artifact; mark each dimension covered or `N/A` with a one-line reason. `N/A` is valid only when the reason names a verifiable structural fact, explains why that fact makes the dimension unreachable or unchanged for this slice, and includes a checkable pointer such as a file path, config key, or commit that resolves at review time. Persist evidence artifacts where reviewers can access them after redacting tokens, PII, credentials, private paths, command secrets, and raw personal data; remove temporary smoke files or PTY capture helpers before commit unless the repo intentionally owns them.
-   - Return the complete canonical client-record member defined in `../product-ui-ux-design/references/delivery-contract.md` for testing Phase 1 and the design verdict. The member includes its applied rule/decision, affected files/components, preserved behavior, exact command, immutable candidate binding, producer member/version actually exercised, artifacts, tested terminal classes/dimensions/states/input/capability modes, criterion-mapped observations, coverage boundary, and gaps. A terminal capture proves only the captured states; it cannot close an unbound producer member. `testing-strategy` records aggregate sufficiency before the design owner records the candidate-bound verdict.
-   - Capture evidence: command, terminal class, size, color mode, before/after screenshot or transcript, and any unavailable capability with attempted remediation.
+### 4. Handle color and ANSI state deliberately
 
-## Reference Loading
+- Respect settings for no color or reduced color.
+- Choose between truecolor, 256 colors and plain text by the actual capability and the user's preference. Environment variables do not tell the whole truth.
+- Color must never be the only sign of a state. Important states also need text, a symbol, an underline, inverse video or another readable fallback.
+- For overlays such as a selection or search highlights, deliberately strip or replace background and inverse styles. Otherwise, syntax or status colors can make the current target unreadable.
+- Reset styles cleanly. They must not leak into other lines, prompts, streamed chunks or restored parts of the screen.
 
-- `references/input-state-machines.md` — full contracts for paste/clipboard ingress, configurable keybindings, and modal text editing. Load before touching any of those input surfaces (Core Workflow step 5).
-- `references/streaming-rich-output.md` — full contract for streaming rich/markdown output into scrollback, including the untrusted-content sanitization security boundary. Load before implementing or reviewing any streaming-rich-output path (step 6).
-- `references/terminal-side-channels.md` — per-surface contracts for guidance chrome, status lines, progress/notifications, title/chrome metadata, sleep leases, delay/backgrounding, and session-background shortcuts. Load before touching any side-channel surface (step 6).
+### 5. Treat input, focus and selection as state
 
-## Non-Negotiable Rules
+- Parse keys and terminal responses separately, so that a response is never mistaken for a keypress.
+- Let the active mode govern shortcuts, mouse events, paste, focus, modal priority and text input.
+- **Pasting and any other input from the clipboard, configurable keybindings, and modal (vi-like) editing** are state machines, not ordinary text handling or independent shortcuts. Load `references/input-state-machines.md` before you touch any of them. Its rules are obligations, not advice: the parser state for bracketed paste, keymaps bound to a schema and a generation, the semantics of operators, motions and registers, and bounded diagnostics.
+- Model a selection as an anchor and a focus, not as a temporary highlight. Preserve the text to be copied even if scrolling moves the selected rows out of the visible buffer.
+- Where it applies, select words and lines by Unicode boundaries. Mark gutters, borders, status bars and generated line numbers as not selectable.
+- Ignore stale callbacks after a mode change, a resize, an unmount, the end of a stream, an interrupted prompt or a replaced screen.
 
-- Do not treat terminal strings as layout truth; terminal cells are the layout truth.
-- Do not ship a terminal UI that only works in one color depth, one width, or one local shell unless the product explicitly scopes it that way.
-- Do not rely on color alone for warnings, errors, selection, current match, disabled state, or destructive action confirmation.
-- Do not claim terminal behavior is verified from static code inspection or string snapshots when the change affects cursoring, focus, raw mode, resize, scrollback, selection, or color.
-- Do not let generated chrome, gutters, hidden prompts, or status lines pollute copied user content.
-- Do not destroy scrollback or clear the screen as a side effect of refresh unless that behavior is part of the command contract and has a fallback.
-- Do not leave the terminal in raw mode, alternate screen, hidden cursor, mouse reporting, bracketed paste, focus reporting, modified keyboard mode, or non-default style state after normal exit, error, interrupt, termination signal, child crash, resize race, unmount, parent cancellation, or crash recovery.
-- Do not crash or dump a traceback when a downstream consumer closes the pipe early (piping to `head`, or to a pager then quitting): a write to a closed stdout/stderr raises `EPIPE` / `BrokenPipeError`. Exit quietly with the conventional status — in Python restore the default `SIGPIPE` disposition (`signal(SIGPIPE, SIG_DFL)`) or handle `BrokenPipeError` at the top level; in Node/JS catch the stream write `EPIPE` / `ERR_STREAM_DESTROYED` error (do not rely on a portable default-signal reset). Do not let it surface as an error stack to the user. (POSIX `SIGPIPE` / `write(2)` `EPIPE`.)
-- Do not write a durable file output in place when an interrupt (Ctrl-C / `SIGTERM`) or crash mid-write would leave a truncated or corrupt file: write to a temp file **in the same directory** (same filesystem — a cross-filesystem `rename` fails `EXDEV` and a copy-across-volume move is not atomic), flush and close it, then `rename(2)` onto the target — atomic replace on POSIX; on Windows use `MoveFileEx(..., MOVEFILE_REPLACE_EXISTING)` or the runtime's atomic-replace API. The reader then sees either the old file or the complete new one, never a half-written one. Streaming stdout is exempt; this is about durable file artifacts the command promises to produce.
+### 6. Lay out for small terminals
+
+- Define how it behaves at the minimum width and height, how it truncates, the order in which parts collapse, and the non-interactive fallback.
+- The main content must be readable before decorative status, help text or side panels get space.
+- After a resize, compute the layout again and clamp the scroll position, selection and cursor to valid bounds.
+- Clear only the region you mean to clear. Keep the scrollback unless the contract of the command says otherwise, and be careful with clear operations that differ between platforms.
+- While output streams, do not move the view of a user who is reading history. Show that there is new output and offer a jump to it.
+
+**Streaming rich text or Markdown into append-only scrollback.** A later token can change how earlier output should look, and scrollback cannot be un-printed. So split the stream into a committed *stable* region and a mutable *tail*, and follow two rules:
+
+- **Never commit content that may still change to an irreversible surface.** Keep it mutable until it is stable.
+- **Sanitize streamed content before you render it.** Strip terminal control sequences or show them as visible text. This is a security boundary: untrusted content must not be able to deceive the user through the terminal.
+
+Load `references/streaming-rich-output.md` before you implement or review such output. It has the full contract: where to commit, what to hold back, limits on the tail and the cost of rendering, the final flush, the defenses against control sequences, imitated interface elements and Trojan-source text, the pacing, and why width must not be baked in.
+
+**Side channels.** Tips, nudges and notices, custom status lines and footers, progress indicators and notifications, terminal and tab titles and other metadata around the output, leases that keep the host awake (wake locks), delay and polling commands, automatic backgrounding of other commands, and shortcuts that send a session to the background are never primary stdout, protocol output, transcript content or proof that something is complete. Load `references/terminal-side-channels.md` before you touch one. It says when each may be used, when it is stale, that it must not steal the focus or pollute copied text, and when to involve `llm-inference-integration`, `platform-observability`, `platform-release-engineering` or `defect-diagnosis`. Diagnostics there contain only categories and counts, never raw content, paths or credentials.
+
+### 7. Optimize without changing behavior
+
+- Use damage bounds, scroll hints, reused buffers, lazy loading of syntax highlighting and bounded caches only if the visible output, the selection, the copied text and the terminal state stay the same.
+- Performance shortcuts must not skip marks for non-selectable cells, soft-wrap metadata, style resets, hyperlink state or the spacer cells of wide characters.
+- Limit queue sizes, redraw cost and memory growth for long sessions and large output.
+
+### 8. Verify in a real terminal
+
+**Which tests**
+
+- Unit tests for width, wrapping, truncation, ANSI and key parsing, state transitions and capability fallbacks.
+- Snapshots of cells or the screen buffer where possible. Snapshots of raw strings alone are not enough for interactive behavior.
+- A PTY test, or an equivalent, for raw mode, resizing, key, mouse and paste sequences, terminal responses and the process lifecycle.
+- At least one smoke test in a real terminal for visible interactive changes, if lower layers cannot prove color, cursor, scrollback, focus, selection or resizing.
+
+For how to write the test code, choose the matching section from the decision table in `testing-strategy/references/test-code-authoring-patterns.md`. Enable the lint rules that find conditional logic, sleeps and missing assertions in tests: see `testing-strategy/references/fitness-functions.md` §4.1.4, and use the row for your language (Go, Python, JS). In Rust, `clippy::disallowed_methods` can ban sleeps; the other two need a review by an agent.
+
+**Evidence**
+
+- Record the command, terminal class, size, color mode, a screenshot, transcript or PTY recording from before and after, and every unavailable capability with the remediation you attempted.
+- **For a UI/UX redesign,** also cover a very narrow or short terminal, the no-color fallback, the keyboard-only path, empty, loading, error and final states, scrollback, what can and cannot be selected and copied, and resizing. Mark each of these as covered or `N/A`. `N/A` needs a one-line reason: a verifiable structural fact, why it makes this dimension unreachable or unchanged, and a pointer that a reviewer can check, such as a file path, a config key or a commit.
+- Store evidence where reviewers can open it. First remove tokens, credentials, private paths, secrets in commands and personal data. Remove temporary smoke files and PTY capture helpers before you commit, unless they are intentionally part of the repository.
+- Return the complete canonical client-record member defined in `../product-ui-ux-design/references/delivery-contract.md` for testing Phase 1 and the design verdict. It includes the applied rule/decision, affected files/components, preserved behavior, exact command, immutable candidate binding, producer member/version actually exercised, artifacts, tested terminal classes/dimensions/states/input/capability modes, criterion-mapped observations, coverage boundary, and gaps.
+- A terminal capture proves only the states it shows. It cannot stand in for a producer member that is not bound. `testing-strategy` first records whether the evidence is sufficient as a whole; then the design owner records the verdict for this candidate.
+
+## Checking a project against a team standard
+
+Report what a tool can check separately from what needs a review.
+
+**A tool can check:**
+
+- Exit codes: 0 on success, non-zero on failure. `os.Exit`, `process.exit` and `sys.exit` only in the entry point, never in the library.
+- Streams: primary and machine-readable output on stdout; logs, diagnostics, progress and prompts on stderr.
+- `--help`, `--version` and `--json` (or `--plain`) in the parser tree.
+- Registered signal handlers, and handling of `NO_COLOR` and `isatty`.
+- No hardcoded ANSI escapes outside the rendering module.
+
+**An agent has to review:**
+
+- whether the terminal state is restored on every exit path
+- whether capability fallbacks are complete
+- whether color is off with `NO_COLOR`, without a TTY, with `TERM=dumb` and with `--no-color`
+- whether prompts appear only on a TTY, and `--no-input` is honored
+- whether errors tell the user what to do
+- whether the tests prove behavior in a real terminal, not only string snapshots
+
+Few off-the-shelf linters understand CLIs, so most of this is review plus a few repository checks. `testing-strategy/references/fitness-functions.md` §4.1.3 lists the tools for each language (Go `errcheck` and `forbidigo`, Rust Clippy `print_stdout`, `exit` and `unwrap_used`, Ruff `T201` and `PLR1722`) and the script `client-terminal-ansi-check.py` (rule CB-1), which finds hardcoded ANSI escapes outside an allowlisted rendering module. Prefer a capability-aware terminal library to handwritten escape sequences.
+
+## Hard rules
+
+- Layout is measured in terminal cells, never in string length.
+- Do not ship a terminal UI that works in only one color depth, one width or one local shell, unless the product explicitly limits it to that.
+- Do not rely on color alone for warnings, errors, the selection, the current match, a disabled state or the confirmation of a destructive action.
+- If a change affects the cursor, focus, raw mode, resizing, scrollback, selection or color, do not claim that it is verified by reading the code or by string snapshots.
+- Generated decoration, gutters, hidden prompts and status lines must not end up in text that the user copies.
+- A refresh must not destroy the scrollback or clear the screen, unless the contract of the command says so and there is a fallback.
+- **Always restore the terminal.** It must never stay in raw mode, on the alternate screen, with a hidden cursor, with mouse reporting, bracketed paste, focus reporting or a modified keyboard mode on, or with a changed style. This holds after a normal exit, an error, an interrupt, a termination signal, a crash of a child process, a race during a resize, an unmount, a cancellation by the parent, and recovery from a crash.
+- **Exit quietly if the reader closes the pipe early,** for example with `head` or when the user quits a pager. A write to a closed stdout or stderr raises `EPIPE` or `BrokenPipeError`. Exit with the conventional status and never show a stack trace. In Python, restore the default `SIGPIPE` handling (`signal(SIGPIPE, SIG_DFL)`) or catch `BrokenPipeError` at the top level. In Node.js, catch `EPIPE` or `ERR_STREAM_DESTROYED` from the stream write; resetting the signal is not portable there.
+- **Write durable files atomically.** An interrupt (Ctrl-C or `SIGTERM`) or a crash in the middle of a write must not leave a truncated or corrupt file. Write to a temporary file **in the same directory**, flush and close it, then `rename(2)` it onto the target. Across file systems, `rename` fails with `EXDEV`, and a copy is not atomic. On Windows, use `MoveFileEx(..., MOVEFILE_REPLACE_EXISTING)` or the runtime's atomic-replace API. Readers then see either the old file or the complete new one. This rule is about files that the command promises to produce, not about output streamed to stdout.
+
+## References
+
+- `references/input-state-machines.md`: pasting and other clipboard input, configurable keybindings and modal editing. Load it before you touch any of them (step 5).
+- `references/streaming-rich-output.md`: streaming rich text or Markdown into scrollback, with the security boundary for untrusted content. Load it before you implement or review such output (step 6).
+- `references/terminal-side-channels.md`: tips and notices, status lines, progress and notifications, titles and other metadata around the output, sleep leases, delay and polling commands, automatic backgrounding, and shortcuts that send a session to the background. Load it before you touch any of them (step 6).
