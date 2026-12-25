@@ -13,7 +13,7 @@ What speaks for the new text:
 
 What speaks against it:
 
-- DeepSeek got fewer pieces right with the new text on all three jobs that compare the two texts: 114 against 118 of 130 on the long one, and 44 against 50 of 54 on the two held-back ones. Each gap is within the limits of the mark.
+- DeepSeek got fewer pieces right with the new text on all three jobs that compare the two texts: 114 against 118 of 130 on the long one, which the mark allows, and 44 against 50 of 54 on the two held-back ones. There the mark counts both models together: 95 against 99 of 108, four more wrong, where five are allowed. It says nothing about DeepSeek alone, which has six more.
 - DeepSeek also finishes later, after 27 instead of 21.1 minutes. The runs differ so much from each other that this can be chance.
 - Kimi takes longer than it does without a skill, 10.1 instead of 5.2 minutes. The runs without a skill were made on another day.
 
