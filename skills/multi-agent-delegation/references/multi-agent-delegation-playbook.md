@@ -84,7 +84,7 @@ Step 3 of `SKILL.md` lets a worker edit only when you can take away its tools fo
 | cannot remove the tool, but shows you when a worker tries to start an agent | may edit. Forbid it in the brief, record `delegation: prompt-only (<why the tool cannot be removed>)`, and follow the rules for an attempt below |
 | cannot remove the tool and does not show attempts | only read. Forbid it in the brief and record `delegation: prompt-only` here too. You make the edits and deliver |
 | preloads skills, but does not show loading | may edit. What the host preloaded for this worker is the evidence. If a skill is missing, start the worker again with it preloaded, because asking it to load one proves nothing here |
-| neither preloads skills nor shows loading | only read. You make the edits and deliver. A required independent review goes to a reviewer whose skills can be shown. What a fresh reviewer finds still counts here, because you confirm every finding yourself; say in the report that its skills could not be shown |
+| neither preloads skills nor shows loading | only read. You make the edits and deliver. A required independent review goes to a reviewer whose skills can be shown. A fresh reviewer may still report here: you confirm each finding yourself, and if it finds nothing, that counts, but the report says that its skills could not be shown |
 
 **One request or attempt to start an agent is the last,** also for a worker that only reads. Say in the brief that after it the worker makes no further call of that kind, cancels planned children, and never tries another tool or worker type. What happens to its work depends on whether a child started:
 

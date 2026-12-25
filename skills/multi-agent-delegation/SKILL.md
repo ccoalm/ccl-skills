@@ -27,7 +27,7 @@ Start from a clear plan: `product-rd-workflow` owns getting to one, lifecycle ga
 2. **It stands alone.** One worker can understand, finish and check it without the others. Several may read one thing, but never parallelize work that shares state, files, migrations, contracts, or sequencing that step 2 cannot settle first or give to one owner: shared-write work runs sequentially or stays local. Failures that probably share one cause are one piece.
 3. **You can keep up.** Decide first how many workers you can follow: six to eight for small, alike pieces quick to check, otherwise usually two, at most about four, that write or review code; fewer when finished work waits or builds compete for the machine. Share the items among them, each owning one bounded slice. Aim for one round, not waves: a small item that uses others goes to whoever writes those. Your own share is checking, joining and at most one small, low-risk piece, written while they work.
 
-**If a piece passes, start it without asking.** Where a host starts agents only when the user or a skill asks, this skill is that request. A limit the user set still wins. In doubt, do not split it off.
+**If a piece passes, start it without asking.** Where a host starts agents only when the user or a skill asks, this skill is that request. What the user says about agents and reviewers still wins. In doubt, do not split it off.
 
 ## 2. Split the work
 
@@ -60,7 +60,7 @@ required_skills: [ccl-skills:<owner>, ...]; load each one first, even if preload
 model_tier: <tier>, or host-default (<one low-risk dispatch | this host offers no choice>)
 effort_budget: <max tool calls / turns / wall-clock>, sized to the piece, always with a time limit; run long commands under a timeout and save usable results early
 push_scope: no push; or, once I say its review passed, push only, or push and open an MR/PR
-fresh reviewer: the user wrote <n> lines on each part (<where>). Under ten, however small the piece, I may misread them: yes, I start one once it is committed. Ten or more, or you change nothing: no
+fresh reviewer: the user wrote <n> lines on each part (<where>). Under ten on any, however small the piece, I may misread them: yes, I start one once it is committed. Ten or more, or you change nothing: no
 ```
 
 **Where a document fixes names or types, name no existing file as the model: workers copy it.** Describe the style in words. Give them only what they need, not the session history, above all an outside model. The controller (you) verifies from the artifact, never from the relayed summary.
@@ -70,7 +70,7 @@ fresh reviewer: the user wrote <n> lines on each part (<where>). Under ten, howe
   - Split a feature for several clients by surface. Each slice takes the skill of its language or surface, plus architecture, UI, inference, observability, release or test skills only when in scope. TypeScript slices also carry `typescript-dev` in `required_skills`, never as a separate worker. When none fits (scripts, hooks, config) or ownership is unclear or cross-cutting, use `product-rd-workflow` or `feature-risk-router`, and say why.
 - **`model_tier`:** go by how large, hard and risky the work is, not by token price: the most capable for architecture, design, security, authority, tenant isolation, data loss and the final review of the whole change; the cheapest only for copying in code and tests the plan already contains and for mechanical single-file fixes; otherwise a middle one or better. A high-risk review never silently inherits a cheap default. Pass the model in the dispatch call; where the host shows what ran, check it.
 - State the `push_scope` in plain words. The user's "keep it local" means keep the worktree, not "no push".
-- **`fresh reviewer`: another agent, even of your model, that knows the request, not your brief.** You cannot see your own misreading: the worker builds it, its tests confirm it, your check repeats it. Where the user wrote a page about every part, a reviewer finds little and costs time.
+- **`fresh reviewer`: another agent, even of your model, that knows the request, not your brief.** You cannot see your own misreading: the worker builds it, its tests confirm it, your check repeats it. Ten lines or more on every part leave little to misread.
 
 ### Before you send it
 
@@ -140,7 +140,7 @@ Left out, so give no verdict on it: what was redacted
 Confirm each finding (item 6) and **fix every defect in the piece, however rare or low-rated,** including code that is right only while the data keep a form nobody promised. What the request leaves open is the user's choice (step 2).
 
 - **Do not coach it.** Never say what not to flag, rate findings in advance, or call odd-looking code intentional. Whatever the author's reason, only evidence dismisses a finding. If the plan itself requires the defect, the user decides which governs.
-- **Do not treat an empty, timed-out, partial, or continuation-like review response as approval,** nor general praise, a silent or retrying process, or one outside `code-review` missing `verdict_scope` or `cannot_verify`. Wait out short retries, narrow the scope to concrete files, diffs or questions and rerun, or record the review as inconclusive.
+- **Do not treat an empty, timed-out, partial, or continuation-like review response as approval,** nor general praise, a silent or retrying process, or a free-form one missing `verdict_scope` or `cannot_verify`. Wait out short retries, narrow the scope to concrete files, diffs or questions and rerun, or record the review as inconclusive.
 - **What it could not verify is yours to check,** or to send back with the missing input; so is every requirement outside its packet and every later change. Never drop one or count it as passed; the delivery record names them.
 - **The whole joined change also gets its review through `code-review`, whoever merges it.** Nothing replaces a required review or counts for landing instead: not your own reading, a fresh reviewer, a weaker model, or a prompt shortened until it is a different review. If it cannot run, report that.
 - **A review whose packet held outside text is tainted,** fenced or not, and never counts as landing evidence: check those requirements yourself, and get any required independent review from one that did not see it.
