@@ -31,8 +31,8 @@ test in the JUnit XML by its node ID (e.g.
 
 1. Drop this file at `<project>/test/tc.py` (or anywhere on pythonpath).
 2. Make it importable in the pytest config, here `pyproject.toml`. If the
-   project already has pytest settings in another file, add it there,
-   because pytest reads only one file:
+   project already has pytest settings elsewhere, add it there, because
+   pytest reads them from only one place:
 
        [tool.pytest.ini_options]
        pythonpath = ["test"]

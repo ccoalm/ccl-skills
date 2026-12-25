@@ -3573,7 +3573,9 @@ class _PythonProject(_Project):
         (self.unit / "api").mkdir()
         (self.unit / "api/test_login.py").write_text(_PYTHON_TEST, encoding="utf-8")
         set_up = _from_the_conventions_page(r"(?s)### Python \(pytest\)\n(.*?)\n3\. ")
-        shutil.copy(_REFERENCES / "tc_helpers/tc.py", self.unit / re.search("`<project>/(.*?)`", set_up)[1])
+        helper = self.unit / re.search("`<project>/(.*?)`", set_up)[1]
+        helper.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(_REFERENCES / "tc_helpers/tc.py", helper)
         files = re.findall(r"(?s)`([\w.]+)`[^`\n]*:\n\n   ```\w+\n(.*?)   ```", set_up)
         assert [file for file, _ in files] == ["pyproject.toml", "pytest.ini", "conftest.py"]
         for file, text in files:
