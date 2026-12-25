@@ -20,7 +20,7 @@ Turn "how does this really work today" into an as-is record with sources, freshn
 4. **Not found does not mean absent.** A capability, interface, piece of data, permission, review process or model capability that normal evidence gathering did not find must not be written as an established field, and its requirement row must not be set to `closed`.
 5. **Fill only your part of the closure table.** The only canonical text is `requirement-doc-writer/references/requirement-closure-contract.md`. With `evidence-derived`, this skill fills only descriptive as-is facts, or fields within the authority of a valid, approved normative source. Record decision_authority, source, derivation, how conflicts were handled and the reopen condition. **Only propose a row status; never set a whole row to `closed`.**
 
-### Security four questions (a match blocks)
+### Security four questions (blocking when one of the areas matches)
 
 When the current state touches identity, billing, quota, tenant or user isolation, permissions, deletion or overwriting, the record must answer each of the security four questions for how things work today. When nothing matches, record "no security-sensitive input" explicitly.
 
@@ -33,10 +33,10 @@ On a match:
 **If you cannot read the file** (no file-reading tool in this session, file missing, read failed), never claim that you read it. Do this instead:
 
 - Write `basis: unavailable (<reason>)`.
-- Answer as well as you can from the always-on reflex, mark this section `interim` and write down what would lift that.
-- Hand the gap and its risk tags to `feature-risk-router`. The risk owner decides whether to accept a **postponement**. That accepts a delay, not a closure: before this section is formally closed, the canonical file must really be read and every question answered again. Neither the agent nor whoever raised the requirement may declare it closed.
+- Answer as well as you can from the short version that is always loaded, mark this section `interim`, and write down what is needed to clear that mark.
+- Pass the gap and its risk tags to `feature-risk-router`. The risk owner decides whether to accept a **postponement**. Accepting it only allows the delay; it does not close the section: before the section is formally closed, somebody must actually read the canonical file and answer every question again. Neither the agent nor whoever raised the requirement may declare it closed.
 
-The always-on reflex is in agent-context/session-start.md "Security four questions". This section only says where the answers go in this artifact and who takes over.
+The short version that is always loaded is in agent-context/session-start.md "Security four questions". This section only says where the answers go in this artifact and who takes over.
 
 After a match, hand the risk tags and gate selection to `feature-risk-router`. When development changes are needed, hand over to `product-rd-workflow`.
 
@@ -75,7 +75,7 @@ After a match, hand the risk tags and gate selection to `feature-risk-router`. W
 
 ## Completion criteria
 
-Each item can be checked. If one is missing, the result is `interim`, not complete:
+Check every item. If one is missing, the result is `interim`, not complete:
 
 - Every conclusion about the current state has a named source with its freshness and reliability. A conclusion without a source is marked unconfirmed.
 - The categories checked and **the categories not checked, with the reason**, are both written down. Unresolved sources are listed separately.
@@ -87,7 +87,7 @@ Each item can be checked. If one is missing, the result is `interim`, not comple
 
 ## Output template
 
-Fill it in in the user's language.
+Fill in this template in the user's language.
 
 ```text
 Current state

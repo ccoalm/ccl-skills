@@ -5,18 +5,18 @@ description: "Clarify what a feature is for: goal, users, acceptance. Triggers: 
 
 # Requirement Intent
 
-Turn an unclear product intent into decisions that can be closed: what is known and unknown, the user path, intent-level non-goals, observable acceptance points, and a pool of grilling questions. Use this skill to write up a requirement alignment meeting, to find out what information is missing, or to settle target users and constraints before a PRD is written.
+Turn an unclear product intent into concrete points that can be decided and closed: what is known and unknown, the user path, intent-level non-goals, observable acceptance points, and a pool of questions for a stress test. Use this skill to write up a requirement alignment meeting, to find out what information is missing, or to settle target users and constraints before a PRD is written.
 
 ## Hard rules (read first; they apply throughout)
 
-1. **Never write something as fact without enough evidence.** Give every conclusion its source. Hand a fact without a source to `requirement-baseline`; do not infer it yourself.
-2. **Descriptive evidence does not decide product commitments.** Code, data and configuration only add facts. They do not settle what the product should do.
-3. **Fill only your part of the closure table.** The only canonical text is `requirement-doc-writer/references/requirement-closure-contract.md`. This skill fills user value, the problem, how the solution relates to it, product decisions, paths and acceptance. For each field, record closure_method/source, decision_authority and the decision_evidence it needs. **Only propose a row status; never set a whole row to `closed`.**
-4. **Limits on filling fields automatically.** Only with an approved policy that you can cite may you settle single `low-risk-default` non-core fields in bulk, with `bounded-agent-policy` as decision_authority. Without such a policy, keep the field open or turn it into `human-decision`. Never raise one to a core commitment. When the requester is the only person accountable, settle a `human-decision` field for which you can recommend a default as `requester-default` (level 4 of the closure contract), and do not keep it as a question.
-5. **This skill does not issue PRD Ready.** The complete PRD text goes to `requirement-doc-writer` only after the full lifecycle has issued `PRD Ready`. Until everything is closed, hand over only the closure table and the next action.
-6. **"Non-goal" here is at intent level:** a goal this round does not pursue, or a request that could be mistaken for a goal and is excluded. "Which objects this round does not change" is at change level and belongs to `requirement-scope`. In the same way, "acceptance" here means the pass/fail condition of a feature, not the acceptance boundary of a slice.
+1. **Never write something as fact without enough evidence.** Give every conclusion its source. Pass a statement of fact that has no source to `requirement-baseline`; do not infer the answer yourself.
+2. **Descriptive evidence does not decide product commitments.** Code, data and configuration only show how things are today. They do not settle what the product should do.
+3. **Fill in only your part of the closure table**, the table that tracks for each requirement point what is decided and by whom. Its only canonical text is `requirement-doc-writer/references/requirement-closure-contract.md` (the closure contract). This skill fills in user value, the problem, how the solution addresses it, product decisions, paths and acceptance. For each field, record `closure_method` and source, `decision_authority`, and the `decision_evidence` it needs. **Only propose a row status; never set a whole row to `closed`.**
+4. **Limits on filling fields automatically.** You may settle individual non-core fields in bulk as `low-risk-default`, with `bounded-agent-policy` as `decision_authority`, only if you can cite an approved policy. Without such a policy, keep the field open or turn it into `human-decision`. Never raise a field that you settled in this way to a core commitment. When the requester is the only person accountable, settle a `human-decision` field for which you can recommend a default as `requester-default` (level 4 of the closure contract), and do not keep it as a question.
+5. **This skill does not issue `PRD Ready`.** That verdict comes from the full lifecycle, and only then does `requirement-doc-writer` write the complete PRD. Until everything is closed, hand over only the closure table and the next action.
+6. **"Non-goal" here is about intent:** a goal that this round does not pursue, or a request that could be mistaken for a goal and is excluded. Which objects stay unchanged this round is a question of scope, and belongs to `requirement-scope`. In the same way, "acceptance" here means the pass/fail condition of a feature, not the acceptance boundary of a delivery slice.
 
-### Security four questions (a match blocks)
+### Security four questions (blocking when one of the areas matches)
 
 When a requirement touches identity, billing, quota, tenant or user isolation, permissions, deletion or overwriting, the clarification record must answer each of the security four questions. When nothing matches, record "no security-sensitive input" explicitly.
 
@@ -29,12 +29,12 @@ On a match:
 **If you cannot read the file** (no file-reading tool in this session, file missing, read failed), never claim that you read it. Do this instead:
 
 - Write `basis: unavailable (<reason>)`.
-- Answer as well as you can from the always-on reflex, mark this section `interim` and write down what would lift that.
-- Hand the gap and its risk tags to `feature-risk-router`. The risk owner decides whether to accept a **postponement**. That accepts a delay, not a closure: before this section is formally closed, the canonical file must really be read and every question answered again. Neither the agent nor whoever raised the requirement may declare it closed.
+- Answer as well as you can from the short version that is always loaded, mark this section `interim`, and write down what is needed to clear that mark.
+- Pass the gap and its risk tags to `feature-risk-router`. The risk owner decides whether to accept a **postponement**. Accepting it only allows the delay; it does not close the section: before the section is formally closed, somebody must actually read the canonical file and answer every question again. Neither the agent nor whoever raised the requirement may declare it closed.
 
-The always-on reflex is in agent-context/session-start.md "Security four questions". This section only says where the answers go in this artifact and who takes over.
+The short version that is always loaded is in agent-context/session-start.md "Security four questions". This section only says where the answers go in this artifact and who takes over.
 
-After a match, hand the risk tags and gate selection to `feature-risk-router`. When the work enters delivery, hand over to `product-rd-workflow`.
+After a match, pass the risk tags to `feature-risk-router`, which also selects the gates. When the work enters delivery, hand over to `product-rd-workflow`.
 
 ## Output
 
@@ -42,27 +42,27 @@ After a match, hand the risk tags and gate selection to `feature-risk-router`. W
 | --- | --- |
 | Known | Confirmed users, scenarios, goals, constraints and sources of the facts |
 | Unknown | Blocking questions, who has to confirm them, default assumptions |
-| User path | Entry point that triggers it, main path, error/cancel/back paths |
+| User path | What starts it, main path, error/cancel/back paths |
 | Non-goals (intent level) | Goals this round does not pursue, and requests that could be mistaken for goals and are excluded |
 | Acceptance points | Observable pass/fail conditions that do more than repeat the feature name |
-| Discussion record | Communication record, points in dispute, decided, undecided, questions for the next round |
+| Discussion record | What was said, points in dispute, what is decided and undecided, questions for the next round |
 | Grilling question pool | Stress-test questions that `grill-me` can ask one at a time, each with a recommended default and the cost of being wrong |
-| Requirement closure table | Whether each point is reasonable, the product decision, acceptance, and what is still open, as the shared contract says |
+| Requirement closure table | Whether each point is reasonable, the product decision, acceptance, and what is still open, as the closure contract says |
 
 ## Workflow
 
-1. Locate the intent: record the user's goal, target users, trigger scenario and success criteria.
+1. Pin down the intent: record the user's goal, target users, trigger scenario and success criteria.
 2. Check whether the requirement is reasonable. For each item, judge whether the problem is real, whether the solution addresses it directly, whether there is an alternative or a smaller solution, whether the core value can be delivered end to end, whether the scope is worth the investment, and whether the cost of failure is acceptable.
-3. Fill the gaps yourself: finish one bounded evidence pass as the shared contract says, and only then escalate conflicts between authorities, extra authorization and human decisions.
+3. Fill the gaps yourself: finish the one bounded evidence pass that the closure contract describes. Only then escalate conflicts between authorities, the need for more authorization, and human decisions.
 4. Break down the user path: main path, branches, errors, exit and undo.
-5. Separate facts from assumptions. Mark every conclusion with its source, and hand facts without a source to `requirement-baseline`.
+5. Separate facts from assumptions. Mark every conclusion with its source, and pass statements of fact without a source to `requirement-baseline`.
 6. State the intent-level non-goals and sort the discussion: record disputes, decided items, undecided items and next actions separately.
 7. Update the closure table (hard rules 3 and 4). When only the owner is known and there is no explicit decision record, keep the field open/blocked.
-8. Ask as little as possible. After you have settled in bulk what can be settled automatically, ask only one group of `human-decision` questions that still block. For each, give candidates, a recommendation, the cost, the accountable owner and the affected requirement/P0.
-   - When the requester is the only person accountable (`agent-context/session-policy.md` "The requester is the only accountable person"), write "requester" as the owner and leave as questions only tradeoffs that level 4 of the closure contract does not cover. Finish the clarification document as usual; do not end by waiting for an answer.
-   - The agent maintains the full machine register. Product people do not have to fill in every cell.
+8. Ask as little as possible. After you have settled in bulk what can be settled automatically, ask the `human-decision` questions that still block, all in one group. For each, give the options, a recommendation, the cost, the accountable owner and the affected requirement/P0.
+   - When the requester is the only person accountable (`agent-context/session-policy.md` "The requester is the only accountable person"), write "requester" as the owner, and ask only about tradeoffs that level 4 of the closure contract does not cover. Finish the clarification document as usual; do not end by waiting for an answer.
+   - The agent maintains the full machine register, that is, the closure table with all its fields. Product people do not have to fill in every cell.
    - For a one-question-at-a-time stress test, hand over to `grill-me`.
-9. Write acceptance points and hand over. Every feature needs at least one observable pass/fail condition, and every security match needs negative acceptance as well. Return the complete closure table to the lifecycle or to the next narrow owner.
+9. Write acceptance points and hand over. Every feature needs at least one observable pass/fail condition, and every security match also needs a negative one: what must not happen. Return the complete closure table to the lifecycle, or to the skill that owns the next step.
 
 ## When to use another skill
 
@@ -70,17 +70,17 @@ After a match, hand the risk tags and gate selection to `feature-risk-router`. W
 - The boundary of the change (in/out, affected objects, dependencies, slices, appetite) → `requirement-scope`.
 - Turning the conclusions into the text of a PRD or requirements document → `requirement-doc-writer` (only once the lifecycle has issued `PRD Ready`).
 - A one-question-at-a-time stress test that pursues a single blocking decision → `grill-me`. This skill only produces the question pool and writes up the conclusions afterwards.
-- Technical implementation plan, development schedule, lifecycle across stages → `product-rd-workflow`.
-- An existing spec or PRD whose substance is wrong and has to be corrected → `product-rd-workflow`. Changing substance re-enters as a change; it is not intent clarification. Only wording changes that leave the substance alone go to `tighten-doc`.
+- Technical implementation plan, development schedule, or a delivery across lifecycle stages → `product-rd-workflow`.
+- An existing spec or PRD whose substance is wrong and has to be corrected → `product-rd-workflow`. A change of substance starts again as a change request; it is not intent clarification. Only changes of wording that leave the substance alone go to `tighten-doc`.
 - Structured test cases → `test-artifact-management`; test layers and verification strategy → `testing-strategy`.
 - Risk rating, gradual rollout, required gates → `feature-risk-router`.
 
 ## Completion criteria
 
-Each item can be checked. If one is missing, the result is `interim`, not complete:
+Check every item. If one is missing, the result is `interim`, not complete:
 
 - Product intent, target users and success criteria are each recorded clearly, or listed explicitly as a `human-decision` item to close.
-- Every feature has at least one **observable** pass/fail acceptance condition, not an undecidable statement such as "a better experience".
+- Every feature has at least one **observable** pass/fail acceptance condition, not a statement that nobody can check, such as "a better experience".
 - Known and unknown are separate. Every known item has a source and every unknown item has an accountable owner. When the requester is the only person accountable, that owner is the requester; do not invent roles.
 - The user path includes error, cancel and back paths, not only the main path.
 - No row of the closure table was set to `closed`, and every field filled automatically can point to the approved policy it relies on.
@@ -88,7 +88,7 @@ Each item can be checked. If one is missing, the result is `interim`, not comple
 
 ## Output template
 
-Fill it in in the user's language.
+Fill in this template in the user's language.
 
 ```text
 Requirement clarification
@@ -98,10 +98,10 @@ Requirement clarification
 - Unknown / to confirm (with owner; when the requester is the only person accountable, list what you settled by default under "Decided by default (can be changed)" and keep here only what the requester really has to decide):
 - User path:
 - Non-goals (intent level):
-- Communication record / points in dispute:
+- What was said / points in dispute:
 - Decided / undecided:
 - Questions for the next round / grilling question pool:
-- Is the requirement reasonable: real problem / solution fits / smaller solution / value end to end / scope worth it / cost of failure
+- Is the requirement reasonable: real problem / solution fits / smaller solution / end-to-end value / scope worth it / cost of failure
 - Requirement closure table:
 - Acceptance points:
 - Security four questions: no match / <all four answers>

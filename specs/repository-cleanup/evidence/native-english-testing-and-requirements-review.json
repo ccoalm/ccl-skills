@@ -1,0 +1,110 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Keep defect-diagnosis/SKILL.md within its historical body-word budget",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 8,
+      "body": "\u0060skills/skill-extraction-workflow/scripts/check-size-budget.sh\u0060 enforces \u0060WORD_BUDGET_MAX = 5000\u0060 and blocks any changed entrypoint that already exceeded 5,000 body words at base if its body word count grows (\u0060entrypoint_word_budget_block\u0060 / \u0060entrypoint_size_blocking_failed\u0060). According to \u0060specs/repository-cleanup/evidence/native-english-testing-and-requirements.md\u0060, this change expands \u0060skills/defect-diagnosis/SKILL.md\u0060 from 5,121 words to 5,295 words (+174 words across the edited sentences, with only about 28 words in the unchanged YAML frontmatter), so \u0060check-ccl-skills.sh\u0060 and CI will fail on body-word growth. Because shell execution is disabled in this review, the exact \u0060WORD_TOKEN_PATTERN\u0060 token counts could not be run directly against base and head."
+    },
+    {
+      "severity": "P1",
+      "title": "Point the testing-strategy register row's firing-path to a changed rule line",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1345,
+      "body": "\u0060testing-strategy\u0060 is in \u0060upstream_owner_skills\u0060 in \u0060skills/skill-extraction-workflow/scripts/impact-chain-gate.rb\u0060, which requires every added \u0060RED-baseline\u0060 row's \u0060firing-path\u0060 anchor to appear on an added or changed line in that round's committed diff (\u0060added.count { |line| line.include?(anchor) } == 1\u0060). Row 1345 anchors \u0060#Never delete, skip or weaken a failing test just to pass\u0060, which sits on unchanged line 28 of \u0060skills/testing-strategy/SKILL.md\u0060; once committed, \u0060check-ccl-skills.sh\u0060 running \u0060impact-chain-gate.rb\u0060 will exit 1 with \u0060impact_chain_firing_path_missing\u0060. Because shell execution is disabled in this review, the gate script could not be executed directly."
+    },
+    {
+      "severity": "P1",
+      "title": "Point the defect-diagnosis register row's firing-path to a changed rule line",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1346,
+      "body": "\u0060defect-diagnosis\u0060 is in \u0060upstream_owner_skills\u0060 in \u0060skills/skill-extraction-workflow/scripts/impact-chain-gate.rb\u0060, which requires every added \u0060RED-baseline\u0060 row's \u0060firing-path\u0060 anchor to appear on an added or changed line in that round's committed diff. Row 1346 anchors \u0060#Do not delete, comment out, or weaken a failing test just to make the suite pass\u0060, which sits on unchanged line 60 of \u0060skills/defect-diagnosis/SKILL.md\u0060; once committed, \u0060check-ccl-skills.sh\u0060 running \u0060impact-chain-gate.rb\u0060 will exit 1 with \u0060impact_chain_firing_path_missing\u0060. (The added \u0060requirement-doc-writer\u0060 and \u0060requirement-baseline\u0060 rows also anchor unchanged lines, though those skills are not currently in \u0060upstream_owner_skills\u0060.) Because shell execution is disabled in this review, the gate script could not be executed directly."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore re-routing through an indirection layer in the integration-contract trigger",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 72,
+      "body": "Replacing \u0060an enforcement gate re-routed through another layer\u0060 with \u0060an enforcement gate moved to another layer\u0060 shifts the trigger away from the rule in \u0060references/entry-rule-details.md\u0060 and \u0060references/integration-contract-testing.md\u0060, which specifically covers routing an existing gate through a new indirection or wrapper layer (\u0060A→B→C\u0060 instead of \u0060A→C\u0060) while the gate itself stays in \u0060C\u0060. When a change puts a wrapper script, bridge, or dispatcher in front of an existing enforcement gate without moving the gate, an agent scanning \u0060Load When\u0060 can conclude the gate did not move, skip \u0060references/integration-contract-testing.md\u0060, and omit the externally-observable failure-propagation test through the new indirection layer."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore verdict-token trigger wording in the CI and flake-control table row",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 75,
+      "body": "Replacing \u0060verdict words\u0060 with \u0060the wording of verdicts\u0060 turns a pointer to the closed verdict-status vocabulary (\u0060infra-error\u0060 vs \u0060fail\u0060 vs \u0060blocked\u0060, defined by fault origin in \u0060references/ci-fixtures-and-flake-control.md\u0060) into a phrase that reads like prose copy editing. When an agent hits an evidence-collector or fixture-manifest failure and needs to choose which status token applies, it may not recognize \u0060the wording of verdicts\u0060 as covering verdict classification, skip \u0060references/ci-fixtures-and-flake-control.md\u0060, and misclassify an infrastructure fault as \u0060blocked\u0060 or exclude \u0060infra-error\u0060 from totals."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore runtime discovery terminology in the E2E availability rule",
+      "file": "skills/testing-strategy/SKILL.md",
+      "line": 65,
+      "body": "Replacing \u0060Discovery returning nothing\u0060 with \u0060A search that finds nothing\u0060 replaces the fixed term \u0060discovery\u0060 used in \u0060references/e2e-real-flow-testing.md\u0060 (\"re-run discovery\") and \u0060references/client-runtime-test-matrices.md\u0060 (\"verify readiness with the runner's own discovery command\", such as \u0060adb devices -l\u0060) with a phrase that reads like searching repository files. When an agent runs a device, browser, or emulator discovery command before starting the emulator or restarting the daemon and gets an empty list, it can treat \u0060A search that finds nothing\u0060 as inapplicable to runtime discovery commands and mark the blocking E2E/device layer unavailable without running normal remediation first."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore per-security-match negative acceptance requirement",
+      "file": "skills/requirement-intent/SKILL.md",
+      "line": 65,
+      "body": "Replacing \u0060and every security match needs negative acceptance as well\u0060 with \u0060and every feature with a security match also needs a negative one: what must be refused\u0060 narrows both cardinality and scope. When a single feature triggers multiple security-sensitive areas (such as tenant isolation and mistaken deletion or overwriting) or requires a non-destructive safeguard rather than only refusal, an agent following the new sentence can write a single refusal case for the feature and omit negative acceptance for the remaining security matches."
+    },
+    {
+      "severity": "P2",
+      "title": "Align source-register RED-baseline claims with the unverified wording measurements",
+      "file": "specs/repository-cleanup/evidence/native-english-testing-and-requirements.md",
+      "line": 35,
+      "body": "The five added rows in \u0060skills/skill-extraction-workflow/references/source-register.md\u0060 claim \u0060behavioral-evidence: RED-baseline; observed-failure: yes\u0060 for unnatural-wording marks on all five pages, which under \u0060skills/skill-extraction-workflow/references/validation-and-landing.md\u0060 requires recording both the without-change failure and with-change compliance. However, this evidence record reports that \u0060defect-diagnosis\u0060 received more marks after the edit (\u006073, 66\u0060 vs \u006054, 55\u0060), \u0060requirement-intent\u0060 (\u006040, 47\u0060 vs \u006049, 42\u0060) and \u0060requirement-doc-writer\u0060 (\u006051, 60\u0060 vs \u006055, 59\u0060) did not improve across both readings, \u0060requirement-baseline\u0060 was not measured in the table, and the final ~30-sentence revision was not re-read at all (\"these counts do not show that the pages have improved\"), leaving four of the five \u0060RED-baseline\u0060 claims unsupported by their cited evidence."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the fixed shared-gate route term instead of narrowing it to a review route",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 125,
+      "body": "Replacing \u0060the shared-gate route\u0060 with \u0060the review route for shared gates\u0060 misdescribes a pre-edit gate that stops edits for artifact classification, a persistent repo-local plan, and \u0060feature-risk-router\u0060's shared-gate route (as stated in step 1 on line 133). An agent reading Phase B's opening limit list can treat the shared-gate obligation as stopping only the review or PR step and start editing a shared deterministic verifier or CI harness before entering \u0060product-rd-workflow\u0060's shared-gate classification."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the two-fix structural-escalation rule covering non-code judgements",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 130,
+      "body": "Replacing \u0060After two fixes to the same judgement (heuristic, inferred state, limit)\u0060 with \u0060After two fixes to the same heuristic, inferred state or limit in the code\u0060 narrows the trigger by dropping the broader category \u0060judgement\u0060 and restricting it to \u0060in the code\u0060. When repeated patches modify a heuristic, threshold, or classification rule in CI YAML, configuration, or policy/skill text rather than application code, an agent can read \u0060in the code\u0060 literally and continue patching instead of tracing to the owning layer."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the fixed reader-disposition term from refactoring-discipline",
+      "file": "skills/defect-diagnosis/SKILL.md",
+      "line": 132,
+      "body": "Replacing \u0060first give each reader a disposition\u0060 with \u0060first decide for each reader what it does with the new form\u0060 drops the fixed three-value term \u0060disposition\u0060 (\u0060migrated\u0060, \u0060guarded\u0060, or \u0060out of scope with a reason\u0060) defined in \u0060skills/product-rd-workflow/references/refactoring-discipline.md\u0060. An agent following the entrypoint without immediately opening the reference can treat this as an informal check of runtime behavior rather than recording an explicit per-reader disposition including any reader marked out of scope with a reason."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "e3870075f150f2b2e42e6f7759dbfae5e4d041de",
+  "head": "1a73218af888da361712e5982cfd863fa7320e39",
+  "candidate_digest": "4ce662ab582f1ec130bdee9ac625552449832c8d3b05af0b21d4a6422653a5d7",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "0354e904de9706c39dd697b5a07a22c05012c6e00f672f0d08e4f11d91347aff",
+  "elapsed_seconds": 480.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 479.9,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T09:33:59+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T093359Z-review-1679972.txt"
+}
