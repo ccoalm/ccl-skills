@@ -1579,6 +1579,26 @@ class SubagentContextTests(HookFixture):
                 self.assertIn(self.GO, reason)
                 self.assertNotIn(self.PYTHON, reason)
 
+    def test_a_large_image_does_not_hide_what_a_context_holds(self):
+        image = {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'shot', 'content': [
+            {'type': 'image', 'source': {'type': 'base64', 'data': 'A' * (5 * 1024 * 1024)}}]}]}}
+        self.append(image)
+        self.assert_stopped(self.edit('a.py', session='edit-without'))
+        self.assert_stopped(self.shell('shell-without'))
+        self.own(*self.load(self.PYTHON), image)
+        self.assert_passes(self.by_subagent(self.edit('a.py')))
+        self.assert_stopped(self.by_subagent(self.edit('b.go')))
+        self.append(*self.load(self.PYTHON), image)
+        self.assert_passes(self.edit('a.py'))
+        self.assert_stopped(self.edit('b.go'))
+        self.assert_passes(self.edit('b.go'))
+        # The hooks for a compaction read the record too. What was loaded before it no longer counts,
+        # and the one stop comes back.
+        self.assertEqual(self.compact(), {})
+        self.append(self.COMPACTED, image, *self.load(self.GO, 'again'), image)
+        self.assert_passes(self.edit('b.go'))
+        self.assertIn(self.PYTHON, self.assert_stopped(self.edit('a.py')))
+
     def test_a_skill_put_back_in_the_subagent_lets_it_through(self):
         for told in (False, True):
             with self.subTest(told=told):

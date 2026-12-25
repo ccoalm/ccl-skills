@@ -1,6 +1,6 @@
 # HTTP Response Envelope Contract
 
-The cross-stack contract for the JSON business-response shape a backend returns and its clients parse. Owned here alongside the request-side base struct (`rpc-framework-recipe.md`) and the wire-format gate (`protobuf-http-contract-signals.md`) because it is shared across the Go, Python, web, mini-program, and testing skills — each points here and adds only its stack-specific verb (define / implement / consume / assert). Do not restate this policy per stack.
+This is the cross-stack contract for the JSON business-response shape that a backend returns and its clients parse. It is owned here, alongside the request-side base struct (`rpc-framework-recipe.md`) and the wire-format gate (`protobuf-http-contract-signals.md`), because the Go, Python, web, mini-program, and testing skills share it. Each of them points here and adds only its stack-specific verb (define / implement / consume / assert). Do not restate this policy per stack.
 
 ## Canonical envelope
 
@@ -15,7 +15,7 @@ The cross-stack contract for the JSON business-response shape a backend returns 
 
 ## Surfaces that are not the JSON envelope
 
-Binary protobuf, streaming, file/download, redirect, healthcheck, and externally dictated callback / standard-protocol responses record, implement, and assert their own response contract instead of pretending to use the JSON envelope.
+Some responses do not use the JSON envelope: binary protobuf, streaming, file/download, redirect, healthcheck, and externally dictated callback / standard-protocol responses. For these, record, implement, and assert their own response contract instead of pretending to use the JSON envelope.
 
 ## Anti-patterns (when the canonical JSON envelope applies)
 
