@@ -1405,7 +1405,7 @@ def summarize(run: dict, cases: list[Case] | None, cases_file: str = DEFAULT_CAS
 
 
 def _reasons(summary: Summary) -> list[Reason]:
-    """Everything that speaks against a release. This table is the only place that decides about it."""
+    """Everything that speaks against a release, first what stops it. Only this function decides about it."""
     run, suites = summary.run, summary.run["suites"]
     unreadable = [suite for suite in suites if suite["problem"]]
     failed_alone = [suite for suite in suites if suite["command_failed"] and not suite["problem"]
@@ -1429,8 +1429,12 @@ def _reasons(summary: Summary) -> list[Reason]:
         "1 suite has no readable results", "{} suites have no readable results", suite_name, SUITES)
     add(True, failed_alone, "1 test command failed, but none of its tests",
         "{} test commands failed, but none of their tests", suite_name, SUITES)
-    add(True, summary.without_case, "1 failed or blocked test belongs to no active case",
-        "{} failed or blocked tests belong to no active case", full_name, FAILED)
+    if summary.has_case_file:
+        add(True, summary.without_case, "1 failed or blocked test belongs to no active case",
+            "{} failed or blocked tests belong to no active case", full_name, FAILED)
+    else:
+        add(True, summary.without_case, "1 test failed or is blocked", "{} tests failed or are blocked",
+            full_name, FAILED)
     for stops, which in ((True, "P0 case"), (False, "case below P0")):
         cases = [case for case in summary.active if (case.priority == "P0") == stops]
         plural = which.replace("case", "cases")
@@ -1453,7 +1457,7 @@ def _reasons(summary: Summary) -> list[Reason]:
     elif summary.wrong_links:
         found.append(Reason(False, f"Tests name cases, but there is no case file {summary.cases_file}",
                             list(dict.fromkeys(tc_id for _, tc_id, _ in summary.wrong_links)), LINKS))
-    return sorted(found, key=lambda reason: not reason.stops)
+    return found
 
 
 def full_name(test: dict) -> str:
@@ -1538,7 +1542,7 @@ section{background:var(--card);border:1px solid var(--line);border-radius:.5rem;
 .bar .failed{fill:var(--failed)}
 .bar .blocked{fill:var(--blocked)}
 .bar .skipped{fill:var(--skipped)}
-.bar .open{fill:none;stroke:var(--skipped);stroke-width:1}
+.bar .open{fill:var(--card);stroke:var(--skipped);stroke-width:1}
 .entry{border-top:1px solid var(--line);padding:.7rem 0}
 .entry p{margin:.15rem 0}
 details{margin:.3rem 0}
@@ -1548,6 +1552,7 @@ max-width:100%}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{text-align:left;vertical-align:top;padding:.4rem .6rem .4rem 0;border-top:1px solid var(--line)}
 th{font-size:.9rem}
+th:last-child{width:30%}
 @media print{body{background:none}section{break-inside:auto;border-color:#999}}
 """
 
@@ -1602,12 +1607,22 @@ def _quiet(*children) -> Html:
     return tag("p", *children, class_="quiet")
 
 
+def _data(text: str) -> Html:
+    """A name from the project in the middle of our own text. Arabic, for example, runs from right to
+    left. Without this element, it would also move the words and numbers next to it."""
+    return tag("bdi", text)
+
+
 def _name(text: str) -> Html:
-    return tag("span", text, class_="name")
+    return tag("bdi", text, class_="name")
+
+
+def _case_name(case: Case) -> list:
+    return [case.id, " ", _data(case.feature), f" ({case.priority})"]
 
 
 def _test(test: dict) -> list:
-    return [_name(test["name"]), tag("span", " ", test["classname"], class_="quiet") if test["classname"] else None]
+    return [_name(test["name"]), tag("span", " ", _data(test["classname"]), class_="quiet") if test["classname"] else None]
 
 
 def _list(items: list, visible: int = 10) -> list:
@@ -1639,6 +1654,7 @@ def _bar(statuses: list[str]) -> Html:
         parts.append(tag("rect", x=f"{left:.2f}%", y=1, width=f"{width:.2f}%", height=14,
                          class_="open" if status == NOT_TESTED else status))
         left += width
+    parts.sort(key=lambda part: 'class="open"' in part)  # its line would disappear under the next share
     return tag("svg", parts, class_="bar", width="100%", height=16, role="img", aria_label=in_words(statuses))
 
 
@@ -1668,7 +1684,7 @@ def build_page(summary: Summary, facts: list[str], project: str) -> str:
             tag("section", tag("h2", summary.title),
                 tag("ul", [tag("li", tag("a", reason.text, href=f"#{ids[reason.section]}")
                                if reason.section in ids else reason.text,
-                               ": " + first_three(reason.names) if reason.names else None)
+                               _first_three(reason.names))
                            for reason in summary.reasons]) if summary.reasons else None,
                 tag("p", by_hand) if by_hand else None,
                 class_=f"verdict {level}".strip()),
@@ -1677,21 +1693,27 @@ def build_page(summary: Summary, facts: list[str], project: str) -> str:
     return f"<!doctype html>\n{page}\n"
 
 
+def _first_three(names: list[str]) -> list:
+    """The same as first_three, for the page."""
+    shown = [[", ", _data(name)] for name in names[:3]]
+    return [": ", shown[0][1:], shown[1:], first_three(names)[len(first_three(names[:3])):]] if names else []
+
+
 def _suites_section(summary: Summary) -> list:
     items = []
     for suite in summary.run["suites"]:
         failed_alone = suite["command_failed"] and not any(test["status"] == "failed" for test in suite["tests"])
         if suite["problem"]:
-            what = f"no readable results in {suite['file']}: {suite['problem']}" if suite["file"] else suite["problem"]
-            what += ". Its command failed" if suite["command_failed"] else ""
+            what = ["no readable results in ", _data(suite["file"]), ": "] if suite["file"] else []
+            what += [suite["problem"], ". Its command failed" if suite["command_failed"] else None]
         elif failed_alone:
-            what = "its command failed, but none of its tests"
-            what += f". {suite['file']} contains no test" if not suite["tests"] else ""
+            what = ["its command failed, but none of its tests"]
+            what += [". ", _data(suite["file"]), " contains no test"] if not suite["tests"] else []
         elif not suite["tests"]:
-            what = f"{suite['file']} contains no test"
+            what = [_data(suite["file"]), " contains no test"]
         else:
             continue
-        items.append([tag("strong", suite["name"]), ": ", what, "" if suite["in_gate"] else ". It is outside of the gate"])
+        items.append([tag("strong", _data(suite["name"])), ": ", what, "" if suite["in_gate"] else ". It is outside of the gate"])
     if not items:
         return []
     return [tag("p", "The numbers below do not contain the tests that are missing here."), _list(items)]
@@ -1740,16 +1762,16 @@ def _failed_section(summary: Summary) -> list:
         entries.append(tag(
             "div", tag("h3", _name(test["name"])),
             tag("p", _status(test["status"]), " ", tag("span", "new", class_="new") if is_new else None),
-            _quiet(" · ".join(part for part in (test["classname"], f"suite {test['suite']}") if part)),
-            [tag("p", f"{case.id} {case.feature} ({case.priority})") for case in cases]
-            or tag("p", "This test belongs to no active case."),
+            _quiet([_data(test["classname"]), " · "] if test["classname"] else None, "suite ", _data(test["suite"])),
+            [tag("p", _case_name(case)) for case in cases]
+            or (tag("p", "This test belongs to no active case.") if summary.has_case_file else None),
             tag("p", first[:300] + ("…" if len(first) > 300 else "")) if first else
             _quiet("The results contain no message."),
             _whole_message(test, number) if rest or len(first) > 300 else None,
             class_="entry"))
     for case in summary.active:
         if case.by_hand in PROBLEMS:
-            entries.append(tag("div", tag("h3", f"{case.id} {case.feature} ({case.priority})"),
+            entries.append(tag("div", tag("h3", _case_name(case)),
                                tag("p", _status(case.by_hand), " by hand: ", case.note), class_="entry"))
     return entries
 
@@ -1757,10 +1779,10 @@ def _failed_section(summary: Summary) -> list:
 def _whole_message(test: dict, number: int) -> Html:
     message = test["message"]
     if number >= WHOLE_MESSAGES:
-        return _quiet(f"The whole message is in {test['file']}.")
+        return _quiet("The whole message is in ", _data(test["file"]), ".")
     missing = len(message) - MESSAGE_LIMIT
     return tag("details", tag("summary", "Whole message"), tag("pre", message[:MESSAGE_LIMIT]),
-               _quiet(f"{missing} more characters are in {test['file']}.") if missing > 0 else None)
+               _quiet(f"{missing} more characters are in ", _data(test["file"]), ".") if missing > 0 else None)
 
 
 def _changes_section(summary: Summary) -> list:
@@ -1772,8 +1794,9 @@ def _changes_section(summary: Summary) -> list:
         changes = summary.changes[key]
         if changes:
             content += [tag("h3", f"{title} ({len(changes)})"),
-                        _list([[_name(name), tag("span", f" {classname} · suite {suite}: "
-                                                 f"{old or 'no result'} → {now or 'no result'}", class_="quiet")]
+                        _list([[_name(name), tag("span", " ", [_data(classname), " "] if classname else None, "· suite ",
+                                                 _data(suite), f": {old or 'no result'} → {now or 'no result'}",
+                                                 class_="quiet")]
                                for (suite, classname, name), old, now in changes])]
     if len(content) == 1:
         content.append(tag("p", "Nothing has changed."))
@@ -1786,7 +1809,7 @@ def _not_tested_section(summary: Summary) -> list:
     for case in sorted(cases, key=lambda case: case.priority):
         reasons = [test["message"].partition("\n")[0] for test in summary.tests_of[case.id] if test["message"]]
         why = "; ".join(dict.fromkeys([*reasons, *([f"by hand: {case.note}"] if case.by_hand else [])]))
-        items.append([f"{case.id} {case.feature} ({case.priority}) ", _status(summary.status[case.id]),
+        items.append([_case_name(case), " ", _status(summary.status[case.id]),
                       f": {why}" if why else None])
     return _list(items) if items else []
 
@@ -1824,7 +1847,7 @@ def _cases_section(summary: Summary) -> list:
     for case in summary.active:
         modules[case.module].append(case)
     content: list = [
-        tag("details", tag("summary", f"{module}: {_cases_in_words(summary, cases)}"),
+        tag("details", tag("summary", _data(module), f": {_cases_in_words(summary, cases)}"),
             _table(["Case", "Status"], [[_case(summary, case), [
                 _status(summary.status[case.id]),
                 tag("div", "by hand: ", case.by_hand, " (", case.note, ")", class_="quiet") if case.by_hand else None]]
@@ -1832,7 +1855,7 @@ def _cases_section(summary: Summary) -> list:
         for module, cases in modules.items()]
     if summary.retired:
         content.append(tag("details", tag("summary", f"Retired cases, not counted: {len(summary.retired)}"),
-                           _list([f"{case.id} {case.feature}" + (f": {case.note}" if case.note else "")
+                           _list([[case.id, " ", _data(case.feature), f": {case.note}" if case.note else None]
                                   for case in summary.retired], visible=len(summary.retired))))
     return content
 
@@ -1845,8 +1868,8 @@ def _case(summary: Summary, case: Case) -> list:
     parts = [(title, value) for title, value in (
         ("Preconditions", case.preconditions), ("Steps", case.steps), ("Expected result", case.expected)) if value]
     tests = summary.tests_of[case.id]
-    return [tag("strong", case.id), " ", case.feature,
-            _quiet(" · ".join(part for part in (case.priority, case.layer, case.type) if part)),
+    return [tag("strong", case.id), " ", _data(case.feature),
+            _quiet(case.priority, [[" · ", _data(part)] for part in (case.layer, case.type) if part]),
             tag("details", tag("summary", "Details"),
                 [tag("p", tag("strong", title), tag("br"), _with_breaks(value)) for title, value in parts],
                 [tag("p", tag("strong", "Tests")), tag("ul", [tag("li", _test(test), " ", _status(test["status"]))
@@ -1862,7 +1885,7 @@ def _layers_section(summary: Summary) -> list:
             groups[value_of(case)].append(case)
         if set(groups) - {""}:
             content += [tag("h3", title), tag("ul", [
-                tag("li", f"{value or 'not given'}: {_cases_in_words(summary, cases)}")
+                tag("li", _data(value or "not given"), f": {_cases_in_words(summary, cases)}")
                 for value, cases in sorted(groups.items())])]
     return content
 
@@ -1873,9 +1896,9 @@ def _tests_section(summary: Summary) -> list:
         tests = [test for test in suite["tests"] if test["suite"] == suite["name"]]
         if not tests:
             continue
-        kind = "".join(f", {word} {value}" for word, value in (("layer", suite["layer"]), ("type", suite["type"])) if value)
+        kind = [[f", {word} ", _data(suite[word])] for word in ("layer", "type") if suite[word]]
         content.append(tag(
-            "details", tag("summary", f"{suite['name']}{kind}: {len(tests)} {'test' if len(tests) == 1 else 'tests'} "
+            "details", tag("summary", _data(suite["name"]), kind, f": {len(tests)} {'test' if len(tests) == 1 else 'tests'} "
                            f"({in_words(test['status'] for test in tests)})"),
             _table(["Test", "Status"], [[
                 [_test(test), _quiet(", ".join(test["tc_ids"])) if test["tc_ids"] else None],

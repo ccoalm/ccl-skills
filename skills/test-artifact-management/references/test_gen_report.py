@@ -61,7 +61,7 @@ class _Element:
             if isinstance(child, str):
                 yield child
             else:
-                block = child.tag not in ("span", "a", "strong")
+                block = child.tag not in ("span", "a", "strong", "bdi")
                 yield from [" "] * block
                 yield from child._texts()
                 yield from [" "] * block
@@ -360,6 +360,8 @@ def test_result_file_that_belongs_to_two_suites_has_each_test_only_once(tmp_path
     _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", "TC-1")], unit=[("a.test.ts", "login")])
     found = g.collect_results([{"name": name, "results_file": str(tmp_path / "unit.xml")} for name in ("a", "b")])
     assert (found["linked"], found["untracked"], found["lost_links"]) == ({"TC-1": "passed"}, [], [])
+    assert [test["suite"] for test in found["tests"]] == ["a"]
+    assert _page_of(found).reasons == ["Tests name cases, but there is no case file test/cases/all.md: TC-1"]
 
 
 def test_result_can_name_its_own_cases(tmp_path, monkeypatch):
@@ -2370,13 +2372,16 @@ def test_report_has_the_results_of_all_stacks(failing, tmp_path):
 
 # ── The case file ─────────────────────────────────────────────────────────────
 
+_ROW = "| TC-SY-001 | a | b | P0 | |\n"
+
+
 def _cases_in(tmp_path, text):
     (tmp_path / "all.md").write_text(text, encoding="utf-8")
     return g.load_cases(tmp_path / "all.md")
 
 
 def test_case_file_with_several_tables_and_other_text(tmp_path):
-    first, second, third, fourth = _cases_in(tmp_path, "\ufeff" + """# Test cases
+    first, second, third, fourth = _cases_in(tmp_path, """# Test cases
 
 | ID | Module | Feature | Priority | Layer | Type | Preconditions | Steps | Expected result | Status | Owner |
 |:---|---|:-:|---|---|---|---|---|---|---|--:|
@@ -2405,6 +2410,11 @@ TC-PAY-1 | Pay | Payment | P2
     assert fourth.id == "TC-PAY-0002"
 
 
+def test_case_file_from_an_editor_that_marks_utf_8(tmp_path):
+    [case] = _cases_in(tmp_path, f"\ufeff{_HEAD}{_ROW}")
+    assert case.id == "TC-SY-001"
+
+
 def test_case_file_that_the_old_script_exported(tmp_path):
     cases = _cases_in(tmp_path, """| 用例ID | 模块 | 功能点 | 优先级 | 测试层级 | 测试类型 | 前置条件 | 操作步骤 | 预期结果 |
 |---|---|---|---|---|---|---|---|---|
@@ -2431,9 +2441,6 @@ def test_case_file_that_the_old_script_exported(tmp_path):
 def test_status_can_be_written_in_several_ways(status, result, tmp_path):
     [case] = _cases_in(tmp_path, f"{_HEAD}| TC-SY-001 | a | b | P0 | {status} |\n")
     assert case.by_hand == result
-
-
-_ROW = "| TC-SY-001 | a | b | P0 | |\n"
 
 
 @pytest.mark.parametrize("text, errors", [
@@ -2676,6 +2683,7 @@ def test_page_has_a_place_for_everything():
     suites = [summary.text for summary in page.section("All tests by suite").all("summary")]
     assert suites == ["unit, layer unit, type api-automation: 4 tests (1 failed, 1 skipped, 2 passed)",
                       "api: 2 tests (1 failed, 1 blocked)"]
+    assert page.section("All tests by suite").all("tr")[1].text == f"pay web {B} ✕ failed"
 
 
 def test_counts_are_equal_to_the_lists():
@@ -2697,14 +2705,14 @@ def test_counts_are_equal_to_the_lists():
     [bar] = page.all("svg")
     assert bar.attributes["aria-label"] == "2 failed, 1 skipped, 1 not tested, 2 passed"
     widths = [float(part.attributes["width"].rstrip("%")) for part in bar.all("rect")]
-    assert [round(width) for width in widths] == [33, 17, 17, 33]
+    assert [round(width) for width in widths] == [33, 17, 33, 17]  # "not tested" is drawn last
 
 
 def test_small_share_stays_visible_in_the_bar():
     run = _run_of(*(_test_of("passed", f"TC-X-{n}", name=str(n)) for n in range(999)))
     page = _page_of(run, [_case(f"TC-X-{n}") for n in range(1000)])
     widths = [float(part.attributes["width"].rstrip("%")) for part in page.all("svg")[0].all("rect")]
-    assert widths[0] > 1 and 99.9 < sum(widths) < 100.1
+    assert min(widths) > 1 and 99.9 < sum(widths) < 100.1
 
 
 def test_page_without_problems_has_no_section_about_problems():
@@ -2714,6 +2722,8 @@ def test_page_without_problems_has_no_section_about_problems():
     page = _page_of(_run_of(_test_of()))
     assert [title.text for title in page.all("h2")] == ["All tests passed", "Results", "All tests by suite"]
     assert page.counts("cases") is None and page.all("svg") == []
+    failed = _page_of(_run_of(_test_of("failed")))
+    assert failed.reasons == ["1 test failed or is blocked: login (web)"] and "active case" not in failed.text
     assert "There is no case file" in page.text and "test/cases/all.md" in page.text
     page = _page_of(_run_of(), [_case(A, "passed")])
     assert [title.text for title in page.all("h2")] == ["Ready for release", "Results", "All cases by module"]
@@ -2749,6 +2759,10 @@ def test_page_of_very_many_failures_stays_small():
     assert len(page.all("pre")) == 200
     assert "The whole message is in test/results/unit.xml." in page.text
     assert len(page.source) < 3_000_000
+
+
+def test_text_and_attributes_are_escaped():
+    assert g.tag("a", "<b>&", g.tag("i", "x"), href='"><b>', id=None) == '<a href="&quot;&gt;&lt;b&gt;">&lt;b&gt;&amp;<i>x</i></a>'
 
 
 _HOSTILE = """"'><script>alert(1)</script><img src=x onerror=alert(1)><br onclick=x></style></title><!-- &amp; \u202e"""
@@ -2809,6 +2823,18 @@ def test_everything_that_a_project_can_choose_is_on_the_page_as_text(tmp_path):
     assert "\u202e" not in done.stdout
 
 
+def test_name_that_runs_from_right_to_left_does_not_move_our_words():
+    name = "\u0645\u0631\u062d\u0628\u0627"
+    tests = [_test_of(status, *ids, name=f"{name} {status}", classname=name, suite=name, message="x")
+             for status in ("failed", "skipped", "passed") for ids in ((), (A,), (C,))]
+    run = _run_of(*tests, suites=[_suite_of(name, tests, layer=name, type=name), _suite_of(name, problem="x")])
+    cases = [g.Case(tc_id, name, name, "P0", name, name, by_hand=status, retired=tc_id == C,
+                    note="x", tested_on=date(2026, 1, 2)) for tc_id, status in ((A, ""), (B, "failed"), (C, ""))]
+    page = _page_of(run, cases, last={"timestamp": "x", "tests": {(name, name, name): "passed"}})
+    alone = [element for element in page if any(isinstance(child, str) and name in child for child in element.children)]
+    assert len(alone) > 40 and {element.tag for element in alone} == {"bdi"}
+
+
 def test_page_is_one_file_that_loads_and_runs_nothing():
     run, cases, more = _busy_run()
     page = _page_of(run, cases, **more)
@@ -2842,6 +2868,7 @@ def test_page_can_be_used_without_seeing_it():
         assert all(len(row.all("td")) == len(heads) for row in table.all("tr") if row.all("td"))
     for status in page.all("span", "status"):  # a sign and a word, not only a color
         assert re.fullmatch(r"[✕!–○✓] (failed|blocked|skipped|not tested|passed)", status.text)
+        assert [sign.text for sign in status if "aria-hidden" in sign.attributes] == [status.text[0]]
 
 
 # ── The whole script ──────────────────────────────────────────────────────────
@@ -2865,6 +2892,31 @@ def test_page_and_terminal_say_the_same(tmp_path):
     assert f"failed: {B} (web) [{B}]: no money" in done.stdout
     assert page.all("h1")[0].text == "Test report: web"
     assert re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d[+-]\d\d:\d\d", page.all("header")[0].text)
+
+
+def test_command_that_fails_although_its_tests_passed_is_named(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit"], unit={"command": "sh run_tests.sh && exit 3"})
+    project.set_outcomes({"unit": {A: True, B: True, C: True}})
+    assert project.sh(_RUN_TESTS.replace("python", "mkdir -p test/results; python", 1)).returncode == 1
+    page = project.report()
+    assert (page.verdict, page.reasons) == ("Not ready for release", ["1 test command failed, but none of its tests: unit"])
+    assert "unit: its command failed, but none of its tests" in page.section("Suites without results").text
+
+
+def test_report_says_which_version_was_tested_and_by_whom(tmp_path):
+    project = _Project(tmp_path)
+    project.sh(f"{_REPORT} --version v7 --author 'Kim Lee'")
+    assert project.report().all("header")[0].text.endswith("· v7 · Kim Lee")
+
+
+def test_terminal_and_version_with_characters_that_cannot_be_written(tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {"schließt ✓": False}})
+    project.sh("make test")
+    done = project.sh(f"{_REPORT} --version $'v\\xff'", PYTHONIOENCODING="ascii")
+    assert "schlie?t ?" in done.stdout and "Traceback" not in done.stderr
+    assert "schließt ✓" in project.report().text
 
 
 def test_terminal_shortens_a_long_list_of_failures(tmp_path):
@@ -3022,6 +3074,14 @@ def test_same_run_is_known_by_its_files_and_their_times(tmp_path):
         assert g._run_id(suites) == g._run_id(suites)
         names.add(g._run_id(suites))
     assert len(names) == 3
+
+
+def test_run_without_a_single_test_does_not_replace_the_last_run(tmp_path):
+    project = _Project(tmp_path)
+    for tests in ({A: True, B: True}, {}, {A: True, B: False}):
+        project.set_outcomes({"unit": tests})
+        project.sh("make report-run")
+    assert project.changes(_NEW) == [B]
 
 
 def test_snapshot_that_cannot_be_saved_is_reported(tmp_path, monkeypatch, capsys):
