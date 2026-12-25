@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create the GitHub Release for a published ccl-skills npm tag.
+# Create the GitHub Release for a published release tag.
 #
 # Usage: scripts/create-github-release.sh <notes|publish> <tag>
 #
@@ -38,8 +38,8 @@ case "$mode" in
 esac
 
 semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
-[[ $tag =~ ^ccl-skills-v($semver)$ ]] ||
-  die "tag '$tag' is not ccl-skills-v<MAJOR.MINOR.PATCH>"
+[[ $tag =~ ^v($semver)$ ]] ||
+  die "tag '$tag' is not v<MAJOR.MINOR.PATCH>"
 version=${BASH_REMATCH[1]}
 
 head_sha=$(git rev-parse --verify --quiet 'HEAD^{commit}') ||
@@ -119,8 +119,10 @@ drafts=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
 # does not take Latest from a newer one.
 latest_flag=--latest
 if latest_tag=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>"$work/latest.err"); then
-  latest_version=${latest_tag#ccl-skills-v}
-  if [[ $latest_version =~ ^$semver$ ]] &&
+  # Releases up to 0.28.0 are published under the old name.
+  latest_version=${latest_tag#ccl-skills-}
+  latest_version=${latest_version#v}
+  if [[ $latest_tag =~ ^(ccl-skills-)?v$semver$ ]] &&
     [[ $(printf '%s\n%s\n' "$latest_version" "$version" | sort -V | tail -n 1) != "$version" ]]; then
     latest_flag=--latest=false
   fi

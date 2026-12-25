@@ -1,11 +1,10 @@
 # Publish a release
 
-One tag publishes a release. When you push `ccl-skills-vX.Y.Z`, the [publish workflow](../.github/workflows/npm-publish.yml) does four things:
+One tag publishes a release. When you push `vX.Y.Z`, the [publish workflow](../.github/workflows/npm-publish.yml) does three things:
 
 1. It tests and builds the tagged commit, and publishes our only npm package, `@ccoalm/ccl-skills`.
 2. It creates the release page on GitHub, with your release notes and four files: `antigravity.zip`, `opencode.zip`, `marketplace.json` (the catalog for Antigravity), and `distribution.json` with the checksums.
 3. It moves the branch `stable` to the tagged commit.
-4. It publishes the plugin for Orca: a commit with only the plugin, the skills and the hooks, under the tag `vX.Y.Z`.
 
 The workflow never undoes a step. If it stops after the first one, the package is published, but the release is not complete: see [Recover partial releases](#recover-partial-releases).
 
@@ -16,10 +15,16 @@ Where users get the new version from depends on their install method:
 | npm | `@ccoalm/ccl-skills@latest` |
 | Git checkout, or the install command of OpenCode or Antigravity | The branch `stable` |
 | dsh ([DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)), under Plugins | The [plugin index in the npm package](../packages/ccl-skills-npm/README.md#dsh-plugin-index), which lists exactly one version |
-| Orca plugin | The newest tag `vX.Y.Z`: see [Orca plugin](#orca-plugin) |
+| Orca plugin | The commit of the newest tag `vX.Y.Z`: see [Orca plugin](#orca-plugin) |
 | Antigravity's marketplace | Not possible yet. Google reviews and hosts such plugins itself: see [Antigravity's marketplace](#antigravitys-marketplace) |
 
 Users who have pinned a version keep it. With the exact npm version or the release tag, they can install the same files again at any time. So never move a tag after it is published.
+
+### The old tag name
+
+Releases up to 0.28.0 have the tag `ccl-skills-vX.Y.Z`. Until 31 March 2027, a new release has both names on the same commit, because the update scripts from 0.28.0 and earlier look only for the old one. After that day, a release has only `vX.Y.Z`.
+
+The date of the released commit decides, in UTC. If you release a commit from March in April, it still needs both names. The last day and the last version with only the old name are in [`release-tags.json`](../packages/ccl-skills-npm/scripts/release-tags.json).
 
 ## Publish a version
 
@@ -35,7 +40,7 @@ If the request is only to prepare a release, or to stop, do only that. Some acti
 
 ### 2. Set the version
 
-The version is in `packages/ccl-skills-npm/package.json`, and twice in the `package-lock.json` next to it. It has the form `MAJOR.MINOR.PATCH`, without a suffix such as `-beta`. Once a release maintainer has asked for a release, or has approved a plan that includes one, set the version without asking again.
+The version is in `packages/ccl-skills-npm/package.json`, twice in the `package-lock.json` next to it, and in `orca-plugin.json` in the root of the repository. CI fails if they differ. The version has the form `MAJOR.MINOR.PATCH`, without a suffix such as `-beta`. Once a release maintainer has asked for a release, or has approved a plan that includes one, set the version without asking again.
 
 First look at the version in the files, the versions on npm and the tags. If the release maintainer has named a version, use it. If they have frozen the version, leave it as it is. Otherwise:
 
@@ -45,11 +50,13 @@ First look at the version in the files, the versions on npm and the tags. If the
 
 If the content changes after the review, it needs a new review, a new package and new checks, even if the version stays the same.
 
-Do not write a version into the files named `plugin.json` in `.claude-plugin/`, `.codex-plugin/` and `.antigravity-plugin/`, or into `packages/orca-plugin/orca-plugin.json`. The build adds it to the packaged plugins for Antigravity and Orca, and to Antigravity's catalog.
+Do not write a version into the files named `plugin.json` in `.claude-plugin/`, `.codex-plugin/` and `.antigravity-plugin/`. The build adds it to the packaged plugin for Antigravity, and to Antigravity's catalog.
 
 ### 3. Write the release notes
 
 Write the notes to `docs/release-notes/<version>.md`. Cover how to update, compatibility, changed settings, and what to do if something goes wrong.
+
+Until 31 March 2027, also ask users who update from a Git checkout, or with the daily macOS job for Codex, to [renew their update script](installation.md#renew-an-old-update-script) once. Otherwise they get no more releases after that day.
 
 The release page gets its text from this file in the tagged commit, not from your working copy. The workflow stops if there is no such file, or if it is empty, not UTF-8, not a regular file, or longer than 125,000 characters.
 
@@ -63,11 +70,11 @@ Run these commands in the root of the repository, and stop if one of them fails:
 
 ```bash
 version=$(node -p "require('./packages/ccl-skills-npm/package.json').version")
-tag="ccl-skills-v$version"
+tag="v$version"
 git status --short                                # prints nothing
 git rev-parse HEAD                                # the commit that you want to publish
 gh run list --commit "$(git rev-parse HEAD)"      # CI has passed
-git ls-remote origin "refs/tags/$tag" "refs/tags/v$version"  # prints nothing
+git ls-remote origin "refs/tags/$tag" "refs/tags/ccl-skills-$tag"  # prints nothing
 npm view @ccoalm/ccl-skills versions --json       # does not list the version
 CCL_SKILL_BASE_REF=origin/main python3 scripts/check-release-version.py .
 bash scripts/create-github-release.sh notes "$tag"  # prints the path of the release notes
@@ -89,11 +96,12 @@ If this prints a file, make sure that the repository rules allow the workflow to
 Check once more that `HEAD` is the commit that you want to publish. Then run:
 
 ```bash
-git tag "$tag"
-git push origin "$tag"
+names=$(node packages/ccl-skills-npm/scripts/print-release-tags.mjs)
+printf '%s\n' "$names"  # $tag, and until 31 March 2027 also ccl-skills-$tag
+printf '%s\n' "$names" | sed 's|^.|HEAD:refs/tags/&|' | xargs -r git push --atomic origin
 ```
 
-Never push a tag `vX.Y.Z` yourself. The workflow creates it for Orca.
+This gives the names to `HEAD` on GitHub without creating local tags, so an old local tag cannot be pushed by mistake. `--atomic` pushes both names or neither. Only `vX.Y.Z` starts the workflow. If the old name is missing or on another commit, the workflow stops before it publishes anything.
 
 A reviewer now has to approve the environment `npm` on the page of the workflow run. After that, follow both jobs, `publish` and `github-release`, until they end. npm can take 5 to 10 minutes to show a new version. The job checks every 30 seconds, for up to 25 minutes.
 
@@ -104,10 +112,8 @@ The workflow has already compared the package on npm, and the title, the text an
 ```bash
 gh release view "$tag" --json name,isDraft,url,assets  # not a draft, with four files
 npm view @ccoalm/ccl-skills dist-tags.latest            # the new version
-git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" refs/heads/stable "refs/tags/v$version"  # stable is at the commit of $tag
+git ls-remote origin refs/heads/stable "refs/tags/$tag" "refs/tags/ccl-skills-$tag"  # all at the same commit
 ```
-
-If your Git signs or annotates tags, the commit of the tag is in the line that ends with `^{}`. The tag `v$version` for Orca must be there too, but it points to a commit of its own.
 
 Do more if the release changes how something is built, published or installed: see [Test the published files](#test-the-published-files).
 
@@ -171,21 +177,17 @@ Check the name, the version, the number of skills, and the hooks. If this is the
 
 ## Orca plugin
 
-Orca installs a plugin from the newest tag `vX.Y.Z` of a repository, and accepts at most 2,000 files and 50 MiB. This repository has more files. So the workflow builds a commit that contains only the [plugin](../packages/orca-plugin/README.md), the skills and the hooks, and tags this commit. It has no parent and is on no branch. Its message names the commit of the release.
+Orca installs the [plugin](../packages/orca-plugin/README.md) from the newest tag `vX.Y.Z`. The plugin is the whole repository at this commit, so the release needs no extra step for Orca. Orca finds it by the file `orca-plugin.json`, which must be in the root of the repository and contain the version.
 
-The workflow does this last, when npm's `latest`, the latest release on GitHub and `stable` all have the new version. If it fails, those three stay as they are.
-
+- Orca accepts at most 2,000 files and 50 MiB. CI warns when the repository gets close to these limits, and fails when it exceeds one.
 - Orca lists a repository only if it has the topic `orca-plugin` on GitHub.
 - Never move a tag `vX.Y.Z`, and never use it again for another commit. Orca remembers the first commit that it has seen for each version.
 
-Before anything is published, the workflow runs the tests of the npm package. They build the same commit, and fail if a file is missing or the plugin is over one of these limits. They do not check whether Orca accepts `packages/orca-plugin/orca-plugin.json`. If you change this file, commit the change. Then run these commands in the root of the repository. They build the plugin into a temporary folder, and let Orca check it:
+CI does not check whether Orca accepts `orca-plugin.json`. If you change this file, commit the change. Then run these commands in the root of the repository. They let Orca check a copy of the commit:
 
 ```bash
-commit=$(node --input-type=module -e '
-  import { buildCommit } from "./packages/ccl-skills-npm/scripts/orca-plugin.mjs";
-  console.log(buildCommit("HEAD", "0.0.1", "."));')
 folder=$(mktemp -d)
-git archive "$commit" | tar -x -C "$folder"
+git archive HEAD | tar -x -C "$folder"
 orca plugin inspect "$folder"
 ```
 
@@ -205,16 +207,16 @@ The log of the job has the right checksum in the line `publishing-verified-artif
 | What happened | What to do |
 | --- | --- |
 | npm timed out, or the job says `npm publication not confirmed` | Wait until npm shows the version with the right checksum and `latest` points to it. Then run the failed job again and approve `npm` again. The job builds the package again, compares it with npm, and publishes only what is missing. If you do this too early, it stops with `Published version does not match npm latest` |
-| Only the release page, `stable` or the tag for Orca is missing | Run the failed job again. If GitHub has already deleted the files that the first job built, run the whole workflow again. It adds only what is missing, and stops if the title, the text or a file is different. Never overwrite such a file. If the push to `stable` has failed, first check the branch protection and which commit `stable` points to |
+| Only the release page or `stable` is missing | Run the failed job again. If GitHub has already deleted the files that the first job built, run the whole workflow again. It adds only what is missing, and stops if the title, the text or a file is different. Never overwrite such a file. If the push to `stable` has failed, first check the branch protection and which commit `stable` points to |
 | There is a draft of the release page | An upload was interrupted. The workflow stops, so that nobody's changes get lost. A release maintainer compares the tag, the title, the text and the four files with the run, adds what is missing, and publishes the draft with the right setting for "Latest". Then run the job again. Do not publish or delete a draft that you cannot explain |
 | The job says `Default branch workflow files differ from the release`, and npm does not have the version | A workflow file of the tag is different from the one on `main`, and nothing was published. Another run stops at the same place. Publish a new version, from a commit with the workflow files of `main` |
 | The job says the same, and npm has the version | This release would bring a workflow file to `stable` that has changed on `main` in the meantime. Leave `stable` where it is, and publish a new version. Changes in other workflow files do not stop a second run |
 | GitHub refuses the push to `stable`, because workflow files have changed | Keep the tag and everything that is published. A release maintainer who may push to `stable` checks npm, the latest release on GitHub, the checksums of the files and the commit of the tag, that `stable` is an ancestor of this commit, and that there is no newer release. Then they move only `stable` forward to the tag, under the normal protection, check the commit on GitHub, and run the failed job again. Do not give the workflow more permissions, and never force the push |
-| The job says `already points to`, and names the tag `vX.Y.Z` | Somebody has pushed this tag by hand. Everything except the plugin for Orca is published. Find out what the tag contains, and publish a new version |
+| The job `publish` says `Cannot read the remote tag ccl-skills-v…` | Nothing was published. If the tag is missing on GitHub, push it to the commit of `vX.Y.Z`, and run the failed job again. If it is there, GitHub could not be reached: only run the job again |
 | The checksum on npm is different, or the tag has moved | Do not run anything again. Find out why first |
 | You run the workflow again for an older version | It never moves `latest`, the latest release on GitHub or `stable` back from a newer release. If the older version was never published, the workflow skips it. If it was, the workflow can still complete its release page |
 
-Every day, [another workflow](../.github/workflows/distribution-audit.yml) checks all releases without changing anything. You can also start it yourself. It finds versions that are missing on npm, incomplete release pages, and cases where npm's `latest`, the latest release on GitHub and `stable` do not match. It does not check the tag for Orca. Also look for runs that were cancelled or never started, because only a limited number of runs can wait in the queue. Repair a missing release from its original tag.
+Every day, [another workflow](../.github/workflows/distribution-audit.yml) checks all releases without changing anything. You can also start it yourself. It finds versions that are missing on npm, incomplete release pages, releases without the [old tag name](#the-old-tag-name) that they still need, and cases where npm's `latest`, the latest release on GitHub and `stable` do not match. Also look for runs that were cancelled or never started, because only a limited number of runs can wait in the queue. Repair a missing release from its original tag.
 
 ## Replace a bad release
 
@@ -232,9 +234,8 @@ Look here if a release fails without a clear reason, or before you change one of
 
 - **npm:** the account `ccoalm` owns the package. A second maintainer should be able to manage it too, in case the first one loses access. Both need two-factor authentication.
 - **Trusted Publisher:** this npm setting lets our workflow publish the package without a password or token. It must contain GitHub Actions, the organization `ccoalm`, the repository `ccl-skills`, the workflow `npm-publish.yml`, the environment `npm`, and the action `npm publish`.
-- **GitHub environment `npm`:** a reviewer has to approve each run, and only the tags `ccl-skills-v*` can use it.
-- **Tags `ccl-skills-v*`:** only release maintainers can create, change or delete them. A release page belongs to the name of its tag, so moving a tag changes what the page points to.
-- **Tags `vX.Y.Z` for Orca:** the rule above does not cover them. If you add one for `v*`, forbid only to change and to delete these tags, because the workflow has to create them.
+- **GitHub environment `npm`:** a reviewer has to approve each run, and only the tags `v*` and `ccl-skills-v*` can use it.
+- **Tags `v*` and `ccl-skills-v*`:** only release maintainers can create, change or delete them. A release page belongs to the name of its tag, so moving a tag changes what the page points to.
 - **Branch `stable`:** nobody can delete it or force a push. GitHub does not stop a normal push by someone who can write to the repository, so leave this branch to the workflow.
 - **Workflow:** releases run one after the other. The job `publish` signs in to npm through the Trusted Publisher, and only the job `github-release` may write to the repository. No job uses a stored npm token or a cache of dependencies.
 - **Catalogs for Claude Code and Codex** (`marketplace.json` in `.claude-plugin/` and `.agents/plugins/`): both name the branch `stable` as the source of the plugin, because a tool downloads the plugin separately from the catalog. A release does not change them.

@@ -210,6 +210,11 @@ the saved runner. To adopt a newer runner, disable the job, move its state
 directory to a private backup after confirming the job has stopped, then
 enable the job with the newer package. Specify the same host each time.
 
+A Codex job enabled with version 0.28.0 or earlier needs this once, before
+31 March 2027. Its runner looks for release tags named `ccl-skills-vX.Y.Z`.
+Releases after that day are named only `vX.Y.Z`, so the old runner would
+stop with an error. Jobs for the other hosts are not affected.
+
 Commands receive fixed HOME/PATH plus CODEX_HOME and `GIT_TERMINAL_PROMPT=0` for Codex, or the self-update/notifier opt-outs for npm-managed hosts. npm uses private empty config files and cache. Credentials and source/registry overrides from the enabling shell are not persisted. macOS may add runtime variables.
 
 `status` checks live registration and the latest bounded `last-run.json` record, which excludes raw command output. Failed or interrupted runs, registration errors and ownership errors return exit `5`. Restore the reported dependency and retry `enable` or `disable`. Overlapping runs are skipped. `disable` removes only that host's owned schedule and retains its runner, state and log. Disable first if removing the CLI should also stop updates.

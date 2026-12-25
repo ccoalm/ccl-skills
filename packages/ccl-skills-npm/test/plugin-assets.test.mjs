@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { buildPluginAssets } from "../scripts/build-plugin-assets.mjs";
+import { releaseTag } from "../scripts/release-tags.mjs";
 
 const read = path => readFileSync(path, "utf8");
 const json = path => JSON.parse(read(path));
@@ -53,10 +54,10 @@ test("both ZIPs are reproducible and use the npm release version", async t => {
 	assert.equal(listing.plugins.length, 1);
 	const [listingEntry] = listing.plugins;
 	assert.match(listingEntry.logo, /^https:\/\/raw\.githubusercontent\.com\/ccoalm\/ccl-skills\//);
-	assert.ok(listingEntry.logo.includes(`/ccl-skills-v${release.version}/`));
+	assert.ok(listingEntry.logo.includes(`/${releaseTag(release.version)}/`));
 	assert.deepEqual(listingEntry.source, {
 		type: "archive",
-		url: `https://github.com/ccoalm/ccl-skills/releases/download/ccl-skills-v${release.version}/antigravity.zip`,
+		url: `https://github.com/ccoalm/ccl-skills/releases/download/${releaseTag(release.version)}/antigravity.zip`,
 		sha256: createHash("sha256").update(readFileSync(join(out, "antigravity.zip"))).digest("hex"),
 	});
 	const agy = join(home, "antigravity"), oc = join(home, "opencode");

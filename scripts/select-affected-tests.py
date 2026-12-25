@@ -1695,7 +1695,9 @@ def build_test_plan(
                 builder.add_suite("scripts/test_install_opencode_skill_migration.sh")
             continue
 
-        if path.startswith((".claude-plugin/", ".codex-plugin/", ".antigravity-plugin/", ".agents/", "packages/")):
+        if path == "orca-plugin.json" or path.startswith(
+            (".claude-plugin/", ".codex-plugin/", ".antigravity-plugin/", ".agents/", "packages/")
+        ):
             builder.npm_required = True
             need_release_version = True
             need_sanitization = True

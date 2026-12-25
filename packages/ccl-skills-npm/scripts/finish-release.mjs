@@ -5,7 +5,6 @@ import {
   api, assetHashes, candidate, checkTag, digest, directory, git, stableHead, inspect,
   json, manifest, missingAssets, root, run, verifyPage,
 } from "./distribution.mjs";
-import { publishTag } from "./orca-plugin.mjs";
 
 function promote(release, { stableSha }) {
   if (!stableSha) {
@@ -73,8 +72,6 @@ async function finish() {
       "Google controls listing and updates.", "",
     ].join("\n"));
   }
-  // Last, so a failure here cannot hold back the other channels. A rerun repeats it.
-  publishTag(release.sourceCommit, version);
 }
 
 await finish();

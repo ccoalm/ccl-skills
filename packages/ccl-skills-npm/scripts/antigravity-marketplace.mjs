@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { releaseTag } from "./release-tags.mjs";
 
 const repository = "https://github.com/ccoalm/ccl-skills";
 const partners = "antigravity-plugins-partners";
@@ -13,7 +14,7 @@ export const pluginDetails = {
 };
 
 export function marketplace(version, sha256) {
-  const tag = "ccl-skills-v" + version;
+  const tag = releaseTag(version);
   return {
     name: "ccl-skills",
     plugins: [{
@@ -42,7 +43,7 @@ export async function auditMarketplace(version, assets, request = fetch) {
     return matches[0].digest.slice(7);
   };
   const zip = asset("antigravity.zip"), digest = asset(catalogName);
-  const response = await request(`${repository}/releases/download/ccl-skills-v${version}/${catalogName}`,
+  const response = await request(`${repository}/releases/download/${releaseTag(version)}/${catalogName}`,
     { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) throw new MarketplaceAuditError("Marketplace HTTP " + response.status);
   const bytes = Buffer.from(await response.arrayBuffer());

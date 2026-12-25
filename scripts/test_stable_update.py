@@ -172,6 +172,24 @@ echo "- id: test
         self.make("update", False, "stable")
         self.assertFalse(self.skill.exists())
 
+    def test_either_tag_name_on_the_stable_commit_is_a_release(self):
+        self.activate()
+        main = self.git(self.origin, "rev-parse", "main")
+        # The commit of each name, or None for no tag. v0.28.0 is on another commit than its release.
+        for new, old, success in ((self.sha, None, True), (None, self.sha, True), (self.sha, self.sha, True),
+                                  (main, self.sha, True), (None, None, False), (main, None, False),
+                                  (None, main, False), (main, main, False)):
+            for annotate in ([], ["-a", "-m", "release"]):
+                with self.subTest(new=new, old=old, annotate=annotate):
+                    for name, commit in (("v1.2.3", new), ("ccl-skills-v1.2.3", old)):
+                        if self.git(self.origin, "tag", "--list", name):
+                            self.git(self.origin, "tag", "-d", name)
+                        if commit:
+                            self.git(self.origin, "tag", *annotate, name, commit)
+                    shutil.rmtree(self.home / ".config", ignore_errors=True)
+                    self.make("update-opencode-no-agent", success)
+                    self.assertEqual(self.skill.exists(), success)
+
     def test_activation_requires_verified_tag_and_both_catalogs(self):
         self.git(self.origin, "tag", "-f", "ccl-skills-v1.2.3")
         original = [(self.repo / name).read_bytes() for name in MARKETS]

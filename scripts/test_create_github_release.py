@@ -27,7 +27,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "create-github-release.sh"
 WORKFLOW = ROOT / ".github" / "workflows" / "npm-publish.yml"
-TAG = "ccl-skills-v1.2.3"
+TAG = "v1.2.3"
 NOTES = "docs/release-notes/1.2.3.md"
 
 # Routes: `api .../commits/refs/tags/<tag>` prints the tag's commit (HEAD
@@ -273,7 +273,7 @@ class ScriptCase(unittest.TestCase):
         self.notes(NOTES)
         pages = self.release_pages(
             [{"id": 1, "draft": False, "tag_name": TAG},
-             {"id": 2, "draft": True, "tag_name": "ccl-skills-v1.2.4"}],
+             {"id": 2, "draft": True, "tag_name": "v1.2.4"}],
             [{"id": 3, "draft": True, "tag_name": TAG}],
         )
         result = self.run_script("publish", TAG, FAKE_RELEASE_PAGES=pages, **ABSENT)
@@ -284,7 +284,7 @@ class ScriptCase(unittest.TestCase):
     def test_only_a_draft_of_this_tag_stops_the_job(self) -> None:
         self.notes(NOTES)
         pages = self.release_pages(
-            [{"id": 2, "draft": True, "tag_name": "ccl-skills-v1.2.4"}],
+            [{"id": 2, "draft": True, "tag_name": "v1.2.4"}],
             # A published release of the same tag is not a draft (the list can
             # lag the by-tag lookup).
             [{"id": 4, "draft": False, "tag_name": TAG}],
@@ -297,9 +297,10 @@ class ScriptCase(unittest.TestCase):
     def test_latest_is_kept_by_a_newer_release(self) -> None:
         self.notes(NOTES)
         for latest, flag in (
+            ("v1.10.0", "--latest=false"),
             ("ccl-skills-v1.10.0", "--latest=false"),
-            ("ccl-skills-v1.2.10", "--latest=false"),
-            ("ccl-skills-v1.2.2", "--latest"),
+            ("v1.2.10", "--latest=false"),
+            ("v1.2.2", "--latest"),
             ("ccl-skills-v0.99.99", "--latest"),
             ("something-else", "--latest"),
         ):
@@ -326,10 +327,10 @@ class ScriptCase(unittest.TestCase):
         self.notes(NOTES)
         self.notes("docs/release-notes/1.2.3-rc.1.md")
         for args in (
-            ("publish", "v1.2.3"),
-            ("publish", "ccl-skills-v1.2"),
-            ("publish", "ccl-skills-v1.2.3-rc.1"),
-            ("publish", "ccl-skills-v01.2.3"),
+            ("publish", "ccl-skills-v1.2.3"),
+            ("publish", "v1.2"),
+            ("publish", "v1.2.3-rc.1"),
+            ("publish", "v01.2.3"),
             ("publish", TAG + "\n"),
             ("deploy", TAG),
             ("publish",),
@@ -451,6 +452,30 @@ class WorkflowShape(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
         cls.jobs = cls.doc["jobs"]
+
+    def test_only_the_new_tag_name_starts_a_release(self) -> None:
+        # A release is pushed with both names. YAML reads the key "on" as True.
+        self.assertEqual(self.doc[True], {"push": {"tags": ["v*"]}})
+
+    def test_tag_and_every_version_agree_before_anything_else_runs(self) -> None:
+        step, = [s for s in self.jobs["publish"]["steps"] if s.get("name") == "Verify tag matches package version"]
+        script = step["run"].splitlines()[0]
+        with tempfile.TemporaryDirectory() as root:
+            package = Path(root) / "packages/ccl-skills-npm"
+            package.mkdir(parents=True)
+            for tag, npm, orca, ok in (
+                ("v1.2.3", "1.2.3", "1.2.3", True),
+                ("ccl-skills-v1.2.3", "1.2.3", "1.2.3", False),
+                ("v1.2.4", "1.2.3", "1.2.3", False),
+                ("v1.2.3", "1.2.3", "1.2.2", False),
+                ("v1.2.3-rc.1", "1.2.3-rc.1", "1.2.3-rc.1", False),
+            ):
+                with self.subTest(tag=tag, npm=npm, orca=orca):
+                    (package / "package.json").write_text(json.dumps({"version": npm}))
+                    (Path(root) / "orca-plugin.json").write_text(json.dumps({"version": orca}))
+                    result = subprocess.run(["bash", "-c", script], cwd=package, capture_output=True, text=True,
+                                            env={**os.environ, "RELEASE_TAG": tag})
+                    self.assertEqual(result.returncode == 0, ok, result.stderr)
 
     def test_release_job_runs_only_after_a_successful_publish(self) -> None:
         job = self.jobs["github-release"]

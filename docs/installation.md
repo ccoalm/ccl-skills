@@ -139,6 +139,12 @@ This installs the latest release from the branch `stable`, but only if the relea
 
 `make install` and `make update` need a `HOME` without symbolic links. If yours has one, find the real path with `(cd "$HOME" && pwd -P)`, and set `HOME` to it for the command. The plugin folders cannot be symbolic links either.
 
+#### Renew an old update script
+
+If your checkout has version 0.28.0 or older, run `git pull` in it once, on the branch `main`, before 31 March 2027. The daily [cron job for Codex](#update-automatically) uses the same checkout, so this covers it too.
+
+`make update` runs the update script in your checkout, but never replaces it. An old script looks for release tags named `ccl-skills-vX.Y.Z`. Releases after that day are named only `vX.Y.Z`, so an old script would stop with an error and install nothing new.
+
 ### Differences between the tools
 
 | Tool | Good to know |
@@ -158,7 +164,7 @@ The [latest release](https://github.com/ccoalm/ccl-skills/releases/latest) says 
 
 Nothing updates itself unless you turn it on, except for Claude Code after `make install`, OpenCode after `opencode plugin add`, and the plugin for Orca if you installed it from Orca's plugin directory.
 
-- **macOS:** there is a daily job for each tool. It works for OpenCode, Antigravity and dsh if you installed with npm, and for Codex if you installed from Git. See [Automatic CCL updates](../packages/ccl-skills-npm/README.md#automatic-ccl-updates).
+- **macOS:** there is a daily job for each tool. It works for OpenCode, Antigravity and dsh if you installed with npm, and for Codex if you installed from Git. See [Automatic CCL updates](../packages/ccl-skills-npm/README.md#automatic-ccl-updates). If you turned on the job for Codex with version 0.28.0 or older, [renew it once](../packages/ccl-skills-npm/README.md#status-and-recovery) before 31 March 2027.
 - **Codex from a checkout, also on Linux:** `make install-codex-cron` adds a daily cron job. It needs the checkout, so leave the folder where it is. Do not use it together with the macOS job.
 - **Everything else on Linux:** run the update command from [your own scheduler](../packages/ccl-skills-npm/README.md#using-an-existing-linux-scheduler).
 

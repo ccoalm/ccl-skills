@@ -3,6 +3,7 @@
   "manifestVersion": 2,
   "id": "ccl-skills",
   "name": "CCL Skills",
+  "version": "0.28.0",
   "description": "Adds engineering skills and their hooks to the Claude Code terminals Orca starts on this computer: plan, build, debug, test, review and release software.",
   "author": {
     "name": "ccoalm",
@@ -16,7 +17,7 @@
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
-  "main": "orca/worker.mjs",
+  "main": "packages/orca-plugin/worker.mjs",
   "capabilities": [{ "kind": "workspace:read" }],
   "contributes": {
     "hooks": [{ "event": "agent.launch.before" }]
