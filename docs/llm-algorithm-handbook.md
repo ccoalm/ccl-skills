@@ -72,7 +72,7 @@ This is the launch of an algorithm capability, so follow the launch handbook fro
 2. **Build it** with `llm-inference-integration`: the embedding and reranking models, the cache, the token budget, and what happens when the model is down (search goes back to the original order).
 3. **Make it observable.** Add metrics and alerts for the reranking latency and for how often search degrades. The [platform handbook](platform-infra-handbook.md) says how.
 4. **Evaluate it.** Compare the ranking quality of old and new offline on a held-out set, and confirm that the business metrics do not drop.
-5. **Decide on the launch.** The launch review reaches one of the four conclusions. If it allows a gradual rollout, observe that before the full launch.
+5. **Decide on the launch.** The launch review reaches one of the four conclusions. A change like this first gets an experiment or a gradual rollout. The full launch is allowed only when that has run stably.
 6. **Run a retrospective.** Take the failures, and what worked reliably, to `skill-extraction-workflow`. It decides which reusable lessons to keep, merge, move or add.
 
 ## Further reading

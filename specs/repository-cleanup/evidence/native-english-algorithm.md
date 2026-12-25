@@ -28,3 +28,15 @@ Gemini read each page without the old text and without other files. It quoted wh
 | Integrating and launching an LLM or algorithm | 32 | 20 |
 
 What stays is mostly names of skills and fields, terms of the launch procedure, and sentences that the test above matches.
+
+## Independent review
+
+Gemini reviewed the pages and tried to break them, both on commit `f582a035`, and then checked the corrections.
+
+| Pass | Reviewed commit | Findings | Result |
+| --- | --- | --- | --- |
+| [Review](native-english-algorithm-review.json) | `f582a035` | 9 (6 P2, 3 P3) | All corrected in `7979e4e2` |
+| [Challenge](native-english-algorithm-challenge.json) | `f582a035` | 3 P2, one of them also in the review | All corrected in `7979e4e2` |
+| [Check of the corrections](native-english-algorithm-delta.json) | `7979e4e2` | 1 P2 | Corrected afterwards |
+
+The last finding was about the example in the LLM page. It could be read as if a full launch may follow directly after the offline evaluation. The page now says that an experiment or a gradual rollout comes first, as sections 8 and 16 of the launch procedure require. This one sentence was compared with both sections and not reviewed again.
