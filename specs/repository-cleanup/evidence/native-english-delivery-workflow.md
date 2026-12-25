@@ -1,6 +1,6 @@
 # Checks of the page about the product workflow
 
-The page is the `SKILL.md` file of `product-rd-workflow`, compared with commit `b661c83e`. It had not changed on `main` up to `8b8f67b2`, on which this change is based. The YAML block with the description and trigger phrases is identical byte for byte.
+The page is the `SKILL.md` file of `product-rd-workflow`, compared with commit `b661c83e`. It had not changed on `main` up to `e3870075`, on which this change is based. The YAML block with the description and trigger phrases is identical byte for byte.
 
 ## Rules
 
@@ -38,3 +38,5 @@ A comparison of every changed line after that found one more: the rule about com
 Gemini then attacked commit `49d90fb9`, which has these corrections, and had three findings, one P2 and two P3. All were right and were corrected. The reference about short replies now has to be loaded for every short reply. The table row about assessments names a project or codebase, so that a question about feasibility does not lead there. The third finding was about the wording of the source register.
 
 Gemini read these corrections in commit `53172a50` and had no findings.
+
+The commits were then combined on a newer `main`, `e3870075`, where seven other main pages had been rewritten and the source register had new rows. The page and the two checks stayed as they were. Gemini read the combination in commit `d78f2204`, looking for lost rows and for rules that contradict the other pages, and had no findings.

@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restore the short-reply load trigger to intent recovery",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 83,
+      "body": "Changing \u0060when recovering a short reply\u0060 to \u0060before you act on a short reply\u0060 narrows when \u0060references/pre-final-continuation-gate.md\u0060 §Assent binding must be loaded (the reference at \u0060references/pre-final-continuation-gate.md:16\u0060 still says \u0060load it when recovering a short reply\u0060). If an assistant ends a clean turn with an unmarked concrete proposal and no work or evidence is outstanding to trigger line 78, and the user replies \u0060\"ok\"\u0060 or \u0060\"可以\"\u0060, an agent that decides not to act—treating the reply as conversational acknowledgment, giving a status-only reply, or stopping to ask for clarification—never reaches \"before you act\" and can skip loading the reference that binds unmarked proposals and forbids turning an already-clear request into a stop."
+    },
+    {
+      "severity": "P3",
+      "title": "Scope the Load When assessment trigger to project or codebase assessments",
+      "file": "skills/product-rd-workflow/SKILL.md",
+      "line": 18,
+      "body": "Rewriting the row opener from \u0060\"分析项目\", \"review this repository/codebase\"\u0060 to \u0060The user asks for an assessment (\"分析项目\", \"review this repository/codebase\")\u0060 widens the trigger text in a skill whose own \u0060description\u0060 (\u0060可行性与工作量评估\u0060) and step 2 (\u0060selection or assessment decision\u0060) use \"assessment\" for feasibility and technology-selection work. On a feasibility or selection-assessment request, an agent matching \u0060The user asks for an assessment\u0060 can load \u0060stage-classify-and-route.md\u0060 §Existing Project Assessment and invoke the existing-codebase launch checklist before deep reading or conclusions instead of staying in Workflow step 1 and \u0060multi-perspective-research\u0060 (updating this line also requires updating the pinned row in \u0060skills/skill-extraction-workflow/scripts/test_ai_coding_implementation_gates.sh:101\u0060)."
+    },
+    {
+      "severity": "P3",
+      "title": "Align the source-register claim with the actual changed checks",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1339,
+      "body": "The row states \u0060Each of the 16 changed sentences was broken once on the page, and the check that requires it failed each time\u0060, which does not match the diff or \u0060specs/repository-cleanup/evidence/native-english-delivery-workflow.md:9\u0060. The two checks changed 16 assertions—12 whole-line rules/table rows in \u0060test_ai_coding_implementation_gates.sh\u0060 and 4 substring phrases in \u0060check-ccl-skills.sh\u0060—covering only 15 distinct lines on \u0060skills/product-rd-workflow/SKILL.md\u0060, because the changed phrase in \u0060check-ccl-skills.sh:385\u0060 sits inside \u0060SKILL.md:31\u0060, which is already one of the 12 changed lines in \u0060test_ai_coding_implementation_gates.sh:69\u0060, and several of those 16 items are multi-sentence rules, table rows, or sentence fragments rather than 16 changed sentences."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "8b8f67b2b5bf72fca5b6d20d05ee618ddfde561c",
+  "head": "49d90fb92c85d2468f387f09e74a9492adab9188",
+  "candidate_digest": "5b7557932c250236b6c372a65240cca473e8e629719494145181d9140472a399",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "97b67192fe86c5258ce968d05f2d88c6e48751363b5db4b7862f30cb3fa2a97a",
+  "elapsed_seconds": 449.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 449.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T08:14:46+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T081446Z-challenge-2410347.txt"
+}
