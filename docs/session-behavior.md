@@ -26,7 +26,7 @@ Other hooks are stricter. Some [protect your branches](../README.md#what-the-ful
 
 ## When the agent stops
 
-The agent ends its last message with a line that starts with `proposed-next:`. This line names the next step, says that there is none, or says what blocks it (`blocked:`). When the agent stops, a hook reads the message. This works in Claude Code, Codex and Antigravity, but not in OpenCode. OpenCode 1 does not give the message to hooks. In OpenCode 2 the hook gets it, but skips the check, because it cannot tell which of your messages it belongs to.
+The agent ends its last message with a line that starts with `proposed-next:`. This line names the next step, says that there is none, or says what blocks it (`blocked:`). When the agent stops, a hook reads the message. This works in Claude Code, Codex, Antigravity and OpenCode 2. OpenCode 1 does not give the message to hooks, so nothing is checked there.
 
 In three cases, the hook asks the agent to check whether it can go on:
 
@@ -52,7 +52,7 @@ If you only asked for the status, the agent may stop.
 
 - load the skill `tighten-doc`, if it has changed a document for readers without it
 - clean up the worktree of a change that it has just merged
-- look at the messages that you sent while it was working, if it went on without answering them
+- look at the messages that you sent while it was working, if it went on without answering them (only in Claude Code)
 
 **How often this happens.** For each message from you, the agent gets at most one reminder. If there are several reasons, the hook puts them together. There are three exceptions:
 

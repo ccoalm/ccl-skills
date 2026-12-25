@@ -518,6 +518,53 @@ test("V8 the idle hook runs the stop hooks and admits a block reason as a synthe
 	}
 });
 
+// Runs the shipped hook, not a stub: with a stub, nobody notices that the real one skips the check.
+test("the shipped next-step check reaches the agent once for each prompt", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-next-step-"));
+	const home = join(root, "home"), project = join(root, "project"), runtimeTmp = join(root, "tmp");
+	mkdirSync(project, { recursive: true });
+	mkdirSync(runtimeTmp);
+	copyRuntime(home);
+	const previousTmp = process.env.TMPDIR;
+	process.env.TMPDIR = runtimeTmp;
+	const { hooks, context, synthetic, teardown } = await startV2(home, project, {
+		s1: session("s1", project), child: session("child", project, "s1"),
+	});
+	let reply = "";
+	context.session.context = async () => [{ type: "user" }, { type: "assistant", finish: "stop", content: [{ type: "text", text: reply }] }];
+	const prompt = (sessionID) => hooks.session.get("prompt")({ sessionID, prompt: { text: "Change the parser and run its tests." } });
+	const stop = (sessionID, text) => {
+		reply = text;
+		return hooks.session.get("experimental.idle")({ sessionID });
+	};
+	const unfinished = "I changed the parser.\n\nproposed-next: run the unit tests of the parser and fix what fails";
+	try {
+		await stop("s1", unfinished);
+		assert.equal(synthetic.length, 0, "a stop without a prompt that the plugin saw is not checked");
+		await prompt("s1");
+		await stop("s1", unfinished);
+		assert.equal(synthetic.length, 1, "the agent is asked to go on");
+		assert.equal(synthetic[0].sessionID, "s1");
+		assert.match(synthetic[0].text, /proposed-next/);
+		await stop("s1", unfinished);
+		assert.equal(synthetic.length, 1, "the same prompt is asked about once");
+		await prompt("s1");
+		await stop("s1", unfinished);
+		assert.equal(synthetic.length, 2, "a new prompt is checked again");
+		await prompt("s1");
+		await stop("s1", "I changed the parser and ran its tests.\n\nproposed-next: done — 12 tests passed");
+		assert.equal(synthetic.length, 2, "finished work is left alone");
+		await prompt("child");
+		await stop("child", unfinished);
+		assert.equal(synthetic.length, 2, "a subagent hands back to its parent");
+	} finally {
+		await teardown();
+		if (previousTmp === undefined) delete process.env.TMPDIR;
+		else process.env.TMPDIR = previousTmp;
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("V9 the post-merge reminder waits until a shell command is final", async () => {
 	const root = mkdtempSync(join(tmpdir(), "ccl-v2-cleanup-"));
 	const home = join(root, "home"), project = join(root, "project"), runtimeTmp = join(root, "tmp");

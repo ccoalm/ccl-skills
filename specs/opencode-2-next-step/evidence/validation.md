@@ -1,0 +1,32 @@
+# The next-step check in OpenCode 2
+
+**What went wrong.** When an agent stops although it has named a next step, a hook asks it once whether it can go on. In OpenCode 2 this never happened. The plugin ran the hook and gave it the last message, but the hook answered that the "user turn or attempt state is unavailable" and let the agent stop.
+
+**Why.** The hook asks at most once for each prompt, so it has to know which prompt a stop belongs to. Claude Code writes an ID for each prompt into the transcript, and Codex and Antigravity send one with the event. The plugin for OpenCode did neither. The tests did not show this, because they used a small stand-in for the hook.
+
+**What changed.** In OpenCode 2, the plugin now makes an ID for each prompt of a session, and sends it as `turn_id` when the session stops. The hook itself has not changed.
+
+| Question | Answer |
+| --- | --- |
+| Can the agent be asked again and again? | No. The hook remembers the ID, and the plugin sends at most one reminder for each prompt |
+| What happens after a restart of OpenCode? | The IDs are random, so a new one is never taken for an old one. A session that stops without a new prompt is not checked |
+| What about subagents? | They are not asked, as in Claude Code. They hand their work back to the main agent |
+| What about OpenCode 1? | No change. It does not give the last message to hooks |
+
+**Checks**
+
+- The new test in `packages/ccl-skills-npm/test/opencode-v2-plugin.test.mjs` uses the hook that we ship. Before the change it failed with "the agent is asked to go on", 0 instead of 1. Now all 71 tests of the plugin pass, and `tsc -p packages/opencode-plugin/tsconfig.json` finds nothing.
+- OpenCode 2.5.1 was run in an empty home folder, with a fake model on the same machine that names a next step. With the plugin from `main`, OpenCode stopped there. With the change, the model got the reminder, went on, and stopped at `done`. It was asked once.
+- Each kind of reminder was tried through the plugin:
+
+| Last message | Reminder |
+| --- | --- |
+| Names a next step | yes |
+| `blocked:` and waits for approval | yes |
+| "Next, I'll…", with and without an edit | yes |
+| "Should I proceed?" after an edit | yes |
+| "Should I proceed?" without an edit | no, as in Claude Code |
+| A page was rewritten without `tighten-doc` | yes |
+| `done`, or `none — status only` | no |
+
+**What still differs.** The hook can also point out messages that the user sent while the agent was working. It finds them in records that only Claude Code writes, so this does not work in OpenCode.
