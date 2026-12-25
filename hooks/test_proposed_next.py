@@ -688,21 +688,21 @@ class ProposedNextTests(unittest.TestCase):
         self.assertNotIn(offer, delivered(faulted['reason']))
 
     def test_partly_read_session_keeps_the_short_confirmation_outside_codex(self):
-        # A record over the 1 MiB line limit, such as an image tool result, or a session past the
-        # record or byte window leaves the summary incomplete. A Claude Code transcript carries no
-        # open-repair state, so the offer stays; a Codex rollout may hide one in the unread part,
-        # so the offer is withheld there. A host that sets no entrypoint, such as the Antigravity
-        # bridge, may be headless behind a Claude-shaped transcript, so it gets no offer either.
+        # A session past the record or byte window leaves the summary incomplete. A Claude Code
+        # transcript carries no open-repair state, so the offer stays; a Codex rollout may hide one
+        # in the unread part, so the offer is withheld there. A host that sets no entrypoint, such
+        # as the Antigravity bridge, may be headless behind a Claude-shaped transcript, so it gets
+        # no offer either. A large image alone leaves nothing unread, so every host gets the offer.
         module = _get_inproc_host_input()
         complete = ('【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\n'
                     'proposed-next: blocked: need an explicit decision')
         confirm = '复核未改变交回，内容见上条。\nproposed-next: blocked: refused — synthetic tool denial'
         image = json.dumps({'type': 'user', 'message': {'role': 'user', 'content': [
             {'type': 'tool_result', 'tool_use_id': 'shot', 'content': [
-                {'type': 'image', 'source': {'type': 'base64', 'data': 'A' * (1024 * 1024 + 1)}}]}]}}).encode()
+                {'type': 'image', 'source': {'type': 'base64', 'data': 'A' * (5 * 1024 * 1024)}}]}]}}).encode()
         filler = json.dumps({'type': 'ignored', 'pad': 'x' * (1000 * 1000)}).encode() + b'\n'
         codex = {'type': 'session_meta', 'payload': {'source': 'cli'}}
-        for size, body in (('large-record', image + b'\n'), ('records', _IGNORED_20001_BYTES), ('bytes', filler * 17)):
+        for size, body in (('image', image + b'\n'), ('records', _IGNORED_20001_BYTES), ('bytes', filler * 17)):
             for host, entrypoint, header, offered in (('claude-cli', 'cli', _IGNORED_EVENT, True),
                                                       ('claude-app', 'orca', _IGNORED_EVENT, True),
                                                       ('codex', 'cli', codex, False),
@@ -713,7 +713,8 @@ class ProposedNextTests(unittest.TestCase):
                         self.env['CLAUDE_CODE_ENTRYPOINT'] = entrypoint
                     self.path.write_bytes(json.dumps(header).encode() + b'\n' + body)
                     turn = dict(self.payload, turn_id=size + '-' + host, last_assistant_message=complete)
-                    self.assertIs(module.stop_summary(turn)['context_complete'], False)
+                    offered = offered or size == 'image'
+                    self.assertIs(module.stop_summary(turn).get('context_complete', True), size == 'image')
                     reason = delivered(self.run_hook(turn, fresh_turn=False)['reason'])
                     self.assertTrue(reason.startswith('Decision recheck'), reason)
                     self.assertEqual('do not repeat that message' in reason, offered, reason)
@@ -2999,7 +3000,7 @@ class ProposedNextTests(unittest.TestCase):
         self.assertTrue(all(path == state or state in path.parents for path in added))
 
     def test_oversized_or_malformed_input_fails_soft_without_transcript_echo(self):
-        self.path.write_text(json.dumps({'type': 'ignored', 'text': 'x' * (1024 * 1024)}) + '\n')
+        self.path.write_text(json.dumps({'type': 'ignored', 'text': 'x' * (16 * 1024 * 1024)}) + '\n')
         self.assertIn('unverified', self.run_shell_hook().get('systemMessage', '').lower())
         oversized = dict(self.payload, last_assistant_message='x' * (2 * 1024 * 1024))
         self.assertIn('unavailable', self.run_shell_hook(oversized).get('systemMessage', ''))
