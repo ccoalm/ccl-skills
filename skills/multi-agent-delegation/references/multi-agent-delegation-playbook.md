@@ -1,11 +1,14 @@
 # Multi-Agent Delegation Playbook
 
-`SKILL.md` covers every delegation from start to finish. Open this file for four things you need only sometimes:
+`SKILL.md` covers every delegation from start to finish. Open this file for five things you need only sometimes:
 
 - **Landing a diff** that a worker wrote, that others consume or that is high-risk: "Handoff-Style Delivery Recipe". Read it before the diff lands, whoever lands it, and before dispatch when the diff may be high-risk or touches something others consume.
 - **A host that cannot stop its workers from starting agents, or does not show which skills they loaded, or a worker that should start agents itself:** "Hosts with weak controls".
 - **Handing over work that is in progress, that already has an owner or an offer on record, or whose brief carries outside text or must not disclose something:** "Session Handoff".
+- **Agents that are part of a shipped product:** "Product-Agent Owners" names the skill that owns them, `llm-inference-integration`.
 - **Why the steps are what they are,** for example before you change one: "What was measured".
+
+The names of workflow patterns are labels: never bend the work or its checks to fit one.
 
 ## Handoff-Style Delivery Recipe
 
