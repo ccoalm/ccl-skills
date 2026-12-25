@@ -202,8 +202,8 @@ Rules:
     it is. A Codex rollout (first record `session_meta`) also needs a complete
     summary (`context_complete`): only Codex records carry an open repair, so
     only there can an unread part hide one. A Claude Code session keeps the
-    offer when part of it was not read, for example a record over 1 MiB such
-    as an image tool result. `CLAUDE_CODE_ENTRYPOINT` identifies Claude Code;
+    offer when part of it was not read, because it is past 16 MiB or 20,000
+    entries. `CLAUDE_CODE_ENTRYPOINT` identifies Claude Code;
     without it a complete summary is still required, because the Antigravity
     bridge drops it and may run headless.
   Known limit: `codex exec resume` on a thread started interactively keeps its

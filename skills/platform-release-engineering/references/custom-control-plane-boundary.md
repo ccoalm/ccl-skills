@@ -6,19 +6,19 @@ A decision framework for building a self-hosted deploy/ops control plane (API + 
 
 All of the following are usually true:
 
-1. **Lane is a first-class concept**, not a label retrofit. Per-developer lanes, named canary lanes, ephemeral test lanes — and you'll have dozens to hundreds at once.
+1. **Lane is a first-class concept**, not something retrofitted with labels. Per-developer lanes, named canary lanes, ephemeral test lanes — and you'll have dozens to hundreds at once.
 2. **Approval lives in a chat platform** (Lark / Slack / Teams / WeCom). Operators want to approve from the chat card, not log into a portal.
 3. **Multi-language teams** share the deploy tool: backend (Go/Python/...), frontend (React/Flutter/native). One CLI / one UI keeps the workflow uniform.
 4. **Domain-specific canary logic** matters — e.g. log-error-diff by source line, custom SLI queries, or business-specific abort criteria — not just CPU/latency thresholds.
 5. **Audit and RBAC tie to the organization's identity system** (internal IDP, not GitHub/GitLab user model).
-6. **Operations team is non-engineer** — product ops, release manager, on-call — who should not need git PR workflow knowledge.
+6. **Operations staff are not engineers** — product ops, release manager, on-call — and should not need to know the git PR workflow.
 
-If 2-3 of these are true, custom plane is competitive. If 5+ are true, custom plane usually wins.
+If 2-3 of these are true, a custom plane is competitive. If 5+ are true, a custom plane usually wins.
 
-When **not** to build custom plane:
-- Pure engineer-driven team, all comfortable with kubectl + git.
+When **not** to build a custom plane:
+- A purely engineer-driven team, all comfortable with kubectl + git.
 - Single environment, few services, no lane explosion.
-- No chat-platform approval need.
+- No need for chat-platform approval.
 - Small team (< 10 backend engineers) — maintenance cost outweighs ergonomic gain.
 
 ## What the custom plane MUST own
@@ -218,13 +218,13 @@ deploy-cli trace <log-id>              # opens jaeger / trace UI
 deploy-cli status <lane>               # lane summary
 ```
 
-Deploy/update commands call the control-plane API and never directly mutate k8s, service discovery, mesh, or config etcd. Build may push to the image registry through the typed build command. Single endpoint, single auth path for control-plane operations.
+Deploy/update commands call the control-plane API and never directly mutate k8s, service discovery, mesh, or config etcd. Build may push to the image registry through the typed build command. Control-plane operations use a single endpoint and a single auth path.
 
 ## Recommended Web UI surface
 
 Four pages, no more:
 
-1. **Service catalog**: search/filter services, change owners, jump to detail.
+1. **Service catalog**: search/filter services, change owners, jump to details.
 2. **Lane overview + management**: list lanes, create/delete (with proper guards), see services per lane.
 3. **Deploy console**: select service + lane + version → render YAML preview → confirm → watch live progress via WebSocket → see canary report → approve or rollback.
 4. **Audit log query**: filter by actor / service / lane / time / event-type.
@@ -233,17 +233,17 @@ Avoid:
 - Building a metrics dashboard (grafana already does it; link to grafana).
 - Building a log viewer (kibana / equivalent; link).
 - Building a trace explorer (jaeger; link).
-- Building a "platform health" page (mix of all above; link to each tool).
+- Building a "platform health" page (a mix of all the above; link to each tool).
 
 ## Hard rules
 
-1. **No business logic.** Custom plane is platform-only. The day someone adds "feature flag evaluation per user" to it is the day it stops being a deploy tool.
-2. **Persistent state in control plane = catalog (services + lanes + lane-service relations) + tasks + audit + approvals.** Pod-level runtime state (which pods are running, ready, where) lives in k8s; control plane reads it. The control plane IS the source of truth for the *intent* of lane and service definitions (which lanes exist, what services they own, what resource sizing each lane-service runs at); k8s is the source of truth for the *observed* state of pods. Never duplicate pod state in the control-plane DB.
-3. **Break-glass kubectl path open.** Admins can fix the cluster directly if the control plane is broken or absent.
-4. **Chat platform adapter isolated.** Card rendering + callback handler in one module; switching IM platform requires touching only that module.
+1. **No business logic.** The custom plane is platform-only. The day someone adds "feature flag evaluation per user" to it is the day it stops being a deploy tool.
+2. **Persistent state in control plane = catalog (services + lanes + lane-service relations) + tasks + audit + approvals.** Pod-level runtime state (which pods are running, ready, where) lives in k8s, and the control plane reads it from there. The control plane IS the source of truth for the *intent* of lane and service definitions: which lanes exist, what services they own, what resource sizing each lane-service runs at. k8s is the source of truth for the *observed* state of pods. Never duplicate pod state in the control-plane DB.
+3. **Keep a break-glass kubectl path open.** Admins can fix the cluster directly if the control plane is broken or absent.
+4. **Isolate the chat platform adapter.** Card rendering and the callback handler live in one module, so switching the IM platform requires touching only that module.
 5. **Don't reimplement k8s primitives.** No custom scheduler, no custom networking, no custom DNS. Generate manifests; apply via k8s API.
-6. **No direct etcd writes** (the cluster control-plane etcd). Configuration etcd (dcc) is separate; writes go through control plane API which writes to config etcd, never to cluster etcd.
-7. **API is the source of truth, UI/CLI are thin clients.** Everything UI can do, CLI can do, API can do. No UI-only / CLI-only functionality.
+6. **No direct etcd writes** (the cluster control-plane etcd). Configuration etcd (dcc) is separate. Its writes go through the control plane API, which writes to config etcd, never to cluster etcd.
+7. **API is the source of truth, UI/CLI are thin clients.** Everything the UI can do, the CLI and the API can do too. No UI-only / CLI-only functionality.
 
 ## Sizing the maintenance burden
 
@@ -261,7 +261,7 @@ A team of 1-2 cannot sustain this and should adopt GitOps + Argo Rollouts instea
 
 ### From ad-hoc kubectl scripts → custom plane
 
-1. **Phase 1**: catalog existing services into the catalog DB. Manual entries.
+1. **Phase 1**: enter existing services into the catalog DB. Manual entries.
 2. **Phase 2**: implement deploy API for one service group. Migrate that group's scripts to use the API.
 3. **Phase 3**: add lane model + render templates from k8s YAML examples.
 4. **Phase 4**: add chat-card approval. Migrate review workflow.
@@ -273,13 +273,13 @@ Estimated: 2-3 quarters with a 3-engineer team.
 ### From GitOps → custom plane
 
 Rare; usually the other direction. If you do migrate:
-1. Keep Argo CD as the underlying applier; custom plane writes to the Argo CD repo or calls Argo CD API.
-2. Custom plane adds the lane / approval / canary-check layer on top.
-3. Over time, decide whether to keep Argo or have custom plane apply directly.
+1. Keep Argo CD as the underlying applier; the custom plane writes to the Argo CD repo or calls the Argo CD API.
+2. The custom plane adds the lane / approval / canary-check layer on top.
+3. Over time, decide whether to keep Argo or have the custom plane apply directly.
 
 ### From Spinnaker / Tekton → custom plane
 
-Custom plane subsumes the pipeline stages most teams care about (build, deploy, canary, promote, rollback). Migrate one service group at a time, comparing audit logs before / after.
+The custom plane subsumes the pipeline stages most teams care about (build, deploy, canary, promote, rollback). Migrate one service group at a time, comparing audit logs before / after.
 
 ## Failure modes
 

@@ -35,7 +35,7 @@ Every feature or change must produce one of these records before merge:
 Each repository or service must define a tracked test harness:
 
 - a documented local wrapper, such as `make test`, `scripts/run_tests.sh`, `npm test`, or service-local commands;
-- hermetic fast-test environment: fake credentials, temp user state, pinned timezone/locale, deterministic clocks/randomness, and no live external dependency;
+- a hermetic environment for fast tests: fake credentials, temp user state, pinned timezone/locale, deterministic clocks/randomness, and no live external dependency;
 - fixture builders and reset hooks for MySQL, Redis, local files, queues, and generated data;
 - TC mapping output when structured test cases are used;
 - CI parity: the same wrapper or command family runs locally and in CI;
@@ -46,14 +46,14 @@ Each repository or service must define a tracked test harness:
 ### Mini-Program
 
 - Unit tests for page/component state, utility logic, request adapters, and permission/error translation.
-- Host-platform smoke for login/session, navigation, storage, sharing, payment or subscription entry when present, upload/download, camera/location/Bluetooth or other host capabilities when used.
+- Host-platform smoke for login/session, navigation, storage, and sharing; for payment or subscription entry when present; and for upload/download, camera/location/Bluetooth, or other host capabilities when used.
 - Developer-tool preview or real-device evidence for runtime APIs that lower-layer tests cannot prove.
 
 ### React Web
 
 - Unit/component tests for forms, state transitions, permission states, error/empty/loading/success states, and API-client parsing.
 - Browser E2E smoke for one critical success path and one important failure or permission path.
-- Accessibility, console error, and failed-network inspection when user-facing screens or request plumbing change.
+- Inspection of accessibility, console errors, and failed network requests when user-facing screens or request plumbing change.
 
 ### Go Service
 
@@ -67,13 +67,13 @@ Each repository or service must define a tracked test harness:
 - Unit tests for domain logic, validators, settings parsing, dependency adapters, idempotency decisions, permission/resource-scope resolution, and error mapping.
 - API/contract tests for FastAPI/Flask/Django routes, Pydantic/OpenAPI or protobuf/gRPC contracts, response envelopes, generated clients, compatibility-sensitive fields, and canonical validation failures.
 - Integration tests for SQLAlchemy/Django ORM, Alembic or framework migrations, Redis/cache/lock behavior, queues/workers, transactions, async cancellation, and service clients using local containers or approved CI infrastructure.
-- Mark live-provider, private-network, real dataset, model-server, or callback-delivery checks outside the default fast gate with owner, timeout, and release decision.
+- Mark live-provider, private-network, real-dataset, model-server, or callback-delivery checks outside the default fast gate with owner, timeout, and release decision.
 
 ### Mobile App / Native Client
 
 - Fast tests for reducers/view models, validation, API-client parsing, cache/persistence boundaries, permission state mapping, retry decisions, and offline or lifecycle state transitions.
 - Widget/component/UI tests for loading, empty, partial, success, error, retry, disabled, permission-denied, optimistic, and account/session states.
-- Device/simulator integration for native plugins, deep links, push opens, auth redirects, camera/files/media, background work, local database, and installable build smoke.
+- Device/simulator integration for native plugins, deep links, opens from a push notification, auth redirects, camera/files/media, background work, local database, and installable build smoke.
 - Public or staged rollout gates include mapping/dSYM or symbolication upload, app version/build metadata, crash/performance observability, store/review artifacts, and rollback or staged rollout evidence.
 
 ## 6. CI Gates
@@ -101,7 +101,7 @@ High-risk workflows require a compact risk matrix before implementation. Cover a
 - AI provider/model failure or degraded answer path;
 - missing trace id, support id, audit log, or incident reconstruction evidence.
 
-Happy-path tests alone cannot approve these changes.
+Happy-path tests alone are not enough to approve these changes.
 
 ## 8. Evidence And Sign-Off
 

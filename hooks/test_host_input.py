@@ -372,7 +372,7 @@ class HostInputTests(unittest.TestCase):
                 'input': {'file_path': str(self.repo / 'hooks/late.sh')}}]}}
         for label, padding in (
                 ('events', [{'type': 'ignored'}] * 20000),
-                ('line', [{'type': 'ignored', 'text': 'x' * (1024 * 1024)}]),
+                ('one entry', [{'type': 'ignored', 'text': 'x' * (16 * 1024 * 1024)}]),
                 ('bytes', [{'type': 'ignored', 'text': 'x' * 900000}] * 20)):
             path = self.transcript(leading + padding + [edit])
             with self.subTest(limit=label, consumer='helper'):
@@ -406,6 +406,24 @@ class HostInputTests(unittest.TestCase):
                         'transcript_path': path, 'hook_event_name': 'Stop',
                         'stop_hook_active': False, 'last_assistant_message': 'Synthetic private status.'})
                     self.assertEqual(repeat, {}, 'unchanged incomplete checks must not repeat notices')
+
+    def test_large_image_does_not_hide_the_session_from_the_end_of_turn_check(self):
+        skill = self.repo / 'skills/skill-extraction-workflow/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        skill.write_text('# Owner\n')
+        image = {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'shot', 'content': [
+            {'type': 'image', 'source': {'type': 'base64', 'data': 'A' * (5 * 1024 * 1024)}}]}]}}
+        edit = {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'Edit',
+                 'input': {'file_path': str(self.repo / 'hooks/new.sh')}}]}}
+        invoke = {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'Skill',
+                   'input': {'skill': 'ccl-skills:skill-extraction-workflow'}}]}}
+        for label, events, expected in (('missing', [image, edit], 'block'), ('invoked', [invoke, image, edit], None),
+                                        ('no edit', [image], None)):
+            with self.subTest(session=label):
+                result = self.run_hook('hooks/skill-extraction-gate-stop.sh', {
+                    'session_id': 'image-' + label, 'transcript_path': self.transcript(events)})
+                self.assertEqual(result.get('decision'), expected)
+                self.assertNotIn('systemMessage', result)
 
     def test_long_history_recovers_positive_evidence_after_compaction(self):
         for owner, hook, expected in (
@@ -858,13 +876,42 @@ class ContextTranscriptTests(unittest.TestCase):
         self.append(request, failed, result)
         self.assertEqual(self.summary()['completed_skills'], [])
 
-    def test_oversized_current_record_is_unknown_but_older_damage_can_be_discarded(self):
-        self.append({'type': 'ignored', 'text': 'x' * (1024 * 1024)}, self.call(), self.output())
+    def test_large_entry_is_read_and_older_damage_can_be_discarded(self):
+        # A large image is a normal entry. Only the budget for the whole record bounds it.
+        self.append({'type': 'ignored', 'text': 'x' * (5 * 1024 * 1024)}, self.call(), self.output())
+        self.assertTrue(self.summary()['context_complete'])
+        self.assertEqual(self.summary()['completed_skills'], ['ccl-skills:example-owner'])
+        # What a large entry says counts too: this one opens a new context.
+        self.append({'type': 'compacted', 'payload': {'message': 'x' * (2 * 1024 * 1024)}})
+        self.assertTrue(self.summary()['context_complete'])
+        self.assertEqual(self.summary()['completed_skills'], [])
+        self.append({'type': 'ignored', 'text': 'x' * (16 * 1024 * 1024)}, self.call(), self.output())
         self.assertFalse(self.summary()['context_complete'])
         self.assertEqual(self.summary()['completed_skills'], [])
+        self.append({'type': 'system', 'subtype': 'compact_boundary'}, *self.claude(),
+                    {'type': 'ignored', 'text': 'x' * (5 * 1024 * 1024)})
+        self.assertTrue(self.summary()['context_complete'])
+        self.assertEqual(self.summary()['completed_skills'], ['ccl-skills:example-owner'])
+
+    def test_a_damaged_entry_counts_only_until_a_later_compaction(self):
+        with self.path.open('a') as stream:
+            stream.write('{damaged\n')
+        self.append(*self.claude())
+        self.assertFalse(self.summary()['context_complete'])
         self.append({'type': 'system', 'subtype': 'compact_boundary'}, *self.claude())
         self.assertTrue(self.summary()['context_complete'])
         self.assertEqual(self.summary()['completed_skills'], ['ccl-skills:example-owner'])
+
+    def test_a_record_that_grows_past_the_budget_while_it_is_read_is_truncated(self):
+        self.path.write_text('')
+        empty = os.stat(self.path)
+        for sizes in ((16,), (9, 9)):
+            with self.subTest(sizes=sizes):
+                self.path.write_text('')
+                self.append(*({'type': 'ignored', 'text': 'x' * (size * 1024 * 1024)} for size in sizes))
+                with patch.object(self.helper.os, 'fstat', return_value=empty), \
+                        self.assertRaises(self.helper.TranscriptTruncated):
+                    list(self.helper.transcript_lines(str(self.path)))
 
     def test_partial_failed_truncated_and_mismatched_reads_never_complete(self):
         for variant in ('partial', 'failed', 'truncated', 'mismatch', 'pending'):
