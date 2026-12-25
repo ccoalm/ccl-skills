@@ -171,6 +171,7 @@ No study was found that tests the whole method on a real repository, so the text
 | Installs, services, environment and config need a line in the brief, no longer a promotion of the worker | On purpose. The brief has a line for them. Everything else that is denied still needs the promotion |
 | If a worker's skills cannot be shown, the coordinator finishes the piece, but never a review: that goes to another reviewer or is reported as missing | On purpose, stricter than before |
 | A fresh reviewer gets the user's words and documents, not the brief. What only the brief or a contract demands, the coordinator checks itself | On purpose. The brief is where the misreading sits |
+| A single low-risk worker gets a named model like any other. The old text let it run on the host's default | On purpose, stricter than before. Without a name it gets the session's own model, often the dearest |
 | In doubt whether a piece is worth splitting off, it stays with the agent. The old text started one worker then | On purpose |
 | A worker may outlive the turn only if the host can also stop it | On purpose, stricter than before |
 | After an interruption, a worker whose access was cut off counts like one that was stopped | On purpose. It can change nothing any more |
@@ -467,7 +468,26 @@ The number ten is our own. The two jobs lie far on either side of it, one line a
 | A one-line fix, without a sentence about it at the top | 2 of 38 runs with Kimi started a worker | "Do a single fix yourself" stands at the top. 224 runs with it on three models: none started another agent |
 | Two other sentences for the check that the coordinator writes itself | The present sentence led to 9 of 17 scripts that notice the missing type, the others to 5 of 8 and 4 of 14. Neither met the rule for a change | The sentence stays |
 
-**In a real host.** All other runs on this page hand work out through a stand-in command, `crew`; only the workers behind it are real. So the second job also ran twice in Claude Code itself, on Opus, with the plugin loaded from this branch (draft 95) and no stand-in. Told "you may run several agents in parallel", Opus opened this skill first, wrote the eight small pieces itself, ran their checks side by side, and had 9 of 9 right after 11 minutes. Told to split the job among several agents and coordinate them, it started three with complete briefs and had 9 of 9 right after 13 minutes. One reviewer read the joined result, although the text asks for one for each piece. Two runs show that the text works with a host's own agent tool. They do not show that it is better than the old one there.
+**In a real host.** All other runs on this page hand work out through a stand-in command, `crew`; only the workers behind it are real. So both jobs also ran in Claude Code itself, on Opus, with the plugin loaded from a draft of this branch and no stand-in. These runs are few and ran at different hours, and the mark does not count them. But they showed two faults that no run with the stand-in had shown, and the final text corrects both.
+
+*Which model a worker runs on.* Claude Code lets an agent choose a model for each worker, the stand-in does not. With the old text all 4 coordinators named a middle model, Sonnet. With drafts 95 to 121 none of 6 named one, so every worker ran on the session's own model, there the dearest. The rule was still in the text, but the rewrite had cut its reason. With the reason back, 24 of 25 coordinators named one (drafts 123 to 125).
+
+Does a cheaper worker do worse work? The long job, with the words "you may run several agents in parallel":
+
+| Text | Workers on | Runs | Modules right of 26 | Minutes | Dollars |
+| --- | --- | --- | --- | --- | --- |
+| Old | Sonnet, their coordinators' choice | 2 | 25, 25 | 14.4, 8.2 | 5.95, 4.93 |
+| Drafts 121 and 123 | Opus, the session's model | 3 | 26, 26, 26 | 12.3, 9.7, 10.8 | 8.85, 8.18, 8.41 |
+| Draft 123 | Sonnet, set from outside | 4 | 26, 26, 26, 25 | 7.7, 8.7, 10.1, 8.6 | 5.42, 6.47, 6.03, 5.74 |
+| Final text | Sonnet, its coordinator's choice | 1 | 25 | 7.3 | 5.24 |
+
+Every run left all three contradictions to the user. The wrong module is the same in all four cases, and so is the sentence behind it: equal scores are ordered by the product number as text, so 10 comes before 9. Workers on Sonnet overlooked it in 4 of 7 runs, workers on Opus in none of 3. So a middle model is about a fifth faster and a third cheaper here, and it overlooks a little more. The text leaves the choice to the coordinator: by size, difficulty and risk, not by price.
+
+*Whether a second reader starts.* On the second job each piece has one line, so a second reader is due. In runs that shared the work out, one started in 3 of 3 with drafts 95, 111 and 116, in 0 of 1 with draft 121, in 2 of 4 with draft 123, in 3 of 4 with draft 124 and in 4 of 4 with the final text. The table above says what changed in the line between these drafts. Coordinators start one or two readers for the joined pieces, not one for each piece as the text asks. In each of the nine runs since draft 123 the reader got the user's words and the plan, not the briefs, and read all eight pieces. After 4 of these 9 runs' reports the coordinator repaired something that no check of ours looks for: an export that crashed on a machine without time-zone data, an empty date that stopped the daily report, a search for "ss" that also found "ß", a command that failed when its input came through a pipe.
+
+*Against the old text.* On the small job the two old runs had 9 of 9 points right after 5.2 and 5.3 minutes, for 1.6 dollars each. The four runs of the final text also had 9 of 9, after 5.5, 5.6, 6.2 and 7.2 minutes, for 1.9 to 2.8 dollars. On the long job both texts left every contradiction to the user, and the wrong modules above go with the model, not with the text. So in this host, with Opus as coordinator, the new text shows no gain in checked results or in time over the old one. What it adds is the second reader and what that reader finds. No run without a skill was made there.
+
+Three of these runs had a slow check broken off from outside. Another run at the same moment had stopped it by mistake with a search for the process name, because all of them ran on one computer. They ran it again, which cost them up to three minutes.
 
 ### Counted runs of round three
 

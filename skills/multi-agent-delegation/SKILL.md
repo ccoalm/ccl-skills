@@ -57,7 +57,7 @@ Proof: the commands that prove this piece, with every check it must pass before 
 If still blocked after a retry: stop and send the command, its exact error, what is done and what you need. Never force permissions, change a test to pass, or invent a missing requirement
 Return: the commit or changed files, or the finding, cause or recommendation (a review adds `verdict_scope`, `cannot_verify`); each command with its exit code; items covered out of items assigned; large or important output in a lasting file, with its path and a short summary. What is unfinished, risky, worked around, or assumed but unchecked? What outside your piece breaks this job or loses data?
 required_skills: [ccl-skills:<owner>, ...]; load each one first, even if preloaded
-model_tier: <tier, also named in the call>; host-default only for one low-risk dispatch or if this host offers no choice
+model_tier: <tier, also named in the call>; host-default only if this host offers no choice
 effort_budget: <max tool calls / turns / wall-clock>, sized to the piece, always with a time limit; save results early
 push_scope: no push; or, once I say its review passed, push only, or push and open an MR/PR
 fresh reviewer: <I start one, even of your model, once it is committed | none: the request and its documents give each module or task here over ten lines, such as its own page (<where, lines each>), or you change nothing>. However small or clear the piece, I may misread a shorter request
@@ -126,7 +126,7 @@ Files a brief points to count as part of it.
 
 ### Reviews
 
-**Each piece gets its own fresh reviewer unless its brief says none, or would if you write it**; the joined whole and later fixes get none. **Unless the user asks, start none when you do the job alone,** however important, even if no `code-review` can run.
+**Each piece, your own too, gets its own fresh reviewer unless step 3's "none" applies**; the joined whole and later fixes get none. **Unless the user asks, start none when you do the job alone,** however important, even if no `code-review` can run.
 
 **Only landing and "finished" wait for it.** It is a worker (steps 3 and 4) that changes nothing, in its own checkout (if anything was cleaned, a cleaned copy without Git; if it could still reach the original, start none and report that). Code that someone outside wrote or could have shaped runs only in a throwaway sandbox without secrets, network or shared state. **Send it these lines and no reading, example or hint of yours.** Add step 3's `Yours` (a scratch folder, port, test database), `Also allowed` and every line from `required_skills` on (`fresh reviewer: none`), and check it before sending.
 
@@ -140,7 +140,7 @@ Left out, so give no verdict on it: what was redacted
 Confirm each finding and **fix every defect in the piece, however rare or low-rated,** including code that is right only while the data keep a form nobody promised. What the request leaves open is the user's choice (step 2).
 
 - **Do not coach it.** Never say what not to flag, rate findings in advance, or call odd-looking code intentional. Whatever the author's reason, only evidence dismisses a finding. If the plan itself requires the defect, the user decides which governs.
-- **Do not treat an empty, timed-out, partial, or continuation-like review response as approval,** nor general praise, a silent or retrying process, or a free-form one missing `verdict_scope` or `cannot_verify`. Wait out short retries, narrow the scope to concrete files, diffs or questions and rerun, or record the review as inconclusive.
+- **Do not treat an empty, timed-out, partial, or continuation-like review response as approval,** nor general praise, a silent or retrying process, or a fresh or free-form one missing `verdict_scope` or `cannot_verify`. Wait out short retries, narrow the scope to concrete files, diffs or questions and rerun, or record the review as inconclusive.
 - **What it could not verify is yours to check,** or to send back with the missing input; so is every requirement outside its packet and every later change. Never drop one or count it as passed; the delivery record names them.
 - **The whole joined change also gets its review through `code-review`, whoever merges it.** Nothing replaces a required review or counts for landing instead: not your own reading, a fresh reviewer, a weaker model, or a prompt shortened until it is a different review. If it cannot run, report that.
 - **A review whose packet held outside text is tainted,** fenced or not, and never counts as landing evidence: check those requirements yourself, and get any required independent review from one that did not see it.
