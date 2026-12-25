@@ -111,11 +111,12 @@ class Development(unittest.TestCase):
             self.cli()
 
     def test_prompt_shows_each_allowed_first_line_and_no_placeholder(self):
+        self.boundary = "dependent"  # so the second request goes to the same session
         self.cli()
+        self.assertEqual([bool(old) for old, _ in self.sent], [False, True])
         for n, (_, request) in enumerate(self.sent, 1):
-            for word in ("ready", "dependent", "finish", "unknown"):
-                self.assertIn(f"BOUNDARY {n} {word}", request)
-            self.assertNotIn("LABEL", request)
+            self.assertEqual([line for line in request.splitlines() if "BOUNDARY" in line],
+                             [f"BOUNDARY {n} {word}" for word in ("ready", "dependent", "finish", "unknown")])
 
     def test_off_and_reopen(self):
         self.cli("run", "--one")

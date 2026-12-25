@@ -435,10 +435,11 @@ class Relay(unittest.TestCase):
     def test_prompt_shows_each_allowed_first_line_and_no_placeholder(self):
         self.cli("run", "plan.md", "--one", BOUNDARY="dependent")
         self.cli("resume", "plan.md", "--one", BOUNDARY="dependent")
-        for n, call in enumerate(self.calls(), 1):
-            for word in ("ready", "dependent", "finish", "unknown"):
-                self.assertIn(f"BOUNDARY {n} {word}", call[2])
-            self.assertNotIn("LABEL", call[2])
+        calls = self.calls()
+        self.assertEqual(len(calls), 2)
+        for n, call in enumerate(calls, 1):
+            self.assertEqual([line for line in call[2].splitlines() if "BOUNDARY" in line],
+                             [f"BOUNDARY {n} {word}" for word in ("ready", "dependent", "finish", "unknown")])
 
     def test_whole_task_and_dependency_veto(self):
         for i, boundary in enumerate(("dependent", "finish", "", "unknown", "invalid",
