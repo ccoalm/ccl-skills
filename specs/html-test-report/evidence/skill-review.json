@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Fix the matrix-gate layer-enforcement notice in the Makefile template",
+      "file": "skills/test-artifact-management/references/makefile-template.md",
+      "line": 205,
+      "body": "The echoed message says \"A layer is checked once a suite in the config has this layer\", which contradicts \u0060gen_report.py\u0060 (\u0060_matrix_gate_should_fail\u0060), \u0060SKILL.md\u0060, and \u0060report-config-schema.md\u0060. If a project lists TC IDs under both \u0060unit\u0060 and \u0060e2e\u0060 in \u0060test/cases/test-matrix.md\u0060, sets \u0060\"layer\": \"unit\"\u0060 on its unit suite, and leaves its slow e2e suite without a \u0060layer\u0060 (or unconfigured) expecting \u0060e2e\u0060 not to be checked yet, \u0060make report-validate-matrix-gate\u0060 exits 1 because \u0060unverified_layers\u0060 (\u0060e2e\u0060) blocks as soon as any gate-participating suite configures any \u0060layer\u0060. Likewise, even when no gate suite sets \u0060layer\u0060, a layer declared only on a \u0060matrix_gate: false\u0060 suite still fails the gate via \u0060excluded_claimed_layers\u0060."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore firing-path locators for the five waived update-lifecycle rules",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1317,
+      "body": "In \u0060register-firing-path-resolution.rb\u0060, five historical \u0060update-lifecycle.md\u0060 locators are waived on the stated condition that this row cites the sentences that now hold those rules, yet this row puts only one unrelated sentence (\u0060Never take over a case that someone else is working on\u0060) in \u0060firing-path:\u0060 and paraphrases the four replacement rules only in the notes column. If a later edit deletes the rules in \u0060skills/test-artifact-management/references/update-lifecycle.md\u0060 to fix a wrong case before writing its test, give all cases to one worker when nobody can distribute them, treat damaged JUnit XML as a missing suite while keeping \u0060last-run.json\u0060, or exempt \u0060matrix_gate: false\u0060 suites from blocking \u0060last-run.json\u0060 updates, \u0060register-firing-path-resolution.rb\u0060 still exits 0 and lets the regression pass silently."
+    },
+    {
+      "severity": "P2",
+      "title": "Gate the \u0060--next-id\u0060 and matrix checks on report setup and use an executable command",
+      "file": "skills/test-artifact-management/SKILL.md",
+      "line": 305,
+      "body": "\u0060Quality Checks Before Delivery\u0060 unconditionally requires \u0060\u0060gen_report.py --next-id\u0060\u0060 to read the case file without error (and \u0060Iteration\u0060 step 6 similarly requires bare \u0060\u0060gen_report.py --next-id\u0060\u0060 and \u0060make report-validate-matrix\u0060), even though \u0060Create\u0060 step 8 makes setting up the report optional. When an agent writes or updates \u0060test/cases/all.md\u0060 in a repository that has not set up the report, \u0060gen_report.py\u0060 is neither copied to \u0060test/scripts/gen_report.py\u0060 nor on \u0060PATH\u0060, and even running the skill's copy with \u0060python3 .../gen_report.py --next-id\u0060 exits 1 inside \u0060load_config\u0060 (\u0060The config .report-config.json does not exist\u0060) before reading \u0060test/cases/all.md\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Require adding the ID back to test-matrix.md when undoing a mistaken retirement",
+      "file": "skills/test-artifact-management/SKILL.md",
+      "line": 294,
+      "body": "Retiring a case removes its ID from \u0060test/cases/test-matrix.md\u0060 per \u0060references/update-lifecycle.md\u0060, but the table row for undoing a mistaken retirement only tells the agent to delete \u0060retired (…)\u0060 and explain why in the commit message (and \u0060update-lifecycle.md\u0060 no longer covers unretiring at all, unlike \u0060docs/auto-test-manual.md\u0060). An agent following the skill pages to restore a mistakenly retired case leaves the ID absent from \u0060test/cases/test-matrix.md\u0060, causing the next \u0060make report-validate-matrix-gate\u0060 run to exit 1 with \u0060Active in the case file but NOT in the matrix\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Use a three-dot diff so branch-local case edits do not trigger false drift stops",
+      "file": "skills/test-artifact-management/references/update-lifecycle.md",
+      "line": 35,
+      "body": "The skill puts test-case changes and test code in the same pull request, so an agent that adds or edits a case in \u0060test/cases/all.md\u0060 on its feature branch in commit \u0060C1\u0060 pins \u0060C1\u0060 via \u0060git log -1 --format=%H -- test/cases/all.md\u0060. When it later checks \u0060git diff <commit> origin/<target> -- test/cases/all.md\u0060 before handoff, \u0060origin/<target>\u0060 does not contain \u0060C1\u0060, so the two-dot diff reports the agent's own added or modified rows as deleted or changed even when nothing landed on \u0060origin/<target>\u0060, falsely triggering the stop rule instead of showing only upstream changes (\u0060git diff <commit>...origin/<target>\u0060). In addition, if \u0060test/cases/all.md\u0060 has uncommitted local edits when test work starts, \u0060git log -1\u0060 pins an older commit rather than the file read."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the claim that an old manual pass cannot hide a test that no longer runs",
+      "file": "skills/test-artifact-management/references/report-config-schema.md",
+      "line": 77,
+      "body": "This sentence claims \"an old note cannot hide that a test no longer runs\", but \u0060gen_report.py\u0060 (\u0060summarize\u0060) computes each case's status as \u0060worst([test[\"status\"] for test in tests_of[case.id]] + [case.by_hand] * bool(case.by_hand))\u0060. If a P0 case has an old manual status \u0060passed (Alex, 2026-01-02, 1.0)\u0060 in \u0060test/cases/all.md\u0060 and its linked automated test is deleted or deselected so \u0060tests_of[case.id]\u0060 is empty, \u0060worst([\"passed\"])\u0060 evaluates to \u0060passed\u0060 instead of \u0060not tested\u0060 and the report produces \u0060Ready for release\u0060, hiding that no test ran; a manual pass is only overridden when a test is actually reported as \u0060failed\u0060, \u0060blocked\u0060, or \u0060skipped\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the full blocked-versus-skipped keyword list and CI impact rule",
+      "file": "skills/test-artifact-management/references/report-config-schema.md",
+      "line": 79,
+      "body": "Deleting \u0060references/bitable-setup.md\u0060 dropped the full list of 13 environment substrings matched by \u0060_junit_status\u0060 in \u0060gen_report.py\u0060 (\u0060environment\u0060, \u0060platform\u0060, \u0060windows\u0060, \u0060linux\u0060, \u0060darwin\u0060, \u0060ci only\u0060, \u0060requires \u0060, \u0060needs \u0060, \u0060no driver\u0060, \u0060no device\u0060, \u0060service unavailable\u0060, \u0060credential\u0060, \u0060fixture not ready\u0060) and the warning that \u0060blocked\u0060 fails CI under \u0060--fail-on=any\u0060 whereas \u0060skipped\u0060 exits 0. With only three examples left on this page, a developer or agent who writes \u0060\u0040pytest.mark.skip(reason=\"requires product confirmation\")\u0060 or \u0060needs PM sign-off\u0060 for a business-decision skip triggers \u0060blocked\u0060 and breaks CI unexpectedly, while \u0060\u0040pytest.mark.skip(reason=\"missing docker\")\u0060 misses every marker and passes CI as \u0060skipped\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude SHELL and .DEFAULT_GOAL when appending report targets to an existing Makefile",
+      "file": "skills/test-artifact-management/references/makefile-template.md",
+      "line": 61,
+      "body": "The instruction for an existing \u0060Makefile\u0060 without a \u0060# Report\u0060 section now tells the agent to append \"the variables at the top of the template\", which starts with \u0060SHELL := /bin/bash\u0060 and \u0060.DEFAULT_GOAL := help\u0060. In a project whose existing \u0060Makefile\u0060 has its own default target (such as \u0060build\u0060) and no \u0060help\u0060 target, following this row breaks bare \u0060make\u0060 with \u0060No rule to make target 'help'\u0060 and silently switches the shell of existing recipes from \u0060/bin/sh\u0060 to \u0060/bin/bash\u0060."
+    },
+    {
+      "severity": "P3",
+      "title": "State that case-ID module codes must start with a letter",
+      "file": "skills/test-artifact-management/SKILL.md",
+      "line": 135,
+      "body": "This bullet says the module short name \"has capital letters and digits, such as \u0060SY\u0060 or \u0060H5\u0060\" without stating that it must start with a letter, unlike \u0060report-config-schema.md\u0060 and \u0060gen_report.py\u0060 (\u0060_TC_ID_RE = r\"TC-[A-Z][A-Z0-9]*-\\d+\"\u0060). An agent creating cases from \u0060SKILL.md\u0060 for a module such as \u00602FA\u0060 or \u00603D\u0060 and choosing \u0060TC-2FA-001\u0060 writes a case file that \u0060gen_report.py\u0060 rejects with a \u0060ReportError\u0060."
+    },
+    {
+      "severity": "P3",
+      "title": "Specify YYYY-MM-DD dates and parenthesized retirement reasons in the Status rule",
+      "file": "skills/test-artifact-management/SKILL.md",
+      "line": 136,
+      "body": "This bullet tells authors to write \u0060passed\u0060, \u0060failed\u0060, \u0060blocked\u0060, or \u0060skipped\u0060 with \"the date\" in parentheses without stating the required \u0060YYYY-MM-DD\u0060 format, and says a retired case gets \"\u0060retired\u0060 and the reason\" without stating that the reason must be in parentheses. An agent following \u0060SKILL.md\u0060 that writes \u0060passed (Alex, Dec 20 2026, 1.4)\u0060 or \u0060retired: feature removed\u0060 produces a \u0060test/cases/all.md\u0060 that \u0060gen_report.py\u0060 (\u0060_case_of_row\u0060) rejects with a \u0060ReportError\u0060 before running tests."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "0106ce8758072cc52a1cd2f8bc1b7b363711a93d",
+  "head": "57a3595908e6a20d72d2709d99c76a64065fda11",
+  "candidate_digest": "8b9e4ec3fb52a4614ba204908d814ae4241d9566f5753dd3b888782bc1950640",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "00187f8facd16b98d76f322a4f632eaa59122b6332d54e85c8d8186777be03ef",
+  "elapsed_seconds": 500.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 500.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T03:00:11+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T030011Z-review-2188857.txt"
+}

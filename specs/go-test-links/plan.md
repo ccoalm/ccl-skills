@@ -82,7 +82,7 @@ Each test must fail when the behavior it names is broken. The tests need Go and 
 
 ## What projects have to do
 
-They have copies of these files. The steps are in the [README of the CI templates](../../skills/test-artifact-management/references/ci_templates/README.md#updating-a-project-that-copied-these-files-earlier): replace the helper, remove `TC_SIDECAR` from the commands, and add `-count=1` to the Go commands.
+They have copies of these files. The steps are in the [README of the CI templates](https://github.com/ccoalm/ccl-skills/blob/d60a0633b30e86a5bdaa81386d9e6919f715b397/skills/test-artifact-management/references/ci_templates/README.md#updating-a-project-that-copied-these-files-earlier): replace the helper, remove `TC_SIDECAR` from the commands, and add `-count=1` to the Go commands.
 
 ## Also in this change
 
