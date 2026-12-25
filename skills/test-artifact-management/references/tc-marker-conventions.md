@@ -62,8 +62,9 @@ result. It is not clear if
   has a result
 
 The script cannot see one thing: the linked test has no result, and a test **without** a link in another
-folder of the unit has the same path and name. This other result then counts for the case. Give such tests
-different names, or link both.
+folder of the unit has the same path and name. With pytest, `tests/test_a.py::TestB_test` and
+`tests/test_a/TestB_test.py` also look the same in the results. This other result then counts for the case.
+Give such tests different names, or link both.
 
 ### Links without a test
 

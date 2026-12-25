@@ -153,4 +153,4 @@ The gate is `--validate-matrix <file> --run-tests --matrix-drift-gate=fail`. It 
 
 ### Suites outside the gate
 
-Set `matrix_gate: false` for a suite that is too slow, or needs a device or a live system. The gate does not run it, and missing results do not fail anything. In the matrix, put its cases into `manual` or `blocked`, with an owner, and not into the column of an automated layer: the gate fails if a layer in the matrix has only suites outside the gate.
+Set `matrix_gate: false` for a suite that is too slow, or needs a device or a live system. The gate does not run it, and missing results do not fail anything. If `make test` runs it too, put a `-` before its command in the Makefile. Otherwise its crash makes `make test` fail, and then `make report-run` fails as well: the script cannot tell this from a coverage that is too low. In the matrix, put its cases into `manual` or `blocked`, with an owner, and not into the column of an automated layer: the gate fails if a layer in the matrix has only suites outside the gate.

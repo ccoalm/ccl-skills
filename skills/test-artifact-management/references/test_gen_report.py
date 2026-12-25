@@ -1423,6 +1423,31 @@ def test_sweep_pre_gate_backups_removes_orphans_when_original_exists(tmp_path):
     assert not backup.exists()
 
 
+def test_sweep_pre_gate_backups_keeps_the_backup_when_a_folder_is_in_its_place(tmp_path):
+    xml = tmp_path / "unit.xml"
+    xml.mkdir()
+    backup = tmp_path / "unit.xml.pre-gate-bak-20200101000000000000"
+    backup.write_text("<testsuite name='backup'></testsuite>")
+
+    with pytest.raises(RuntimeError, match="not a file"):
+        g._sweep_pre_gate_backups([{"name": "unit", "results_file": str(xml)}])
+
+    assert backup.exists()
+
+
+def test_restore_missing_suite_results_restores_the_others_when_one_fails(tmp_path):
+    unit, api = tmp_path / "unit.xml", tmp_path / "api.xml"
+    for xml in (unit, api):
+        xml.write_text("<testsuite name='old'></testsuite>")
+    backups = g._clear_suite_result_files([{"name": x.stem, "results_file": str(x)} for x in (unit, api)])
+    unit.mkdir()
+
+    with pytest.raises(RuntimeError, match="unit.xml"):
+        g._restore_missing_suite_results(backups)
+
+    assert api.is_file() and backups[str(unit)].exists()
+
+
 def test_collect_results_matrix_gate_false_excludes_positive_layer_evidence(tmp_path, monkeypatch):
     sidecar = tmp_path / "tc-map.jsonl"
     sidecar.write_text('{"test": "m::t_device", "tc_ids": ["TC-SY-001"]}\n')
@@ -1827,6 +1852,8 @@ def test_suite_outside_the_gate_that_crashes_does_not_decide_whether_the_run_pas
     project.set_outcomes({"unit": {A: True}, "device": {C: passed_last_time}})
     project.sh("make report-run")
     project.set_outcomes({"unit": {A: True}, "device": None})
+    command = project.unit / "run_tests.sh"  # like a Makefile with `-` before the command of device
+    command.write_text(command.read_text().replace("exit 1", "exit 0"))
     assert project.sh("make report-run").returncode == 0
     page = project.report()
     assert page.counts("tests") == {"passed": 1}
@@ -1888,6 +1915,18 @@ def test_failed_test_command_is_reported_even_if_every_test_passed(tmp_path):
     project.set_outcomes({"unit": {A: True, B: True, C: False}})
     assert project.sh("make report-run").returncode != 0
     assert "The test command failed" not in project.report().text  # C says it already
+
+
+def test_suite_outside_of_the_gate_does_not_hide_a_failed_test_command(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"matrix_gate": False})
+    project.set_outcomes({"unit": {A: True, B: True, C: True}})  # device writes no file
+    assert project.sh("make report-run").returncode == 0
+    command = project.unit / "run_tests.sh"
+    command.write_text(command.read_text().replace("exit 0", "exit 1"))
+    assert project.sh("make report-run").returncode != 0
+    page = project.report()
+    assert page.verdict == "Not ready for release" and "The test command failed, but none of its tests" in page.text
 
 
 def test_next_id_needs_no_config(tmp_path):

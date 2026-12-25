@@ -138,29 +138,28 @@ out="$(bash "$VALIDATE" "$TMP/skills/skill-a" 2>&1)"; rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "harness self-check: dangling fixture must be caught"
 
-# (8) One old row of the register names a page deleted on purpose. The same row passes; a
-# changed or a new row that names the page is flagged.
+# (8) One old row of the register names a page deleted on purpose. The same row passes there,
+# but not in another file; a changed or a new row that names the page is flagged.
 mkdir -p "$TMP/skills/test-artifact-management"
 cp "$TMP/skills/skill-b/SKILL.md" "$TMP/skills/test-artifact-management/SKILL.md"
-cat > "$TMP/skills/skill-a/SKILL.md" <<'EOF'
----
-name: skill-a
-description: fixture skill for the cross-package reference regression test.
----
-
-Body.
-EOF
+register="$TMP/skills/skill-extraction-workflow"
+mkdir -p "$register/references"
+for skill in skill-a skill-extraction-workflow; do
+  printf -- '---\nname: %s\ndescription: fixture skill for the cross-package reference regression test.\n---\n\nBody.\n' \
+    "$skill" > "$TMP/skills/$skill/SKILL.md"
+done
 rm -f "$TMP"/skills/skill-a/references/*.md
 deleted='`test-artifact-management/references/bitable-setup.md`'
 row="$(grep -F "$deleted" "$(dirname "$VALIDATE")/../references/source-register.md")"
-check_row() {  # <row> <expected exit code>
-  printf '%s\n' "$1" > "$TMP/skills/skill-a/references/source-register.md"
+check_row() {  # <row> <expected exit code> [<skill>]
+  printf '%s\n' "$1" > "${3:-$register}/references/source-register.md"
   set +e
-  out="$(bash "$VALIDATE" "$TMP/skills/skill-a" 2>&1)"; rc=$?
+  out="$(bash "$VALIDATE" "${3:-$register}" 2>&1)"; rc=$?
   set -e
   [ "$rc" -eq "$2" ] || fail "expected rc=$2, got rc=$rc for: $1\n$out"
 }
 check_row "$row" 0
+check_row "$row" 1 "$TMP/skills/skill-a"
 check_row "$row " 1
 check_row "| new row | $deleted |" 1
 

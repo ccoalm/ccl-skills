@@ -571,6 +571,8 @@ def _sweep_pre_gate_backups(suites: list[dict]) -> list[str]:
             continue
         newest = backups[-1]
         if path.exists():
+            if not path.is_file():
+                raise RuntimeError(f"results_file is not a file: {rf}; its last results are in {newest}")
             for backup in backups:
                 try:
                     backup.unlink()
@@ -595,37 +597,31 @@ def _is_fresh_regenerated_result(path: Path, backup: Path) -> bool:
 
 
 def _restore_missing_suite_results(backups: dict[str, Path]) -> list[str]:
+    """Put back the results that no command has written again. If that fails for one file, the
+    others are still put back before this raises."""
     restored: list[str] = []
+    errors: list[str] = []
     for rf, backup in backups.items():
-        path = Path(rf)
-        if path.exists():
-            if not path.is_file():
-                raise RuntimeError(f"results_file is not a file after test run: {rf}")
-            if backup.exists():
-                if not _is_fresh_regenerated_result(path, backup):
-                    try:
-                        path.unlink()
-                    except OSError as exc:
-                        raise RuntimeError(f"failed to remove stale results_file {rf}: {exc}") from exc
-                    try:
-                        backup.replace(path)
-                    except OSError as exc:
-                        raise RuntimeError(f"failed to restore results_file {rf}: {exc}") from exc
-                    restored.append(rf)
-                    continue
-                try:
-                    backup.unlink()
-                except OSError as exc:
-                    raise RuntimeError(f"failed to remove results_file backup {backup}: {exc}") from exc
-            continue
-        if not backup.exists():
-            continue
         try:
-            backup.replace(path)
+            if _restore_result(Path(rf), backup):
+                restored.append(rf)
         except OSError as exc:
-            raise RuntimeError(f"failed to restore results_file {rf}: {exc}") from exc
-        restored.append(rf)
+            errors.append(f"failed to restore results_file {rf} from {backup}: {exc}")
+    if errors:
+        raise RuntimeError("; ".join(errors))
     return restored
+
+
+def _restore_result(path: Path, backup: Path) -> bool:
+    if path.exists() and not path.is_file():
+        raise OSError("something that is not a file is in its place")
+    if not backup.exists():
+        return False
+    if path.exists() and _is_fresh_regenerated_result(path, backup):
+        backup.unlink()
+        return False
+    backup.replace(path)
+    return True
 
 
 def _run_suites_and_restore_backups(suites: list[dict], backups: dict[str, Path]) -> tuple[list[dict], list[str]]:
@@ -780,7 +776,8 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
             "excluded_layered_layers": sorted(excluded_layered_layers),
             "invalid_layer_suites": invalid_layer_suites,
             "parsed_suites": parsed_suites,
-            "failed_without_reason": tests_failed and not any(suite["problem"] for suite in found)
+            "failed_without_reason": tests_failed
+            and not any(suite["problem"] for suite in found if suite["in_gate"])
             and not any(test["status"] == "failed" for test in tests),
             "lost_links": lost_links}
 
@@ -2157,7 +2154,7 @@ def _write_report(args: argparse.Namespace) -> None:
     _keep_for_the_next_run(results, run_id, now)
     print_summary(summary)
     print(f"Report: {REPORT_PAGE}")
-    _exit_with_gate(args.fail_on, bool(failed) or results["failed_without_reason"], results)
+    _exit_with_gate(args.fail_on, bool(failed) or args.tests_failed, results)
 
 
 def main() -> None:
