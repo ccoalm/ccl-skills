@@ -22,7 +22,7 @@ The word after each name says how the agent finds the skill:
 - `requirement-scope` `entry` — Use for: where a change begins and ends, once its direction is clear: what is in and what is out, what it touches and depends on, the first version and the ones after it, how much time it is worth and what to cut, and the acceptance criteria of each version.
   - Not for: a direction that is still open → `requirement-intent`; how things work today → `requirement-baseline`; the risk and the checks it needs → `feature-risk-router`; the plan for building and releasing it → `product-rd-workflow`; what to test → `testing-strategy`.
 - `requirement-doc-writer` `entry` — Use for: writing the PRD or another requirements document for people, once every open question about the requirements is settled.
-  - Not for: a requirement that is not clear yet → `requirement-intent`; missing facts → `requirement-baseline`; an open decision about the scope → `requirement-scope`; any other open decision → `requirement-intent`; only better wording → `tighten-doc`.
+  - Not for: a requirement that is not clear yet → `requirement-intent`; missing facts → `requirement-baseline`; an open scope, or a decision that is still open → `requirement-scope`; only better wording → `tighten-doc`.
 
 ## Design
 
