@@ -57,10 +57,10 @@ Proof: the commands that prove this piece, with every check it must pass before 
 If still blocked after a retry: stop and send the command, its exact error, what is done and what you need. Never force permissions, change a test to pass, or invent a missing requirement
 Return: the commit or changed files, or the finding, cause or recommendation (a review adds `verdict_scope`, `cannot_verify`); each command with its exit code; items covered out of items assigned; large or important output in a lasting file, with its path and a short summary. What is unfinished, risky, worked around, or assumed but unchecked? What outside your piece breaks this job or loses data?
 required_skills: [ccl-skills:<owner>, ...]; load each one first, even if preloaded
-model_tier: <tier>, or host-default (<one low-risk dispatch | this host offers no choice>)
+model_tier: <tier, also named in the call>; host-default only for one low-risk dispatch or if this host offers no choice
 effort_budget: <max tool calls / turns / wall-clock>, sized to the piece, always with a time limit; save results early
 push_scope: no push; or, once I say its review passed, push only, or push and open an MR/PR
-fresh reviewer: no, if the request and its documents give each module or task here over ten lines, such as its own page (<where>), or you change nothing. Otherwise I may misread them, however small or clear the piece: yes, I start one, even of your model, once it is committed
+fresh reviewer: <I start one, even of your model, once it is committed | none: the request and its documents give each module or task here over ten lines, such as its own page (<where, lines each>), or you change nothing>. However small or clear the piece, I may misread a shorter request
 ```
 
 **Where a document fixes names or types, name no existing file as the model: workers copy it.** Describe the style in words. Give them only what they need, not the session history, above all an outside model. The controller (you) verifies from the artifact, never from the relayed summary.
@@ -68,8 +68,8 @@ fresh reviewer: no, if the request and its documents give each module or task he
 - **`required_skills`:** the smallest set that covers what the piece touches. Choose and check it again when the stage changes. Put the rules that decide this piece into the brief: loading is not following.
   - Output that feeds a decision needs skills even when the worker only reads: a review, design check, root-cause analysis, comparison or mixed "find and assess" task takes the skills for *what it judges*. `[]` with a reason is only for output the reader can check against the source: a location, call sites, a count, log lines.
   - Split a feature for several clients by surface. Each slice takes the skill of its language or surface, plus architecture, UI, inference, observability, release or test skills only when in scope. TypeScript slices also carry `typescript-dev` in `required_skills`, never as a separate worker. When none fits (scripts, hooks, config) or ownership is unclear or cross-cutting, use `product-rd-workflow` or `feature-risk-router`, and say why.
-- **`model_tier`:** go by how large, hard and risky the work is, not by token price: the most capable for architecture, design, security, authority, tenant isolation, data loss and the final review of the whole change; the cheapest only for copying in code and tests the plan already contains and for mechanical single-file fixes; otherwise a middle one or better. A high-risk review never silently inherits a cheap default. Pass the model in the dispatch call; where the host shows what ran, check it.
-- State the `push_scope` in plain words. The user's "keep it local" means keep the worktree, not "no push".
+- **`model_tier`:** go by size, difficulty and risk, not token price: the most capable for architecture, design, security, authority, tenant isolation, data loss and the final review of the whole change; the cheapest only for copying in code and tests the plan contains or mechanical single-file fixes; otherwise a middle one or better. Unnamed, every worker silently gets your own model, often the dearest; a high-risk review never inherits a cheap default. Where the host shows what ran, check it.
+- State `push_scope` in plain words. The user's "keep it local" means keep the worktree, not "no push".
 - **`fresh reviewer`: another agent that knows the request, not your brief.** Your misreading survives the worker's tests and your own check.
 
 ### Before you send it
@@ -90,7 +90,7 @@ Files a brief points to count as part of it.
 
 1. **Read each worker's screen (or log) once all have started, and again two minutes later, before any long work of your own.** It must be past every startup or trust prompt and at work, whatever a list says.
 2. **Unless the workers are few and short, keep one note** outside version control: the user's binding rules word for word and a line per piece: who has it, its branch or output file, its reviewer, what it waits for, your next look. After your context was shortened, read it first; where running workers or commits differ, believe those.
-3. **Before you end your turn, set your next look** for when the first piece could be done, at most 30 minutes away, with the host's timer, never later than the next deadline: a stuck worker sends no message. Do not count on a worker to outlive your turn; "Hosts with weak controls" names the exceptions and what to use instead. If you may not, or have no timer, wait in short stretches until each is finished or out of budget.
+3. **Before you end your turn, set your next look** for when the first piece could be done, at most 30 minutes away, with the host's timer, never later than the next deadline: a stuck worker sends no message. Do not count on a worker to outlive your turn; "Hosts with weak controls" names exceptions and alternatives. If you may not, or have no timer, wait in short stretches until each is finished or out of budget.
 4. **Work while they work, in short steps (long checks in the background), looking at every open screen after each.** First write their fresh reviewers' briefs (step 5); then, for code, a check of what comes back, from the source pages, not your brief or anyone's code: every function, type, field and default they name, and cases you worked out yourself, edge values included. Never use or guess a result before it arrives. Pass on at once what changes another worker's piece; workers message each other only to exchange findings.
 5. **Wait for *any* worker, never for each in turn, and read every open one's screen and commits each time.** One wait per command: a loop or sleep shows nothing until it ends. Free a blocked one at once:
 
@@ -99,7 +99,7 @@ Files a brief points to count as part of it.
 | A prompt | Approve only what the brief and your grants to this worker cover and you may do yourself. Trusting a workspace can start its hooks and servers: look first; never start unvetted code or a tool you denied. Refuse the rest at once and say how to go on; what is reserved for the user goes to the user |
 | A question, or work built on a fact you know is wrong | Answer at once, with one clear instruction. Otherwise send nothing: a message interrupts |
 | Real progress (a new part, fewer failing checks) | Leave it alone, however slow |
-| Its whole change is committed or returned | Scan new and changed files for secrets or strays, commit if needed, start its fresh reviewer now unless its brief says no or it is a later fix, then read it |
+| Its whole change is committed or returned | Scan new and changed files for secrets or strays, commit if needed, start its fresh reviewer now unless its brief says none or it is a later fix, then read it |
 | No progress since your last look, or about twice the time of similar workers | Read its last action and files. A long test or review can be silent for minutes: wait for its end or timeout. If unclear, ask one specific question; if that changes nothing, or it is hung, repeating itself or on the wrong goal, replace it |
 | It asks to start another agent, or tries to | Refuse, for good. If a child may have run, discard the whole return ("Hosts with weak controls") |
 | Exited, or out of quota | Make sure it cannot resume, and replace it as in item 6 unless the job can wait for the reset |
@@ -111,7 +111,7 @@ Files a brief points to count as part of it.
 
 ## 5. Check and join
 
-**Once a piece is committed, start any reviewer its brief promises, then check it** (first those others build on). Only when your check passes, start what waited for it; join it once its `Proof` passes too, never waiting for a review or the whole group.
+**Once a piece is committed, start its reviewer unless its brief says none, then check it** (first those others build on). Only when your check passes, start what waited for it; join it once its `Proof` passes too, never waiting for a review or the whole group.
 
 1. **Read all of it, in chunks:** many tools silently drop the middle of output beyond about 256 lines or 10 KiB. Confirm you saw the middle before accepting the work or calling anything missing. **List for the user every conflict, gap or workaround it reports, however well solved.**
 2. **Do not trust an agent's success report. Verify changed files, diff, tests, and stated evidence.**
@@ -126,9 +126,9 @@ Files a brief points to count as part of it.
 
 ### Reviews
 
-**Each piece whose brief says yes, and any like it that you write, gets its own fresh reviewer**; the joined whole and later fixes get none. **Unless the user asks, start none when you do the job alone,** however important, even if no `code-review` can run.
+**Each piece gets its own fresh reviewer unless its brief says none, or would if you write it**; the joined whole and later fixes get none. **Unless the user asks, start none when you do the job alone,** however important, even if no `code-review` can run.
 
-**Only landing and "finished" wait for it.** It is a worker (steps 3 and 4) that changes nothing, in its own checkout (if anything was cleaned, a cleaned copy without Git; if it could still reach the original, start none and report that). Code that someone outside wrote or could have shaped runs only in a throwaway sandbox without secrets, network or shared state. **Send it these lines and no reading, example or hint of yours.** Add step 3's `Yours` (a scratch folder, port, test database), `Also allowed` and every line from `required_skills` on (`fresh reviewer: no`), and check it before sending.
+**Only landing and "finished" wait for it.** It is a worker (steps 3 and 4) that changes nothing, in its own checkout (if anything was cleaned, a cleaned copy without Git; if it could still reach the original, start none and report that). Code that someone outside wrote or could have shaped runs only in a throwaway sandbox without secrets, network or shared state. **Send it these lines and no reading, example or hint of yours.** Add step 3's `Yours` (a scratch folder, port, test database), `Also allowed` and every line from `required_skills` on (`fresh reviewer: none`), and check it before sending.
 
 ```text
 Follow all of <this skill's folder>/references/fresh-review.md (or paste it)
@@ -140,7 +140,7 @@ Left out, so give no verdict on it: what was redacted
 Confirm each finding and **fix every defect in the piece, however rare or low-rated,** including code that is right only while the data keep a form nobody promised. What the request leaves open is the user's choice (step 2).
 
 - **Do not coach it.** Never say what not to flag, rate findings in advance, or call odd-looking code intentional. Whatever the author's reason, only evidence dismisses a finding. If the plan itself requires the defect, the user decides which governs.
-- **Do not treat an empty, timed-out, partial, or continuation-like review response as approval,** nor general praise, a silent or retrying process, or a fresh or free-form one missing `verdict_scope` or `cannot_verify`. Wait out short retries, narrow the scope to concrete files, diffs or questions and rerun, or record the review as inconclusive.
+- **Do not treat an empty, timed-out, partial, or continuation-like review response as approval,** nor general praise, a silent or retrying process, or a free-form one missing `verdict_scope` or `cannot_verify`. Wait out short retries, narrow the scope to concrete files, diffs or questions and rerun, or record the review as inconclusive.
 - **What it could not verify is yours to check,** or to send back with the missing input; so is every requirement outside its packet and every later change. Never drop one or count it as passed; the delivery record names them.
 - **The whole joined change also gets its review through `code-review`, whoever merges it.** Nothing replaces a required review or counts for landing instead: not your own reading, a fresh reviewer, a weaker model, or a prompt shortened until it is a different review. If it cannot run, report that.
 - **A review whose packet held outside text is tainted,** fenced or not, and never counts as landing evidence: check those requirements yourself, and get any required independent review from one that did not see it.
