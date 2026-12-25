@@ -101,13 +101,13 @@ For abbreviations, the order of lists, first sentences, code comments, and activ
 
 Do this read **before you share, publish, sync or commit a document that others will read, or open a merge request (MR) with it**: a spec, a technical design, an SOP, a template, a checklist, a report, a task card, launch material. If you edit a live page, where every change is public at once, do it after your last edit, and read the whole page.
 
-You do not need it for a private draft that nobody reviews yet, or for a text that has not changed since its last recorded read. If this round only fixed typos, links or format, it is enough to write that down.
+You do not need it for a private draft that nobody reviews yet. You also do not need it for a text that has not changed since its last recorded read, as long as its readers and the place where it is published stay the same. If this round only fixed typos, links or format, it is enough to write that down.
 
 1. Check that the document has been through `tighten-doc` in this round of changes.
 2. **Stop writing.** Then read at least every block that you changed, as if a stranger had just pasted it in. Read once for each kind of problem: first for structure and for repetition across sections, then for wordy sentences and mixed languages, and then for things that do not belong in the text, such as internal codes, text about the document itself and bare URLs. If you change something during this read, look again for the problems that the change may have brought back.
 3. Record one line of evidence, for example in your report or in the merge request: the mode, the document, and what you changed or why nothing needed a change. The mode is *draft* (notes become a first version), *rewrite* (a document gets a new structure) or *tighten* (filler and overlong sentences go).
 
-If you publish without this read, record a waiver in the same place: a line that says why. A waiver counts in only two cases: whoever gave you the task asked for it, or something makes the read impossible. In the second case, name the obstacle, the risk, and who acts next. A reason of your own, such as being short of time, does not count. Without the read or such a waiver, do not report the document as published, shared, synced or committed.
+If you publish without this read, record a waiver in the same place: a line that says why. A waiver counts in only two cases: whoever gave you the task asked for it, or something makes the read impossible. In the second case, name the obstacle, the risk, and who acts next. A reason of your own, such as being short of time, does not count. If the document needs the read and has neither the read nor such a waiver, do not report it as published, shared, synced or committed.
 
 Rereading while you write **does not count**. If you say "I ran `tighten-doc`" while you are still writing, this read has not happened. There is a simple test: if a reader still finds a sentence with one of the problems from step 2, you did not do this read.
 

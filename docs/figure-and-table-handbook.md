@@ -15,7 +15,7 @@ The contract also has to say how much contrast each color has with its backgroun
 | `themes` | The background color of each theme, for example light and dark. The checker tests the contrast of the text on each of them |
 | `semantic_colors` | The colors that have a meaning, such as a status. The checker measures how well people with a color vision deficiency can tell them apart |
 | `ratio_tolerance` | How far an aspect ratio may be off. Without it, the ratio has to match exactly |
-| `connector_classes` | The CSS classes that mark a line as a connector. Without it, they are `flow`, `edge`, `link`, `connector` and `arrow` |
+| `connector_classes` | A list of the CSS classes that mark a line as a connector, for example `["flow", "call"]`. Without it, they are `flow`, `edge`, `link`, `connector` and `arrow`. If you write one string instead of a list, no class counts, and the checker does not tell you |
 
 Put the file into the folder of the figure or into one of the five folders above it. The checker does not look further up. There is an example in §5 of `figure-and-table-craft.md`.
 
@@ -111,10 +111,13 @@ Half of this depends on the caption: **write what the figure claims, not what is
 
 ## When not to trust the checkers
 
-1. **A figure that looks right on your machine can still be broken where it is published.** At least one platform changes which element lies on top when a figure is uploaded. If a shape and its text are not grouped, the shape can then cover the text. The checker finds this only for rectangles. **Look at the published figure before you accept it.**
-2. **The checker does not see every line as a connector.** It checks only a `<path>` or `<line>` that has an arrowhead or one of the classes for connectors. If you draw a line without either, or as a `<polyline>`, the checker does not tell you that its direction or its label is missing.
+1. **A figure that looks right on your machine can still be broken where it is published.** At least one platform changes which element lies on top when a figure is uploaded. If a shape and its text are not grouped, the shape can then cover the text. The checker finds this only for rectangles, or if the figure has no group at all. **Look at the published figure before you accept it.**
+2. **The checker does not see every line as a connector.** It checks only a `<path>` or `<line>` that has an arrowhead or one of the classes for connectors. If you draw a line without either, or as a `<polyline>`, it checks nothing about that line: not its direction, not its label, and not whether it crosses another line.
 3. **There can be more connectors without a label than the checker reports.** It looks for a label near the middle of each line. A section title that happens to be there hides a missing label.
-4. **The checker skips checks if it cannot work out a color or a position.** Reasons are, for example, `transform`, a gradient, a CSS variable, a color written as `rgb(…)` or by its name, or a filled shape that is not a rectangle. It then warns with `CONTRAST-UNSUPPORTED` and skips every check that needs colors or positions: contrast (also in each theme), overflowing text, groups, the labels of connectors, lines that cross, and the direction of the flow. It compares only colors written as `#…` with the contract. If another color is not in the contract, it does not say so. Check all of these yourself. **"No errors" does not mean "no problems".**
+4. **The checker skips checks if it cannot work out a color or a position.** Reasons are, for example, `transform`, a gradient, a CSS variable, a color written as `rgb(…)` or by its name, or a filled shape that is not a rectangle. It then warns with `CONTRAST-UNSUPPORTED` and skips these checks: contrast, everything about the themes, overflowing text, whether each shape is in one group with its text, the labels of connectors, lines that cross, and whether the lines run in one main direction. It still guesses whether there is a legend and whether the figure is only a list, but then these guesses can be wrong too. Check all of these yourself.
+5. **The checker compares only colors written as `#…` with the contract.** If another color is not in the contract, it does not say so. If such a color is in `<defs>`, for example in an arrowhead, there is not even a `CONTRAST-UNSUPPORTED`.
+
+**"No errors" does not mean "no problems".**
 
 ## Example: adding figures to a design document
 
