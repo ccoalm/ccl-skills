@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Document [tool.pytest], INI syntax, empty pytest.ini, pytest 7.0+, and config-relative pythonpath in tc.py's install header",
+      "file": "skills/test-artifact-management/references/tc_helpers/tc.py",
+      "line": 33,
+      "body": "The install header still contrasts `here pyproject.toml` with `elsewhere` and shows only `[tool.pytest.ini_options]` with TOML list syntax `pythonpath = [\"test\"]`, which leaves the new `references/AGENTS.md` sync rule unsatisfied for the pytest setup changes in `tc-marker-conventions.md`. A project copying `tc.py` without the conventions page still fails with `Cannot use both` if it already uses `[tool.pytest]` in `pyproject.toml` and adds `[tool.pytest.ini_options]`, or fails with `No module named 'tc'` if it pastes `pythonpath = [\"test\"]` into an INI config (`pytest.ini`, `tox.ini`, `setup.cfg`) where the brackets become part of the path, has an empty `pytest.ini` that overrides `pyproject.toml` despite containing no settings, keeps its config in a subfolder such as `tests/pytest.ini` where `pythonpath` resolves relative to the config directory instead of `<project>`, or runs pytest 6.x which ignores `pythonpath`."
+    },
+    {
+      "severity": "P2",
+      "title": "Restrict tc_helpers/AGENTS.md to the helper-to-conventions direction instead of duplicating references/AGENTS.md",
+      "file": "skills/test-artifact-management/references/tc_helpers/AGENTS.md",
+      "line": 12,
+      "body": "Adding the conventions-to-helper rule to `skills/test-artifact-management/references/AGENTS.md` makes edits to `tc-marker-conventions.md` see the rule, but leaving the same `../tc-marker-conventions.md` → helper rule in the child contract `tc_helpers/AGENTS.md` violates root `AGENTS.md` (\"adds only the responsibilities, boundaries and checks of its own directory\" and \"do not copy the parent's text\"). Because root `AGENTS.md` states that \"the closer contract wins on the same subject\", any future change or scoping of the conventions-to-helper rule in `references/AGENTS.md` will be silently overridden by the stale copy in `tc_helpers/AGENTS.md` whenever an agent works inside `tc_helpers/`; `tc_helpers/AGENTS.md` should carry only the reverse direction (changes to a helper header must reach `../tc-marker-conventions.md`)."
+    },
+    {
+      "severity": "P2",
+      "title": "Run _PythonProject without prepend or python -m cwd masking so misplaced tc.py fails in tests",
+      "file": "skills/test-artifact-management/references/test_gen_report.py",
+      "line": 3585,
+      "body": "`_PythonProject` executes `cd api && python -m pytest` in pytest's default `prepend` import mode, which puts `self.unit/api` on `sys.path` via `python -m` and prepends `self.unit` to `sys.path` when loading `self.unit/conftest.py`. If step 1 in `tc-marker-conventions.md` mistakenly places `tc.py` at `<project>/tc.py` or `<project>/api/tc.py` while `pythonpath` stays `[\"test\"]` or is omitted, `test_python_project_set_up_as_on_the_page_links_its_test` still passes, whereas a real project following that page under `pytest --import-mode=importlib` (or running plain `pytest` from `<project>` when `tc.py` is in `api/`) fails with `No module named 'tc'`."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the inverted causal claim and unsubstantiated validation.md evidence citation in the new source-register row",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1314,
+      "body": "The new row claims that having the sync rule only in `tc_helpers/AGENTS.md` \"is how the header fell behind the page\", but row 1313 right above uses that `tc_helpers/AGENTS.md` rule as its own `firing-path`, indicating the rule was added only after the header had already fallen behind rather than causing the drift (git commit history could not be inspected directly in this read-only review to double-check prior commits). The row also declares `behavioral-evidence: RED-baseline; observed-failure: yes` and cites `Evidence: specs/pytest-setup/evidence/validation.md`, yet `validation.md` was not updated in either commit and records no baseline, failure, or check for `references/AGENTS.md`, `tc_helpers/AGENTS.md`, `tc.py`'s header, or a post-`mkdir` rerun proving that moving `tc.py` to another folder fails in pytest instead of `shutil.copy`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "96caafa9210f4df6786ab60e9570f7c17e70ed0c",
+  "head": "e63a5698eab6a707b434b32332ac98c971804599",
+  "candidate_digest": "9804ab3b70d4986effa4c658176f31f6bdc811ac288c344322eebe7a75c37f80",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "fbb789ee58b4ce98431a61e6b87a685c2de6ccaaa775adfdbf173a9bd463e059",
+  "elapsed_seconds": 248.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 248.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T01:15:33+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T011533Z-review-3572256.txt"
+}
