@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Account for post-review playbook edits in the diagnosis wording summary",
+      "file": "specs/repository-cleanup/evidence/native-english-diagnosis-references.md",
+      "line": 15,
+      "body": "Line 15 still accounts for edits made after the 38-and-38 wording readings solely as \"One of these sentences and one word in another were changed after that,\" even though \u0060specs/repository-cleanup/evidence/native-english-diagnosis-references-review.json\u0060 shows both the 38-and-38 counts and that wording were already in commit \u0060794ab2f6\u0060 before three additional sentences in \u0060skills/defect-diagnosis/references/diagnosis-playbook.md\u0060 were rewritten to fix the review findings listed in \u0060## Reviews\u0060. Because neither line 15 nor \u0060## Reviews\u0060 states that the wording readings predated the review corrections (unlike line 11 for the 17 situations, and line 34 of \u0060specs/repository-cleanup/evidence/native-english-release-references.md\u0060), and line 23 reduces the \u006063fcb4ab\u0060 challenge finding solely to \"this section was missing,\" an auditor checking the record against the review JSON sees an incomplete summary of post-reading changes and cannot confirm from the text that the 38-and-38 counts preceded the review fixes."
+    },
+    {
+      "severity": "P3",
+      "title": "Update the post-review change statement to reflect the later merges",
+      "file": "specs/repository-cleanup/evidence/native-english-release-references.md",
+      "line": 40,
+      "body": "Line 40 states that after the last Gemini review on \u0060main\u0060 \u00600969b3f1\u0060 (\u0060specs/repository-cleanup/evidence/native-english-release-references-delta-review.json\u0060), \"only the order of the rows in the source register was committed, which that review had already seen.\" That contradicts line 3 of the same file, which records merging a newer \u0060main\u0060 (\u00602b1500ba\u0060) into this change, and omits both the edit to line 3 itself and the merge of the \u0060defect-diagnosis\u0060 changes and row 1360 in \u0060skills/skill-extraction-workflow/references/source-register.md\u0060 that occurred after the \u00600969b3f1\u0060 review. Without shell access to inspect git history directly, the exact commit boundaries between \u00600969b3f1\u0060 and \u00602b1500ba\u0060 could not be confirmed, but an auditor reconciling this record against the merged diff against \u00602b1500ba\u0060 sees post-review commits and register additions that line 40 claims did not happen."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "2b1500ba81d066d2fbfce801588206dce3d1505b",
+  "head": "cae9e93553035c1a1122fed83744c2a7eda2d4bc",
+  "candidate_digest": "693972a9338f3fd22b6be70357f72027692644ec35c273cb4f4c967000d0e947",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "1c8865b6d617d4e69cf79f0102daa43c79b47395e90f2e30028f7ee951411ba9",
+  "elapsed_seconds": 329.2,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 329.1,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T10:40:54+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T104054Z-review-3990272.txt"
+}

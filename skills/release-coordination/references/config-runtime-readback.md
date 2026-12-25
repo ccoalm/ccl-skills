@@ -1,20 +1,20 @@
 # Config and Runtime Read-back
 
-Production config/resource mutation belongs to `platform-release-engineering`; this coordinator only enforces the release-sequence and evidence gate.
+`platform-release-engineering` owns changes to production config and resources. This skill only enforces the order of the release steps and the evidence for each one.
 
-Before any live config/resource change:
+Before any change to live config or resources:
 
-- Re-read the release document decision.
-- Inspect current state read-only first.
-- Identify only the intended key/resource/workload delta.
-- Never print Secret values.
-- Prefer key presence, value class, hash, revision, or effective-env proof over dumping full config.
+- Reread the decision in the release document.
+- Inspect the current state first, without changing anything.
+- Identify only the keys, resources or workloads that you intend to change.
+- Never print the values of Secrets.
+- Prefer to prove the state by key presence, value class, hash, revision or effective environment instead of dumping the full config.
 
-For file-mounted or env-injected config, distinguish evidence layers:
+For config that is mounted as a file or injected through the environment, distinguish these layers of evidence:
 
-1. Source key exists.
-2. Deployment/runtime surface receives it.
-3. Pod/container/process has the effective value or file.
-4. The application behavior/log/metric confirms the process consumed it.
+1. The key exists in the source.
+2. The deployment or runtime receives it.
+3. The pod, container or process has the effective value or file.
+4. Application behavior, a log or a metric confirms that the process used it.
 
-For worker decisions, keep multi-replica API pods separate from singleton/dedicated worker lanes, and read back replicas, image/digest, readiness, and relevant config key presence after rollout.
+When a decision concerns workers, keep multi-replica API pods separate from singleton or dedicated workers. After the rollout, read back the replica count, the image or digest, readiness, and whether the relevant config keys are present.

@@ -1,23 +1,23 @@
 # Release Evidence Workflow
 
-Release docs must separate evidence depth from conclusions.
+A release document must distinguish the depth of its evidence from its conclusions.
 
 Evidence classes:
 
-- `commit-log`: commits in the release range were inspected.
-- `changed-file-summary`: file paths/status/stat were inspected.
-- `line-level-diff`: relevant hunks were inspected.
-- `config-surface`: definitions/defaults/usages/deploy injection were inspected.
+- `commit-log`: the commits in the release range were inspected.
+- `changed-file-summary`: the paths, status and diff stats of the changed files were inspected.
+- `line-level-diff`: the relevant hunks were inspected.
+- `config-surface`: config definitions, defaults, usages and deploy-time injection were inspected.
 - `ci-observed`: CI or test output was read.
-- `runtime-observed`: live or staged runtime state was read.
-- `doc-readback`: edited document section was fetched after edit.
+- `runtime-observed`: live or staging runtime state was read.
+- `doc-readback`: the edited section of the document was fetched after the edit.
 
 Rules:
 
-- “No config change” requires config-surface evidence, not memory.
-- “Tests passed” requires a specific observed run.
-- A testing-scope section is required for release docs with scope/verification/handoff content. It is planned coverage, not verification evidence; only list it as executed verification after a concrete run or observed result exists.
+- “No config change” requires `config-surface` evidence, not memory.
+- “Tests passed” requires a specific run that you observed.
+- A release document that covers scope, verification or handoff must have a testing-scope section. That section describes planned coverage; it is not evidence of verification. List it as executed verification only after a concrete run or an observed result exists.
 - “Script not needed” must become either “script absent/not touched” or “script exists and is intentionally not run this release”.
-- Deferred flags, workers, queues, and scripts still belong in the doc when the diff contains the capability.
-- Do not make module-level diff review sound like a full line-level audit.
-- If the evidence range is much broader than the intended release, or the target/base ref changed after the document was drafted, stop and route scope confirmation back to `release-coordination`; do not silently rewrite the doc as if the scope were settled.
+- Deferred flags, workers, queues and scripts still belong in the document when the diff contains the capability.
+- Do not make a module-level diff review sound like a full line-by-line audit.
+- If the evidence covers much more than the intended release, or the target or base ref has changed since the document was drafted, stop and hand scope confirmation back to `release-coordination`. Do not silently rewrite the document as if the scope were settled.

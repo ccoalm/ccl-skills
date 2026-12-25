@@ -1,14 +1,14 @@
 # Post-release Environment Branch Reset
 
-Resetting integration environment branches after release is remote branch pointer maintenance, not local checkout development.
+Resetting integration environment branches after a release only moves remote branch pointers. It does not involve a local checkout.
 
-Preflight:
+Before you start:
 
-- Confirm the production release closeout is complete enough to use as the baseline.
+- Confirm that the closeout of the production release is complete enough to serve as the baseline.
 - Identify the target production ref and every environment branch to reset.
-- Fetch target and environment refs.
-- Record before SHAs.
-- Prefer a dry-run or equivalent before the mutating push.
+- Fetch the target and environment refs.
+- Record the SHAs from before the reset.
+- Prefer a dry run, or an equivalent, before the push that makes the change.
 
 Safe implementation pattern:
 
@@ -20,7 +20,7 @@ git push --force-with-lease origin \
 git fetch origin <env-branch-1> <env-branch-2>
 ```
 
-Completion proof:
+Proof that it is complete:
 
 ```bash
 git rev-parse origin/<target>
@@ -28,4 +28,4 @@ git rev-parse origin/<env-branch-1>
 git rev-parse origin/<env-branch-2>
 ```
 
-The reset is complete only when every reset environment branch equals the target SHA. Avoid scripts that checkout and hard-reset local branches; they mutate the working checkout and can leave local/remote refs inconsistent if hooks or pushes fail.
+The reset is complete only when every environment branch that you reset equals the target SHA. Avoid scripts that check out local branches and hard-reset them: they modify the working tree, and can leave local and remote refs inconsistent if a hook or a push fails.
