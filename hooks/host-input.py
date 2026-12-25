@@ -115,7 +115,8 @@ def visible_contract(content, contract):
 
 
 def transcript_lines(path):
-    # Bound both event count and bytes, including a hostile oversized JSONL line.
+    # Bound event count and total bytes. One entry may use the whole budget: a large
+    # image is a normal entry, and its size says nothing about the rest of the record.
     remaining = 16 * 1024 * 1024
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
     with os.fdopen(descriptor, 'rb') as stream:
@@ -125,15 +126,10 @@ def transcript_lines(path):
         if metadata.st_size > remaining:
             raise TranscriptTruncated()
         for _ in range(20000):
-            limit = min(remaining, 1024 * 1024)
-            if limit <= 0:
-                if stream.read(1):
-                    raise TranscriptTruncated()
-                return
-            line = stream.readline(limit + 1)
+            line = stream.readline(remaining + 1)
             if not line:
                 return
-            if len(line) > limit:
+            if len(line) > remaining:
                 raise TranscriptTruncated()
             remaining -= len(line)
             yield line.decode('utf-8', errors='replace')
@@ -573,9 +569,6 @@ def context_transcript(path, cwd, start_offset=0, subagent=False):
         for raw in records:
             line_position = position
             position += len(raw) + 1
-            if len(raw) > 1024 * 1024:
-                complete = False
-                continue
             try:
                 line = raw.decode('utf-8')
                 event = json.loads(line)
@@ -2108,7 +2101,7 @@ def proposed_next(payload):
     # What the offer needs from the transcript: a turn summary with no requested repair still open,
     # and a host shown to be interactive (`codex exec` may hand its caller only the last reply).
     # `summarize` reads an open repair from Codex records alone, so an unread part of a Claude Code
-    # session, such as a large image record, hides none and keeps the offer. The entrypoint names
+    # session, past the budget for the whole record, hides none and keeps the offer. The entrypoint names
     # Claude Code: the Antigravity bridge drops it, and its transcripts look like Claude Code's.
     if confirm:
         header = transcript_header(payload.get('transcript_path'))
