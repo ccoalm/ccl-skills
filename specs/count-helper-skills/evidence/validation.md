@@ -1,0 +1,119 @@
+# Checks of the fix for needless stops of helper agents and page reads
+
+The problem, the rule and the design are in the [plan](../plan.md).
+
+## How often it happened
+
+Counted on one machine, from late November to the end of 24 December 2026 (UTC), each stop once. Left out are the copies of requests that Claude Code keeps in the session file, and the sessions in which this change was tested.
+
+**Stops inside helper agents:** 49, in 37 helpers.
+
+| What the helper had in its own context | Edit | Shell write to a shared file | All |
+| --- | --- | --- | --- |
+| The skill, loaded by the helper | 20 | 7 | 27 |
+| The skill, put back by Claude Code after a compaction | 4 | 3 | 7 |
+| Not what the check asks for | | | 15 |
+
+**Page reads through `web-fetch`:** 46 starts in 20 sessions, 21 of them stopped. In everyday work it was 17 of 25, in test runs of skills 4 of 21. After the stop:
+
+- 3 agents simply started it again.
+- 7 loaded the skill `multi-agent-delegation` first, only to open a page.
+- 11 did not use `web-fetch` again. 9 of them fetched the same address with another tool.
+
+The 25 helpers of this kind made 120 calls, all with WebFetch.
+
+## Cases that fail without the change
+
+The 10 new tests in `hooks/test_skill_loading.py`, run with the hook files of `main`: 5 fail and 5 pass. With the change, all pass. The 5 that pass on `main` protect what must stay.
+
+The cases were written before the code. One came with it: an id that is too long for a file name.
+
+## The real calls, repeated
+
+**Edits, shell writes and helper starts inside helpers.** The replay takes the 854 real calls of this kind, in order, and gives the same records to both versions. They come from 45 of 675 helpers; the others made no such call. Helpers in test sessions are left out.
+
+| | Stops | In helpers |
+| --- | --- | --- |
+| Code of `main` | 28 | 18 |
+| With the change | 23 | 17 |
+
+6 stops are gone. In each, the helper had the skill. One stop is new: a helper with only the Go skill edits a Python file. Before, its one stop had been used up two calls earlier, on a Go file for which it had the skill.
+
+Of the 23 that are left, 19 hit a helper without the skill. In 4, the helper has the skill, but an image of more than 1 MiB makes its record unreadable for the check. The plan names this older limit.
+
+**Starts of helpers.** All 639 starts on the machine up to the end of 24 December, each given to both versions in a context without any skill. The code of `main` stops all of them. With the change, the 46 starts of `web-fetch` pass, and the other 593 are still stopped.
+
+## In real sessions
+
+With Claude Code 2.1.354, each time once with the plugin from `main` and once with this version:
+
+| What the agent did | `main` | This version |
+| --- | --- | --- |
+| A helper loaded the Python skill and then wrote a Python file | First try refused | File written at the first try |
+| The main agent read a public page through `web-fetch` | First try refused | Page read at the first try |
+
+In the session with this version, the start of the general helper was still stopped once, as it should be: the main agent had not loaded the skill for it.
+
+Claude Code runs the hooks for a compaction inside helpers too. The check had stored one for 147 of the 148 helpers whose records show a compaction.
+
+## Each rule is needed
+
+Each of these changes to the new code, made one at a time in a copy, makes at least one test in `hooks/test_skill_loading.py` fail. Without a change, all pass.
+
+**Whose record is read:**
+
+- the helper's own record is never read, or always, even if the main session has the skill
+- the id is not checked, or may have any length
+- one of the two places is left out, the first of two files is taken, or a folder counts as a file
+- the marks in the helper's own record hide its compactions, or what it loaded
+- the marks do not matter in the main session's record
+
+**What counts:**
+
+- the skills of both contexts are added together
+- what was put back in the main session counts for a helper, or what it loaded does not
+- a text that was cut counts, or no text that was put back counts
+- a record that cannot be read in full counts as empty
+- every helper with a readable record passes
+
+**What the call needs:**
+
+- any skill is enough for a shared file, or for the start of a helper
+- no skill is enough for the start of a helper
+- a shell write is stopped when the main session's record cannot be read
+- the one stop is used up although the helper has the skills
+
+**Page reads:**
+
+- names that only contain `web-fetch` pass, too
+- `web-fetch` is stopped as before
+- the form of the arguments is not checked
+
+## Time
+
+One check for an edit inside a helper, with real records, median of 9 runs on a busy machine:
+
+| Record of the helper | Code of `main` | With the change |
+| --- | --- | --- |
+| 1.9 MiB, the median | 390 ms | 379 ms |
+| 10.5 MiB, larger than 95 % | 384 ms | 452 ms |
+| 352 MiB, the largest | 403 ms | 500 ms |
+
+The hook may take 10 seconds. If the main session has the skill, the second record is not read at all.
+
+## Reviews
+
+An independent reviewer (Gemini) made every pass.
+
+| Pass | Commit | Compared with | Findings | Result |
+| --- | --- | --- | --- | --- |
+| Plan | `db69dfbd` | `89fad5a3` | 6 | [plan-review.json](plan-review.json) |
+
+What became of the findings on the plan:
+
+1. **P1: the mark on every entry of a helper's record also hides its compactions from the reader.** Correct. The plan spoke only of the other entries. It now names the compactions, and in the tests every entry has the mark.
+2. **P1: with the skills of both contexts added together, a helper passes when each context has only half of what the edit needs.** Correct. Each context is now judged alone, and a test covers a shared file and an edit in two languages.
+3. **P1: the plan ignores hosts that name the helper's own record in the event.** Partly correct. The statement that a helper passes when only the main session has the skill is true for Claude Code, not for OpenCode; the plan says so now. OpenCode names the record, and its entries have no such mark, so nothing changes there. Claude Code does not name it in this event, as the live session and its documentation show. If it does so one day, the check still finds the record in the folder, and a test covers that.
+4. **P2: if one of the two records cannot be read, that must not decide about the other.** Correct, and the code never did that. The plan now says what happens, and the tests include shell writes.
+5. **P2: after a compaction of the helper, the one stop would not come back.** Not the case. Claude Code runs the hooks for a compaction inside helpers, see above, and the check then allows one more stop. A test covers it.
+6. **P2: two files with the same id would be ambiguous.** None of the 713 records shares its id with another one of its session. Still, if there is more than one, the check now reads neither.
