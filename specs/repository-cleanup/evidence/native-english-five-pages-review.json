@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Bind full bullet in O0376 to keep provenance metadata checked",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 376,
+      "body": "Row 376 (\u0060O0376\u0060, one of the four post-review updates noted as unreviewed in \u0060specs/repository-cleanup/evidence/native-english-llm-and-release.md\u0060) maps the baseline obligation \u0060\"Generated content should expose candidate/draft/review status and provenance metadata where useful;\"\u0060 to only the first sentence of the rewritten bullet at \u0060skills/llm-inference-integration/SKILL.md:51\u0060 (\u0060\"If generated content affects users, you must show whether it is a candidate, a draft or needs review before it is published or acted on.\"\u0060), dropping the second sentence (\u0060\"Where useful, also show the model, the prompt and policy versions, the status, and cost and usage.\"\u0060). If a later edit deletes that provenance-metadata sentence from \u0060skills/llm-inference-integration/SKILL.md\u0060, \u0060skills/skill-extraction-workflow/scripts/obligation-ledger.py\u0060 will still pass \u0060O0376\u0060 as \u0060preserved\u0060 because \u0060carrier_text\u0060 no longer binds it; \u0060exact_carrier\u0060 falls back to \u0060raw_list_item_ranges\u0060, so binding the full two-sentence list item (or partitioning across both sentences) would keep both halves checked (not run directly in this read-only review)."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct obligation-ledger description and O0376 claim in LLM evidence note",
+      "file": "specs/repository-cleanup/evidence/native-english-llm-and-release.md",
+      "line": 14,
+      "body": "This post-review paragraph (explicitly marked unreviewed) states that the 1,240-row obligation ledger \u0060\"checks that a current page still states each of them, word for word\"\u0060 and that the four updated LLM rows \u0060\"now quote the new sentences, which say the same\"\u0060. In the merged \u0060specs/repository-cleanup/evidence/\u0060 directory, this directly contradicts the corrected descriptions in \u0060native-english-architecture.md:37\u0060 and \u0060native-english-skill-extraction.md:25\u0060 (124 rows are retired and 1,160 are \u0060reviewed-semantic\u0060 rewrites whose current carrier quotes, not the original obligations, are checked verbatim), and misstates \u0060O0376\u0060 (\u0060specs/065-uiux-evidence-delivery/obligation-mapping.jsonl:376\u0060), which quotes only the first of the two new sentences on \u0060skills/llm-inference-integration/SKILL.md:51\u0060 and omits the provenance-metadata sentence."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "8b8f67b2b5bf72fca5b6d20d05ee618ddfde561c",
+  "head": "8b4776149eef5c85e5b5cea468fd4a6b0604c00f",
+  "candidate_digest": "f02788767bdee10d7b32c8babe965f862bccb058b8cf9ba280f4d966afc1243f",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "acdf0228274e493bbdc0cd2c5ccc1d4f3546a25ea26f2557e27db1c55a5eff17",
+  "elapsed_seconds": 646.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 646.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T08:31:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T083138Z-review-2878409.txt"
+}
