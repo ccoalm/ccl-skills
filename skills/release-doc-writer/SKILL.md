@@ -5,60 +5,60 @@ description: "Write release notes, test handoffs and launch notes. Triggers: 提
 
 # Release Doc Writer
 
-Use this skill when the task is to write, fill, review, or update test-handoff, release, or launch documentation: delivery scope, config changes, migrations, dependencies, scripts, worker/queue decisions, verification evidence, rollback notes, MR handoff notes, or Feishu/Lark handoff sections.
+Use this skill to write, complete, review or update a document for a release: a test handoff, release notes, a launch document, the handoff notes in an MR, or the release section of a Feishu/Lark document. Such a document says what is delivered, which configuration and data change, which dependencies, scripts, workers and queues are involved, what was verified, and what constrains a rollback.
 
-This skill owns **document substance and evidence discipline**. It does **not** authorize deployment, merge, tag, production mutation, branch reset, or overall release orchestration. For full production release coordination, use `release-coordination`.
+This skill is responsible for what the document says and for the evidence behind it. It does **not** give permission to deploy, merge, tag, change production or reset a branch, and it does not run the release. For that, use `release-coordination`.
 
-## Skip / route
+## Write from evidence
 
-- Full production release lifecycle, MR merge authorization, tag gate, pipeline follow-up, post-release reset → `release-coordination`.
-- Rollout/canary/rollback strategy or live deploy/config control plane → `platform-release-engineering`.
-- Risk gate decision before release → `feature-risk-router`.
-- What tests to run or how to prove behavior → `testing-strategy`.
-- Active production error or failed smoke → `defect-diagnosis`.
-- Pure wording polish after facts are fixed → `tighten-doc`.
-- Actual Feishu/Lark API mechanics → the corresponding document tooling.
+1. **Establish the commit range.** Identify the repositories or services, the base ref and the head ref. Record what kind of evidence you have: the commit log, a summary of changed files, the line-by-line diff, CI output, runtime state, or a document that you fetched again after an edit.
+2. **Write the scope from that evidence.** Group it by what a user or an operator can now do. Never infer the scope only from branch names, MR titles, memory or another model's summary.
+3. **Stop if the scope does not match.** If the diff or the log shows more or less than the release was meant to contain, do not describe the scope as settled. Hand the decision back to `release-coordination` first.
+4. **Check before you write "no config change".** Look at the definitions and defaults, the places that use them, every place where deployment sets them (files, pipeline variables, secrets, the platform's own settings), and what happens if a value is absent. Check enough to back up the claim.
+5. **Cover operations.** Inspect every migration, job, dependency, external service, worker, queue, script and feature switch that the change touches. For each one, record whether it is enabled, deliberately disabled, postponed or not run.
+6. **Write the testing scope.** Derive from the confirmed diff what has to be tested. This is a plan, not a result. Leave a full test matrix and the design of test commands to `testing-strategy`.
+7. **Write the verification.** List only tests, CI runs, smoke tests, runtime checks, logs or metrics that were actually run or seen. For anything else, write "not verified" or "pending verification", in the language of the document.
+8. **Write down what constrains a rollback.** Name concrete constraints that you can see in the diff, the configuration, the data or the running system. Leave the rollback strategy to `platform-release-engineering`.
+9. **Check your edits.** After you edit a shared document, fetch the edited section again, and its comments if the tool can show them.
 
-## Evidence workflow
+## Edit without losing comments
 
-1. **Establish source range** — identify repo/service list, base ref, head ref, and whether the evidence is commit log, changed-file summary, line-level diff, CI output, runtime state, or document read-back.
-2. **Write scope from evidence** — group by user-visible or operational capability; do not infer scope from branch names, MR titles, memory, or another model's summary alone.
-3. **Scope confirmation handoff** — if the actual diff/log scope is broader or narrower than the stated release intent, stop and route the release decision back to `release-coordination` before writing it as settled fact.
-4. **Config gate** — before writing “no config change”, check config definitions/defaults, usage sites, deployment/config surfaces, and absent-value behavior enough to justify the claim.
-5. **Operational sections** — inspect touched migrations, jobs, dependencies, external services, workers, queues, scripts, and enable/disable flags; record enabled, intentionally disabled, deferred, and not-run decisions.
-6. **Testing scope section** — write planned/needed test coverage from confirmed diff; route full matrix or command design to `testing-strategy`.
-7. **Verification section** — list only tests, CI, smoke, runtime checks, logs, or metrics actually run or observed. Otherwise say "not verified" or "pending verification", in the document's language.
-8. **Rollback notes** — write concrete rollback constraints evidenced by diff/config/data/runtime state; route strategy design to `platform-release-engineering`.
-9. **Read back edits** — after editing collaborative docs, re-fetch the edited section and comment state when available.
+- Look at the target section and its comments before you edit.
+- If the document has comments or comment anchors, avoid replacing the whole document.
+- Keep the structure: a table stays a table, a list stays a list, and the heading levels stay as they are.
+- Replace only the placeholder, cell or block that you intend to change. Append only if there is no placeholder.
+- Never overwrite a section that has nothing to do with the task.
 
-## Comment-safe document editing
+## If you also prepare the MR or PR
 
-- Inspect the target section and existing comments before editing.
-- Avoid full-document replacement when comments or anchors exist.
-- Preserve existing structure: table stays table, list stays list, heading hierarchy stays unchanged.
-- Replace placeholders or target cells/blocks narrowly; append only when no placeholder exists.
-- Do not overwrite unrelated sections.
+Update the release document first. Then cite the document and its decisions in the description of the MR or PR. Creating or updating an MR is not permission to merge it. `release-coordination` handles the permission to merge and the order of the release steps.
 
-## MR handoff boundary
+## Before you call it done
 
-If the task includes preparing MR/PR handoff text, the release document should be updated first and the MR description should cite the document and decisions. Creating or updating an MR is not merge authorization; route merge authorization and lifecycle sequencing to `release-coordination`.
+- [ ] The repositories or services and the base and head refs are recorded.
+- [ ] The scope comes from the Git diff or log, or from equivalent first-hand evidence.
+- [ ] If the scope did not match, the branch contained more than intended, or the target ref had moved, the decision went back to `release-coordination`, and the document does not call the scope confirmed.
+- [ ] The testing scope comes from the diff, or from `release-coordination`, and is not presented as verification.
+- [ ] For the configuration, you checked the definitions, the defaults, where it is used, and how it is deployed.
+- [ ] Every migration, job, dependency, script, worker and queue that the change touches is checked.
+- [ ] What is enabled, disabled, postponed or not run is written down.
+- [ ] No sentence about verification claims more than the evidence shows.
+- [ ] Edits to a shared document are small and keep its comments.
+- [ ] You fetched the edited section again and checked it.
+- [ ] Your final answer says how deep the evidence goes and what is missing.
 
-## Minimal checklist
+## When another skill fits better
 
-- [ ] Repos/services and base/head refs recorded.
-- [ ] Scope based on Git diff/log or equivalent first-hand evidence.
-- [ ] Scope mismatch, over-broad branches, or target-ref drift routed back to `release-coordination` instead of being written as confirmed.
-- [ ] Testing scope section output from diff evidence, or imported from `release-coordination`, and not treated as executed verification.
-- [ ] Config/default/usage/deploy surfaces checked.
-- [ ] Migrations/jobs/dependencies/scripts/workers/queues checked where touched.
-- [ ] Enabled, disabled, deferred, and not-run decisions documented.
-- [ ] Verification claims match actual evidence depth.
-- [ ] Collaborative doc edits are narrow and comment-safe.
-- [ ] Edited section read back.
-- [ ] Final response states evidence depth and gaps.
+- Running a production release: permission to merge, tagging, the pipeline, or resetting the environment branches afterwards → `release-coordination`.
+- A strategy for a gradual rollout, a canary or a rollback, or controlling deployment and configuration in production → `platform-release-engineering`.
+- Deciding which risk gates apply before a release → `feature-risk-router`.
+- Which tests to run, or how to verify a behavior → `testing-strategy`.
+- An active production error or a failed smoke test → `defect-diagnosis`.
+- Better wording once the facts are settled → `tighten-doc`.
+- How to call the Feishu/Lark API → the Feishu/Lark tool for that kind of document.
 
 ## References
 
-- `references/release-evidence-workflow.md`
-- `references/comment-safe-release-doc.md`
-- `references/release-testing-scope-section.md`
+- `references/release-evidence-workflow.md`: the levels of evidence, and what each one allows you to claim.
+- `references/release-testing-scope-section.md`: the fields of the testing scope.
+- `references/comment-safe-release-doc.md`: how to edit a shared document step by step.

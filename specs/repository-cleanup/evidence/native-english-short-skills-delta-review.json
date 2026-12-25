@@ -1,0 +1,32 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "passed",
+  "reason_code": null,
+  "findings": [],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "c5e4611b47f1e11d178707e789f2e9332aefcaa9",
+  "head": "4f7ae12f65aaf276d8e3512a5dd59c339456d43e",
+  "candidate_digest": "cc68cb0ea4dd20a43c4ac241b2f55b01e523eb80201dfc3b6531e2ea0d12096b",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "de285d7c9bbd255b3cf7ad66c6efa420fb1ddafec9c044bb2154d3fbbad74e25",
+  "elapsed_seconds": 134.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "passed",
+      "returncode": 0,
+      "elapsed_seconds": 134.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T05:34:35+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T053435Z-review-1480830.txt"
+}
