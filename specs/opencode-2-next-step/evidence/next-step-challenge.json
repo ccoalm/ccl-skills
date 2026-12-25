@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restrict blocked: reserved matching to an actual handoff line",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 1375,
+      "body": "\u0060const reserved = /blocked:\\s*reserved\\b/i.test(reply ?? \"\")\u0060 tests the entire last 64 KiB of the assistant reply, including prose, blockquotes, inline code, and fenced code blocks. If an agent quotes the stop rules, reviews a diff containing \u0060blocked: reserved\u0060, or explains why a task is not \u0060blocked: reserved\u0060 and then stops prematurely with \u0060proposed-next: run the unit tests\u0060 (or edits a reader-facing document without \u0060tighten-doc\u0060, or writes a contradicted \u0060proposed-next: done —\u0060), \u0060reserved\u0060 evaluates to \u0060true\u0060, \u0060turnID\u0060 is stripped to \u0060undefined\u0060, and \u0060proposed-next-stop.sh\u0060 skips the entire stop check instead of blocking."
+    },
+    {
+      "severity": "P2",
+      "title": "Guard turn_id writes against concurrent prompt or deletion races across lookup",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 1251,
+      "body": "The \u0060prompt\u0060 hook deletes \u0060turns\u0060 before \u0060await lookup(input.sessionID)\u0060 and writes a new UUID into \u0060turns\u0060 after \u0060lookup\u0060 resolves without checking whether a newer event superseded it. If a top-level user prompt suspends in \u0060lookup\u0060 while an automation prompt (\u0060metadata: { automation: \"a1\" }\u0060) fires on the same session and finishes first (intentionally leaving \u0060turns\u0060 unset), the stale user prompt's \u0060lookup\u0060 resolves afterward and installs a trusted \u0060turn_id\u0060; when the automation goes idle, \u0060proposed-next-stop.sh\u0060 receives that \u0060turn_id\u0060 and injects a synthetic continuation into the automation turn. The same race after \u0060session.deleted\u0060 re-inserts a deleted session into \u0060turns\u0060, and between two overlapping user prompts lets the older lookup overwrite the newer \u0060turn_id\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Track prompt generations so stale stops abort even when turnID is undefined",
+      "file": "packages/opencode-plugin/ccl-skills.ts",
+      "line": 1372,
+      "body": "The stale-stop check compares \u0060turns.get(input.sessionID) !== turnID\u0060 across \u0060await lookup\u0060 and \u0060await idleReply\u0060 (up to 1.5 s), which cannot detect changes when \u0060turnID\u0060 is \u0060undefined\u0060. If a session resumed after a restart, an automation turn, a subagent session, or a turn whose prompt \u0060lookup\u0060 failed enters \u0060experimental.idle\u0060 and a new automation/subagent prompt, a user prompt still awaiting \u0060lookup\u0060, or \u0060session.deleted\u0060 arrives while \u0060idleReply\u0060 is pending, \u0060turns.get(input.sessionID)\u0060 remains \u0060undefined\u0060, so \u0060undefined !== undefined\u0060 is \u0060false\u0060; the stale idle handler proceeds into \u0060hooks.event\u0060, clearing pending tool state for the new prompt, injecting a stale \u0060owner-dispatch-stop.sh\u0060 or \u0060skill-extraction-gate-stop.sh\u0060 synthetic reminder into it, or recreating a deleted session's transcript file."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify once-per-prompt hook claiming without exact-string dedupe masking repeats",
+      "file": "packages/ccl-skills-npm/test/opencode-v2-plugin.test.mjs",
+      "line": 557,
+      "body": "The second stop reuses the exact same \u0060unfinished\u0060 reply as the first stop, so \u0060promptAsync\u0060's \u0060sent.includes(text)\u0060 deduplication drops any repeated identical reminder even if \u0060proposed-next-stop.sh\u0060 ignores \u0060turn_id\u0060 and blocks on every stop; on the following stop (\u0060other\u0060), matching only \u0060/another check objects/\u0060 still passes if \u0060proposed-next-stop.sh\u0060 also re-emits its continuation reminder alongside the objection. Without a second stop that would produce a distinct hook reason (such as a \u0060Decision recheck\u0060) or an assertion that \u0060other.sent[0]\u0060 excludes the continuation reminder, a regression in hook-side turn claiming passes the test silently."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore mutated process.env and clean up root if startV2 throws",
+      "file": "packages/ccl-skills-npm/test/opencode-v2-plugin.test.mjs",
+      "line": 534,
+      "body": "\u0060Object.assign(process.env, env)\u0060 overwrites \u0060TMPDIR\u0060, \u0060HOME\u0060, and \u0060XDG_CONFIG_HOME\u0060 before \u0060await startV2(...)\u0060 and outside the \u0060try\u0060/\u0060finally\u0060 block. If \u0060startV2\u0060 throws (for example when a built asset is missing or \u0060setup\u0060 fails), \u0060finally\u0060 never runs, leaving \u0060root\u0060 on disk and leaving \u0060process.env\u0060 mutated to the temporary directory for subsequent tests (\u0060V9\u0060) in the same Node process."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "d60a0633b30e86a5bdaa81386d9e6919f715b397",
+  "head": "8726276408e2d1d6a393efb5d6b88753941a9d61",
+  "candidate_digest": "fca984ae5379b7405a906be49bfe4cc5d4d5f689a2ab78f0854e8359e483591c",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "d0c82d74db0437927e3c6c08d996ff7f971b13b6fd1bf5c0718f64450e6fca0c",
+  "elapsed_seconds": 415.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 415.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T04:30:23+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T043023Z-challenge-4111853.txt"
+}

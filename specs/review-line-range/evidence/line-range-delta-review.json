@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reject comma-joined, extra-colon, and range-first multi-locators in parse_answer",
+      "file": "skills/code-review/scripts/review_diff.py",
+      "line": 434,
+      "body": "The new guard \u0060if m and m.group(5) and re.search(r\":\\d\", m.group(3)):\u0060 only rejects a range when \u0060m.group(3)\u0060 contains a colon immediately followed by a digit and skips the check whenever \u0060m.group(5)\u0060 is \u0060None\u0060. As a result, malformed range headers that were rejected as \u0060unparseable_answer\u0060 before this change — such as \u0060a.py,b.py:3-5\u0060, \u0060a.py:L2-L4,b.py:3-5\u0060, or \u0060a.py::10-20\u0060 — are now accepted with corrupted \u0060file\u0060 values (\u0060\"a.py,b.py\"\u0060, \u0060\"a.py:L2-L4,b.py\"\u0060, \u0060\"a.py:\"\u0060) because \u0060m.group(3)\u0060 contains no \u0060:\\d\u0060. In addition, a range followed by a single-line second location such as \u0060a.py:2-4,b.py:3\u0060 has \u0060m.group(5) is None\u0060, bypasses the guard, and is recorded as \u0060file=\"a.py:2-4,b.py\"\u0060, \u0060line=3\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate output files and assert unparseable_answer in the notarange loop",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 1760,
+      "body": "Every iteration of the \u0060notarange\u0060 loop invokes \u0060run_runner\u0060 with the same literal name \u0060notarange\u0060, and \u0060run_runner\u0060 removes \u0060$FAKE_LOG.*\u0060 but never deletes \u0060$work/out-notarange.json\u0060. Iteration 1 (\u0060src/app.py:2-\u0060) fails \u0060FINDING.match\u0060 and writes \u0060status: \"inconclusive\"\u0060, \u0060findings: []\u0060 to \u0060$work/out-notarange.json\u0060; if the new guard in \u0060parse_answer\u0060 raises an unhandled exception on iterations 4 or 5 (\u0060src/app.py:2-4,src/b.py:3-5\u0060 or \u0060src/app.py:2:10-20\u0060, the only cases that enter it), \u0060entry()\u0060 catches the exception and exits 2 without writing \u0060$out\u0060, so the assertions read iteration 1's stale JSON and pass. The loop also omits \u0060reason_code\u0060 (\u0060unparseable_answer\u0060) and \u0060[ ! -e \"$FAKE_LOG.claude\" ]\u0060 checks, allowing an inconclusive result from an unrelated failure to pass."
+    },
+    {
+      "severity": "P3",
+      "title": "Test a rejected colon-digit range after a valid finding",
+      "file": "skills/code-review/scripts/test_review_diff.sh",
+      "line": 182,
+      "body": "The \u0060notarange\u0060 fake output emits only a single finding header, while \u0060mixed\u0060 only follows a valid finding with a path containing a space. If \u0060parse_answer\u0060 handled the new colon-digit range guard with \u0060continue\u0060 (or an \u0060elif\u0060 that bypassed \u0060FINDING_LIKE\u0060) instead of setting \u0060m = None\u0060, an answer containing a valid \u0060[P3]\u0060 finding followed by \u0060[P1] ... — src/app.py:2-4,src/b.py:3-5\u0060 would silently merge the \u0060[P1]\u0060 finding's text into the \u0060[P3]\u0060 finding's body and return \u0060status: \"findings\"\u0060 with only the \u0060[P3]\u0060 finding, yet every \u0060notarange\u0060 iteration would still pass with \u0060status: \"inconclusive\"\u0060 and \u0060findings: []\u0060 because no prior finding was collected."
+    },
+    {
+      "severity": "P3",
+      "title": "Align source-register and validation wording with the parse_answer guard",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1310,
+      "body": "The new register row states that \"a range next to a second place, is still unreadable,\" and \u0060specs/review-line-range/evidence/validation.md\u0060 describes the change only as counting a hyphen or en-dash range at its first line while treating half a range or more than one place as unreadable. Neither matches what \u0060parse_answer\u0060 actually implements: comma-joined multi-place headers without a \u0060:\\d\u0060 prefix (\u0060a.py,b.py:3-5\u0060, \u0060a.py:L2-L4,b.py:3-5\u0060) or with a single-line second place (\u0060a.py:2-4,b.py:3\u0060) are still read rather than rejected, while a legitimate single-file range on a path containing \u0060:<digit>\u0060 (such as \u0060logs/10:30.txt:45-52\u0060) is rejected as unreadable even though its single-line form (\u0060logs/10:30.txt:45\u0060) is read."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "d60a0633b30e86a5bdaa81386d9e6919f715b397",
+  "head": "be68b21eeb934ca355ce21fed61f42066648fe81",
+  "candidate_digest": "930f05803c1bce15d7aa7272fc7416357d0a66c3e5fcce9beba3ac7328a6444c",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "37dda7ec48970f1cc116d5c668df2f92a189514ceb540f68add07d4a7fdc917c",
+  "elapsed_seconds": 300.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 300.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T04:30:51+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T043051Z-review-4160478.txt"
+}

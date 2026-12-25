@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Point the tag-and-version reference to merge time as well as step 7",
+      "file": "skills/release-coordination/SKILL.md",
+      "line": 105,
+      "body": "The new \u0060## References\u0060 annotation maps \u0060references/tag-and-prod-pipeline-gate.md\u0060 exclusively to \u0060step 7\u0060 (\u0060Tag\u0060) and frames its version invariant only as \"why the version in the source must never drop below a released one\", whereas the old page imposed no step restriction and \u0060references/tag-and-prod-pipeline-gate.md\u0060 explicitly requires \"Check it at merge time, not only at tag time\" so a downgraded version pointer is not merged onto the integration branch. An agent loading references at their annotated steps does not open \u0060tag-and-prod-pipeline-gate.md\u0060 until after step 6 (\u0060Merge\u0060); if a misresolved conflict in a non-release commit lowered the manifest or lockfile version below the highest released tag, the agent merges that lower version into the production target branch before step 7 catches it, leaving the target branch with a corrupted version base."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "d60a0633b30e86a5bdaa81386d9e6919f715b397",
+  "head": "c5e4611b47f1e11d178707e789f2e9332aefcaa9",
+  "candidate_digest": "af84cdadbb8cb777dae964379e839d16caf72a690d4cb109ec5c7ab7de8e7a8e",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "f321f0c83eda12fc8fccf6909692f3cd0acfe0b75b3f0910990165c02933d196",
+  "elapsed_seconds": 440.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 440.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T05:31:29+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T053129Z-challenge-1257684.txt"
+}
