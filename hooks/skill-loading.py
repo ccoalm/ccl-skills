@@ -480,6 +480,10 @@ def handle(payload, base):
     if event in ('PreCompact', 'PostCompact'):
         lane = 'compact'
     elif event == 'PreToolUse' and tool in ('Task', 'Agent', 'spawn_agent'):
+        args = payload.get('tool_input')
+        if isinstance(args, dict) and args.get('subagent_type') == 'web-fetch':
+            # Claude Code's own way to read a web page: a subagent with that one tool. No work is handed over.
+            return base
         lane = 'delegation'
     elif event == 'PreToolUse' and tool in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch'):
         parsed = get_normalizer().paths(payload)

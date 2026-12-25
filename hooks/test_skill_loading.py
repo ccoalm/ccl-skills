@@ -1670,6 +1670,20 @@ class SubagentContextTests(HookFixture):
                 (self.root / main).write_text('')
                 self.assert_stopped(self.by_subagent(self.edit('a.py'), 'only', transcript_path=str(self.root / main)))
 
+    def test_reading_a_web_page_is_not_handing_over_work(self):
+        # Claude Code reads pages through a subagent of its own that has no other tool.
+        def start(args, session):
+            return self.payload('Agent', session_id=session, tool_input=args)
+        self.assert_passes(start({'subagent_type': 'web-fetch', 'prompt': 'x'}, 'pages'))
+        self.assertEqual(self.attempts(), 0)
+        for index, kind in enumerate(('Explore', 'web-fetcher', 'team:web-fetch', '', None, ['web-fetch'])):
+            with self.subTest(kind=kind):
+                self.assert_stopped(start({'subagent_type': kind, 'prompt': 'x'}, f'kind-{index}'),
+                                    'guard-delegation-owner.sh')
+        for index, args in enumerate((None, 'web-fetch')):
+            with self.subTest(args=args):
+                self.assert_stopped(start(args, f'args-{index}'), 'guard-delegation-owner.sh')
+
 
 class HazardHelperTests(unittest.TestCase):
     def setUp(self):

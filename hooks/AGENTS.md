@@ -29,7 +29,8 @@ Rules:
   after a compaction counts as loaded. Claude Code's events for a subagent name the main
   session's transcript, so the subagent's own is looked up next to it. A subagent passes
   if either context has every skill that the call needs, but what was put back in the main
-  session does not count for it. The product workflow's stage-reference
+  session does not count for it. Starting `web-fetch`, with which Claude Code reads web
+  pages, is not a delegation. The product workflow's stage-reference
   note then arrives once as context instead of in the `deny`. `BRIEF_CHECK`, the
   question about the step nobody has seen working, goes out the same way: once per
   context epoch, in the first-edit `deny`, or as context when that edit passes or when
