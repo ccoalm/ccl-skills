@@ -125,4 +125,4 @@ A review of the content, by another AI model or by an engineer, may mention read
 - [Figures and tables](figure-and-table-handbook.md): how to choose a type of figure, the rules for drawing it, and scripts that check it. The page you are reading covers only the text.
 - [The `tighten-doc` skill](../skills/tighten-doc/SKILL.md)
 - [Retrospectives, lasting lessons and improving skills](skill-extraction-handbook.md): the content of a written retrospective is settled there.
-- [`CONTRIBUTING.md`](CONTRIBUTING.md), the part on changing docs
+- [`CONTRIBUTING.md`](CONTRIBUTING.md#if-you-change-only-pages-for-people), the part on changing docs

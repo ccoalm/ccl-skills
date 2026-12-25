@@ -5,71 +5,149 @@ description: "Rate how risky a change is and list the gates it needs. Triggers: 
 
 # Feature Risk Router
 
-Use this lightweight router before or during product delivery when the required rigor is unclear. It classifies risk and names the gates that must run; it does not replace `product-rd-workflow`, `testing-strategy`, `product-ui-ux-design`, stack-specific development skills, review skills, or release workflows.
+Use this skill to rate how risky a change is and to find out which checks it needs. It gives the change one or more risk tags. Each tag names its gates: the checks and approvals that a specific action has to wait for. You can use it before or during the work.
 
-**Objective high-risk change-shapes force classification even when the change feels trivial — a low-risk intuition is not a substitute for running the tags.** The "when rigor is unclear" entry is not a licence to skip the router because you judged a change low-risk: the tags below classify well *once you are here*; the failure mode is never arriving because you felt sure. So regardless of that intuition, if the change deletes / backfills / migrates data or is otherwise irreversible, touches authentication / authorization / roles / tenant isolation, handles secrets / credentials / tokens, moves money or billing / quota, alters an external-facing or service-client API contract, changes a trust boundary or an untrusted-input sink, drives a production rollout / flag, or changes a shared deterministic gate / validator / CI harness / merge-readiness or completion-status rule (which can look docs/scripts-only yet decide future merge and completion semantics), run the classification FIRST and only then conclude low-risk if the relevant tags (`write-finality`, `data-migration`, `permission-access`, `security-review`, `api-contract`, `money-quota`, `release-ops`, `shared-gate`, `ai-action`) actually clear. Self-de-escalating one of those change-shapes to "not needed" without running its tag is the miss this prevents.
+It only classifies. The work itself stays with `product-rd-workflow`, `testing-strategy`, `product-ui-ux-design`, the skills for each language or platform, and the skills for reviews and releases.
 
-- Tone and diff size are not classification inputs: a reporter's urgent tone or executive pressure must never escalate a change's tags, and a small diff must never de-escalate them — tags run on the change's objective shape (production impact, frequency, money/data finality, workaround availability, rollback difficulty, verification sufficiency). (The always-on routing layer and `product-rd-workflow` owner-dispatch are the backstops for the case where the router is never invoked at all — this clause governs the case where you are deciding whether it applies.)
+## When you must run it
 
-## Output Contract
+Use it whenever it is unclear how much care a change needs. **Some changes always need it, even if they look trivial.** Run the classification first if the change
 
-Return a compact routing decision:
+- deletes, backfills or migrates data, or is otherwise irreversible
+- touches authentication, authorization, roles or tenant isolation
+- handles secrets, credentials or tokens
+- moves money, or affects billing or quotas
+- alters an API contract that external users or other services rely on
+- changes a trust boundary, or a place where untrusted input ends up
+- controls a production rollout or a production flag
+- changes a shared gate, a validator, the CI harness, or a rule for when work may be merged or called complete. This can look like a docs or scripts change, but it governs all later work
 
-- `risk tags`: the relevant tags below.
-- `required gates`: name the action each check or approval gates and the evidence it requires.
-- `skippable gates`: checks that can be skipped and why.
-- `stop reasons`: name the held action and the rule or unresolved risk that holds it. Continue independent work.
-- `verification evidence`: concrete commands, screenshots, browser/app/device checks, review artifacts, or docs that should prove completion.
+Call such a change low-risk only after you have checked the relevant tags and none of them applies: `write-finality`, `data-migration`, `permission-access`, `security-review`, `api-contract`, `money-quota`, `release-ops`, `shared-gate`, `ai-action`. The usual mistake is to feel sure that a change is safe and to skip the classification.
 
-## Risk Tags And Gates
+- Base the classification on facts: the effect on production, how often the changed path runs, whether money or data changes are final, whether there is a workaround, how hard a rollback is, and whether the verification is sufficient. An urgent tone or pressure from management must never escalate a change's tags, and a small diff must never lower them.
 
-- `visible-ui`: Any visible UI change, including layout, copy, state, interaction, navigation, user-facing error/empty/loading feedback, or operation entry. Require `product-ui-ux-design`, the relevant client skill, and rendered inspection evidence.
-- `client-plumbing`: Client request headers, telemetry, storage, API adapters, generated clients, or non-rendered behavior. If no visible surface changes, record `visible surface: no`; require focused tests or contract checks for the changed boundary.
-- `api-contract`: Backend route, request/response schema, status code, error envelope, auth/session, or service-client contract changes. Require architecture or development skill for the owning stack plus integration/contract verification.
-- `permission-access`: Authentication, authorization, roles, admin/internal access, tenant/user isolation, or data visibility. Require architecture review, negative tests, and explicit stop if identity/product boundary is unclear.
-- `money-quota`: Billing, points, quota, payment, entitlement, refund, metering, or financial finality. Require high-risk resilience gates, idempotency/replay checks, auditability, and product confirmation for user-facing semantics.
-- `write-finality`: Mutations, async jobs, repeated submission, irreversible actions, imports, deletes, or bulk operations. Require duplicate-submit/idempotency checks, pending/final state coverage, retry semantics, and recovery evidence. **Verify the authoritative postcondition, not the call's success/`ok` status** (a 2xx/ok ≠ the effect landed), via a finite ladder — direct read → operation receipt / status / version / ETag / audit-event or effect id (each counts as authoritative only if it actually proves the declared postcondition, not merely "accepted") → bounded eventual-consistency retry (cap attempts/window) → if no authoritative read exists (fire-and-forget / write-only / encrypted), report `accepted-not-applied` / `unverifiable`, never `done` and never loop unbounded; `testing-strategy` owns the side-effect-finality test mechanics.
-- `ai-output`: LLM, RAG, model routing, generated content, prompt/eval, high-impact answer, or automation decision. Require `llm-inference-integration`, eval/replay or scenario checks, degradation/refusal behavior, and traceability.
-- `ai-action`: An LLM / agent that does not just produce an answer but **takes side-effecting actions** — calls tools that mutate state, send or trigger external effects, access privileged data, or make authorization-sensitive decisions; moves money; changes permissions; or drives irreversible effects from model output (industry framing: OWASP Top 10 for LLM Applications 2025 — LLM06 *Excessive Agency* and LLM01 *Prompt Injection*).
-  - Read-only retrieval used only to form an answer stays `ai-output` unless it can expose privileged data or drive a downstream action.
-  - Require `llm-inference-integration` for tool-execution validation, fail-closed authorization, human confirmation on destructive / external / financial / permission-changing / irreversible actions, and prompt-injection defense whenever untrusted content (user input, retrieved documents, web pages, tool results) can reach a model able to act or surface privileged data.
-  - (This is the product/runtime agent surface; `multi-agent-delegation` is a different axis — it applies only when the *delivery work itself* is delegated to subagents, not to a shipped agent feature.) Also apply `write-finality`, `money-quota`, or `permission-access` when the action actually crosses that boundary — durable-state mutation, money/quota movement, or access change — but do not stack those tags for read-only, reversible, or sandboxed actions whose downstream effect stays in bounds.
-  - Where a gate does apply, the action being model-decided does not lower the bar; it raises it, because the model must never infer permission from untrusted content.
-- `genai-compliance`: A surface that **publishes or distributes** generated / synthetic content to end users (synthetic image / audio / video / voice / avatar, user-shareable AI media), or operates a generative-AI service in a covered jurisdiction.
-  - This tag only flags that legal/compliance review *may* be needed — it does NOT determine the obligations or satisfy them, and it is distinct from `ai-output` (answer quality).
-  - Ordinary ephemeral assistant answers are `ai-output`, not this.
-  - Mark it launch-blocking only when legal/compliance ownership is unknown, a target jurisdiction has a covered regime, or the surface distributes synthetic media; route the obligation through `product-rd-workflow`'s compliance/legal stop point and the legal/compliance owner (the Stop Rules below already require stopping for legal/compliance boundaries).
-  - Obligations vary by jurisdiction — transparency, labeling, provenance, content filing, safety assessment, or others — and must NOT be inferred from this router.
-  - Example: mainland China has AI-generated/synthetic-content labeling rules (explicit user-visible + implicit metadata label concepts, effective 2025-09-01 with a companion mandatory national standard); verify the current requirement for each jurisdiction and content type with legal/compliance.
-- `data-migration`: Schema, storage ownership, migration, backfill, indexing, or irreversible data movement. Require architecture review, migration rehearsal or rollback plan, and live-data boundary confirmation.
-- `external-integration`: Third-party API, webhook, browser/device, deployment platform, queue, object storage, or credential-dependent path. Require mocked fast tests plus explicit live/integration verification or recorded unavailable evidence.
-- `release-ops`: CI, deploy, observability, rollback, feature flags, canary, or platform control-plane changes. Require release/readiness checks and post-change status evidence.
-- `shared-gate`: A shared deterministic gate, verifier, conformance script, CI/harness check, status-source validator, agent-contract checker, or review/merge readiness rule that future agents or repositories rely on. This can look like docs/scripts-only work, but the changed artifact decides whether later work is allowed to merge or be called complete. Require the owning workflow skill (usually `product-rd-workflow` for product/spec normalization or `skill-extraction-workflow` for shared-skill gates), `testing-strategy` when the gate has executable or mutation-test behavior, and an explicit independent review/challenge decision before shared branch push or MR merge. Local passing gate output is required evidence, but it does not replace review of the gate's scope, false-positive/false-negative behavior, and completion semantics.
-- `security-review`: An explicit security audit / threat-model / OWASP / pentest-review request (over an existing or proposed system/design), OR a change that introduces or materially alters a trust boundary, an untrusted-input surface, a sensitive sink, authentication/authorization semantics, secret/credential handling, or data visibility, or is itself a hardening / vulnerability-fix change. Record the gate status, first-pass findings and residual risk before reporting completion. Apply `references/security-review-gate.md` for conduct and action-specific holds.
-  - You own the review work. Never assign it to the requester by default. Use applicable skills to run local checks and self-review, obtain all required independent reviews and challenges, resolve findings and verify the candidate. For a dedicated audit, find and use available authorized skills within the read-only limits. Ordinary reviews and skill output alone cannot certify an audit.
-  - A general “all local checks and reviews must pass” condition covers local work. A tag or **pending-dedicated-review** alone adds no signature requirement. After local success, carry out authorized feature-branch delivery through PR and CI. Apply requirements from the request, repository contract or platform at the action they govern. A dedicated pass required before push holds push. A PR-only requirement allows the authorized push and holds PR creation. A merge approval stays at merge.
-  - Even when a required result is missing, hold the affected action, keep responsibility for verification, report the missing evidence and continue independent work. Do not send the requester to arrange a review or invent an approver.
-  - Check what the write itself publishes or deploys. A change to future visibility rules alone does not expose data. For the write itself, hold for unresolved data visibility, unauthorized exposure or deployment, or unmet prerequisites for that action. Keep Stop Rules and separate merge and release authority intact.
-  - It **co-applies** with `permission-access`, `external-integration`, `release-ops`, and `ai-action` and **never de-escalates** another tag or a Stop Rule. An explicit security-audit / threat-model / pentest request always sets at least **pending-dedicated-review** and is **never `not-applicable`**. Only the change-triggered arm may be `not-applicable`, and only after recording `security posture unchanged` and ruling out every posture-change blocker (trust boundary, untrusted-input surface, sensitive sink, auth/authorization semantics, data visibility, secret handling, hardening, vulnerability-fix intent).
-  - This router owns the gate's **status and safety boundary, not a security-audit method**. With no dedicated security-audit skill/owner available, the most you may run is a **read-only first-pass triage** (`security-first-pass-only`). The gate stays **pending-dedicated-review**. Never claim "secure", "audit passed" or a standalone "no findings" as completeness. A real audit needs a dedicated security owner or professional firm. Normalize findings per the shared review-finding standard.
-- `verification-scope-unclear`: The required test or runtime verification layers are unclear.
-  - Must-route only when at least two signals are present: the change spans at least two runtime domains such as browser UI, server process, live infrastructure dependency, or external API; the user mentions complete tests, integration, E2E, live dependency, browser verification, Docker, or equivalent; implementation is underway or complete and the user asks whether a test layer is missing; or the plan/spec does not assign unit, integration, E2E, live dependency, or browser-rendered coverage.
-  - Require `testing-strategy` to produce a lightweight test-layer matrix only: each layer applies yes/no, reason, and owner skill.
-- `docs-only`: Documentation/status-only change. Require consistency scan; skip code tests unless the doc changes executable instructions, product status, or release readiness claims.
+## What to return
 
-## Stop Rules
+Give a short decision with these parts:
 
-Stop and ask before proceeding when a change affects product direction, monetization, legal/compliance boundaries, identity model, public launch scope, security/privacy assumptions, destructive data actions, or external permissions that cannot be exercised locally.
+- `risk tags`: the tags that apply.
+- `required gates`: each check or approval, the action that has to wait for it, and the evidence it needs.
+- `skippable gates`: the checks that can be skipped, and why.
+- `stop reasons`: the action that is on hold, and the rule or open risk that blocks it. Continue with independent work.
+- `verification evidence`: the concrete commands, screenshots, checks in a browser, app or device, reviews or documents that will prove that the work is complete.
 
-Do not stop for low-risk implied follow-through such as running focused tests, checking diffs, syncing status docs after a merged slice, or recording `visible surface: no` for pure plumbing changes.
+## Tags for the most common changes
 
-## De-Escalation
+| Tag | Applies to | Requires |
+| --- | --- | --- |
+| `visible-ui` | Any visible UI change: layout, text, state, interaction, navigation, feedback for error, empty or loading states, or an entry point to an operation | `product-ui-ux-design`, the skill for that client, and evidence from the rendered UI |
+| `client-plumbing` | Request headers, telemetry, storage, API adapters, generated clients or other client behavior that is not rendered | Focused tests or contract checks for the boundary that changed. If nothing visible changes, record `visible surface: no` |
+| `api-contract` | A backend route, a request or response schema, a status code, the error envelope, auth or session, or the contract with a service client | The architecture skill or the development skill for that stack, and integration or contract tests |
+| `permission-access` | Authentication, authorization, roles, admin or internal access, tenant or user isolation, or data visibility | An architecture review and negative tests. Stop and say so if an identity or product boundary is unclear |
+| `money-quota` | Billing, points, quotas, payment, entitlements, refunds, metering, or financial finality, such as closing an invoice or settling a ledger | The high-risk resilience gates in `product-rd-workflow`, idempotency and replay checks, an audit trail, and product confirmation of the user-facing semantics |
+| `ai-output` | LLM, RAG, model routing, generated content, prompts and evals, high-impact answers, or automated decisions | `llm-inference-integration`, evals, replay or scenario checks, defined fallback and refusal behavior, and traceability |
+| `data-migration` | Schemas, ownership of stored data, migrations, backfills, indexes, or irreversible data movement | An architecture review, a migration rehearsal or a rollback plan, and confirmation of the live-data boundary: which live data the change may touch, and which not |
+| `external-integration` | A third-party API, a webhook, a browser or device, a deployment platform, a queue, object storage, or anything that needs credentials | Fast tests with mocks, and also an explicit live or integration check, or a record that this evidence is unavailable |
+| `release-ops` | CI, deployment, observability, rollback, feature flags, canary releases, or changes to a platform's control plane | Release-readiness checks, and evidence of the state after the change |
+| `docs-only` | Changes only to documentation or to project status | A consistency check. Skip code tests, unless the document changes executable instructions, a product's status, or claims that a release is ready |
 
-Keep the route as small as the risk allows:
+## Tags that need more explanation
 
-- If a change is docs-only, do not require runtime tests.
-- If a docs/scripts-only change is tagged `shared-gate`, do not de-escalate to ordinary `docs-only`; keep the review/challenge decision and executable verification required unless the owning workflow explicitly classifies the gate as non-blocking and local-only.
+### `write-finality`
+
+**Applies to** mutations, async jobs, repeated submissions, imports, deletions, bulk operations and irreversible actions.
+
+**Requires** checks for duplicate submissions and idempotency, coverage of the pending and final states, clear rules for retries, and evidence that recovery works.
+
+**Verify that the effect really happened, not that the call returned `ok`.** A 2xx response does not prove it. Work down this list until a step proves the result:
+
+1. Read the result directly.
+2. Use an operation receipt, a status, a version, an ETag, an audit event or an effect ID. It counts only if it proves the promised result, not just that the request was accepted.
+3. If the system is eventually consistent, repeat the check (not the write), with a limit on attempts or time.
+4. If nothing proves the result, for example with fire-and-forget calls, write-only endpoints or encrypted data, report `accepted-not-applied` or `unverifiable`. Never report `done`, and never keep checking without a limit.
+
+`testing-strategy` explains how to test this.
+
+### `ai-action`
+
+**Applies to** an LLM or agent that does more than answer: it calls tools that change state, triggers external effects, reads privileged data, makes authorization-sensitive decisions, such as whether to allow something, moves money, changes permissions, or causes irreversible effects. The OWASP Top 10 for LLM Applications 2025 describes the risks as LLM06 *Excessive Agency* and LLM01 *Prompt Injection*.
+
+Looking something up only to form an answer stays `ai-output`, unless it can expose privileged data or lead to an action.
+
+**Requires** `llm-inference-integration` for
+
+- validating tool calls, and authorization that fails closed
+- human confirmation before actions that are destructive, external, financial or irreversible, or that change permissions
+- protection against prompt injection, whenever untrusted content (user input, retrieved documents, web pages, tool results) can reach a model that can act or reveal privileged data
+
+Add `write-finality`, `money-quota` or `permission-access` if the action really crosses that line: it changes durable state, moves money or quota, or changes access. Do not add them for read-only, reversible or sandboxed actions whose downstream effects stay within those limits.
+
+When a model makes the decision, the gate becomes stricter, not looser: the model must never infer permission from untrusted content.
+
+This tag is about an agent that is part of the product. If you give parts of your own work to other agents, see `multi-agent-delegation`.
+
+### `genai-compliance`
+
+**Applies to** a product that **publishes or distributes** generated content to end users, such as synthetic images, audio, video, voices or avatars, or AI media that users can share. It also applies to running a generative AI service in a jurisdiction that regulates it. Ordinary, ephemeral assistant answers are `ai-output`.
+
+**What it means:** a legal or compliance review *may* be needed. The tag does not tell you which obligations exist, and it does not satisfy them. They vary by jurisdiction: transparency, labeling, provenance, content filing, safety assessments and others. Never infer them from this page.
+
+**Requires** that you take the question to the legal or compliance owner, through the compliance stop point in `product-rd-workflow`. Mark it as launch-blocking only if nobody knows who that owner is, a target jurisdiction has such rules, or the product distributes synthetic media.
+
+Example: mainland China has rules for labeling generated content, with labels that users can see and labels in the metadata. They have been in effect since 2025-09-01, together with a mandatory national standard. Verify the current rules for each jurisdiction and content type with the legal or compliance owner.
+
+### `shared-gate`
+
+**Applies to** a shared check that other agents or repositories rely on: a deterministic gate, a verifier, a conformance script, a CI check, a validator for the files that record project status, a checker for agent contracts such as `AGENTS.md`, or a rule for when work is ready for review or merge. The change can look like docs or scripts only, but it decides whether later work may be merged or called complete.
+
+**Requires**
+
+- the skill that owns the workflow, usually `product-rd-workflow` for product and spec rules or `skill-extraction-workflow` for the gates of shared skills
+- `testing-strategy`, if the gate can be executed or has mutation tests
+- an independent review and a challenge (a reviewer who tries to break the change), both conclusive and with their findings resolved, before you push to a shared branch or merge
+
+A passing run on your machine is required, but it does not replace the review. The review looks at what the gate covers, what it wrongly blocks or lets through, and what it allows to be called complete.
+
+### `security-review`
+
+**Applies to**
+
+- a request for a security audit, a threat model, an OWASP review or a pentest review of an existing or planned system
+- a change that adds or materially alters a trust boundary, an untrusted-input surface, a sensitive sink, authentication or authorization semantics, secret handling, or data visibility
+- a change that hardens the system or fixes a vulnerability
+
+Before you report the work as complete, record the gate status, your first-pass findings and the remaining risk. Load and apply `references/security-review-gate.md`: it says what a review may and may not do, what each status means, and which action has to wait.
+
+- **You own the review.** Never assign it to the requester by default. Use the skills that apply, run the local checks and your own review, get all required independent reviews and challenges, resolve the findings and verify the result. For a dedicated audit, look for authorized skills and use them within the read-only limits. Ordinary reviews and skill output alone cannot certify an audit.
+- **A requirement blocks only the action it is for.** "All local checks and reviews must pass" covers local work only. Neither the tag nor the status **pending-dedicated-review** adds an approval requirement by itself. Once the local work has passed, continue the authorized delivery: push the feature branch, open the PR and follow CI. Apply each requirement from the request, the repository or the platform to the action it governs. If a dedicated review must pass before a push, hold the push. If any requirement, a review or an approval, applies only to the PR, make the authorized push and hold the PR. A merge approval stays at merge.
+- **If a required result is missing,** hold that action, stay responsible for the verification, report what is missing, and continue with independent work. Do not send the requester to arrange a review, and do not invent an approver.
+- **Check what the write itself publishes or deploys.** "The write" is the push, PR or other external action you are about to take. Changing the rules for future data visibility does not expose data by itself. For the write itself, hold for unresolved data visibility, unauthorized exposure or deployment, or an unmet prerequisite. The stop rules below still apply, and merging and releasing need separate authorization.
+- **It never downgrades another tag or a stop rule.** It applies in addition to `permission-access`, `external-integration`, `release-ops` and `ai-action`, not instead of them.
+- **When it does not apply:** a request for an audit, a threat model or a pentest is never `not-applicable`, and is at least **pending-dedicated-review**. A change may be `not-applicable`, but only after you have recorded `security posture unchanged` and ruled out every one of these: a trust boundary, an untrusted-input surface, a sensitive sink, authentication or authorization semantics, data visibility, secret handling, hardening, and an intended vulnerability fix.
+- **What you can conclude:** this skill owns the gate status and the safety limits, not an audit method. If no dedicated security-audit skill or owner is available, the most you may do is a **read-only first pass** (`security-first-pass-only`). The gate stays **pending-dedicated-review**. Never claim "secure" or "audit passed", or a bare "no findings" as if the review were complete. A real audit needs a dedicated security owner or a professional firm. Write findings in the format of `skill-extraction-workflow/references/review-finding-standards.md`.
+
+### `verification-scope-unclear`
+
+**Applies if** it is unclear which layers of tests or runtime checks are needed. You must use it if at least two of these are true:
+
+- The change spans at least two runtime domains, such as browser UI, a server process, live infrastructure or an external API.
+- The user mentions complete test coverage, integration, E2E, live dependencies, browser checks, Docker or something similar.
+- The implementation is under way or done, and the user asks whether a test layer is missing.
+- The plan or spec does not say what unit, integration, E2E, live or browser tests cover.
+
+**Requires** a short matrix from `testing-strategy`, and nothing more: for each test layer, whether it applies, why, and which skill owns it.
+
+## Stop rules
+
+Stop and ask before you go on if a change affects the direction of the product, how it earns money, legal or compliance boundaries, the identity model, the scope of a public launch, assumptions about security or privacy, destructive data actions, or external permissions that you cannot test locally.
+
+Do not stop for low-risk steps that are obviously part of the job: running focused tests, checking the diff, updating status documents after a merge, or recording `visible surface: no` for a change that users cannot see.
+
+## Require no more than the risk calls for
+
+- For a `docs-only` change, do not require runtime tests.
+- If a docs or scripts change has the tag `shared-gate`, do not treat it as ordinary `docs-only`. It still needs the executable checks, the review and the challenge, unless the skill that owns the workflow explicitly classifies the gate as local-only and non-blocking.
 - If a client change has no visible surface, do not require a design checkpoint.
-- If a backend change is internal and contract-preserving, prefer focused unit/integration tests over full E2E.
-- If `verification-scope-unclear` has only one signal, treat it as a hint, not a must-route. Single-file pure refactors, copy-only changes, tiny style tweaks, and docs-only updates do not need test-layer routing unless another risk tag applies.
-- If live infrastructure is unavailable after normal remediation, record the blocked gate with command evidence, residual risk, and next unblock action instead of pretending it passed.
+- If a backend change is internal and preserves the contract, prefer focused unit and integration tests over full E2E tests.
+- If only one signal for `verification-scope-unclear` is present, treat it as a hint. Pure single-file refactorings, text-only changes, small style tweaks and docs updates need no matrix, unless another tag applies.
+- If live infrastructure is still unavailable after the usual attempts to fix it, record the gate as blocked, with the commands you ran as evidence, the remaining risk and the next step to unblock it. Never pretend that it passed.
