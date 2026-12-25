@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "State when neighboring changed lines merge in the blind comparison record",
+      "file": "specs/repository-cleanup/evidence/native-english-go-python-references.md",
+      "line": 15,
+      "body": "Line 15 states unconditionally that \"Neighboring changed lines count as one passage,\" but the table below it only merged neighboring changed lines when the old and new blocks had different line counts (such as \u0060skills/python-service-dev/references/project-structure-and-tooling.md\u0060, where 10 changed rules across 3 unequal-line-count hunks scored as 3 passages) and scored equal-line-count adjacent edits one passage per line. A reviewer auditing the table against the diff—or reproducing the blind comparison from the stated rule—merges all contiguous changed lines and gets only 3 passages for \u0060skills/python-service-dev/references/feature-playbook.md\u0060 (table reports 8 with 0 reverted), 5 for \u0060skills/go-microservice-dev/references/source-evidence-map.md\u0060 (table reports 13 with 0 reverted), and at most 4 for \u0060skills/python-service-dev/references/ai-service-wiring-patterns.md\u0060 (3 contiguous blocks plus 1 reverted, while the table reports 7), making the recorded passage totals irreconcilable with the documented method."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "f5468c49c8d9fd7b2b3cac90de53e6f66481e11a",
+  "head": "ce5ddd8ea4d2e2a4ae9d977933c8a91420f68ca9",
+  "candidate_digest": "b9df0865661bd617ceb06546ac5bb5db237924061c9384acf83ca6f9cd470749",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "ed70d91f6a321968b37a6ebd9cae4e4bbb0bdfca4a2550445cc5e365b95b632b",
+  "elapsed_seconds": 468.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 468.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T12:40:25+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T124025Z-challenge-3988029.txt"
+}
