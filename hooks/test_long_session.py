@@ -432,8 +432,18 @@ class Relay(unittest.TestCase):
         self.assertEqual(third[:2], [first[0], "--resume"])
         self.assertIn("verified", third[2])
 
+    def test_prompt_shows_each_allowed_first_line_and_no_placeholder(self):
+        self.cli("run", "plan.md", "--one", BOUNDARY="dependent")
+        self.cli("resume", "plan.md", "--one", BOUNDARY="dependent")
+        calls = self.calls()
+        self.assertEqual([call[1] for call in calls], ["--session-id", "--resume"])
+        for n, call in enumerate(calls, 1):
+            self.assertEqual([line for line in call[2].splitlines() if "BOUNDARY" in line],
+                             [f"BOUNDARY {n} {word}" for word in ("ready", "dependent", "finish", "unknown")])
+
     def test_whole_task_and_dependency_veto(self):
-        for i, boundary in enumerate(("dependent", "finish", "", "unknown", "invalid")):
+        for i, boundary in enumerate(("dependent", "finish", "", "unknown", "invalid",
+                                      "LABEL\nready", "LABEL ready")):
             name = f"task{i}.md"
             (self.repo / name).write_text(PLAN)
             status = json.loads(self.cli("run", name, "--one", BOUNDARY=boundary))

@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Require experiment or gradual rollout observation before full launch",
+      "file": "docs/llm-algorithm-handbook.md",
+      "line": 75,
+      "body": "After Step 4 runs only an offline evaluation, Step 5 states that the launch review reaches one of the four conclusions and says \"If it allows a gradual rollout, observe that before the full launch.\" Because `algorithm-launch-sop.md` §16's four conclusions include \"Full launch allowed\" alongside \"Experiment or gradual rollout allowed\", a team or agent following this example can either pick \"Full launch allowed\" straight after offline evaluation and switch 100% of live search traffic without live observation—violating SOP §8 (\"Never replace the old version for all traffic at once\"), §14 (\"No full launch\" without an experiment or gradual rollout), §16 (\"Full launch allowed\" requires a stable experiment or rollout result), and the flowchart above—or treat only a gradual rollout as the pre-launch gate and omit an A/B experiment, contradicting `algorithm-service-launch-handbook.md`, the flowchart above, SOP §8, and `model-prompt-evaluation.md` when proving search business-metric impact requires an A/B experiment rather than a gradual rollout."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "f582a035ff69ead731ca17bc066b09507d8edc79",
+  "head": "7979e4e26fa54d55d61c37f0b57e33a0f81c67de",
+  "candidate_digest": "4b56aa9bcde3116920fef9731acc7fd6b96bbe566dd9a137beff327e9202dc4f",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "4c564578d4d88e8628d7aba62ee31249816251ac89615a3f010cd37939cf2dd1",
+  "elapsed_seconds": 266.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 266.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T02:40:07+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T024007Z-challenge-1901935.txt"
+}

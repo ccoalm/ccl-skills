@@ -94,7 +94,7 @@ The loaded-skill check only blocks once: a second try goes through, and so does 
 | Tool | How it runs the hooks | What is different |
 | --- | --- | --- |
 | Claude Code, Codex | Directly, from `hooks/hooks.json` | |
-| OpenCode | The plugin [`ccl-skills.ts`](../packages/opencode-plugin/ccl-skills.ts) calls the same scripts at OpenCode's events | The next-step check has no effect. OpenCode 1 does not pass on the last message. In OpenCode 2 the check skips it, because it cannot tell which of your messages it belongs to |
+| OpenCode | The plugin [`ccl-skills.ts`](../packages/opencode-plugin/ccl-skills.ts) calls the same scripts at OpenCode's events | The next-step check works in OpenCode 2. OpenCode 1 does not pass on the last message, so nothing is checked there |
 | Antigravity | The `hooks.json` in the root calls [`agy-bridge.py`](../hooks/agy-bridge.py), which translates in both directions | It has no event for a compaction or for the end of a subagent, and questions to the user are not checked |
 | dsh, the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | Not at all | It gets only the skills |
 
