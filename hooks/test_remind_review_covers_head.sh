@@ -85,6 +85,81 @@ git -C "$spaced" -c user.email=t@example.invalid -c user.name=t commit -q --allo
 probe "double-quoted cd with a space" remind "cd \"$spaced\" && gh pr create --fill" "$WORK/elsewhere" 'No finished code review was found'
 probe "single-quoted cd with a space" remind "cd '$spaced' && gh pr create --fill" "$WORK/elsewhere" 'No finished code review was found'
 
+# The folder is that of the pull-request command itself, however the command gets there. The call's
+# own folder ($covered) has a passed review of its HEAD and $spaced has none, so looking in the
+# wrong one is silent.
+covered="$WORK/covered"
+mkdir -p "$covered/sub"
+git -C "$covered" init -q
+git -C "$covered" -c user.email=t@example.invalid -c user.name=t commit -q --allow-empty -m init
+mkdir -p "$covered/.git/ccl-code-review"
+jq -nc --arg h "$(git -C "$covered" rev-parse HEAD)" \
+  '{schema_version:1,head:$h,worktree_clean:true,mode:"review",status:"passed",recorded_at:"2026-01-01T00:00:00Z"}' \
+  >"$covered/.git/ccl-code-review/last-review.json"
+other="$WORK/other"
+git clone -q "$spaced" "$other" 2>/dev/null
+there() { probe "$1" remind "$2" "$covered" "$other/.git/ccl-code-review/last-review.json"; }
+here() { probe "$1" quiet "$2" "$covered"; }
+nl='
+'
+here "the call's own folder is reviewed" 'gh pr create --fill'
+there "cd then semicolon" "cd $other; gh pr create --fill"
+there "cd then line break" "cd $other${nl}gh pr create --fill"
+there "cd that is not first in its line" "git fetch -q; cd $other && gh pr merge 3 --squash"
+there "cd with an exit on failure" "cd $other || exit 1${nl}glab mr merge 8 --yes"
+there "folder in a variable" "W=$other; cd \$W && gh pr create --fill"
+there "folder in a quoted variable" "W=\"$other\"${nl}cd \"\$W\"${nl}gh pr create --fill"
+there "folder in a braced variable" "W='$other'; cd \"\${W}\"; gh pr ready 3"
+there "group in parentheses" "git status; (cd $other && gh pr create --fill)"
+there "two relative steps" "cd ..; cd other; gh pr create --fill"
+there "last of two folders" "cd $covered; git push; cd $other; gh pr create --fill"
+there "output is captured" "cd $other; url=\$(gh pr create --fill)"
+there "command in a condition" "cd $other; if ! gh pr create --fill; then echo failed; fi"
+there "help first" "cd $covered; gh pr create --help; cd $other; gh pr create --fill"
+there "title names another folder" "cd $other; gh pr create --title 'cd $covered && gh pr create'"
+probe "quoted folder with a space, then semicolon" remind "cd \"$spaced\"; gh pr create --fill" "$covered" "$spaced/.git/"
+here "cd after the pull-request command" "gh pr create --fill; cd $other"
+here "the group's cd ends with the group" "(cd $other && git push); gh pr create --fill"
+here "cd in a pipeline member" "cd $other | cat; gh pr create --fill"
+here "cd only in the title" "gh pr create --title 'x; cd $other; y'"
+here "cd only in an earlier quoted text" "echo 'x; cd $other; y'; gh pr create --fill"
+here "cd only in a here-document" "cat > body.md <<'E'${nl}cd $other${nl}E${nl}gh pr create --body-file body.md"
+# The usual way to pass a description. An odd number of quotes in it must not end the quoted text.
+body="--body \"\$(cat <<'EOF'${nl}Don't stop; it is 5\" wide${nl}EOF${nl})\""
+there "description from a quoted here-document" "cd $other && gh pr create --title 'x' $body"
+here "text after the command does not change the folder" "gh pr create --body \"\$(cat <<'EOF'${nl}\"x; cd $other; gh pr create\"${nl}EOF${nl})\""
+# Bash can read these quotes, shlex cannot. They come after the command, so the folder is known.
+there "quotes inside a substitution in the title" "cd $other && gh pr create --title \"\$(git log -1 --format=\"It's %s\")\" --fill"
+there "escaped quote in a description" "cd $other && gh pr create --title fix --body \$'Summary\\n\\nDon\\'t merge'"
+there "here-document with an escaped delimiter" "cd $other && gh pr create --body \"\$(cat <<\\EOF${nl}Don't stop${nl}EOF${nl})\""
+# Here the command itself cannot be read. A leading cd still counts, any other does not.
+there "escaped quote before the command" "cd $other && git commit -m \$'don\\'t break' && gh pr create --fill"
+there "escaped quote before the last flag" "cd $other && glab mr update 8 --title \$'don\\'t break' --ready"
+there "help flag in a description" "cd $other && gh pr create --body \"\$(cat <<'EOF'${nl}Run \"tool --help for usage\"${nl}EOF${nl})\""
+there "continued line after the cd" "cd $other && \\${nl}gh pr create --fill"
+here "help flag in a description, then a cd" "gh pr create --body \"\$(cat <<'EOF'${nl}Run \"tool --help for usage\"${nl}EOF${nl})\" && cd $other && git status"
+here "escaped quote in a group before the command" "(cd $other && echo \$'it\\'s ok') && gh pr create --fill"
+there "earlier mention in quotes" "echo 'next: gh pr create' && cd $other && gh pr create --fill"
+there "separator in a quoted title" "cd $other; glab mr update 8 --title 'a & b' --ready"
+there "separator in a quoted title without spaces" "cd $other; glab mr update 8 --title 'a&b' --ready"
+there "output goes to a pipe" "cd $other && gh pr create --fill | tee out.txt"
+here "two pull requests in two folders: the first counts" "gh pr create --fill; cd $other; gh pr create --fill"
+here "cd in a comment" "# cd $other${nl}gh pr create --fill"
+# Unknown or missing folders fall back to the call's own.
+here "folder that does not exist" "cd $WORK/missing; gh pr create --fill"
+probe "folder that does not exist, unreviewed folder of the call" remind "cd $WORK/missing; gh pr create --fill" "$other" "$other/.git/"
+here "variable that nothing sets" 'cd "$W"; gh pr create --fill'
+here "folder from a command, which is not run" "cd \"\$(touch $WORK/ran; echo $other)\"; gh pr create --fill"
+here "folder from a command in backticks" "W=\`touch $WORK/ran\`; cd \$W; gh pr create --fill"
+[ ! -e "$WORK/ran" ] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL  [a folder expression was evaluated]" >&2; }
+# Without the helper the hook still judges the call's folder.
+mkdir -p "$WORK/alone"; cp "$HOOK" "$WORK/alone/"
+full_hook="$HOOK"; HOOK="$WORK/alone/remind-review-covers-head.sh"
+here "no helper, reviewed folder of the call" "cd $other; gh pr create --fill"
+there "no helper, leading cd" "cd $other && gh pr create --fill"
+probe "no helper, unreviewed folder of the call" remind 'gh pr create --fill' "$other" 'No finished code review was found'
+HOOK="$full_hook"
+
 probe "unrelated glab" quiet 'glab mr list'
 probe "plain push" quiet 'git push -u origin fix'
 probe "update without ready" quiet 'glab mr update 8 --title y'
