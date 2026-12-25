@@ -1165,9 +1165,10 @@ async function setup(context: V2Context) {
   // The reminders that each session got since its last prompt. One reminder must
   // not swallow another: most stop checks speak only once in a session.
   const resumed = new Map<string, string[]>()
-  // An ID for the last prompt that the user wrote in a top-level session. It is
-  // random, so that a restarted plugin does not repeat an ID the check has seen.
-  const turns = new Map<string, string>()
+  // The last prompt of each session, one object for each prompt. It gets an ID if
+  // the user wrote it in a top-level session. The ID is random, so that a
+  // restarted plugin does not repeat an ID the check has seen.
+  const turns = new Map<string, { id?: string }>()
   const base = resolve(context.location?.directory ?? process.cwd())
   const hooks = await CclSkills({
     directory: base,
@@ -1241,14 +1242,15 @@ async function setup(context: V2Context) {
   // prompt is the user's words: children, automations and goals receive model-
   // or schedule-written text, which is withheld from the merge grant timeline.
   registrations.push(await context.session.hook("prompt", async (input: { sessionID: string; prompt?: { text?: unknown }; metadata?: unknown }) => {
+    const turn: { id?: string } = {}
     resumed.delete(input.sessionID)
-    turns.delete(input.sessionID)
+    setBoundedEntry(turns, input.sessionID, turn, MAX_TRACKED_SESSIONS)
     let directory = base, trusted = false
     try {
       const session = await lookup(input.sessionID)
       directory = session.directory
       trusted = !session.parentID && !Object.keys(plainObject(input.metadata)).length
-      if (trusted) setBoundedEntry(turns, input.sessionID, randomUUID(), MAX_TRACKED_SESSIONS)
+      if (trusted) turn.id = randomUUID()
     } catch {
       // An unreadable session is untrusted.
     }
@@ -1364,17 +1366,18 @@ async function setup(context: V2Context) {
   // Runs before the session goes idle, not after an interrupt, a failure or
   // control-only work, like Claude Code's Stop hook.
   registrations.push(await context.session.hook("experimental.idle", async (input: { sessionID: string }) => {
-    const turnID = turns.get(input.sessionID)
+    const turn = turns.get(input.sessionID)
     try {
       const { directory } = await lookup(input.sessionID)
       const reply = await idleReply(context.session, input.sessionID)
-      // A new prompt came in meanwhile: its own stop is checked.
-      if (turns.get(input.sessionID) !== turnID) return
+      // Meanwhile a new prompt came in, whose own stop is checked, or the session is gone.
+      if (turns.get(input.sessionID) !== turn) return
       // The hook looks for the user's quoted words in the prompts, and the plugin
       // does not keep those. Without an ID, the next-step check skips this stop.
-      const reserved = /blocked:\s*reserved\b/i.test(reply ?? "")
+      // The line starts with `proposed-next:` or the label that the user prefers.
+      const reserved = /^ {0,3}(?:[-*] )?(?:\*\*)?`?[^\s:：`][^:：`\n]{0,23}[:：](?:\*\*)?\s*blocked:\s*reserved\b/im.test(reply ?? "")
       await hooks.event({ event: { type: "session.idle", properties: {
-        sessionID: input.sessionID, directory, idleReply: reply, turnID: reserved ? undefined : turnID,
+        sessionID: input.sessionID, directory, idleReply: reply, turnID: reserved ? undefined : turn?.id,
       } } })
     } catch {
       // A stop backstop that cannot run must not keep the session from going idle.

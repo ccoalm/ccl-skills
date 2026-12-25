@@ -531,10 +531,17 @@ test("the shipped next-step check reaches the agent once for each prompt", async
 		`#!/bin/sh\njq -r '.turn_id // "none"' >> '${ids}'\n[ ! -e '${objection}' ] || cat '${objection}'\n`, { mode: 0o755 });
 	const env = { TMPDIR: runtimeTmp, HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
 	const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+	const restore = () => {
+		for (const [key, value] of Object.entries(previous)) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+		rmSync(root, { recursive: true, force: true });
+	};
 	Object.assign(process.env, env);
-	const { hooks, context, synthetic, teardown } = await startV2(home, project, {
+	const { hooks, context, synthetic, teardown, emit } = await startV2(home, project, {
 		s1: session("s1", project), child: session("child", project, "s1"),
-	});
+	}).catch((error) => { restore(); throw error; });
 	let reply = "";
 	context.session.context = async () => [{ type: "user" }, { type: "assistant", finish: "stop", content: [{ type: "text", text: reply }] }];
 	const prompt = (sessionID, metadata) =>
@@ -560,6 +567,7 @@ test("the shipped next-step check reaches the agent once for each prompt", async
 		const other = await stop("s1", unfinished);
 		assert.equal(other.sent.length, 1, "an earlier reminder does not swallow another check");
 		assert.match(other.sent[0], /another check objects/);
+		assert.doesNotMatch(other.sent[0], /proposed-next/, "the next-step check itself asks once for one ID");
 		assert.deepEqual((await stop("s1", unfinished)).sent, [], "the same objection does not loop");
 		const all = synthetic.length;
 		for (let number = 0; number < 6; number++) {
@@ -575,6 +583,26 @@ test("the shipped next-step check reaches the agent once for each prompt", async
 		assert.deepEqual((await stop("s1", unfinished)).sent, [], "a new prompt came in during this stop");
 		assert.equal((await stop("s1", unfinished)).sent.length, 1, "and its own stop is checked");
 
+		// The same, when neither prompt has an ID.
+		writeFileSync(objection, JSON.stringify({ decision: "block", reason: "an old stop" }));
+		context.session.context = async (input) => { context.session.context = reads; await prompt("s1", { automation: "a2" }); return reads(input); };
+		await prompt("s1", { automation: "a1" });
+		assert.deepEqual((await stop("s1", unfinished)).sent, [], "an automation started during the stop of another");
+		rmSync(objection);
+
+		// A prompt that is read slowly does not give its ID to a later one, or to a deleted session.
+		const get = context.session.get;
+		for (const later of [() => prompt("s1", { automation: "a3" }), () => emit({ type: "session.deleted", data: { sessionID: "s1" } })]) {
+			let release;
+			const wait = new Promise((resolve) => { release = resolve; });
+			context.session.get = async (input) => { context.session.get = get; await wait; return get(input); };
+			const slow = prompt("s1");
+			await later();
+			release();
+			await slow;
+			assert.deepEqual(await stop("s1", unfinished), { id: "none", sent: [] }, "the ID belongs to the slow prompt only");
+		}
+
 		await prompt("s1");
 		const second = await stop("s1", unfinished);
 		assert.notEqual(second.id, first.id);
@@ -585,17 +613,15 @@ test("the shipped next-step check reaches the agent once for each prompt", async
 		await prompt("s1");
 		assert.deepEqual(await stop("s1", "The plan is ready.\n\nproposed-next: blocked: reserved — 「show me the plan before you edit」"),
 			{ id: "none", sent: [] }, "the plugin keeps no prompts, so the hook could not find the quoted words");
+		await prompt("s1");
+		assert.equal((await stop("s1", `This is not a case of \`blocked: reserved\`.\n\n${unfinished}`)).sent.length, 1, "only a final line that starts so counts");
 		await prompt("child");
 		assert.deepEqual(await stop("child", unfinished), { id: "none", sent: [] }, "a subagent hands back to its parent");
 		await prompt("s1", { automation: "a1" });
 		assert.deepEqual(await stop("s1", unfinished), { id: "none", sent: [] }, "nobody wrote the prompt of an automation");
 	} finally {
 		await teardown();
-		for (const [key, value] of Object.entries(previous)) {
-			if (value === undefined) delete process.env[key];
-			else process.env[key] = value;
-		}
-		rmSync(root, { recursive: true, force: true });
+		restore();
 	}
 });
 
