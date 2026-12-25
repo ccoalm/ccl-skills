@@ -159,7 +159,9 @@ Distilled from dual-track review passes across the platform-* skill family + go-
 
 **Why bad**: panic in session/token parsing happens before recovery wraps it; framework drops connection or crashes process depending on semantics.
 
-**Fix**: "recovery wraps auth, validation, metrics, handler. Order: context injection → recovery → tracing → auth → metrics/logging → handler. Verify panic-catch coverage explicitly."
+**Fix**: "recovery wraps auth, validation, handler. Order: context injection → tracing → metrics → recovery → auth → request logging → handler. Recovery aborts the chain; the framework's own recovery stays outermost for the steps before it. Verify panic-catch coverage explicitly."
+
+- Do not fix it by moving recovery outside metrics: a panic then skips the metric recording, or is recorded before recovery sets the 500.
 
 **Grep**: `grep -nl "middleware.*order\|recovery.*after\|auth.*recovery" */references/*.md`
 

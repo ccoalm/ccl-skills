@@ -18,7 +18,7 @@
 ## Entrypoint And Runtime Setup
 
 - Build servers from explicit options plus middleware lists; let caller-provided options override defaults intentionally.
-- A common middleware order is context injection, recovery/error mapping, tracing, authentication/authorization, metrics/logging, then domain routes. Recovery MUST wrap auth and validation: a panic in session/token parsing without recovery wrapped around it either drops the connection or crashes the process depending on framework. Adapt only when the framework's wrapper semantics enforce a different order — and verify the panic-catch coverage explicitly.
+- A common middleware order is context injection, tracing, metrics, recovery/error mapping, authentication/authorization, request logging, then domain routes. Metrics stands outside recovery so that a panic is counted as a failed request; before you write either step, read "Order" in `../../platform-observability/references/framework-middleware-checklist.md` (recovery must abort the chain, and the steps before it need the framework's own recovery around them). Recovery MUST wrap auth and validation: a panic in session/token parsing without recovery wrapped around it either drops the connection or crashes the process depending on framework. Adapt only when the framework's wrapper semantics enforce a different order — and verify the panic-catch coverage explicitly.
 - Register health/readiness, debug, profiling, and docs routes in one place so exposure rules are reviewable.
 - Keep debug/profiling and generated docs behind environment, network, or auth gates when deployed outside local development.
 - Return a cleanup function or closer list from server construction and call it from signal/shutdown handling.

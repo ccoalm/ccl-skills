@@ -186,7 +186,7 @@ Map the underlying framework error types to your code enum:
 
 ```
 kerrors.ErrBiz                  → Code_ServerError (500)  # business error, unwrap
-kerrors.ErrPanic                → Code_ServerPanic (503)  # include stack in message
+kerrors.ErrPanic                → Code_ServerPanic (503)  # stack to the log, generic message to the caller
 kerrors.ErrACL                  → Code_Forbidden  (403)
 kerrors.ErrRPCTimeout           → Code_Timeout    (504)
 kerrors.ErrTimeoutByBusiness    → Code_Timeout    (504)
@@ -246,18 +246,19 @@ The `NewClientBaseInjectMW` step above is the concrete injector for the **in-mes
 
 ## Default server middleware chain (Hertz / HTTP)
 
-Order differs from RPC because Hertz uses linear middleware (not endpoint wrapping):
+Hertz runs its middleware as a linear chain: each step calls `c.Next`.
 
 ```
+0. framework recovery  # server.Default() installs it; catches only panics from steps 1-3
 1. ctx_inject     # read <log-id-header>, generate if missing, write to response header, inject into ctx
-2. recovery       # panic catch (wraps subsequent middleware + handler)
+2. tracing middleware (if cloud)
 3. metrics        # timer start, c.Next, then record qps + latency + error
-4. tenant_info / business middleware (optional)
-5. tracing middleware (if cloud)
+4. recovery       # panic catch (wraps subsequent middleware + handler)
+5. tenant_info / business middleware (optional)
 6. handler
 ```
 
-Difference from RPC order: HTTP places recovery BEFORE metrics, since recovery wraps `c.Next` and catches panics that would otherwise crash the metric recording. The recovery handler also emits a uniform 500 response with the standard error envelope `{"code": Code_ServerPanic, "message": "server panic: ..."}`.
+- Metrics must stand outside recovery, so that a panic is counted as a failed request. Recovery catches the panic, calls `Abort` and emits a uniform 500 response with the standard error envelope `{"code": Code_ServerPanic, "message": "internal error"}`; then `c.Next` returns to the metrics step, which records the 500. The panic value goes to the log, never into the message. Why the order matters, why recovery must abort, and what protects the steps before it: "Order" in `../../platform-observability/references/framework-middleware-checklist.md`.
 
 ## Metric label discipline (RPC pair)
 
