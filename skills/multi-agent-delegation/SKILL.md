@@ -60,7 +60,7 @@ required_skills: [ccl-skills:<owner>, ...]; load each one first, even if preload
 model_tier: <tier>, or host-default (<one low-risk dispatch | this host offers no choice>)
 effort_budget: <max tool calls / turns / wall-clock>, sized to the piece, always with a time limit; save results early
 push_scope: no push; or, once I say its review passed, push only, or push and open an MR/PR
-fresh reviewer: the request and its documents give <n> lines on this piece (<where>). Under ten, or about one an item, however small the piece, I may misread them: yes, I start one, even of your model, once it is committed. More, or you change nothing: no
+fresh reviewer: no, if the request or its documents have a page or over ten lines on each module or task (<where>), or you change nothing. Otherwise I may misread it, however small the piece: yes, I start one, even of your model, once it is committed
 ```
 
 **Where a document fixes names or types, name no existing file as the model: workers copy it.** Describe the style in words. Give them only what they need, not the session history, above all an outside model. The controller (you) verifies from the artifact, never from the relayed summary.
