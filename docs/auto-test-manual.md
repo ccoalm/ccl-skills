@@ -131,7 +131,7 @@ and this in `conftest.py` next to it:
 pytest_plugins = ["tc"]
 ```
 
-If the project already has pytest settings in another file, or already loads plugins, read [the details](../skills/test-artifact-management/references/tc-marker-conventions.md#python-pytest) first.
+If the project already has pytest settings, or already loads plugins, read [the details](../skills/test-artifact-management/references/tc-marker-conventions.md#python-pytest) first.
 
 ### 1.4 Configure `test_suites`
 
@@ -499,7 +499,7 @@ A: These links found no test in the results, or several, so their cases kept the
 **Q: Every test is reported as not linked to a TC, and there is no section `未生效的 TC 关联`?**
 
 A: The script found no links. Check:
-- Python: does the `conftest.py` next to `pyproject.toml` have `pytest_plugins = ["tc"]`?
+- Python: does the `conftest.py` next to the pytest config have `pytest_plugins = ["tc"]`?
 - Go, and tests that a command starts in a subfolder (`cd web && …`): is your helper the current one? Older copies wrote the links into the folder in which the tests ran. [How to update](../skills/test-artifact-management/references/ci_templates/README.md#updating-a-project-that-copied-these-files-earlier)
 - Is the config of the unit at `test/.report-config.json`? The helper looks for that file to find the folder of the unit. If yours is elsewhere, [set `TC_SIDECAR`](../skills/test-artifact-management/references/tc-marker-conventions.md#overriding-the-sidecar-path)
 - All stacks: does a command set a `TC_SIDECAR` of its own? The script reads only one mapping file, so all stacks must write to that one

@@ -3572,9 +3572,11 @@ class _PythonProject(_Project):
         self.configure(["python"])
         (self.unit / "api").mkdir()
         (self.unit / "api/test_login.py").write_text(_PYTHON_TEST, encoding="utf-8")
-        shutil.copy(_REFERENCES / "tc_helpers/tc.py", self.unit / "test")
         set_up = _from_the_conventions_page(r"(?s)### Python \(pytest\)\n(.*?)\n3\. ")
-        for file, text in re.findall(r"(?s)`([\w.]+)`[^`\n]*:\n\n   ```\w+\n(.*?)   ```", set_up):
+        shutil.copy(_REFERENCES / "tc_helpers/tc.py", self.unit / re.search("`<project>/(.*?)`", set_up)[1])
+        files = re.findall(r"(?s)`([\w.]+)`[^`\n]*:\n\n   ```\w+\n(.*?)   ```", set_up)
+        assert [file for file, _ in files] == ["pyproject.toml", "pytest.ini", "conftest.py"]
+        for file, text in files:
             if file in (config, "conftest.py"):  # the page shows the config in two forms
                 (self.unit / file).write_text(textwrap.dedent(text), encoding="utf-8")
         (self.unit / "run_tests.sh").write_text(

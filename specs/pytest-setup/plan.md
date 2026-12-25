@@ -1,4 +1,4 @@
-# A pytest set-up that starts with every version
+# A pytest set-up that starts with every version from 7.0 on
 
 ## Problem
 
@@ -30,12 +30,13 @@ Every version that knows `pythonpath` (7.0 and newer) adds its folders before it
 
 | Place | Change |
 | --- | --- |
-| `tc-marker-conventions.md`, set-up for Python | The new set-up. It also says what to do if the project already has pytest settings in another file or already loads plugins, why `-p tc` is wrong, where to start pytest, and how to see that the set-up works |
+| `tc-marker-conventions.md`, set-up for Python | The new set-up. It also says what to do if the project already has pytest settings or already loads plugins, why `-p tc` is wrong, where to start pytest, and how to see that the set-up works |
 | Instructions at the top of `tc.py` | The same set-up |
 | `docs/auto-test-manual.md`, set-up and questions | The same set-up |
 | `docs/feishu-binding-handbook.md`, table of problems | Names the new setting |
 | `python-service-dev`, page on tests | Names the new setting. The search for tests that already have a case now also finds calls in the body of a test, and markers that span several lines |
 | `test_gen_report.py` | Every test with a real Python project takes the set-up from the page |
+| `specs/test-names/evidence/record_results.py` | The script that records real test results uses the same set-up |
 
 ## Other ways that were rejected
 
@@ -46,12 +47,12 @@ Every version that knows `pythonpath` (7.0 and newer) adds its folders before it
 
 ## What changes for a project
 
-- A project that has the old set-up and pytest 8.4 or newer can leave it as it is. Both set-ups link the same tests.
+- A project that has the old set-up and pytest 8.4 or newer can leave it as it is. Both set-ups link the same tests, as long as pytest loads the `conftest.py` next to the config. With `--noconftest`, for example, only the old one does.
 - If someone starts plain `pytest` in a folder above the project, it now stops, and the message names the file and the rule. With the old set-up, the tests ran without the config of the project and without links, and pytest only warned about an unknown marker.
 
 ## Quality checks
 
-- **User experience:** someone who follows the page gets tests that start, whichever version the project has.
+- **User experience:** someone who follows the page gets tests that start, with every version from 7.0 on. Older versions do not know `pythonpath`, and the page says so.
 - **Business rules, observability, performance, security:** not affected. Only the place where the plugin is named changes, not what it does.
 
 ## Acceptance
