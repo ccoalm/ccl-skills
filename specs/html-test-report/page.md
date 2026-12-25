@@ -32,29 +32,29 @@ This is the design record of `test/results/report.html`, the page that the [plan
 From top to bottom:
 
 1. **Title and facts:** name of the project folder, date and time with the offset, version, who ran it.
-2. **Verdict** with its reasons. Each reason links to the section with the details.
+2. **Verdict** with its reasons. Each reason names the first three cases, tests or suites that it is about, and links to the section with the details. Below the reasons: how many results are by hand, and how old the oldest one is.
 3. **Suites without results or tests**, because all counts are then incomplete.
 4. **Counts.** Cases: a tile for each number, and one bar with the shares. Tests: the same without a bar. Then P0 cases passed, and line coverage if there is any.
-5. **Since the last run:** newly failed, fixed, other changes, and tests that have no result any more.
-6. **Failed and blocked:** P0 first. Each entry shows the case or test, its priority, and the first line of the message. The whole message is folded.
+5. **Failed and blocked:** P0 first, then tests without an active case. Each entry shows the test, its cases with their priority, its suite, and the first line of the message. The whole message is folded. A test that did not fail in the last run is marked as new.
+6. **Since the last run:** newly failed, fixed, other changes, and tests that have no result any more.
 7. **Cases that are not tested yet**, P0 first. Skipped cases are here too, with the reason.
 8. **Links that were not used**, and links to retired or unknown cases.
 9. **All cases by module.** For each module a line with its counts. Unfolded, it shows the cases, and each case its steps and expected result.
 10. **Cases by layer and by type**, if the case file has these columns.
-11. **All tests by suite**, folded, failed ones first.
+11. **All tests by suite**, folded, failed ones first. Next to the name of a suite: its layer and type from the config.
 
 A section without content does not appear. The bar and the tiles for cases do not appear without a case file.
 
-**Left out:** the source of the run ("CI" or "local"), because the name of the person already says it, and the list "coverage and residual risk", because its points are now the reasons of the verdict.
+**Left out:** the source of the run ("CI" or "local"), because it helps neither to decide nor to fix anything, and the list "coverage and residual risk", because its points are now the reasons of the verdict.
 
 ### States
 
 | State | What the page shows |
 | --- | --- |
 | Everything passed | A green verdict, the counts, and the complete lists |
-| Something failed | A red or yellow verdict. The first failure is visible without scrolling on a desktop screen |
-| No case file | A sentence that says so and where the file belongs. Only tests are counted, and the green verdict says "All tests passed" |
-| Only results by hand, no suite | The cases, without the sections about tests |
+| Something failed | A red or yellow verdict. Its reasons name the first cases and tests that failed, so nobody has to scroll to see what is wrong |
+| No case file | A sentence that says so and where the file belongs. Only tests are counted, and the green verdict says "All tests passed". If tests name cases, the verdict is yellow |
+| Only results by hand, no suite | The cases and the age of the oldest result, without the sections about tests |
 | A suite without results | The red verdict, and the suite with its reason above all numbers |
 | A command failed, but none of its tests | The red verdict, with the name of the suite |
 | A results file without tests | The yellow verdict, with the name of the suite |
@@ -69,12 +69,12 @@ A section without content does not appear. The bar and the tiles for cases do no
 
 | Treatment | Choice | Reason |
 | --- | --- | --- |
-| Colors for a status | Green `#0aac23`, yellow `#fbb315`, orange `#f18a59`, red `#dc3c3d` | Four steps that people with a color deficiency can tell apart. Yellow and orange have a low contrast on white, so a color never stands alone |
-| A status in text | A sign and a word (`✓ passed`, `✕ failed`), in the normal text color, with a colored mark | The meaning survives without color, in print and in a screen reader |
+| Colors for a status | Passed: green `#0aac23`. Failed: red, `#b71c1c` on white and `#c43333` in the dark mode. Blocked: yellow `#fbb315`. Skipped: gray `#8a8a8a`. Not tested: an empty mark with a gray border | Three colors for a finding, and gray where there is none. A validator for palettes was run for every pair and both modes: people with a color deficiency can tell each two of them apart. The first choice failed this check: its red looked like the green, and its orange like the yellow |
+| A status in text | A colored mark, then a sign and a word in the normal text color (`✓ passed`, `✕ failed`) | On white, the green has a contrast of 3.0 : 1 and the yellow of 1.8 : 1, which is too little for text. So no text has a status color, no text stands on one, and the meaning survives in print and in a screen reader |
 | Surfaces | White on light gray; in the dark mode `#191919` on `#0b0b0b` | The colors above are chosen for these |
 | Font | The font of the system; names of tests in its monospaced font | Nothing has to load |
 | Numbers | Large in the tiles, aligned in tables | They are read first |
-| Bar | One bar with a gap of two pixels between the parts, and a legend with the numbers | One look at the shares |
+| Bar | One bar with a gap of two pixels between the parts, and a legend with the numbers. It is a small SVG drawing | One look at the shares. Browsers leave out the background of elements when they print, but not a drawing |
 
 ### Criteria
 
@@ -86,18 +86,18 @@ A section without content does not appear. The bar and the tiles for cases do no
 | C4 | Each status has a word, not only a color | Some people cannot read the status |
 | C5 | Text has a contrast of at least 4.5 : 1, in light and dark | The same |
 | C6 | Each count equals the number of entries in its list, and missing results stand above the counts | The page says something wrong |
-| C7 | Nothing from a test, a case or the config can add an element, run code or load something | Opening a report becomes dangerous |
+| C7 | Nothing from a test, a case or the config can add an element or an attribute, run code or load something | Opening a report becomes dangerous |
 | C8 | At 320 pixels, and with a text zoom of 200 %, the page itself does not scroll sideways | Text is lost on a phone |
 | C9 | All links and folded parts can be reached and used with the keyboard, and the focus is visible | Some people cannot open the details |
 | C10 | The page opens from disk without a network, and looks the same | A colleague cannot read the file |
-| C11 | A result by hand is marked, with its note. The page is not green if the script ends with an error | The page looks better than the run was |
+| C11 | A result by hand is marked, with its note, and the verdict names the age of the oldest one. The page is not green if the script ends with an error | The page looks better than the run was |
 | C12 | Headings are in order, tables have header cells, and the page names its language | Screen readers cannot move around |
 
 ## What proves each criterion
 
 | Criterion | Layer | Proof |
 | --- | --- | --- |
-| C2, C6, C7, C11, C12 | Test of the HTML, `test_gen_report.py` | The page is parsed with Python's `html.parser`. Targets of links exist; counts equal list entries; only known elements and attributes appear, and hostile text appears as text |
+| C2, C6, C7, C11, C12 | Test of the HTML, `test_gen_report.py` | The page is parsed with Python's `html.parser`. Targets of links exist; counts equal list entries; only known elements and attributes appear, and hostile text appears as text; headings are in order, tables have header cells |
 | C3, C4 | The same, and pictures | The words are in the text next to each status |
 | C1, C8, C10 | A real browser, by hand with a script that is not part of the repository | Position of the verdict, width of the document at 320 and 375 pixels and at 200 % zoom, no request in the network log |
 | C5, C9, C12 | The same | An automatic check (axe-core), and the page used with the Tab, Enter and Space keys |
