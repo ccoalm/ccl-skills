@@ -2,7 +2,7 @@
 
 Use this reference when the input is a set of structured test cases from `test-artifact-management`, normally the case file `test/cases/all.md`. This is a **translation guide** from structured TC fields into test strategy, layer selection, implementation routing, TC metadata, and result handoff; after translation, run the standard `testing-strategy` workflow from Step 1.
 
-The mapping is directional — not every TC becomes one automated test, and one TC may need assertions at multiple layers.
+The mapping is a guide, not a 1:1 rule: not every TC becomes one automated test, and one TC may need assertions at multiple layers.
 
 ## Source Resolution, Coverage Gap, And Scope Narrowing
 
@@ -17,7 +17,11 @@ The mapping is directional — not every TC becomes one automated test, and one 
   - **Global**: run the full scenario matrix from `testing-strategy` workflow; consult TC list for all active TCs.
   - **File**: narrow TC list to TCs whose `Module` or `Feature` maps to that file; run scenario matrix for that file's contracts and business rules.
   - **Function / endpoint**: narrow to TCs directly covering that function or endpoint; add negative-path and boundary cases if not already in the TC list.
-- Keep these entrypoint anchors in view while translating: look at the status before implementation (full table in the next section); treat `failed` as a regression candidate requiring RED-before-implementation or a named evidence gap; treat `blocked` as blocked with owner/gap; exclude `skipped` / `retired` from the implementation queue without changing or deleting their rows; treat P0/P1/P2 as business risk signals, not direct layer or CI-gate assignments; keep TC IDs in sidecar/helper metadata rather than test function names; let this skill choose the layer/gate, stack skills implement mechanics, and `test-artifact-management` own changes to the cases. After pre-check and field mapping, run the standard workflow from Step 1 (discover repository test topology).
+- Keep these points from the entrypoint in view while translating:
+  - Look at the status before implementation (full table in the next section). Treat `failed` as a regression candidate that needs RED before implementation or a named evidence gap. Treat `blocked` as blocked, and name the owner/gap. Exclude `skipped` / `retired` from the implementation queue without changing or deleting their rows.
+  - Treat P0/P1/P2 as business risk signals, not direct layer or CI-gate assignments. Keep TC IDs in sidecar/helper metadata rather than test function names.
+  - This skill chooses the layer/gate, stack skills implement the mechanics, and `test-artifact-management` owns changes to the cases.
+- After pre-check and field mapping, run the standard workflow from Step 1 (discover repository test topology).
 
 ## Pre-check before translating
 
@@ -26,22 +30,22 @@ The mapping is directional — not every TC becomes one automated test, and one 
 | TC status, in the case file or in the report | What to do |
 |---|---|
 | empty, or `not tested` in the report | default implementation candidate; check that no test is linked to it yet, and proceed with translation |
-| `passed` | decide whether to automate for regression fixation or leave as manual evidence; do not assume automation is required |
-| `failed` | regression candidate; add or update at least one relevant test and run it RED before implementation, unless no harness can support it after normal remediation — in that case record the evidence gap and strongest alternate check |
+| `passed` | decide whether to automate it as a regression test or leave as manual evidence; do not assume automation is required |
+| `failed` | regression candidate; add or update at least one relevant test and run it RED before implementation, unless no harness can support it after normal remediation. In that case record the evidence gap and strongest alternate check |
 | `blocked` | record as `blocked`; name the environment or product gap; do not auto-implement until unblocked. **In the report**, a skipped test counts as `blocked` if its reason has one of these words (`requires `/`needs ` with the space, `ci only`/`no driver`/`no device`/`service unavailable`/`credential`/`platform`/`linux`/`windows`/`darwin`/`fixture not ready`/`environment`). |
 | `skipped` | excluded from implementation queue; keep it in the coverage register with skip reason and source decision; do not delete its row. **In the report**, every other skipped test counts as `skipped`. Write precise reasons, so that the report can tell the two apart. |
-| `retired` | excluded from implementation queue; grep the sidecar (`test/results/tc-map.jsonl`) and test source for this TC ID; for each linked test, check whether the underlying business code is still valid using the per-stack import-graph commands documented in the relevant dev skill's "Deprecation cascade: is the business code still in use?" subsection (Python `grep import` / Go `go list` / Web `madge` / mini-program madge+app.json / Flutter+native `dart analyze` + grep) — single grep on the test file is the FIRST step only; the second step is verifying whether OTHER product code still depends on what the test imports. If business code is removed/feature is gone, delete the test in the same commit; if code is still active, keep the test, and remove the retired ID from its link. The same holds for a test that also covers other, active TC IDs; tests without `tc(...)` calls are handled separately and are not part of this check |
+| `retired` | excluded from implementation queue. Grep the sidecar (`test/results/tc-map.jsonl`) and test source for this TC ID. For each linked test, check whether the underlying business code is still in use, using the per-stack import-graph commands documented in the relevant dev skill's "Deprecation cascade: is the business code still in use?" subsection (Python `grep import` / Go `go list` / Web `madge` / mini-program madge+app.json / Flutter+native `dart analyze` + grep). A single grep on the test file is the FIRST step only; the second step is verifying whether OTHER product code still depends on what the test imports. If business code is removed/feature is gone, delete the test in the same commit. If code is still active, keep the test, and remove the retired ID from its link. The same holds for a test that also covers other, active TC IDs. Tests without `tc(...)` calls are handled separately and are not part of this check |
 | anything else | the case file is wrong, and `gen_report.py` stops at it. Correct it first; do not guess what was meant |
 
 Additional pre-checks:
 
-- TC priority (`Priority`: P0/P1/P2) is a business priority signal, not a final layer or CI gate assignment. P0 requires explicit proof of behavior or an explicit `blocked` / `gap` / `manual-only` decision with named owner, evidence artifact/location, and residual risk — it does not automatically mean automated test. Use risk, cross-boundary behavior, defect history, and assertion cost to determine the actual layer and gate.
+- TC priority (`Priority`: P0/P1/P2) is a business priority signal, not a final layer or CI gate assignment. P0 requires explicit proof of behavior or an explicit `blocked` / `gap` / `manual-only` decision with named owner, evidence artifact/location, and residual risk. It does not automatically mean an automated test. Use risk, cross-boundary behavior, defect history, and assertion cost to determine the actual layer and gate.
 - Verify TC ID uniqueness and field completeness before writing any test code. `gen_report.py --next-id` stops at a duplicate ID or a broken row.
-- **Orphan detection (split responsibility).** The test report covers ONLY tests that DO link to a TC ID: under "Links between tests and cases that do not work", it lists (a) tests whose case is retired, and (b) tests whose TC ID is not in the case file. For each match, check if the underlying business code is still valid using the per-stack import-graph commands documented in the relevant dev skill; if code is removed, delete the test in the same commit; if code is still active, keep the test and correct its link. Tests WITHOUT any TC link (no `tc()` / `tc.Mark` / `@pytest.mark.tc` / `tcTest`) are not in this list — they are caught when the dev intentionally deletes business code and runs the per-stack "Deprecation cascade: is the business code still in use?" workflow on the affected modules; that workflow prompts the user to decide on each unlinked test.
+- **Orphan detection (split responsibility).** The test report covers ONLY tests that DO link to a TC ID: under "Links between tests and cases that do not work", it lists (a) tests whose case is retired, and (b) tests whose TC ID is not in the case file. For each match, check if the underlying business code is still in use, using the per-stack import-graph commands documented in the relevant dev skill. If code is removed, delete the test in the same commit; if code is still active, keep the test and correct its link. Tests WITHOUT any TC link (no `tc()` / `tc.Mark` / `@pytest.mark.tc` / `tcTest`) are not in this list. They are caught when the dev intentionally deletes business code and runs the per-stack "Deprecation cascade: is the business code still in use?" workflow on the affected modules. That workflow prompts the user to decide on each unlinked test.
 
 ## Field mapping
 
-Directional, not 1:1:
+A guide, not 1:1:
 
 | TC field | What it means for the test design |
 |---|---|
@@ -49,8 +53,8 @@ Directional, not 1:1:
 | `Steps` | test body — what to render, call, interact with, or trigger |
 | `Expected result` | assertion target — visible outcome, persisted state, emitted event, contract shape, or error |
 | `Priority` | risk signal only; see pre-check above — do not map directly to a layer or gate |
-| `Layer` | primary proof layer requested by the TC author. Treat it as the default landing target, then verify it still matches the cheapest sufficient proof. If the field and risk analysis disagree, record the discrepancy and route it back to `test-artifact-management` for TC definition update instead of silently drifting. |
-| `Type` | execution form / owning implementation surface. Use it to route the scenario to the right stack skill and runtime harness (`ui-automation`, `api-automation`, `device-automation`, `contract-validation`, `llm-eval`, `manual-verification`). |
+| `Layer` | primary proof layer requested by the TC author. Treat it as the default target, then verify it still matches the cheapest sufficient proof. If the field and risk analysis disagree, record the discrepancy and route it back to `test-artifact-management` so that the TC definition is updated, instead of silently drifting. |
+| `Type` | how the test is executed / which implementation surface owns it. Use it to route the scenario to the right stack skill and runtime harness (`ui-automation`, `api-automation`, `device-automation`, `contract-validation`, `llm-eval`, `manual-verification`). |
 | `Module` | test file grouping or suite name (use stack-specific naming convention) |
 | `ID` | passed to the per-stack `tc()` helper / `@pytest.mark.tc` / `tcTest` / `tc.Mark` at registration time, recorded in the sidecar `test/results/tc-map.jsonl` (NOT in the test function name — function names stay clean). See `test-artifact-management/references/tc-marker-conventions.md` |
 | `Status` | see pre-check table above |
@@ -58,7 +62,7 @@ Directional, not 1:1:
 ## Layer assignment rules
 
 - One TC may need assertions at multiple layers (e.g. unit + contract + one E2E smoke for a P0 cross-boundary behavior); do not assume 1:1.
-- Multiple TCs in the same module may merge into one scenario gate when they share setup and differ only in data dimension; when merging, the test register or coverage map must list all covered TC IDs, and the test must be linked to each of them; test name or inline comment is auxiliary only. Each linked TC gets the result of the merged test, so link a TC only if the test covers that TC's own expected result and assertion dimension.
+- Multiple TCs in the same module may merge into one scenario gate when they share setup and differ only in their data. When merging, the test register or coverage map must list all covered TC IDs, and the test must be linked to each of them; a TC ID in the test name or an inline comment is only auxiliary. Each linked TC gets the result of the merged test, so link a TC only if the test covers that TC's own expected result and assertion dimension.
 - Do not assign layer by priority alone. A P2 TC that is cheap, stable, and regression-prone belongs in the fast gate; a P0 TC that requires a live service belongs in the integration or E2E gate.
 - Apply the client API-backed surface split and scenario dimension rules from the Workflow section as usual.
 
@@ -75,7 +79,7 @@ Directional, not 1:1:
 
 ## Specialized TC routing
 
-**AI/LLM-triggered preconditions** ("triggers a research-report search", "the model decides to call a tool") cannot be reliably reproduced via live model calls; use recorded fixtures or controlled data for the product surface (UI states, fallback behavior, error paths, permission states). Route only LLM/agent/RAG eval, replay, model/provider/inference stream protocol finality, and inference-specific observability to `llm-inference-integration`; UI streaming display finality, reconnect visible state, and button recovery remain product surface tests handled here. Do not route the entire TC to `llm-inference-integration`.
+**AI/LLM-triggered preconditions** ("triggers a research-report search", "the model decides to call a tool") cannot be reliably reproduced via live model calls. Use recorded fixtures or controlled data for the product surface (UI states, fallback behavior, error paths, permission states). Route only these to `llm-inference-integration`: LLM/agent/RAG eval, replay, model/provider/inference stream protocol finality, and inference-specific observability. UI streaming display finality, reconnect visible state, and button recovery remain product surface tests handled here. Do not route the entire TC to `llm-inference-integration`.
 
 **Non-functional TCs** (performance, security, accessibility, visual regression, migration): determine gate placement here using `non-functional-specialized-scenarios.md`, then route implementation detail to the relevant specialized skill.
 
