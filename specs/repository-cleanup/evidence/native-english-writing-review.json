@@ -1,0 +1,124 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Keep all geometry-dependent checks in the CONTRAST-UNSUPPORTED warning",
+      "file": "docs/figure-and-table-handbook.md",
+      "line": 111,
+      "body": "Replacing the old warning (\"skips every criterion that depends on geometry\") with the closed four-item list (\"contrast, overflowing text, groups or the labels of connectors\") omits three other checks that `skills/tighten-doc/scripts/figure-lint.py` skips whenever `geometry_unsafe` is true: `GRAPH-CROSSINGS`, `FLOW-DIRECTION-MIXED`, and `THEME-CONTRAST`/`THEME-PURE-BLACK` (which instead emit `THEME-UNASSESSED`). In addition, `unresolvable_paint()` triggers on any unresolvable `stroke` color (such as `rgb()` or a named color), not only a background or position, while the `card_total == 0` branch of `GROUPING` still fires even when `geometry_unsafe` is true. A reader whose SVG uses `transform` or `stroke=\"rgb(0,0,0)\"` and sees `CONTRAST-UNSUPPORTED` can manually verify only the four listed items and assume connector crossings, mixed flow direction, and theme contrast passed because no warning appeared for them."
+    },
+    {
+      "severity": "P2",
+      "title": "Document that exit code 2 also signals checker invocation errors",
+      "file": "docs/figure-and-table-handbook.md",
+      "line": 94,
+      "body": "Stating that exit code `2` means \"only WARNs\" omits that both `skills/tighten-doc/scripts/doc-lint.py` and `skills/tighten-doc/scripts/figure-lint.py` also exit `2` on usage errors without scanning any files (an unknown `--` option or missing file arguments in `doc-lint.py`, and missing files or a directory with no `*.svg` files in `figure-lint.py`). A reader who automates these checkers in CI and treats exit code `2` as non-blocking (failing only on exit code `1`) will silently pass a broken command that pointed at an empty SVG directory or passed an invalid flag."
+    },
+    {
+      "severity": "P2",
+      "title": "State the 5-level lookup limit and separate JSON fields from prose rules in figure-contract.json",
+      "file": "docs/figure-and-table-handbook.md",
+      "line": 9,
+      "body": "Telling readers to put `figure-contract.json` \"into a folder above it\" without stating a depth limit conflicts with `load_contract()` in `skills/tighten-doc/scripts/figure-lint.py`, which checks only the figure's directory plus at most 5 parent directories (`range(6)`), so a contract placed at a repository root for SVGs 6 or more levels deep fails with `CONTRACT-MISSING`. In the same paragraph, saying `figure-contract.json` lists colors \"with their contrast\" and \"covers how much text fits into one box and which elements form a group\" while pointing to the JSON example in §5 of `figure-and-table-craft.md` misleads readers because none of those three items exist as JSON keys in §5 or in `validate_contract()` (contrast is only a comment under `_retired`, and cell text limit and grouping unit are prose rules)."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a hard blocker and forbid convenience waivers in the last-read waiver rule",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 107,
+      "body": "Weakening the actual waiver condition from `skills/product-rd-workflow/references/stage-quality-and-landing.md` (\"a hard blocker (blocker, risk, next owner), not a self-authored convenience reason\") to \"what stands in the way, the risk, and who acts next\" allows convenience excuses to look valid. A reader in a hurry before a meeting can publish without the last read and record \"short on time, risk of rough wording, I will polish later\" as a waiver, satisfying this sentence while violating the gate."
+    },
+    {
+      "severity": "P2",
+      "title": "Fix the unsupported attribution of the waiver rule and location to skills/tighten-doc",
+      "file": "specs/repository-cleanup/evidence/native-english-writing.md",
+      "line": 12,
+      "body": "The evidence record claims that `skills/tighten-doc/` (\"The skill\") contains the rule for where a waiver goes and when it counts. Neither `skills/tighten-doc/SKILL.md` nor any file under `skills/tighten-doc/references/` defines a waiver rule (the validity rule lives in `skills/product-rd-workflow/SKILL.md` and `skills/product-rd-workflow/references/stage-quality-and-landing.md`), and neither skill specifies putting the waiver in a report or merge request, so a future maintainer auditing `skills/tighten-doc/` against this record will find no supporting source."
+    },
+    {
+      "severity": "P2",
+      "title": "Require full-document reread for live pages and re-scanning earlier classes after edits",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 104,
+      "body": "Pairing the newly added live-page trigger (\"If you edit a live page, where every change is public at once, do it after your last edit\") with step 2 (\"read each block that you changed ... Do this three times\") contradicts `skills/tighten-doc/references/closeout-reread.md`, which requires reading back the whole document or whole affected surface after the last write on a live page, and requires re-scanning an earlier defect class whenever a later edit reintroduces it rather than stopping after a fixed count of three passes. A reader who edits a live wiki page in several places and checks only changed blocks for three passes can miss cross-section repetition, term drift, or a structural defect introduced during the third pass."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep comment-safe editing scoped to all collaborative documents, not only Feishu",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 85,
+      "body": "The old page applied comment-safe rules to collaborative documents generally (`For collaborative documents (Feishu/Lark)`), matching `skills/tighten-doc/SKILL.md` and `skills/tighten-doc/references/comment-safe-feishu.md` (\"the principle is universal ... On Google Docs, Notion, Confluence, or git markdown\"). Narrowing this sentence to \"In a shared Feishu (Lark) document\" without a note in `specs/repository-cleanup/evidence/native-english-writing.md` can lead a reader editing a shared Google Doc, Notion page, or Confluence page to overwrite the whole document and destroy team comments."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid telling readers that running tighten-doc after small edits is too much",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 36,
+      "body": "Replacing the old page's \"on every turn is too much\" with \"Running it after every small edit is too much\" (without mention in the record) collides directly with `skills/tighten-doc/references/closeout-reread.md`, which explicitly warns that `\"Each edit was small\" is no reason to skip it`, and conflicts with the trigger list immediately below (where deleting one list item or renaming one term is a small edit that still triggers `tighten-doc`). A reader who makes small structural or terminology edits can skip `tighten-doc` thinking those edits are too small to qualify."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the antecedent for \"these problems\" and clarify \"I ran tighten\"",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 109,
+      "body": "Moving this paragraph below step 3 (which defines evidence and the three modes `*draft*`, `*rewrite*`, and `*tighten*`) and the waiver paragraph detaches \"one of these problems\" from the defect list back in step 2. A reader who does not know the skill cannot tell what \"these problems\" refers to right after the waiver paragraph, and after just reading that `*tighten*` is one of three modes, can misread `If you say \"I ran tighten\"` as applying only to `*tighten*` mode rather than to any inline use of `tighten-doc` while drafting."
+    },
+    {
+      "severity": "P3",
+      "title": "Do not narrow figure-lint.py's self-containment ERROR checks to images, fonts, and styles",
+      "file": "docs/figure-and-table-handbook.md",
+      "line": 89,
+      "body": "Expanding the old table's \"content that is not self-contained\" into \"scripts or HTML inside the figure, images, fonts or styles that it loads from elsewhere\" without mention in the record leaves out other `SVG-NOT-SELF-CONTAINED` errors enforced by `skills/tighten-doc/scripts/figure-lint.py`: external `<use>`, `<feImage>`, and `<pattern>` `href` references, external `url(...)` references in attributes such as `filter`, `clip-path`, `mask`, `fill`, or `stroke`, inline `on*` event handlers, and `javascript:` URLs. A reader who embeds an external SVG symbol via `<use href=\"icons.svg#box\">` or an `onclick` attribute will expect it to pass and hit an unexplained blocking error."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore the \"and on the same screen\" requirement for conclusion-changing conditions",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 94,
+      "body": "Dropping \"and on the same screen\" from the old page's rule (\"must stay in the same sentence and on the same screen as the conclusion\", which also appears in `skills/tighten-doc/SKILL.md`) weakens the rule without a note in `specs/repository-cleanup/evidence/native-english-writing.md`. A writer can place a hard rule or exception at the tail of an overlong sentence or multi-line block below the fold, complying with \"same sentence\" while hiding the condition from a scanning reader."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep non-statement items such as metrics, steps, and links in the rewrite inventory",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 54,
+      "body": "Changing the old page's \"list every item in the part you will change\" (which `skills/tighten-doc/SKILL.md` expands as \"metrics, steps, rules, exceptions, links, goals\") to \"list every statement\" narrows the inventory without a note in the record. A reader rewriting a wiki page or procedure that contains links, table figures, or action steps can inventory only prose claims and silently drop a link, metric, or step during the rewrite."
+    },
+    {
+      "severity": "P3",
+      "title": "Clarify \"original that has been approved\" so readers do not confuse signed-off records with normal wiki pages",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 72,
+      "body": "Changing \"signed off\" to \"approved\" weakens precision compared to `skills/tighten-doc/references/wiki-upkeep.md` (\"a document that was signed off and must keep its original\") and sits directly beneath the instruction to mark an old page as retired. A reader who does not know `wiki-upkeep.md` can read this as barring edits to any previously approved wiki page (including adding a retirement notice) or fail to realize it refers specifically to immutable signed-off originals that must be marked superseded on the new page or index instead."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "b633730f74451d0b554a7c4345cc06bc845624a6",
+  "head": "6d18f89fdb833f6ba7651a274f708591dce6d27c",
+  "candidate_digest": "01a12859dc75328e3beb974a8680d03f8e3f1921c6074ac095f41c11d5a630d0",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "e6e1798c4e63a2fa45b858483c5e2d8acc51b428137728d4330b8a2e4ac32763",
+  "elapsed_seconds": 364.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 364.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T00:16:42+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T001642Z-review-2148542.txt"
+}

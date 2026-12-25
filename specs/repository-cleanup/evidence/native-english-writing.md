@@ -49,3 +49,21 @@ Gemini read each page without the old text and without other files. It quoted wh
 What stays is mostly file names, fixed terms and short headings. All 13 answers followed the pages. Three of them said that the page left something open: where a waiver is written down, in which form, and where to list two statements that conflict. The page now answers the first two. The third depends on the document.
 
 `doc-lint.py` finds nothing in either page.
+
+## Independent review
+
+Gemini reviewed the pages, tried to break the corrected version, and then checked the corrections.
+
+| Pass | Reviewed commit | Findings | Result |
+| --- | --- | --- | --- |
+| [Review](native-english-writing-review.json) | `6d18f89f` | 13 (1 P1, 8 P2, 4 P3) | All corrected in `01f4b116` |
+| [Challenge](native-english-writing-challenge.json) | `e7de7895`, with main merged in | 10 (3 P1, 6 P2, 1 P3) | All corrected in `bffa9c76` |
+| [Check of the corrections](native-english-writing-delta.json) | `bffa9c76` | 7 (5 P2, 2 P3) | All corrected in `4ed0b805` |
+
+The four P1 findings:
+
+- Figures: the page named only some of the checks that are skipped if the checker cannot work out a color or a position. The review found this, and the challenge found two more: the contrast in each theme, and colors that are not in the contract.
+- Figures: the page said that the checker ignores every name in the contract that is not one of the three fields. It has four optional fields, and a note under the name `themes` made the contract invalid.
+- Documents: the page gave the impression that a small change never harms a comment.
+
+`4ed0b805` was not reviewed again. Every statement that it changes was compared with the code of the checker or with the rules of the skill, and those about the checker were tried. The trials are in the list above.

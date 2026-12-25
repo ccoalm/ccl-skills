@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Specify that `connector_classes` must be a JSON array of strings",
+      "file": "docs/figure-and-table-handbook.md",
+      "line": 18,
+      "body": "An author adds `\"connector_classes\": \"my-flow my-edge\"` (a space-separated string, matching SVG `class` syntax) to `figure-contract.json` because this table does not state the JSON type and §5 of `figure-and-table-craft.md` has no example of `connector_classes`. Unlike `themes`, `semantic_colors`, and `ratio_tolerance`, `validate_contract()` in `skills/tighten-doc/scripts/figure-lint.py` does not validate `connector_classes`; `lint()` passes it straight into `set(...)`, turning the string into individual characters and silently replacing the default classes (`flow`, `edge`, `link`, `connector`, `arrow`), so arrowless connectors with `class=\"my-flow\"` or `class=\"flow\"` pass with exit code 0."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the `CONTRAST-UNSUPPORTED` skip list and note silent non-hex bypass inside `<defs>`",
+      "file": "docs/figure-and-table-handbook.md",
+      "line": 117,
+      "body": "An author checks an SVG that uses `transform` or filled non-rectangle shapes and relies on this item's claim that `CONTRAST-UNSUPPORTED` skips every check that needs colors or positions. In `skills/tighten-doc/scripts/figure-lint.py`, `C4-LEGEND` and `FIGURE-IS-A-LIST` are not gated on `not geometry_unsafe` and still run on raw untransformed coordinates (producing false warnings or false passes), `GROUPING` still fires as an ERROR when `card_total == 0` and the SVG has no `<g>` at all, and `THEME-PURE-BLACK` is skipped along with `THEME-CONTRAST` when `themes` is declared. In addition, placing a non-hex off-palette color such as `fill=\"red\"` or `fill=\"rgb(255,0,0)\"` on a referenced `<marker>` inside `<defs>` skips both `unresolvable_paint()` and `referenced_defs_colors()`, so `figure-lint.py` exits 0 without even emitting `CONTRAST-UNSUPPORTED`."
+    },
+    {
+      "severity": "P2",
+      "title": "Allow the exempt cases in the closeout reporting ban",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 110,
+      "body": "An author commits an SOP change that only fixes typos and broken links and writes down that exemption as line 104 instructs (\"it is enough to write that down\"), without running the read or obtaining a requester-directed or impossible-read waiver. Reading line 110 literally (\"Without the read or such a waiver, do not report the document as published, shared, synced or committed\"), the author is still barred from reporting the document as committed because \"such a waiver\" covers only the two waiver cases and excludes the exemptions just granted on line 104."
+    },
+    {
+      "severity": "P2",
+      "title": "Qualify the evidence claim that an ungrouped circle and text produce no ERROR",
+      "file": "specs/repository-cleanup/evidence/native-english-writing.md",
+      "line": 34,
+      "body": "A reviewer verifies this claim by running `figure-lint.py` on a minimal SVG containing an ungrouped `<circle>` and `<text>` with no `<g>` element. Because `card_total == 0` and `len(list(iter_local(root, 'g'))) == 0`, `figure-lint.py` hits its fallback `GROUPING` branch and exits 1 with `ERROR GROUPING` (\"the figure has no `<g>` group at all\"); an ungrouped circle and text avoid `ERROR GROUPING` only when the SVG already contains at least one `<g>` element elsewhere."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the evidence record claim about skipped checks with `figure-lint.py`",
+      "file": "specs/repository-cleanup/evidence/native-english-writing.md",
+      "line": 31,
+      "body": "This bullet asserts that `docs/figure-and-table-handbook.md`'s list of checks skipped under `CONTRAST-UNSUPPORTED` comes from the code of `figure-lint.py`, giving reviewers false assurance that the two match. In `figure-lint.py`, `C4-LEGEND` and `FIGURE-IS-A-LIST` still run on unresolved coordinates rather than being skipped, `GROUPING` still fires as an ERROR when `card_total == 0` with no `<g>`, `THEME-PURE-BLACK` is also skipped under `geometry_unsafe`, and a non-hex color on a referenced `<marker>` inside `<defs>` exits 0 rather than producing `CONTRAST-UNSUPPORTED`."
+    },
+    {
+      "severity": "P3",
+      "title": "Limit the unchanged-text closeout exemption to the same audience and surface",
+      "file": "docs/doc-writing-handbook.md",
+      "line": 104,
+      "body": "An author republishes an internal engineering spec verbatim to an external customer wiki and skips the last read under line 104 (\"for a text that has not changed since its last recorded read\"). Unlike line 46 of the same page and `skills/tighten-doc/references/closeout-reread.md` (which require the readers and publication surface to stay the same), line 104 omits that condition and lets internal framing or jargon ship to a new audience unread."
+    },
+    {
+      "severity": "P3",
+      "title": "Note that bidirectional `<polyline>` connectors also escape `figure-lint.py`",
+      "file": "docs/figure-and-table-handbook.md",
+      "line": 115,
+      "body": "An author draws a bidirectional connector as `<polyline class=\"flow\" marker-start=\"url(#a)\" marker-end=\"url(#a)\" .../>`. While the blocking table at line 96 states that `figure-lint.py` blocks on \"a connector with no direction or with two\", this bullet says only that for a `<polyline>` the checker \"does not tell you that its direction or its label is missing\", overlooking that `_walk_conn` ignores `<polyline>` completely—so two arrowheads (`C4-EDGE-DIRECTION`), crossings (`GRAPH-CROSSINGS`), and mixed flow direction (`FLOW-DIRECTION-MIXED`) also pass unchecked."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "e7de78958e860fc7296c9049060294e87a7b6d6e",
+  "head": "bffa9c76c9a903d44e493e4664d6b3872a8466a9",
+  "candidate_digest": "1e30d49792bdca0707bf4f1fe1e3c60ef8e1e67885795edc129d02ab57ce33eb",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "ad89b7922ac45051dceaf28b208a0386e19e083c034a4e52d2b45cd88241bb48",
+  "elapsed_seconds": 370.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 370.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T00:39:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T003936Z-review-2714388.txt"
+}
