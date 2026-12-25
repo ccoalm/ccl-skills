@@ -724,6 +724,9 @@ end
 # retired locator is a new claim, not that row, and must not inherit the waiver.
 # Counting uses is what makes that decidable without a row identity — the ledger
 # is append-only and its line numbers shift, so nothing else is stable.
+# Pages that were deleted on purpose. For every other page, a missing file is an error even
+# if the locator is in EXEMPT.
+DELETED_PAGES = ["skills/test-artifact-management/references/ci_templates/README.md"].freeze
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
@@ -1117,9 +1120,7 @@ File.foreach(register_path).with_index(1) do |line, lineno|
           next
         end
         if !File.file?(target)
-          # As with a command: a waived locator may name a page that a later round
-          # deleted on purpose. The digest check still pins the rows that cite it.
-          unresolved << [lineno, locator, "file not found"] unless anchor_waived
+          unresolved << [lineno, locator, "file not found"] unless anchor_waived && DELETED_PAGES.include?(rel)
           next
         end
         if %w[.rb .sh .py].include?(File.extname(rel)) && !anchor_waived

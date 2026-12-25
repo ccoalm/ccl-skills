@@ -112,7 +112,8 @@ All of these are mandatory. If you break one, the report or the exit code is wro
 - **Do not put a case ID into the name of a test function.** Link it through the helper library, and keep the name clean.
 - **Never write the result of an automated test into the case file.** `Status` is only for what a person decides.
 - **`clean-results` in the Makefile must list every file that the test command writes.** It deletes them before the tests start. Otherwise a run whose tests crash reports the results of the run before.
-- **Never make `test` a prerequisite of `report-run`** (`report-run: test`). A failed test would stop make before the report is written. Write `-$(MAKE) test` in the recipe instead.
+- **Never make `test` a prerequisite of `report-run`** (`report-run: test`). A failed test would stop make before the report is written. Take the target from the template: it runs `$(MAKE) test` in the recipe, and tells the script if it failed.
+- **Set `TC_SIDECAR_STRICT=1` in CI**, for the test command and for `gen_report.py`. Without it, a link that gets lost fails nothing: CI is green although the case counts as not tested.
 - **Look at the report before you share it.** It shows the output of failed tests, and that can contain addresses, names or keys.
 
 ## What the report contains

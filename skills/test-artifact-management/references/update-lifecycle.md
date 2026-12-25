@@ -32,8 +32,8 @@ Before you change a status, look at what is there. A result by hand is the only 
 
 A test that implements an old version of a case passes, and proves the wrong thing.
 
-- **Pin the version.** When you start to write a test, note the commit of the case file that you read (`git log -1 --format=%H -- test/cases/all.md`), in the task or the pull request.
-- **Compare again before you hand over**, against the branch into which you will merge: `git fetch`, then `git diff <commit> origin/<target> -- test/cases/all.md`. If one of your rows changed, stop and settle the case first; do not finish the old version and repair the case afterwards.
+- **Pin the version.** When you start to write a test, commit your own changes to the case file, and note the commit that you read (`git log -1 --format=%H -- <case file>`), in the task or the pull request.
+- **Compare again before you hand over**, against the branch into which you will merge: `git fetch`, then `git diff <commit>...origin/<target> -- <case file>`. The three dots leave out your own changes. If one of your rows changed there, stop and settle the case first; do not finish the old version and repair the case afterwards.
 - **If a case contradicts itself or its source**, do not write its test yet. Correct the case first.
 
 ## Several people or agents at the same time

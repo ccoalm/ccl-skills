@@ -58,12 +58,12 @@ Look at the existing Makefile, and make the smallest change. Several rows can ap
 | What you find | What to do |
 |---|---|
 | No Makefile | Create it from the template below. Find out the stack, and fill in `test` and `clean-results`. |
-| A Makefile without a `# Report` section | Append the whole `# Report` section, the variables at the top of the template, and `clean-results`. Make `clean-results` the first prerequisite of `test`. Do not touch other targets. |
+| A Makefile without a `# Report` section | Append the whole `# Report` section, the variables of the template from `GEN_REPORT` to `TC_SIDECAR`, and `clean-results`. Keep the project's own `SHELL` and default target. Make `clean-results` the first prerequisite of `test`. If the command of `test` does not write JUnit XML yet, add the options that do so (see the next table). Do not touch other targets. |
 | No `REPORT_PAGE` variable | Add its line, and add `$(REPORT_PAGE)` to `clean-results`. |
 | No `TC_SIDECAR` variable | Add the two `TC_SIDECAR` lines of the template near the top. |
 | The Go test command has no `-count=1` | Add it, in the Makefile and in `test_suites[].command`. |
 | No `clean-results` target | Add it, and fill in its files. Make it the first prerequisite of `test`, and a prerequisite of `report-run`. If the recipe of `test` has `rm -f $(TC_SIDECAR)`, remove that line. Without this target, a run whose tests crash reports the results of the run before it. |
-| `report-run: test` | Change it to `report-run: clean-results`, with `-$(MAKE) test` in the recipe. If `test` is the prerequisite, make stops when a test fails, and there is no report just when you need it. With the `-`, make goes on, and the exit code of `gen_report.py` decides (`--fail-on`). |
+| `report-run` differs from the template | Take the one from the template. If `test` is a prerequisite, make stops when a test fails, and there is no report just when you need it. With `-$(MAKE) test`, a test command that fails although every test passed, for example because of a low coverage, goes unnoticed. |
 | Targets or options that the script no longer has, such as `report-init`, `report-orphans`, `report-diff-md`, `inventory`, `pr-summary`, `--as`, `--dry-run` | Delete them, here and in CI. The script refuses them. |
 | Everything is there | Nothing. |
 
@@ -187,10 +187,10 @@ report: ## Write the report test/results/report.html from the results that are t
 	$(PYTHON) $(GEN_REPORT) --config $(REPORT_CONFIG)
 
 report-run: clean-results ## Run the tests and write the report
-	# The "-" lets make go on when a test fails, because the report is most useful then.
-	# The script reads the results, and its exit code says whether the tests passed (--fail-on).
-	-$(MAKE) test
-	$(PYTHON) $(GEN_REPORT) --config $(REPORT_CONFIG)
+	# Goes on when the tests fail, because the report is most useful then. The exit code of the
+	# script says whether they passed (--fail-on).
+	failed=; $(MAKE) test || failed=--tests-failed; \
+	$(PYTHON) $(GEN_REPORT) --config $(REPORT_CONFIG) $$failed
 
 report-validate-matrix: ## Report where the matrix and the case file differ; never blocks
 	@test -n "$(MATRIX)" || { echo "MATRIX is required, e.g. MATRIX=test/cases/test-matrix.md"; exit 1; }
@@ -202,7 +202,7 @@ report-validate-matrix-report: report-validate-matrix ## Non-blocking alias of r
 
 report-validate-matrix-gate: ## Run the tests, and fail if the matrix does not fit the case file or the results
 	@test -n "$(MATRIX)" || { echo "MATRIX is required, e.g. MATRIX=test/cases/test-matrix.md"; exit 1; }
-	@echo "The cases in the matrix are always checked. A layer is checked once a suite in the config has this layer."
+	@echo "The cases in the matrix are always checked. If a suite in the config has a layer, every ID in the column of an automated layer needs a passed test in a suite of that layer."
 	mkdir -p test/results
 	$(PYTHON) $(GEN_REPORT) --config $(REPORT_CONFIG) --run-tests --validate-matrix "$(MATRIX)" --matrix-drift-gate fail
 ```

@@ -134,8 +134,8 @@ Before you write test cases, consult `testing-strategy` for the scenario matrix.
 ```
 
 - **Language.** The column names and the words in `Priority`, `Layer`, `Type` and `Status` stay in English, because the script reads them. Write everything else in the language of the team.
-- **ID.** `TC-<module>-<number>`. The short name of the module has capital letters and digits, such as `SY` or `H5`. An ID is never used again, also not after its case is retired. `gen_report.py --next-id` prints the next free one of each module.
-- **Status holds only what a person decides.** Leave it empty for an automated case: its result comes from the tests. For a case tested by hand, write `passed`, `failed`, `blocked` or `skipped`, with the person, the date and the version in parentheses. A case that is no longer valid gets `retired` and the reason.
+- **ID.** `TC-<module>-<number>`. The short name of the module starts with a capital letter, and has only capital letters and digits, such as `SY` or `H5`. An ID is never used again, also not after its case is retired. `gen_report.py --next-id` prints the next free one of each module.
+- **Status holds only what a person decides.** Leave it empty for an automated case: its result comes from the tests. For a case tested by hand, write `passed`, `failed`, `blocked` or `skipped`, with the person, the date and the version in parentheses, as in the example. The date must be `YYYY-MM-DD`. A case that is no longer valid gets `retired (<reason>)`.
 - **Notes** is a column of our own, and the script ignores it. It links a case to its source: a section of the specification, a bug, the change that fixed it. A project can add more columns.
 
 `references/report-config-schema.md` has the exact rules for the file. The script stops at a wrong row, and names the line.
@@ -183,7 +183,7 @@ For an ID that is known only when the test runs (rare, such as in a property-bas
 
 ### Entry Decision: Greenfield vs Iteration
 
-Before you write any TC, read `test/cases/all.md`, if it exists. **A requirements document is almost never the entire feature set.** In real iterations, it describes what is added, changed or retired, and assumes that the existing system is known. Without this check you get duplicate cases, missed updates, and cases for features that are gone.
+Before you write any TC, read the case file, if there is one: `test/cases/all.md`, or the `cases_file` that `test/.report-config.json` names. **A requirements document is almost never the entire feature set.** In real iterations, it describes what is added, changed or retired, and assumes that the existing system is known. Without this check you get duplicate cases, missed updates, and cases for features that are gone.
 
 | Case file | Workflow | Why |
 |---|---|---|
@@ -208,7 +208,7 @@ Classify each feature in the document against the case file. **Do not** start as
 3. **List the features** in it, as `(module, feature, kind of change)`.
 4. **Classify each one** with the table above.
 5. **Change the case file and the matrix**, row by row.
-6. **Check the result**: the diff contains exactly the rows that you classified as a change, `gen_report.py --next-id` reads the file without an error, and `make report-validate-matrix MATRIX=test/cases/test-matrix.md` finds no difference.
+6. **Check the result**: the diff contains exactly the rows that you classified as a change, `gen_report.py --next-id` reads the file without an error, and the matrix has every active case and no other (`make report-validate-matrix MATRIX=test/cases/test-matrix.md`, if the project has the report).
 
 ### Create: only without existing cases
 
@@ -288,7 +288,7 @@ In CI, run `make report-run`, or run the tests in one step and `make report` in 
 | A feature was retired | Write `retired (<reason>)` in `Status`. Do not delete the row. Deal with the tests of the case **in the same commit** |
 | Somebody tested a case by hand | Write the result, the person, the date and the version in `Status` |
 | A bug was fixed | Add a P0 case with `[regression]` in `Feature`, and the bug and the fix in `Notes` |
-| A case was retired by mistake | Delete `retired (…)`, and say why in the commit message |
+| A case was retired by mistake | Delete `retired (…)`, put the ID back into the matrix, and say why in the commit message |
 
 **The ID is the only stable key.** Never change it, and never identify a case by its module or feature.
 
@@ -302,6 +302,6 @@ Read `references/update-lifecycle.md` before you retire a feature, delete tests,
 - `Steps` has numbered steps (1. 2. 3.), with `<br>` between them
 - `Expected result` describes an outcome that can be observed, not an implementation detail
 - `Status` is empty for every new case
-- `gen_report.py --next-id` reads the case file without an error
+- `gen_report.py --next-id` reads the case file without an error. If the project has no copy of the script, run the one in `references/` of this skill, from the folder of the unit
 
 **For a deeper review and a method for priorities** (a checklist with 7 elements; Three Amigos / Power of Three as a light review; Risk = Probability × Impact; a shortcut inspired by PRISMA / TMAP; the rules that raise a P0 / P1 / P2 priority), see `references/tc-review-and-prioritization.md`. It says who reviews, what they check, and how to set the priority, with examples.

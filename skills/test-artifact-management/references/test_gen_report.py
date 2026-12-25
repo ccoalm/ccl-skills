@@ -139,7 +139,7 @@ def _run_of(*tests, suites=None, lost_links=()):
             "untracked": [test for test in tests if not test["tc_ids"]],
             "missing_files": [suite["file"] for suite in unreadable if suite["in_gate"]],
             "excluded_missing_files": [suite["file"] for suite in unreadable if not suite["in_gate"]],
-            "parsed_suites": len(suites) - len(unreadable)}
+            "parsed_suites": len(suites) - len(unreadable), "failed_without_reason": False}
 
 
 def _case(tc_id, status="", priority="P0", feature="Sign in", retired=False, **values):
@@ -190,6 +190,10 @@ def _testcase(name="t", classname="m", inner_xml=""):
 def test_junit_status_skip_heuristic(reason, expected):
     el = _testcase(inner_xml=f'<skipped message="{reason}"/>')
     assert g._junit_status(el) == expected
+
+
+def test_failure_counts_more_than_a_skip_in_the_same_test():
+    assert g._junit_status(_testcase(inner_xml='<skipped message="later"/><error message="clean-up"/>')) == "failed"
 
 
 # ── parse_junit + sidecar join ────────────────────────────────────────────────
@@ -278,6 +282,20 @@ def test_links_file_that_cannot_be_read_is_reported(tmp_path, monkeypatch):
     (tmp_path / "tc-map.jsonl").mkdir()
     monkeypatch.setenv("TC_SIDECAR", str(tmp_path / "tc-map.jsonl"))
     assert g.collect_results([])["lost_links"] == [{"test": "tc-map.jsonl", "tc_ids": [], "found": 0}]
+
+
+def test_blanks_around_an_id_do_not_count(tmp_path, monkeypatch):
+    found = _collect(tmp_path, monkeypatch, [_link("a.test.ts::login", " TC-SY_001 ")], unit=[("a.test.ts", "login")])
+    assert found["linked"] == {"TC-SY-001": "passed"}
+
+
+def test_file_of_two_suites_is_read_once_however_its_path_is_written(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("unit.xml").write_text('<testsuite><testcase classname="a" name="b"/></testsuite>')
+    suites = [{"name": name, "results_file": file} for name, file in (("one", "unit.xml"), ("two", "./unit.xml"))]
+    assert len(g.collect_results(suites)["tests"]) == 1
+    stale = g.collect_results(suites, stale_result_files={"unit.xml"})
+    assert (stale["tests"], len(stale["missing_files"])) == ([], 2)
 
 
 _TWO_LOGINS = [("a.test.ts", "login"), ("a.test.ts", "login", "failure")]
@@ -1580,7 +1598,8 @@ class _Project:
         page = (_REFERENCES / "makefile-template.md").read_text(encoding="utf-8")
         self.makefile = re.search(r"```makefile\n(SHELL .*?)```", page, re.S).group(1)
         self.configure(["unit"])
-        self._tool("python", f'exec "{sys.executable}" "$@"')
+        for name in ("python", "python3"):
+            self._tool(name, f'exec "{sys.executable}" "$@"')
         self.write_cases(_HEAD + "".join(f"| {tc} | web | login {tc} | P0 | |\n" for tc in (A, B, C)))
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("TC_")}
         self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
@@ -1831,6 +1850,52 @@ def test_matrix_check_does_not_replace_the_last_run(tmp_path):
     project.sh("make report-run")
     # C failed in the last run too. The check in between looked only at the unit suite.
     assert "Nothing has changed." in project.report().section("Since the last run").text
+
+
+def test_blocking_matrix_check_uses_only_the_links_of_its_own_run(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "device"], device={"layer": "e2e", "matrix_gate": False})
+    (project.unit / "matrix.md").write_text(
+        f"| module | unit | contract | integration | e2e | manual | blocked |\n|---|---|---|---|---|---|---|\n"
+        f"| web | {A}, {B} | — | — | — | {C} | — |\n", encoding="utf-8")
+    project.set_outcomes({"unit": {A: True, B: True}, "device": {C: True}})
+    project.sh("make report-run")
+    check = "make report-validate-matrix-gate MATRIX=matrix.md"
+    project.set_outcomes({"unit": {A: True, B: True}})
+    assert project.sh(check).returncode == 0
+    assert sorted(project.links()[_LINKS]) == [A, B, C]  # C belongs to the suite that did not run
+    project.set_outcomes({"unit": {A: True, B: True}}, unlinked=[B])
+    assert project.sh(check).returncode != 0
+
+
+def test_suite_that_wrote_no_test_does_not_replace_its_last_results(tmp_path):
+    project = _Project(tmp_path)
+    project.configure(["unit", "api"])
+    for api in ({B: False}, {}, {B: True}):  # for example a Go package that does not build
+        project.set_outcomes({"unit": {A: True}, "api": api})
+        project.sh("make report-run")
+    assert project.changes(_FIXED) == [B]
+
+
+def test_failed_test_command_is_reported_even_if_every_test_passed(tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {A: True, B: True, C: True}})
+    command = project.unit / "run_tests.sh"  # for example with a coverage that is too low
+    command.write_text(command.read_text().replace("exit 0", "exit 1"))
+    assert project.sh("make report-run").returncode != 0
+    page = project.report()
+    assert page.verdict == "Not ready for release" and "The test command failed, but none of its tests" in page.text
+    project.set_outcomes({"unit": {A: True, B: True, C: False}})
+    assert project.sh("make report-run").returncode != 0
+    assert "The test command failed" not in project.report().text  # C says it already
+
+
+def test_next_id_needs_no_config(tmp_path):
+    project = _Project(tmp_path)
+    (project.unit / "test/.report-config.json").unlink()
+    assert "TC-WEB-004" in project.sh("python test/scripts/gen_report.py --next-id").stdout
+    done = project.sh("python test/scripts/gen_report.py --next-id --config other.json")
+    assert done.returncode == 1 and "other.json does not exist" in done.stderr
 
 
 # ── Links that were not used ──────────────────────────────────────────────────
@@ -2434,6 +2499,15 @@ def test_case_file_that_the_old_script_exported(tmp_path):
         ("扫码", True, "", "功能下线")]
 
 
+@pytest.mark.parametrize("block", [
+    "```sh\nUse ```bash for commands\n```", "~~~\n~~~ is no end if text follows\n~~~~", "````\n```\n````",
+    "```\n    ```\n```", "- step\n\n    ```\n    make\n    ```", "```make``` runs the tests",
+])
+def test_code_block_ends_where_markdown_ends_it(block, tmp_path):
+    cases = _cases_in(tmp_path, f"{block}\n\n{_HEAD}{_ROW}\n```\n{_ROW}```\n")
+    assert [case.id for case in cases] == ["TC-SY-001"]
+
+
 @pytest.mark.parametrize("status, result", [
     ("通过(x 2026-01-02)", "passed"), ("失败 (2026-01-02)", "failed"), ("跳过（2026-01-02）", "skipped"),
     ("Failed (2026-01-02)", "failed"), ("skipped (no phone (yet), 2026-01-02)", "skipped"),
@@ -2450,6 +2524,10 @@ def test_status_can_be_written_in_several_ways(status, result, tmp_path):
     (_HEAD + "| TC-sy-001 | a | b | P0 | |\n", ["line 3: the ID 'TC-sy-001' does not have the form"]),
     (_HEAD + "| TC-1A-001 | a | b | P0 | |\n", ["line 3: the ID"]),
     (_HEAD + "| | a | b | P0 | |\n", ["line 3: the ID ''"]),
+    (_HEAD + "| TC-SY-001 | a | b | P0 | (failed, Alex, 2026-01-02) |\n", ["line 3: the status '(failed, Alex, 2026-01-02)'"]),
+    ("| Module | Case |\n|---|---|\n| Sign-in | TC-SY-001 |\n", ["line 3: TC-SY-001 is in a table without the column ID"]),
+    (_HEAD + _ROW + "\n| Case ID | Module |\n|---|---|\n| `TC-SY-002` | a |\n", ["line 7: `TC-SY-002` is in a table without the column ID"]),
+    (_HEAD + _ROW + "\n| [**tc_sy_002**](a.md) | a | b | P0 | |\n", ["line 5: [**tc_sy_002**](a.md) is not in a table"]),
     ("| ID | Module | Feature |\n|---|---|---|\n| TC-SY-001 | a | b |\n", ["line 1: the column Priority is missing"]),
     ("| ID | Feature |\n|---|---|\n", ["line 1: the column Module is missing", "line 1: the column Priority is missing"]),
     ("| ID | Module | Feature | Priority | Feature |\n|---|---|---|---|---|\n", ["line 1: the column Feature appears twice"]),
@@ -2983,7 +3061,9 @@ def test_config_for_feishu_stops_the_script(key, tmp_path):
     assert not (project.tmp / "found-by-the-tests").exists() and not project.page.exists()
 
 
-@pytest.mark.parametrize("text", [None, "{", "[]", '{"test_suites": ["unit"]}'])
+@pytest.mark.parametrize("text", [
+    None, "{", "[]", '{"test_suites": ["unit"]}', '{"test_suites": {}}', '{"test_suites": 1}', '{"cases_file": 1}',
+    '{"test_suites": [{"name": "unit", "results_file": 1}]}', '{"test_suites": [{"name": "unit", "command": ["make"]}]}'])
 def test_config_that_cannot_be_used_is_named(text, tmp_path):
     project = _Project(tmp_path)
     config = project.unit / "test/.report-config.json"
@@ -3027,14 +3107,60 @@ def test_old_page_that_cannot_be_deleted_stops_the_script(tmp_path):
     assert not (project.tmp / "found-by-the-tests").exists()
 
 
-def test_page_that_cannot_be_written_is_an_error(tmp_path):
+@pytest.mark.parametrize("moment, message", [
+    ("before", "Could not delete the old report"), ("during", "Could not write the report")])
+def test_page_that_cannot_be_written_is_an_error(moment, message, tmp_path):
     project = _Project(tmp_path)
-    project.configure(["unit"], unit={"results_file": "unit.xml", "command": "echo '<testsuite/>' > unit.xml"})
-    project.env["TC_SIDECAR"] = "tc-map.jsonl"
-    (project.unit / "test/results").write_text("a file, not a folder")
+    block = "mkdir -p test/results/report.html"
+    project.configure(["unit"], unit={"results_file": "unit.xml", "command": "echo '<testsuite/>' > unit.xml" + (
+        f"; {block}" if moment == "during" else "")})
+    if moment == "before":
+        project.sh(block)
     done = project.sh(_RUN_TESTS)
-    assert done.returncode == 1 and "report test/results/report.html" in done.stderr
+    assert done.returncode == 1 and f"{message} test/results/report.html" in done.stderr
     assert "Traceback" not in done.stderr
+
+
+@pytest.mark.parametrize("layer", ["", "unit", "smoke"])
+def test_suite_without_a_results_file_fails_the_run_like_the_page(layer, tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {A: True, B: True, C: True}})
+    assert project.sh("make report-run").returncode == 0
+    before = (project.results / "last-run.json").read_text(encoding="utf-8")
+    project.configure(["unit", "smoke"], smoke={"layer": layer, "results_file": "", "command": "true"})
+    done = project.sh("make report-run")
+    assert done.returncode != 0 and project.report().verdict == "Not ready for release"
+    assert (project.results / "last-run.json").read_text(encoding="utf-8") == before
+
+
+def test_first_run_without_a_test_leaves_nothing_to_compare(tmp_path):
+    project = _Project(tmp_path)
+    project.set_outcomes({"unit": {}})
+    project.sh("make report-run")
+    project.set_outcomes({"unit": {A: True}})
+    project.sh("make report-run")
+    assert "Since the last run" not in project.report().text
+
+
+def test_failed_cases_and_tests_are_listed_by_priority(tmp_path):
+    project = _Project(tmp_path)
+    project.write_cases(f"""{_HEAD}| {A} | web | a | P1 | |
+| {B} | web | b | P1 | blocked (no phone, 2026-01-02) |
+| {C} | web | c | P0 | failed (Alex, 2026-01-02) |
+""")
+    project.set_outcomes({"unit": {A: False, "no case": False}})
+    project.sh("make report-run")
+    text = project.report().section("Failed and blocked").text
+    places = [text.index(name) for name in (C, "no case", A, B)]
+    assert places == sorted(places), text
+
+
+def test_id_that_a_test_has_twice_is_shown_once(tmp_path):
+    project = _Project(tmp_path)
+    twice = f'<properties><property name="tc" value="{A}"/></properties>'
+    project.set_outcomes({"unit": {A: twice}})
+    project.sh("make report-run")
+    assert project.report().section("All tests by suite").text.count(A) == 2  # the test has the name of its case
 
 
 def test_exit_code_does_not_wait_for_cases_that_nobody_has_tested(tmp_path):

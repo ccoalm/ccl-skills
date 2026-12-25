@@ -195,6 +195,7 @@ You can use this setup even if you never write test code. You can edit the file 
 1. **Turn the requirement into cases.** Split each feature into cases as in §2.1, and fill in the columns. `Status` stays empty.
 2. **Take case IDs that are free.** Get the next free ID of each module with `--next-id` (§5.5). IDs of retired cases must not be used again.
 3. **Enter the result of a manual test.** Write `passed`, `failed`, `blocked` or `skipped` into `Status`, with your name, the date and the version in parentheses: `passed (Alex, 2026-12-20, 1.4.2)`. The date is required.
+   **When the tests of a new version start, first empty these entries.** The script cannot know whether an old result still holds. It counts as before, and the report shows only how old it is.
 4. **Help the developers link the tests.** Tell them which IDs to use in the test code. They find the details in §3.
 
 If you are a product manager, read the top of the report: the verdict, and every reason for it.
@@ -270,6 +271,8 @@ tcDescribe('Auth', () => {
 
 ### 3.4 Dart / Flutter
 
+In a Flutter project, change two things in your copy of `tc.dart`: import `package:flutter_test/flutter_test.dart` instead of `package:test/test.dart`, and remove the `//` in front of `tcTestWidgets`. Then write `tcTestWidgets` instead of `testWidgets`.
+
 ```dart
 // test/login_test.dart
 import 'tc.dart';
@@ -295,7 +298,7 @@ As soon as these tests produce JUnit XML, they are part of the same report. You 
   - Playwright: without the helper library, in an annotation of the test:
     `test('login', { annotation: { type: 'tc', description: 'TC-SY-001' } }, async ({ page }) => { /* ... */ })`
   - Other tools, such as Cypress, Espresso or mini-program automation: there is no helper library for them, but [two other ways to link the tests](../skills/test-artifact-management/references/tc-marker-conventions.md#other-tools).
-- **A suite in `test_suites`.** For slow tests, or tests that need a device or a live service, set `"matrix_gate": false`. The blocking check of the matrix (§5.4) then does not run them and does not look at their results. `make report-run` still counts their results if there are any, also old ones, until somebody deletes the file. If there are none, the run does not fail, but the verdict is at best "Check before release". You can also keep them out of the fast tests with a marker, and run them only when somebody asks for them.
+- **A suite in `test_suites`.** For slow tests, or tests that need a device or a live service, set `"matrix_gate": false`. The blocking check of the matrix (§5.4) then does not run them and does not look at their results. In the matrix, put their cases into the column `manual` or `blocked`, with an owner. If they stand in a column such as `e2e`, the check fails. `make report-run` still counts their results if there are any, also old ones, until somebody deletes the file. If there are none, the run does not fail, but the verdict is at best "Check before release". You can also keep them out of the fast tests with a marker, and run them only when somebody asks for them.
 
 This manual explains only how to connect end-to-end tests. **How to write them, what to assert, which smoke tests each client needs, and what to do when such a test is blocked or unavailable** is explained in [writing tests and test cases](testing-handbook.md) and in `testing-strategy`.
 
@@ -307,11 +310,11 @@ This manual explains only how to connect end-to-end tests. **How to write them, 
 make report-run
 ```
 
-This deletes the results of the last run, runs `make test`, finds the cases of each test, and writes `test/results/report.html`. The exit code is not zero if a test failed or was blocked, or if a suite has no valid results. Cases that wait for a person do not change it. With `TC_SIDECAR_STRICT=1`, a link without a test also fails the run.
+This deletes the results of the last run, runs `make test`, finds the cases of each test, and writes `test/results/report.html`. The exit code is not zero if a test failed or was blocked, or if a suite has no valid results. Cases that wait for a person do not change it. With `TC_SIDECAR_STRICT=1`, a link without a test also fails the run. Set it in CI, for the whole command.
 
-The same command works in any CI: the exit code stops the pipeline, and you keep `test/results/report.html` as an artifact, also when the job fails.
+The same command works in any CI: the exit code stops the pipeline, and you keep `test/results/report.html` as an artifact, also when the job fails. If the report should say what changed since the last run, keep `test/results/last-run.json` from one run to the next too, for each branch and unit, for example in the cache of the CI.
 
-> ⚠️ **Do not make `test` a prerequisite, as in `report-run: test`.** If a test fails, make then stops before `gen_report.py` starts, and there is no report just when you need it. The template has `-$(MAKE) test` in the recipe instead.
+> ⚠️ **Do not make `test` a prerequisite, as in `report-run: test`.** If a test fails, make then stops before `gen_report.py` starts, and there is no report just when you need it. The template runs `$(MAKE) test` in the recipe instead, and tells the script if it failed.
 
 ### 4.2 Reading
 
@@ -362,7 +365,7 @@ This reports four kinds of mismatch:
 - The matrix lists a case that the case file does not have.
 - The case file has a case that the matrix does not list.
 - The matrix lists a case that is retired.
-- The matrix puts a case into a layer, but the case did not pass in a suite of that layer. This includes cases that ran there and failed, were blocked or were skipped. Layers are checked only if at least one suite has a `layer`.
+- The matrix puts a case into a layer, but the case did not pass in a suite of that layer. This includes cases that ran there and failed, were blocked or were skipped. Layers are checked only if at least one suite of the blocking check has a `layer`. Then every case in the column of an automated layer needs such a test. If a column has no suite at all, this command only mentions it, but the blocking check fails.
 
 **This command only prints what it finds. It then exits with 0 and never blocks CI or a merge.** If it should block, use the blocking check. Do not search the printed text in a script of your own:
 
@@ -428,11 +431,11 @@ Then the script found no links at all. Check:
 
 New links are added to those that are already in the mapping file, so an old link stays until the file is deleted. In the Makefile, `clean-results` does that before every run. Check that you have this target, and that `test` and `report-run` depend on it (§1.0).
 
-The blocking check of the matrix (§5.4) keeps the old links, because it does not run all suites. They are gone after the next `make test`.
+The blocking check of the matrix (§5.4) does not count old links, but it keeps them, because it does not run all suites. They are gone after the next `make test`.
 
 **Why is there no comparison with the last run?**
 
-`test/results/last-run.json` does not exist yet, cannot be read, or was written by another version of the script. As soon as a run has written the file, the next run is compared again. A run in which a suite has no readable results does not replace the file.
+`test/results/last-run.json` does not exist yet, cannot be read, or was written by another version of the script. As soon as a run has written the file, the next run is compared again. A run does not replace the file if a suite has no readable results, or has no test any more. Only suites with `"matrix_gate": false` do not matter here.
 
 ### 6.2 Structure of the project
 
@@ -452,7 +455,7 @@ The worst one, in this order: failed, blocked, skipped, passed. This also holds 
 
 **A test was skipped with `@skip`. Is its case blocked or skipped?**
 
-That depends on the reason you gave. If the reason contains one of these words, the environment was to blame, and the case is blocked: `requires`, `needs`, `no driver`, `no device`, `service unavailable`, `ci only`, `platform`, `linux`, `windows`, `darwin`, `fixture not ready`, `environment`, `credential`. With any other reason, somebody chose to leave the test out, and the case is skipped.
+That depends on the reason you gave. If the reason contains one of these words, the environment was to blame, and the case is blocked: `requires` or `needs` with a space after it, `no driver`, `no device`, `service unavailable`, `ci only`, `platform`, `linux`, `windows`, `darwin`, `fixture not ready`, `environment`, `credential`. With any other reason, somebody chose to leave the test out, and the case is skipped.
 
 **When does a failure count as new?**
 

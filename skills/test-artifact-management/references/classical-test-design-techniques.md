@@ -123,7 +123,7 @@ The full Cartesian product has 81 combinations; pairwise usually needs only 9–
 **Do not use it for** the regression suite, which is scripted.
 
 **How to apply it here**:
-- Put the charter ID in the `manual` column of the test matrix (`TC-ORD-EXP-001 [charter]`).
+- Put the charter ID in the `manual` column of the test matrix (`TC-ORD-014 [charter]`).
 - `Steps` holds the charter, for example "explore the ordering flow, focusing on recovery from partial failure, 90 minutes".
 - `Expected result` holds the success criteria or invariants, for example "there is one final state, nothing is created twice, and every error has a way to recover".
 - `Notes` holds a link to the report of each session. Add a link; do not replace the older ones.
@@ -214,7 +214,7 @@ After the review, mark test-matrix.md `[crud-checked]`. In each waived cell of t
 
 **Do not use it for** the functional correctness of behavior. Use decision tables or state transitions for that.
 
-**How to apply it here**: keep the checklist as `test/cases/checklist-<topic>.md`, with each item as one TC. Common lists:
+**How to apply it here**: write each item as one TC into the case file, under a heading for the checklist. Common lists:
 - A11Y: the key WCAG 2.2 AA items (contrast, keyboard access, visible focus, aria labels). `product-ui-ux-design` owns the accessibility acceptance criteria, including the ones new in 2.2. This page takes only the form, one TC per item, and does not copy the details of the standard
 - Security: OWASP ASVS L1 items
 - Mobile release: common reasons for store rejection on mini-program platforms, iOS and Android

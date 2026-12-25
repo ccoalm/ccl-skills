@@ -31,8 +31,8 @@ pass() { passed=$((passed + 1)); echo "PASS: $*"; }
 # guard silently stale again (the observed drift shape: a 16 guarding 13
 # executed cases, accumulated while this suite could not run).
 static_pass_calls="$(grep -c '^pass "' "$0")"
-[ "$static_pass_calls" = "22" ] \
-  || fail "pass-call inventory drifted: counted $static_pass_calls, guard expects 22"
+[ "$static_pass_calls" = "23" ] \
+  || fail "pass-call inventory drifted: counted $static_pass_calls, guard expects 23"
 pass "executed-count guard matches the script's own pass-call inventory"
 
 REPO="$TMP/repo"
@@ -558,6 +558,23 @@ case "$out" in
 esac
 pass "a waiver for a deleted page covers only its own row"
 
+# Every other page has to exist, even if the text that a waived locator names is gone from it.
+git -C "$REPO" checkout -- . >/dev/null 2>&1 \
+  || fail "could not restore the clone before the missing-page case"
+LIVE_PAGE='skills/tighten-doc/references/doc-charter-first.md'
+WAIVED_TEXT='也是 charter 与 Genre 两格必须先锁的原因'  # an old row names it, and the page no longer has it
+rm "$REPO/$LIVE_PAGE"
+set +e
+out="$(ruby "$(dirname "$0")/register-firing-path-resolution.rb" "$REPO" 2>&1)"; rc=$?
+set -e
+[ "$rc" = "1" ] || { dump; fail "a missing page that a waived locator names must be rc=1, got rc=$rc"; }
+case "$out" in
+  *"file not found: file:$LIVE_PAGE#$WAIVED_TEXT"*) : ;;
+  *) dump; fail "a missing page failed, but not as a missing file" ;;
+esac
+git -C "$REPO" checkout -- "$LIVE_PAGE"
+pass "a waived locator does not hide that a page is missing"
+
 # RED: adding an EXEMPT key without a row digest silently downgrades identity
 # binding unless the production gate rejects the incomplete waiver definition.
 # The checker resolves the gate beside itself, so mutate STUB_GATE — never the
@@ -627,5 +644,5 @@ case "$out" in
 esac
 pass "a failure inside the cleanup-trap window keeps its exit status"
 
-[ "$passed" -eq 22 ] || fail "expected 22 assertions, saw $passed"
+[ "$passed" -eq 23 ] || fail "expected 23 assertions, saw $passed"
 echo "register_firing_path_wiring_tests_ok ($passed assertions)"

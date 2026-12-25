@@ -41,7 +41,7 @@ fi
 
 echo "validating ${#roots[@]} skill root(s)"
 
-ruby -ryaml -e '
+ruby -ryaml -rdigest -e '
 roots = ARGV
 skill_texts = {}
 roots.each do |root|
@@ -60,9 +60,9 @@ end
 puts "yaml_ok"
 $stdout.flush
 
-# Pages that were deleted on purpose. The register keeps its old rows as they were,
-# so only there may a path still name one of them.
-retired_pages = ["test-artifact-management/references/bitable-setup.md"]
+# The register keeps its old rows as they were, so this one still names a page that was
+# deleted on purpose. Only exactly this row is left out (its SHA-256, as in check-ccl-skills.sh).
+rows_about_deleted_pages = ["cdfc71e61627e545fb89de9e05dec6186da7e40798ce71776bae14d26aa92e1a"]
 
 missing = []
 roots.each do |root|
@@ -70,6 +70,7 @@ roots.each do |root|
   files.each do |path|
     next unless File.file?(path)
     text = skill_texts[path] || File.read(path)
+    text = text.lines.reject { |line| rows_about_deleted_pages.include?(Digest::SHA256.hexdigest(line.chomp)) }.join
     text.scan(/`([^`]+\.md)`/).flatten.each do |ref|
       next if ref.include?("*")
       # Cross-package reference: `<pkg>/references/...` resolves against the
@@ -80,7 +81,6 @@ roots.each do |root|
       # like `*` patterns: they name a set, not one file.
       cross = ref.match(/\A([a-z0-9][a-z0-9-]*)\/(references\/.+\.md)\z/)
       if cross && !ref.start_with?("references/") && !ref.include?("{")
-        next if File.basename(path) == "source-register.md" && retired_pages.include?(ref)
         pkg_root = File.expand_path(cross[1], File.expand_path("..", root))
         if File.directory?(pkg_root) && !File.exist?(File.join(pkg_root, cross[2]))
           missing << [File.basename(root), path.sub(root + "/", ""), ref]

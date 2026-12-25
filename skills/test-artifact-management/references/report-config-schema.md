@@ -73,9 +73,9 @@ In a cell, write `<br>` for a new line and `\|` for a vertical bar.
 
 **The worst result counts**, of all linked tests and of the result by hand: `failed`, then `blocked`, then `skipped`, then `passed`.
 
-So nobody can turn a failed or skipped test into a passed case by hand, and an old note cannot hide that a test no longer runs. If a case needs both a test and a check by hand, with a result for each, split it into two.
+So nobody can turn a failed or skipped test into a passed case by hand. But if a case has only a result by hand, this result counts, however old it is; the report shows its age. So leave `Status` empty for an automated case: then the report says "not tested" if its test is gone. If a case needs both a test and a check by hand, with a result for each, split it into two.
 
-A skipped test counts as `blocked` if its reason names the environment, for example "requires linux", "no device" or "service unavailable".
+A skipped test counts as `blocked`, and fails the run like a failed one, if its reason contains one of these words, in capital or small letters: `environment`, `platform`, `windows`, `linux`, `darwin`, `ci only`, `requires `, `needs `, `no driver`, `no device`, `service unavailable`, `credential`, `fixture not ready`. So avoid them in the reason if somebody left the test out on purpose, for example "needs a decision".
 
 ## The report
 
@@ -86,7 +86,7 @@ python3 test/scripts/gen_report.py                # use the results that are the
 
 The page is one file. It has no script, loads nothing, and opens without a network. `--version` and `--author` replace what the script takes from Git.
 
-`--run-tests` first deletes the links and the `results_file` and `coverage_file` of every suite, and then runs all commands. A suite that crashes is therefore reported without results, never with those of the last run. If something else ran the tests, such as `make test` or an earlier step in CI, leave `--run-tests` out.
+`--run-tests` first deletes the links and the `results_file` and `coverage_file` of every suite, and then runs all commands. A suite that crashes is therefore reported without results, never with those of the last run. If something else ran the tests, such as `make test` or an earlier step in CI, leave `--run-tests` out. If that command failed, add `--tests-failed`, as `make report-run` does; the results alone do not show it if every test passed.
 
 A report run deletes the old page before it does anything else. If it stops with an error, there is no page that could look like the new one.
 
@@ -116,7 +116,7 @@ The verdict is for people. The [exit code](../SKILL.md#exit-code) looks only at 
 
 The report lists the tests that fail now and did not before, those that are fixed, those whose status changed in another way, and those that are gone. A test is known by its suite, its class name and its name.
 
-The results for the comparison are in `test/results/last-run.json`. The script does not replace them if a suite of the gate has no readable results, or if there is no result at all. The matrix check never writes them. If you want the comparison in CI, keep this file from one run to the next, for each branch and unit, also when the run failed.
+The results for the comparison are in `test/results/last-run.json`. The script does not replace them if a suite of the gate has no readable results, if a suite that had tests has none any more, or if there is no result at all. The matrix check never writes them. If you want the comparison in CI, keep this file from one run to the next, for each branch and unit, also when the run failed.
 
 ## The matrix check
 
@@ -148,7 +148,7 @@ The gate is `--validate-matrix <file> --run-tests --matrix-drift-gate=fail`. It 
 
 - It moves the result files of these suites away first, to `<file>.pre-gate-bak-<time>`. So an old result cannot count as a new one.
 - Each command has to write exactly its `results_file`. If it does not, the old file comes back, but the gate fails.
-- It does not delete the links, because the suites outside the gate do not run, and their links must stay. An ID that you removed from a test is therefore still linked until the next `make test` or `--run-tests` of the report.
+- It counts only the links that its own run writes. The older links come back afterwards, because the suites outside the gate did not run. An ID that you removed from a test therefore appears in the report until the next `make test` or `--run-tests` of the report, but it does not help the gate to pass.
 - It cannot see whether a command really runs the tests or only copies an old file. That is up to the command.
 
 ### Suites outside the gate

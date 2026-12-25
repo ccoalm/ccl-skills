@@ -53,6 +53,8 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -166,7 +168,7 @@ def load_sidecar(sidecar_path: Path) -> list[dict]:
 
 
 def _normalize_tc_id(tc_id: str) -> str:
-    return tc_id.replace("_", "-")
+    return tc_id.strip().replace("_", "-")
 
 
 def _file_and_name(link: dict) -> tuple[str, str]:
@@ -256,6 +258,25 @@ def _is_clear(links: list[dict], results: list[dict]) -> bool:
             and all(ids == set(written) for ids in cases.values()))
 
 
+@contextmanager
+def _only_new_links() -> Iterator[None]:
+    """For the blocking matrix check: inside, the sidecar has only the links that the tests write now.
+    Afterwards the old links come back too, because the suites outside the gate did not run."""
+    path = _sidecar_path()
+    try:
+        old = path.read_bytes().splitlines() if path.exists() else []
+        path.unlink(missing_ok=True)
+        try:
+            yield
+        finally:
+            new = path.read_bytes().splitlines() if path.exists() else []
+            if old:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"\n".join([*(line for line in old if line not in new), *new, b""]))
+    except OSError as exc:
+        raise ReportError(f"Cannot use the links in {path}: {exc}") from None
+
+
 def _sidecar_path() -> Path:
     """Default sidecar location; override via TC_SIDECAR env."""
     return Path(os.environ.get("TC_SIDECAR") or "test/results/tc-map.jsonl")
@@ -265,6 +286,8 @@ def _sidecar_path() -> Path:
 
 def _junit_status(tc_el: ET.Element) -> str:
     """The status of a JUnit testcase element, see STATUSES."""
+    if tc_el.find("failure") is not None or tc_el.find("error") is not None:
+        return "failed"  # also if the test was skipped, and then its clean-up failed
     skipped = tc_el.find("skipped")
     if skipped is not None:
         # A test that was skipped because of its environment is blocked: it can run somewhere else.
@@ -276,8 +299,6 @@ def _junit_status(tc_el: ET.Element) -> str:
         if any(m in msg for m in env_markers):
             return "blocked"
         return "skipped"
-    if tc_el.find("failure") is not None or tc_el.find("error") is not None:
-        return "failed"
     return "passed"
 
 
@@ -625,7 +646,7 @@ def _run_suites_and_restore_backups(suites: list[dict], backups: dict[str, Path]
 
 def collect_results(suites: list[dict], *, parse_excluded: bool = True,
                     stale_result_files: set[str] | None = None,
-                    failed_commands: list[dict] | None = None) -> dict:
+                    failed_commands: list[dict] | None = None, tests_failed: bool = False) -> dict:
     """
     Read the results of all suites, and find the tests of the links.
     Returns:
@@ -645,9 +666,11 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
         "excluded_layered_layers": [layer, ...], # layers of suites outside of the gate
         "invalid_layer_suites": [{"suite", "layer"}, ...],
         "parsed_suites": int,                    # suites with readable results
+        "failed_without_reason": bool,           # `tests_failed`, but the results do not show why
         "lost_links": [{"test", "tc_ids", "found"}, ...],  # links that were not used, see _link_tests
       }
     `stale_result_files` belong to an older run. `failed_commands` has the suites whose command failed.
+    `tests_failed`: something else ran the tests, and it failed.
     """
     links = load_sidecar(_sidecar_path())
     if links:
@@ -663,7 +686,7 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
     excluded_layered_layers: set[str] = set()
     invalid_layer_suites: list[dict] = []
     parsed_suites = 0
-    stale_result_files = stale_result_files or set()
+    stale = {os.path.realpath(file) for file in stale_result_files or ()}
     files: dict[str, tuple[list[dict], str | None]] = {}  # two suites can name the same file
     found: list[dict] = []
     for suite in suites:
@@ -683,13 +706,13 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
             configured_layers.add(layer)
         if not rf:
             entry["problem"] = "the config names no results_file"
-            if raw_layer and in_gate:
+            if in_gate:
                 missing_label = f"{name}: results_file missing"
+                missing_files.append(missing_label)
                 if enforced:
-                    missing_files.append(missing_label)
                     missing_layered_files.append(missing_label)
                     missing_layered_layers.add(layer)
-                print(f"  ⚠ {name}: layered suite has no results_file", file=sys.stderr)
+                print(f"  ⚠ {name}: the config names no results_file", file=sys.stderr)
             continue
         if not in_gate and not parse_excluded:
             if enforced:
@@ -700,12 +723,13 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
             else:
                 print(f"  {name}: skipped outside matrix gate", file=sys.stderr)
             continue
-        if rf in stale_result_files:
+        real_path = os.path.realpath(rf)
+        if real_path in stale:
             problem = "its command did not write the file again"
         else:
-            if rf not in files:
-                files[rf] = _read_junit(rf)
-            problem = files[rf][1]
+            if real_path not in files:
+                files[real_path] = _read_junit(rf)
+            problem = files[real_path][1]
         if problem is not None:
             entry["problem"] = problem
             if in_gate:
@@ -719,7 +743,7 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
                 print(f"  ⚠ {name}: no readable results in {rf} ({problem}), outside matrix gate", file=sys.stderr)
             continue
         parsed_suites += 1
-        entry["tests"] = files[rf][0]
+        entry["tests"] = files[real_path][0]
         for test in entry["tests"]:
             test.setdefault("suite", name)
 
@@ -756,6 +780,8 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
             "excluded_layered_layers": sorted(excluded_layered_layers),
             "invalid_layer_suites": invalid_layer_suites,
             "parsed_suites": parsed_suites,
+            "failed_without_reason": tests_failed and not any(suite["problem"] for suite in found)
+            and not any(test["status"] == "failed" for test in tests),
             "lost_links": lost_links}
 
 
@@ -771,6 +797,8 @@ def _by_case(tests: list[dict]) -> dict[str, str]:
 # ── The case file ─────────────────────────────────────────────────────────────
 
 _TC_ID_RE = re.compile(r"TC-[A-Z][A-Z0-9]*-\d+")
+# A cell that is meant to be an ID, perhaps misspelled, in bold, as code or as a link.
+_LIKE_AN_ID_RE = re.compile(r"[\[*_`~]*TC[-_ ]\w+[-_ ]\d+[*_`~]*(\]\(.*\)[*_`~]*)?", re.I)
 _REQUIRED_COLUMNS = ("ID", "Module", "Feature", "Priority")
 _COLUMNS = (*_REQUIRED_COLUMNS, "Layer", "Type", "Preconditions", "Steps", "Expected result", "Status")
 # Older versions of this script wrote these names.
@@ -812,8 +840,8 @@ def load_cases(path: Path) -> list[Case]:
     for number, names, rows in tables:
         columns = [_OLD_COLUMNS.get(name, name.capitalize() if name.upper() != "ID" else "ID") for name in names]
         if "ID" not in columns:
-            errors += [f"line {row_number}: {cells[0]} is in a table without the column ID"
-                       for row_number, cells in rows if any(_TC_ID_RE.fullmatch(cell) for cell in cells)][:1]
+            errors += [f"line {row_number}: {cell} is in a table without the column ID"
+                       for row_number, cells in rows for cell in cells if _LIKE_AN_ID_RE.fullmatch(cell)][:1]
             continue
         missing = [name for name in _REQUIRED_COLUMNS if name not in columns]
         twice = [name for name, count in Counter(columns).items() if count > 1 and name in _COLUMNS]
@@ -854,7 +882,7 @@ def _case_of_row(row: dict[str, str]) -> Case:
     status_cell = row.get("Status", "")
     word, _, note = re.sub(r"\s*[（(](.*)[)）]$", r"\n\1", status_cell).partition("\n")
     status = _OLD_STATUSES.get(word, word.lower())
-    if status not in ("", "retired", *STATUSES):
+    if status not in ("", "retired", *STATUSES) or status_cell and not word:
         raise ValueError(f"the status {status_cell!r} is not empty, passed, failed, blocked, skipped or retired")
     retired = status == "retired" or feature.startswith(_OLD_RETIRED_MARK)
     tested_on = None
@@ -886,20 +914,22 @@ def _markdown_tables(lines: list[str]) -> tuple[list[tuple], list[str]]:
     tables: list[tuple] = []
     errors: list[str] = []
     rows: list[tuple] | None = None  # of the table that this line may belong to
-    block, block_line = "", 0        # what ends the code block or comment around this line
+    block, block_line = None, 0      # the pattern for the end of the code block or comment around this line
     for number, line in enumerate(lines, 1):
         text = line.strip()
         if block:
-            if block in text:
-                block = ""
+            if block.search(line):
+                block = None
             continue
-        opening = re.match(r"`{3,}|~{3,}|<!--", text)
+        opening = re.match(r"(\s*)(`{3,}(?=[^`]*$)|~{3,}|<!--)", line)
         if opening:
             rows = None
-            block = "-->" if opening[0] == "<!--" else opening[0]
             block_line = number
-            if block in text[len(opening[0]):]:
-                block = ""
+            indent, mark = opening.groups()
+            if mark == "<!--":
+                block = None if "-->" in line else re.compile("-->")
+            else:  # the end stands alone, is at least as long, and is not further in than Markdown allows
+                block = re.compile(rf"^\s{{0,{len(indent) + 3}}}{mark}{mark[0]}*\s*$")
             continue
         if rows is not None and number == tables[-1][0] + 1:
             continue  # the line of dashes
@@ -915,7 +945,7 @@ def _markdown_tables(lines: list[str]) -> tuple[list[tuple], list[str]]:
                 tables.append((number, cells, rows))
             else:
                 errors += [f"line {number}: {cell} is not in a table. A table starts with a header and a line of "
-                           "dashes, and an empty line ends it" for cell in cells if _TC_ID_RE.fullmatch(cell)][:1]
+                           "dashes, and an empty line ends it" for cell in cells if _LIKE_AN_ID_RE.fullmatch(cell)][:1]
     if block:
         errors.append(f"line {block_line}: the code block or comment has no end")
     return tables, errors
@@ -1429,6 +1459,8 @@ def _reasons(summary: Summary) -> list[Reason]:
         "1 suite has no readable results", "{} suites have no readable results", suite_name, SUITES)
     add(True, failed_alone, "1 test command failed, but none of its tests",
         "{} test commands failed, but none of their tests", suite_name, SUITES)
+    if run["failed_without_reason"]:
+        found.append(Reason(True, "The test command failed, but none of its tests", [], SUITES))
     if summary.has_case_file:
         add(True, summary.without_case, "1 failed or blocked test belongs to no active case",
             "{} failed or blocked tests belong to no active case", full_name, FAILED)
@@ -1744,13 +1776,17 @@ def coverage_in_words(coverage: dict) -> str:
     return f"{coverage['rate'] * 100:.1f} %{lines}"
 
 
+def _by_priority(status: str, cases: list[Case]) -> tuple:
+    """Sorts P0 first, then tests without a case, then the rest, and failed before blocked."""
+    return min((case.priority for case in cases), default="P0+"), ORDER.index(status)
+
+
 def failures(summary: Summary) -> list[tuple[dict, list[Case]]]:
-    """The failed and blocked tests with their active cases: P0 first, then tests without a case."""
+    """The failed and blocked tests with their active cases, by priority."""
     active = {case.id: case for case in summary.active}
     found = [(test, [active[tc_id] for tc_id in dict.fromkeys(test["tc_ids"]) if tc_id in active])
              for test in summary.run["tests"] if test["status"] in PROBLEMS]
-    return sorted(found, key=lambda entry: (min((case.priority for case in entry[1]), default="P0+"),
-                                            ORDER.index(entry[0]["status"])))
+    return sorted(found, key=lambda entry: _by_priority(entry[0]["status"], entry[1]))
 
 
 def _failed_section(summary: Summary) -> list:
@@ -1759,7 +1795,7 @@ def _failed_section(summary: Summary) -> list:
     for number, (test, cases) in enumerate(failures(summary)):
         first, _, rest = test["message"].partition("\n")
         is_new = (test["suite"], test["classname"], test["name"]) in new
-        entries.append(tag(
+        entries.append((_by_priority(test["status"], cases), tag(
             "div", tag("h3", _name(test["name"])),
             tag("p", _status(test["status"]), " ", tag("span", "new", class_="new") if is_new else None),
             _quiet([_data(test["classname"]), " · "] if test["classname"] else None, "suite ", _data(test["suite"])),
@@ -1768,12 +1804,13 @@ def _failed_section(summary: Summary) -> list:
             tag("p", first[:300] + ("…" if len(first) > 300 else "")) if first else
             _quiet("The results contain no message."),
             _whole_message(test, number) if rest or len(first) > 300 else None,
-            class_="entry"))
+            class_="entry")))
     for case in summary.active:
         if case.by_hand in PROBLEMS:
-            entries.append(tag("div", tag("h3", _case_name(case)),
-                               tag("p", _status(case.by_hand), " by hand: ", case.note), class_="entry"))
-    return entries
+            entries.append((_by_priority(case.by_hand, [case]), tag(
+                "div", tag("h3", _case_name(case)),
+                tag("p", _status(case.by_hand), " by hand: ", case.note), class_="entry")))
+    return [entry for _, entry in sorted(entries, key=lambda entry: entry[0])]
 
 
 def _whole_message(test: dict, number: int) -> Html:
@@ -1901,7 +1938,7 @@ def _tests_section(summary: Summary) -> list:
             "details", tag("summary", _data(suite["name"]), kind, f": {len(tests)} {'test' if len(tests) == 1 else 'tests'} "
                            f"({in_words(test['status'] for test in tests)})"),
             _table(["Test", "Status"], [[
-                [_test(test), _quiet(", ".join(test["tc_ids"])) if test["tc_ids"] else None],
+                [_test(test), _quiet(", ".join(dict.fromkeys(test["tc_ids"]))) if test["tc_ids"] else None],
                 [_status(test["status"]), _quiet(test["message"].partition("\n")[0][:300])
                  if test["status"] in ("skipped", "blocked") and test["message"] else None]]
                 for test in sorted(tests, key=lambda test: ORDER.index(test["status"]))])))
@@ -1955,8 +1992,14 @@ def load_config(path: str) -> dict:
                           "test-artifact-management has an example.") from None
     except (OSError, ValueError) as exc:
         raise ReportError(f"Cannot read the config {path}: {exc}") from None
-    if not isinstance(config, dict) or not all(isinstance(suite, dict) for suite in config.get("test_suites") or []):
+    suites = config.get("test_suites", []) if isinstance(config, dict) else None
+    if not isinstance(suites, list) or not all(isinstance(suite, dict) for suite in suites):
         raise ReportError(f"The config {path} has to be a JSON object, and test_suites a list of objects.")
+    texts = ("name", "command", "results_file", "coverage_file", "layer", "test_type")
+    no_text = [key for part, keys in ((config, ("cases_file",)), *((suite, texts) for suite in suites))
+               for key in keys if not isinstance(part.get(key, ""), str)]
+    if no_text:
+        raise ReportError(f"In the config {path}, {', '.join(dict.fromkeys(no_text))} has to be a text.")
     used = [key for key in _FEISHU_KEYS if config.get(key)]
     if used:
         raise ReportError(
@@ -2018,11 +2061,14 @@ def _exit_with_gate(fail_on: str, suite_failed: bool, results: dict) -> None:
 
 def _keep_for_the_next_run(results: dict, run_id: str, timestamp: str) -> None:
     """Save the results for the next comparison, except if this would replace good data with less:
-    a suite in the gate has no results, no suite has any, or there is not a single test."""
+    a suite in the gate has no results, a suite has no test any more, or there is not a single test."""
     tests = _statuses_by_test(results["tests"])
+    had_tests = {suite for suite, _, _ in load_last_run(run_id).get("tests", {})}
     if results["missing_files"]:
         print(f"  ⚠ Some suites have no readable results. {LAST_RUN} still has the run before", file=sys.stderr)
-    elif not results["parsed_suites"] or not tests and load_last_run(run_id).get("tests"):
+    elif any(suite["name"] in had_tests and not suite["tests"] for suite in results["suites"] if suite["in_gate"]):
+        print(f"  ⚠ A suite that had tests has none now. {LAST_RUN} still has the run before", file=sys.stderr)
+    elif not tests:
         print(f"  This run has no results to compare. {LAST_RUN} still has the run before", file=sys.stderr)
     else:
         save_last_run(run_id, timestamp, tests)
@@ -2072,8 +2118,9 @@ def _check_matrix(args: argparse.Namespace, config: dict) -> None:
     to_run = [suite for suite in suites if _matrix_gate_enabled(suite)] if gate else suites
     if gate and not to_run:
         raise ReportError("--matrix-drift-gate=fail needs at least one suite without matrix_gate: false.")
-    failed, stale = _run_tests(to_run, gate=gate) if args.run_tests else ([], set())
-    results = collect_results(suites, parse_excluded=not gate, stale_result_files=stale, failed_commands=failed)
+    with _only_new_links() if gate else nullcontext():
+        failed, stale = _run_tests(to_run, gate=gate) if args.run_tests else ([], set())
+        results = collect_results(suites, parse_excluded=not gate, stale_result_files=stale, failed_commands=failed)
     if not gate:
         print("⚠ report-only: matrix drift is printed but does not affect exit code.", file=sys.stderr)
     report = validate_matrix(args.validate_matrix, cases, results["tc_layers"], results["configured_layers"],
@@ -2096,7 +2143,7 @@ def _write_report(args: argparse.Namespace) -> None:
     suites = config.get("test_suites") or []
     cases, cases_file = _load_project_cases(config, required=False)
     failed, _ = _run_tests(suites, gate=False) if args.run_tests else ([], set())
-    results = collect_results(suites, failed_commands=failed)
+    results = collect_results(suites, failed_commands=failed, tests_failed=args.tests_failed)
     run_id = _run_id(suites)
     now = datetime.now().astimezone().isoformat(sep=" ", timespec="minutes")
     summary = summarize(results, cases, cases_file, collect_coverage(suites), load_last_run(run_id))
@@ -2110,7 +2157,7 @@ def _write_report(args: argparse.Namespace) -> None:
     _keep_for_the_next_run(results, run_id, now)
     print_summary(summary)
     print(f"Report: {REPORT_PAGE}")
-    _exit_with_gate(args.fail_on, bool(failed), results)
+    _exit_with_gate(args.fail_on, bool(failed) or results["failed_without_reason"], results)
 
 
 def main() -> None:
@@ -2120,6 +2167,8 @@ def main() -> None:
                         help="the config (default: test/.report-config.json, or .report-config.json if there is none)")
     parser.add_argument("--run-tests", action="store_true",
                         help="delete the old results and run the commands of test_suites first")
+    parser.add_argument("--tests-failed", action="store_true",
+                        help="say that the command which ran the tests before this script failed")
     parser.add_argument("--author", help="who ran the tests (default: user.name of Git)")
     parser.add_argument("--version", help="the version that was tested (default: git describe)")
     parser.add_argument("--next-id", action="store_true",
@@ -2136,11 +2185,15 @@ def main() -> None:
     args = parser.parse_args()
     if args.next_id and (args.run_tests or args.validate_matrix is not None):
         parser.error("--next-id works alone")
+    if args.tests_failed and (args.run_tests or args.next_id or args.validate_matrix is not None):
+        parser.error("--tests-failed is only for a report about tests that ran before")
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="replace")  # a terminal may not know every character of a test name
     try:
         if args.next_id:
-            print_next_ids(_load_project_cases(load_config(args.config), required=True)[0])
+            without_config = args.config == _default_config() and not Path(args.config).exists()
+            config = {} if without_config else load_config(args.config)
+            print_next_ids(_load_project_cases(config, required=True)[0])
         elif args.validate_matrix is not None:
             _check_matrix(args, load_config(args.config))
         else:

@@ -107,7 +107,7 @@ Vite is a build tool for Node, not a stack of its own. Follow the Node steps and
 | | Node without Vite, such as a mini-program | Project with Vite |
 |---|---|---|
 | Test command | `node --test ...` or `jest` | `npx vitest run` |
-| JUnit output | With `node --test`: `--test-reporter=junit --test-reporter-destination=test/results/junit.xml`. With Jest, see [the page about the helpers](../skills/test-artifact-management/references/tc-marker-conventions.md) | `--reporter=junit --outputFile=test/results/junit.xml` |
+| JUnit output | With `node --test`: `--test-reporter=junit --test-reporter-destination=test/results/junit.xml`. With Jest, see [the table of test commands](../skills/test-artifact-management/references/makefile-template.md#stack-detection--test-and-clean-results-targets) | `--reporter=junit --outputFile=test/results/junit.xml` |
 | Scripts in `package.json` | The test command that the repository actually uses | `npx vitest run --reporter=junit --outputFile=...` |
 | Installing dependencies | `npm ci` | `npm ci`, or `pnpm install --frozen-lockfile` |
 

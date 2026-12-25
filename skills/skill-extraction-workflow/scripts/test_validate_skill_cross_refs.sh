@@ -138,11 +138,10 @@ out="$(bash "$VALIDATE" "$TMP/skills/skill-a" 2>&1)"; rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "harness self-check: dangling fixture must be caught"
 
-# (8) The register keeps old rows that name a page deleted on purpose. Every other
-# page that names it, and every other missing page in the register, is still flagged.
+# (8) One old row of the register names a page deleted on purpose. The same row passes; a
+# changed or a new row that names the page is flagged.
 mkdir -p "$TMP/skills/test-artifact-management"
 cp "$TMP/skills/skill-b/SKILL.md" "$TMP/skills/test-artifact-management/SKILL.md"
-retired='test-artifact-management/references/bitable-setup.md'
 cat > "$TMP/skills/skill-a/SKILL.md" <<'EOF'
 ---
 name: skill-a
@@ -151,16 +150,18 @@ description: fixture skill for the cross-package reference regression test.
 
 Body.
 EOF
-check_page() {  # <file name> <path that it names> <expected exit code>
-  rm -f "$TMP"/skills/skill-a/references/*.md
-  printf '| old row | `%s` |\n' "$2" > "$TMP/skills/skill-a/references/$1"
+rm -f "$TMP"/skills/skill-a/references/*.md
+deleted='`test-artifact-management/references/bitable-setup.md`'
+row="$(grep -F "$deleted" "$(dirname "$VALIDATE")/../references/source-register.md")"
+check_row() {  # <row> <expected exit code>
+  printf '%s\n' "$1" > "$TMP/skills/skill-a/references/source-register.md"
   set +e
   out="$(bash "$VALIDATE" "$TMP/skills/skill-a" 2>&1)"; rc=$?
   set -e
-  [ "$rc" -eq "$3" ] || fail "$1 naming $2: expected rc=$3, got rc=$rc\n$out"
+  [ "$rc" -eq "$2" ] || fail "expected rc=$2, got rc=$rc for: $1\n$out"
 }
-check_page source-register.md "$retired" 0
-check_page other.md "$retired" 1
-check_page source-register.md test-artifact-management/references/missing.md 1
+check_row "$row" 0
+check_row "$row " 1
+check_row "| new row | $deleted |" 1
 
 echo "validate-skill cross-package references: PASS"

@@ -61,6 +61,10 @@ result. It is not clear if
 - two folders of the unit have a linked test with the same path and name, and only one of the two tests
   has a result
 
+The script cannot see one thing: the linked test has no result, and a test **without** a link in another
+folder of the unit has the same path and name. This other result then counts for the case. Give such tests
+different names, or link both.
+
 ### Links without a test
 
 `gen_report.py` lists every link that it did not use, in the report under "Links between tests and
