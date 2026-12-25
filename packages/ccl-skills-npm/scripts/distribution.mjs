@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { catalogName, verifyMarketplace } from "./antigravity-marketplace.mjs";
+import { newer, parseTag, parts, releaseTag, releaseTags } from "./release-tags.mjs";
 
-export const prefix = "ccl-skills-v";
 export const directory = "artifacts/plugins";
 export const releaseAssets = ["antigravity.zip", "opencode.zip", catalogName];
 export const manifest = "distribution.json";
@@ -26,23 +26,7 @@ export const git = (...args) => run("git", args);
 export const api = (path, ...args) => JSON.parse(run("gh", ["api", "repos/ccoalm/ccl-skills/" + path, ...args]));
 export const pages = () => api("releases?per_page=100", "--paginate", "--slurp").flat();
 export const latest = () => parseTag(api("releases/latest").tag_name);
-
-function parts(version) {
-  if (typeof version !== "string" || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
-    throw Error("Invalid stable version " + version);
-  return version.split(".").map(BigInt);
-}
-export function parseTag(tag) {
-  if (!tag.startsWith(prefix)) throw Error("Unexpected release tag");
-  const version = tag.slice(prefix.length);
-  parts(version);
-  return version;
-}
-export function newer(a, b) {
-  const x = parts(a), y = parts(b);
-  const i = x.findIndex((v, j) => v !== y[j]);
-  return i >= 0 && x[i] > y[i];
-}
+export const commitTime = commit => Number(git("log", "-1", "--format=%ct", commit));
 
 // A matching sha512 covers release.json (including the checked source SHA) inside the tarball.
 export function decision({ version, npm, github, stable, page, existing, integrity }) {
@@ -61,7 +45,7 @@ export function decision({ version, npm, github, stable, page, existing, integri
 
 export function verifyPage(page, version, notes) {
   const normalize = text => text.replaceAll("\r\n", "\n").replace(/\n$/, "");
-  if (page.draft !== false || page.prerelease !== false || page.tag_name !== prefix + version ||
+  if (page.draft !== false || page.prerelease !== false || page.tag_name !== releaseTag(version) ||
       page.name !== "@ccoalm/ccl-skills " + version || normalize(page.body) !== normalize(notes))
     throw Error("GitHub Release differs from committed notes or identity");
 }
@@ -164,7 +148,13 @@ export async function confirmPublication(release, {
 }
 
 export function checkTag(tag, commit) {
-  if (!/^[a-f0-9]{40}$/.test(commit) || api("commits/refs/tags/" + tag).sha !== commit)
+  let sha;
+  try {
+    ({ sha } = api("commits/refs/tags/" + tag));
+  } catch (error) {
+    throw Error("Cannot read the remote tag " + tag, { cause: error });
+  }
+  if (!/^[a-f0-9]{40}$/.test(commit) || sha !== commit)
     throw Error("Remote tag does not match commit for " + tag);
 }
 
@@ -181,7 +171,8 @@ export function candidate() {
   const version = parseTag(tag);
   const lock = json("package-lock.json");
   if (GH_REPO !== "ccoalm/ccl-skills" || git("rev-parse", "HEAD") !== sourceCommit ||
-      [json("package.json").version, lock.version, lock.packages[""].version].some(v => v !== version))
+      [json("package.json").version, lock.version, lock.packages[""].version,
+        json(root + "/orca-plugin.json").version].some(v => v !== version))
     throw Error("Release repository, checkout or package version mismatch");
   return { tag, sourceCommit, version };
 }
@@ -203,7 +194,7 @@ export async function inspect({ tag, sourceCommit, version, integrity }, { promo
     existing: Object.hasOwn(versions, version) ? versions[version].dist.integrity : null,
   });
   if (stableSha) {
-    checkTag(prefix + stable, stableSha);
+    checkTag(releaseTag(stable), stableSha);
     if ((action === "publish" || action === "resume") && stableSha !== sourceCommit) {
       git("merge-base", "--is-ancestor", stableSha, sourceCommit);
       const workflows = ref => git("diff", "--no-renames", "--name-only", "-z", ref, sourceCommit,
@@ -222,7 +213,8 @@ export async function inspect({ tag, sourceCommit, version, integrity }, { promo
       }
     }
   }
-  checkTag(tag, sourceCommit);
+  // Without the old name, installed updaters would stay behind. Only a maintainer can push it.
+  for (const name of releaseTags(version, commitTime(sourceCommit))) checkTag(name, sourceCommit);
   console.log(JSON.stringify({ tag, sourceCommit, npm, github, stable, action }));
   return { action, stableSha, github };
 }

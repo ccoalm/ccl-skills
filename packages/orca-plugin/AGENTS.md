@@ -1,8 +1,8 @@
 # orca-plugin Agent Contract
 
-Source of the Orca plugin. `../ccl-skills-npm/scripts/orca-plugin.mjs` combines it
-with the skills and hooks and publishes the result as the `vX.Y.Z` tag, which the
-Orca plugin directory lists.
+The code of the Orca plugin. Orca installs the whole repository at the newest tag
+`vX.Y.Z` as the plugin. Its manifest is `orca-plugin.json` in the repository root,
+where Orca looks for it, and its `main` names `worker.mjs` here.
 
 Rules:
 
@@ -10,8 +10,11 @@ Rules:
   doubt or error must leave the launch unchanged. It must not write files or make
   network requests.
 - Use only Node.js built-ins, in plain JavaScript that needs no build step.
-- Keep `version` out of `orca-plugin.json`: the release adds it. Do not set
-  `publisher`; Orca derives it from the repository owner.
+- `worker.mjs` finds the plugin folder from its own path. If it moves, change that
+  path and `main` together.
+- `version` in `orca-plugin.json` is the version of the npm package: Orca reads it
+  from the tagged commit. `scripts/check-release-version.py` compares them. Do not
+  set `publisher`; Orca derives it from the repository owner.
 - A new capability or hook makes Orca ask every user for approval again. Add one
   only when a feature needs it, and say so in the release notes.
 - Keep `README.md` in step with what the worker covers and reads.
@@ -19,4 +22,5 @@ Rules:
 Validation:
 
 - `node --test test/orca-plugin.test.mjs` from `packages/ccl-skills-npm/`
-- `orca plugin inspect <folder>` on a built tree, when Orca is installed
+- `python3 scripts/check-release-version.py .` from the repository root
+- `orca plugin inspect <folder>` on a copy of the commit, when Orca is installed

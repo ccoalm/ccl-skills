@@ -185,15 +185,30 @@ test("documented runner refresh replaces a runner saved by an older package", as
 	assert.equal(readFileSync(runner, "utf8"), readFileSync(new URL("../dist/auto-update.js", import.meta.url), "utf8"));
 });
 test("stable uses its tagged commit even when HEAD is ahead", async t => {
-	const { result, calls } = await scheduledUpdate(t, (origin, snapshot) => {
-		gitCommit(origin, "one");
-		for (const args of [["branch", "stable"], ["tag", "ccl-skills-v1.2.3"]])
-			assert.equal(spawnSync("git", ["-C", origin, ...args]).status, 0);
-		cpSync(origin, snapshot, { recursive: true });
-		gitCommit(origin, "two");
-	}, { pluginRef: "stable" });
-	assert.equal(result.status, "current", result.message);
-	assert.deepEqual(calls, []);
+	const annotated = name => ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "tag", "-a", name, "-m", "release"];
+	// `on` tags the commit of stable, `later` tags the one after it.
+	for (const { on = [], later = [], status } of [
+		{ on: [["tag", "v1.2.3"]], status: "current" },
+		{ on: [["tag", "ccl-skills-v1.2.3"]], status: "current" },
+		{ on: [["tag", "v1.2.3"], ["tag", "ccl-skills-v1.2.3"]], status: "current" },
+		{ on: [annotated("v1.2.3")], status: "current" },
+		{ on: [["tag", "ccl-skills-v1.2.3"]], later: [["tag", "v1.2.3"]], status: "current" },
+		{ status: "update-failed" },
+		{ on: [["tag", "v1.2"], ["tag", "v1.2.3-rc.1"], ["tag", "other-v1.2.3"]], status: "update-failed" },
+		{ later: [["tag", "v1.2.3"], ["tag", "ccl-skills-v1.2.3"]], status: "update-failed" },
+	]) await t.test(JSON.stringify({ on, later }), async t => {
+		const { result, calls } = await scheduledUpdate(t, (origin, snapshot) => {
+			const git = args => assert.equal(spawnSync("git", ["-C", origin, "-c", "tag.gpgSign=false", ...args]).status, 0);
+			gitCommit(origin, "one");
+			[["branch", "stable"], ...on].forEach(git);
+			cpSync(origin, snapshot, { recursive: true });
+			gitCommit(origin, "two");
+			later.forEach(git);
+		}, { pluginRef: "stable" });
+		assert.equal(result.status, status, result.message);
+		if (status !== "current") assert.match(result.message, /no matching release tag/);
+		assert.deepEqual(calls, []);
+	});
 });
 
 for (const pin of ["pluginRef", "marketRef"]) test(`a pinned ${pin} is never reinstalled from HEAD`, async t => {

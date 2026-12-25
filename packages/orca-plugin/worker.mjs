@@ -5,8 +5,8 @@ import { homedir } from "node:os";
 import { dirname, join, relative, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The release puts this file at orca/worker.mjs, one level below the plugin folder.
-const pluginFolder = dirname(dirname(fileURLToPath(import.meta.url)));
+// The plugin folder is the whole repository, and this file is in packages/orca-plugin/.
+const pluginFolder = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 // "claude" alone, or followed by an option or a quoted prompt. A bare word is a
 // subcommand such as `claude mcp`, which does not start a session.

@@ -11,18 +11,20 @@ version and the tag/version agreement check only runs on a release tag push.
 
 So this gate checks the pointer against the release record the repository owns:
 
-1. All three version sites agree (`package.json`, and both places the lockfile
-   records it). The regression moved all three together, so agreement alone is
-   not the invariant — but a split between them is its own release defect.
+1. All version sites agree (`package.json`, both places the lockfile records it,
+   and `orca-plugin.json`, which Orca reads from the tagged commit). The
+   regression moved its three sites together, so agreement alone is not the
+   invariant — but a split between them is its own release defect.
 2. The version is stable MAJOR.MINOR.PATCH, matching what the publish workflow
    demands of a release tag.
 3. The version is not BELOW the release floor, which is the higher of two
-   independent records. The primary one is the highest `ccl-skills-v*` tag: the
-   repository's own record of what has been published, which is what the
-   invariant is actually about ("the tree never points below something already
-   published and therefore unchangeable") rather than the weaker base-relative
-   question "did this branch lower it". The second is the version the merge
-   target already declares, and it exists because the tag record is deletable —
+   independent records. The primary one is the highest `vX.Y.Z` or
+   `ccl-skills-vX.Y.Z` tag: the repository's own record of what has been
+   published, which is what the invariant is actually about ("the tree never
+   points below something already published and therefore unchangeable") rather
+   than the weaker base-relative question "did this branch lower it". The second
+   is the version the merge target already declares, and it exists because the
+   tag record is deletable —
    remove `ccl-skills-v0.10.0` from the remote and no depth of fetch brings it
    back, after which a tree declaring 0.9.0 would look clean. A branch's target
    still declares 0.10.0, so lowering the pointer means corrupting both records.
@@ -56,8 +58,8 @@ from pathlib import Path
 
 PACKAGE_JSON = "packages/ccl-skills-npm/package.json"
 PACKAGE_LOCK = "packages/ccl-skills-npm/package-lock.json"
-TAG_GLOB = "ccl-skills-v*"
-TAG_RE = re.compile(r"^ccl-skills-v(\d+\.\d+\.\d+)$")
+ORCA_MANIFEST = "orca-plugin.json"
+TAG_RE = re.compile(r"^(?:ccl-skills-)?v(\d+\.\d+\.\d+)$")
 STABLE_SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 DEFAULT_BASE_REF = "origin/dev"
 BASE_LABEL = "the merge target"
@@ -75,6 +77,7 @@ def version_sites(root: Path) -> tuple[dict[str, str], list[str]]:
     for relative, paths in (
         (PACKAGE_JSON, (("version",),)),
         (PACKAGE_LOCK, (("version",), ("packages", "", "version"))),
+        (ORCA_MANIFEST, (("version",),)),
     ):
         path = root / relative
         if not path.is_file():
@@ -132,10 +135,10 @@ def base_declared_version(root: Path) -> str | None:
 
 
 def highest_release_tag(root: Path) -> tuple[str | None, str | None]:
-    """Return (version, error). Absent tags are an error, never a pass."""
+    """Return the highest release tag, or an error. No tags is an error, never a pass."""
     try:
         completed = subprocess.run(
-            ["git", "-C", str(root), "tag", "--list", TAG_GLOB],
+            ["git", "-C", str(root), "tag", "--no-column", "--list", "v*", "ccl-skills-v*"],
             capture_output=True,
             text=True,
             check=False,
@@ -144,18 +147,14 @@ def highest_release_tag(root: Path) -> tuple[str | None, str | None]:
         return None, f"git is not runnable here ({error})"
     if completed.returncode != 0:
         return None, f"git tag --list failed: {completed.stderr.strip()}"
-    versions = [
-        match.group(1)
-        for line in completed.stdout.splitlines()
-        if (match := TAG_RE.match(line.strip()))
-    ]
-    if not versions:
+    tags = [tag for tag in completed.stdout.splitlines() if TAG_RE.match(tag)]
+    if not tags:
         return None, (
-            f"no {TAG_GLOB} tag resolves in this checkout, so the published "
+            "no release tag resolves in this checkout, so the published "
             "release record is unknown. Run `git fetch --tags` (CI gets them "
             "from actions/checkout's fetch-depth: 0)"
         )
-    return max(versions, key=order), None
+    return max(tags, key=lambda tag: order(TAG_RE.match(tag)[1])), None
 
 
 def findings(root: Path) -> tuple[list[str], str | None, str | None]:
@@ -172,7 +171,7 @@ def findings(root: Path) -> tuple[list[str], str | None, str | None]:
     if len(distinct) > 1:
         detail = "; ".join(f"{label} = {value}" for label, value in sorted(sites.items()))
         problems.append(
-            f"version sites disagree: {detail}. All three must carry one version"
+            f"version sites disagree: {detail}. They must all carry one version"
         )
         return problems, None, None
 
@@ -189,7 +188,7 @@ def findings(root: Path) -> tuple[list[str], str | None, str | None]:
         problems.append(f"release_version_unevaluated: {tag_error}")
         return problems, declared, None
 
-    floor, source = highest, f"tag ccl-skills-v{highest}"
+    floor, source = TAG_RE.match(highest)[1], f"tag {highest}"
     base_version = base_declared_version(root)
     if base_version is not None and order(base_version) > order(floor):
         floor, source = base_version, f"already declared by {BASE_LABEL}"
