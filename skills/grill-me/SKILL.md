@@ -11,9 +11,11 @@ The interview settles decisions. It does not write the plan, decide whether a de
 
 ## When to use it
 
-- The user says `grill me` or `grill-me`, or asks to be interviewed or questioned about a plan.
-- The user wants to stress-test a plan, a design, an API, a data model, a permission model or a workflow.
-- Several product or technical decisions depend on each other, and the user wants to settle them before anyone starts building.
+The user has to ask for it explicitly, for example to
+
+- be interviewed or questioned about a plan (`grill me` or `grill-me` is enough)
+- stress-test a plan, a design, an API, a data model, a permission model or a workflow
+- be questioned, before anyone starts building, about several product or technical decisions that depend on each other
 
 A general request such as "帮我规划", "scope 一下" or "写个方案" is not a request for an interview. Start with the skill that owns that work, usually `product-rd-workflow`.
 

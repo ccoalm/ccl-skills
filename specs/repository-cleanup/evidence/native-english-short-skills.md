@@ -4,11 +4,16 @@ The pages are the `SKILL.md` files of `grill-me`, `release-doc-writer`, `release
 
 ## Rules
 
-Each page was compared with its old version rule by rule. Commands, file names, status names and links are all still there.
+Each page was compared with its old version rule by rule. Commands, file names, status names and links are all still there. The independent review then found four rules that had become narrower, all corrected:
+
+- Ask before resetting any environment branch, not only a dev or test branch.
+- Update the release document before the merge, also when the MR and the permission already exist.
+- Before writing "no config change", check every place where deployment sets a value, not only files.
+- `grill-me` needs an explicit request in all three cases.
 
 One statement was wrong and is corrected. The old page about coverage said "An empty stub still counts as a gap". The script does not see that: a stub contains text, so the file is not empty and the check passes. The new page says so, and tells the agent to fill in every stub itself.
 
-Every statement about the script was tried in small repositories made for this purpose:
+These cases were tried in small repositories made for this purpose:
 
 | Case | What the script does |
 | --- | --- |
@@ -18,6 +23,8 @@ Every statement about the script was tried in small repositories made for this p
 | New contracts that are not staged, `--enforce` | Still reported as missing |
 | An empty `AGENTS.md`, `--enforce` | Exit code 1 |
 | A folder that contains repositories and is not one itself | Exit code 2, and a list of them |
+
+The script's own tests (`test_check_agent_contract_coverage.sh`) pass, 31 of 31. They cover symlinks, folders outside Git, `--exclude` and `--source-ext`. The list of skipped folders on the page was read from the script.
 
 ## Situations
 

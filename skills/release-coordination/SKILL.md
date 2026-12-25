@@ -16,7 +16,7 @@ This skill puts the steps in order and checks each one. It does **not** by itsel
 1. **Collect the basics.** Note the intended scope, the production target, the release source, the rule for tags, the release document, the environments, and what the user has decided.
 2. **Confirm the scope.** Compare the intended scope with the diff and log of `base...release-head`. Read them yourself. Stop if they do not match, if the source contains more than intended, if the target has moved, or if an operational change is not documented.
 3. **Say what has to be tested.** Derive it from the confirmed diff. Leave a full test design to `testing-strategy`.
-4. **Update the release document.** Use `release-doc-writer` to write down the confirmed scope and how deep the evidence goes. Do this before you create the MR and before you ask about the merge.
+4. **Update the release document.** Use `release-doc-writer` to write down the confirmed scope and how deep the evidence goes. Do this before you create the MR, and in any case before you merge or ask about the merge, even if the MR and the permission already exist.
 5. **Prepare the MR or PR.** Check that there is no duplicate. Read back its URL, source and target, head SHA, CI, whether it can be merged, its discussions, and the auto-merge and remove-source-branch flags. For the last flag, see [Cleanup after the merge](#cleanup-after-the-merge).
 6. **Merge.** Immediately before you merge, read back everything from step 5 again. If the source contains changes from others or outside the scope, settle that first. Follow `references/mr-merge-authorization.md` and the "Merge protocol" in `worktree-isolation`.
 7. **Tag.** Check that the tag does not exist yet, and which commit it will point to. After the push, read back the remote tag, and check which pipeline and jobs it started and how they are doing.
@@ -44,7 +44,7 @@ This skill puts the steps in order and checks each one. It does **not** by itsel
 | Start a manual production job | No, but only within the established flow of the requested release, and only if the caller (whoever asked for the release) is allowed to use the resource | The exact job ID or name, the pipeline, its status, the intended effect |
 | Change production configuration or a resource | Yes | The decision in the release document, the current state (read-only), the planned change |
 | Restart or roll out a production workload | Yes | The workload, the reason, the expected state, the rollback plan |
-| Reset a dev or test branch | Yes | The target and environment refs, the current SHAs, a dry run or plan, the remote SHA that `--force-with-lease` expects |
+| Reset an environment branch, such as dev, test or staging | Yes | The target and environment refs, the current SHAs, a dry run or plan, the remote SHA that `--force-with-lease` expects |
 | Clean up the merged temporary branch | No. The permission to merge covers it | The conditions in the next section |
 
 ## Cleanup after the merge
