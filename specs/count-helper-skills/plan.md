@@ -97,6 +97,7 @@ They were written before the change. Every entry of a helper's record in them ha
 | Put back in the main session only: the helper is stopped | Passes, must stay |
 | The main session does not pass because of what a helper loaded | Passes, must stay |
 | No file for the helper, two files with its id, a file that cannot be read in full, an id with a path or a pattern in it, an id that is too long for a file name: an edit and a shell write are treated as today, with the same message and without an error | Passes, must stay |
+| The event names only the helper's own record, and the skill is not there: stopped | Passes, must stay |
 | Any other kind of helper, or a similar name: stopped | Passes, must stay |
 
 Every case that passes on main needs a change to the new code that makes it fail.

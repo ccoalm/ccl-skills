@@ -1649,17 +1649,19 @@ class SubagentContextTests(HookFixture):
         folder = self.log.with_suffix('') / 'subagents'
         for run in ('', 'workflows/wf_1'):
             self.own(*self.load(self.PYTHON), agent='twice', run=run)
+        for run in ('workflows/wf_1', 'workflows/wf_2'):
+            self.own(*self.load(self.PYTHON), agent='two-runs', run=run)
         self.own(*self.load(self.PYTHON), agent='only', run='workflows/wf_1')
         with self.own(*self.load(self.PYTHON), agent='damaged').open('a') as stream:
             stream.write(self.BROKEN)
         (folder / 'agent-folder.jsonl').mkdir()
         (folder / 'agent-x').mkdir()
-        for agent in ('missing', 'twice', 'damaged'):
+        for agent in ('missing', 'twice', 'two-runs', 'damaged'):
             with self.subTest(shell=agent):
                 self.assert_stopped(self.by_subagent(self.shell('shell'), agent))
         self.skill_loaded(self.GO, 'main')
         # The last ones are no ids: patterns, paths to a record that exists, a name no file can have.
-        for agent in ('missing', 'twice', 'damaged', 'folder',
+        for agent in ('missing', 'twice', 'two-runs', 'damaged', 'folder',
                       'onl?', 'x/../workflows/wf_1/agent-only', 'a' * 300, '\u5b57' * 128):
             with self.subTest(edit=agent):
                 reason = self.assert_stopped(self.by_subagent(self.edit('a.py', 'b.go', session='edit'), agent))
@@ -1669,6 +1671,12 @@ class SubagentContextTests(HookFixture):
             with self.subTest(main=main):
                 (self.root / main).write_text('')
                 self.assert_stopped(self.by_subagent(self.edit('a.py'), 'only', transcript_path=str(self.root / main)))
+
+    def test_a_subagent_is_stopped_when_the_host_names_only_its_own_record(self):
+        (self.root / 'own.jsonl').write_text('')
+        call = self.by_subagent(self.edit('a.py'), agent_transcript_path=str(self.root / 'own.jsonl'))
+        del call['transcript_path']
+        self.assert_stopped(call)
 
     def test_a_folder_with_the_name_of_the_record_does_not_hide_it(self):
         (self.log.with_suffix('') / 'subagents' / f'agent-{self.AGENT}.jsonl').mkdir(parents=True)
