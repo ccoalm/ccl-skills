@@ -65,7 +65,8 @@ except Exception as exc:  # a partial install; entry() reports it rather than ex
     clients, git_env, orca, agents, receipts, CLIENTS_ERROR = None, None, None, None, None, exc
 
 SCHEMA_VERSION = 3  # the envelope check_review_evidence_present.py accepts
-FINDING = re.compile(r"^\s*\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+(\S+?):(\d+)\s*$")
+# A range of lines (`path:45-52`) counts at its first line.
+FINDING = re.compile(r"^\s*\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+(\S+?):(\d+)([-–]\d+)?\s*$")
 # Any line that opens like a finding, even one the strict form rejects: an
 # answer carrying one is never replaced by a later clean answer.
 FINDING_LIKE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*(?:\*\*|__)?\[(?:\*\*|__)?P[0-3]")
@@ -430,6 +431,8 @@ def parse_answer(text: str):
     findings, current = [], None
     for line in text.splitlines():
         m = FINDING.match(line)
+        if m and m.group(5) and re.search("[:,]", m.group(3)):
+            m = None  # `a.py:2-4,b.py:3-5` or `a.py:45:10-20`: the path would be wrong
         if not m and FINDING_LIKE.match(line):
             # A finding the strict form rejects must not hide inside the body
             # of the one before it.
