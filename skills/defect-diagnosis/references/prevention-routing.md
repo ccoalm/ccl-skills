@@ -21,7 +21,7 @@ Use this when deciding what should change after a defect.
 
 ## Delegating To An Assistant
 
-Safe: log and trace summaries, drafting reproduction scripts, listing hypotheses, refactoring after the fix. Never: the verdict, a fix without a test, the prevention routing decision.
+You may delegate log and trace summaries, drafts of reproduction scripts, lists of hypotheses, and refactoring after the fix. Never delegate the verdict, a fix without a test, or the decision on where the prevention belongs.
 
 ## Skill Update Decision
 

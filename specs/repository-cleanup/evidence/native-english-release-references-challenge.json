@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Do not classify an unimproved wording rewrite as a RED-baseline failure",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1350,
+      "body": "This row declares \u0060result-class: failure\u0060, \u0060behavioral-evidence: RED-baseline\u0060, and \u0060observed-failure: yes\u0060 for \u0060feature-risk-router\u0060, yet its own evidence cell and \u0060specs/repository-cleanup/evidence/native-english-release-references.md\u0060 both record no wrong agent decision and no improvement (28 and 35 marks before versus 30 and 29 after), while the three sibling rows in the same diff classify the identical model-marking check—even with lower counts—as \u0060result-class: insufficient-evidence; behavioral-evidence: semantic-control; observed-failure: no\u0060. Because \u0060feature-risk-router\u0060 is the only one of the four listed in \u0060impact-chain-gate.rb\u0060's \u0060upstream_owner_skills\u0060 (where non-punctuation edits cannot clear on \u0060semantic-control\u0060 alone), landing this row satisfies the gate's RED floor by permanently writing a nonexistent RED-to-GREEN failure fix into an append-only ledger, causing later audits and replays to treat an unimproved prose rewrite as a verified failure remediation."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore explicit backgrounding consent and the foreground-semantics guard",
+      "file": "skills/terminal-cli-dev/references/terminal-side-channels.md",
+      "line": 75,
+      "body": "The old rule forbade auto-backgrounding \"commands whose semantics depend on remaining foreground\" and permitted backgrounding only on \"explicit user-requested backgrounding\". Because the new first sentence has no noun for backgrounding and the second sentence reuses \"it\" twice (\"If the user explicitly asks for it, it may still run under the ordinary contract for background tasks\") where the second \"it\" is the command, an agent reading literally binds the first \"it\" to the command too: when a user explicitly asks to run \u0060sleep 30 && check-deploy\u0060 or an interactive foreground command without asking to background it, the agent treats that command request as authorization to run it in the background. Narrowing \"whose semantics depend on remaining foreground\" to \"only makes sense in the foreground\" also lets an agent auto-background a command that can run in the background in other contexts (such as a synchronous setup or lock step) even when its semantics in the current sequence require it to finish in the foreground before the next step runs."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep auto-backgrounding preconditions phrased as hard gates",
+      "file": "skills/terminal-cli-dev/references/terminal-side-channels.md",
+      "line": 76,
+      "body": "Replacing \"must be gated by\" with \"must depend on\" weakens five hard allow/deny preconditions into general inputs. Although line 85 still keeps commands in the foreground when backgrounding is disabled, unavailable, stale, or denied for the command class, it does not repeat \u0060entrypoint or mode\u0060 or \u0060registration state of the task\u0060; an implementer following line 76 literally can use entrypoint/mode merely to tune timeout thresholds rather than blocking auto-backgrounding in a non-interactive or headless entrypoint (or before task registration completes), detaching a command where no interactive consumer can observe or reclaim it."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct the record's reason for keeping the Chinese merge phrase",
+      "file": "specs/repository-cleanup/evidence/native-english-release-references.md",
+      "line": 7,
+      "body": "Line 7 claims that the Chinese words in \u0060skills/release-coordination/references/mr-merge-authorization.md\u0060 (\u0060\"批量合并 N\"\u0060) \"quote a trigger phrase\", but neither \u0060skills/release-coordination/SKILL.md\u0060 nor \u0060skills/worktree-isolation/SKILL.md\u0060 lists \u0060\"批量合并 N\"\u0060 under \u0060Triggers:\u0060; it is a Chinese user-input command pattern allowed under \u0060AGENTS.md\u0060's rule for patterns that recognize Chinese input. An auditor verifying the evidence record against the skill frontmatter finds a false claim about trigger phrases rather than the actual exception under which the Chinese string stays."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "2454aad76a96bae43095aeff5438de417452b107",
+  "head": "e634a8e4e070b4dbfbc2ab4dc50f8dcfdac7281a",
+  "candidate_digest": "0b573192aa420b491820f30962a58cec73b9215bfef6e828b835d3066cabea13",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "a9de8b8fad3ae61734c8c76304148a0d1af232b1c3d4024d7c9aa521c913ac7d",
+  "elapsed_seconds": 532.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 532.1,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T10:19:44+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T101944Z-challenge-2839105.txt"
+}
