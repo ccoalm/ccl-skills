@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Restore the delay/polling, auto-backgrounding, and session-background shortcut triggers without inverting the reference contract",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 100,
+      "body": "Step 6 rewrote \"delay/polling command backgrounding, and session-background shortcuts\" into \"moving delay and polling commands to the background, and shortcuts for background sessions.\" That wording directly contradicts \u0060references/terminal-side-channels.md\u0060, which prohibits automatically backgrounding pure delay commands and instead requires rejecting longer leading delays while gating auto-backgrounding of other long-running commands. An agent implementing auto-backgrounding for long-running build or test commands, or a foreground guard that rejects \u0060sleep 60 && poll\u0060 without backgrounding it, will either miss the load trigger for \u0060references/terminal-side-channels.md\u0060 (bypassing its command-class, generation, in-place detach, flush, and watchdog rules) or background pure delay commands in violation of the contract; likewise, \"shortcuts for background sessions\" shifts the trigger away from shortcuts that send an active foreground session to the background."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep delay/polling commands and session-background shortcuts in the side-channels reference trigger",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 166,
+      "body": "The \u0060References\u0060 entry for \u0060references/terminal-side-channels.md\u0060 replaced \"delay/backgrounding, and session-background shortcuts\" with \"moving commands to the background, and background sessions,\" dropping delay/polling commands and shortcuts from the load trigger. When an agent scans \u0060## References\u0060 while implementing a detector or rejection path for leading delay/polling shell commands (which are not moved to the background) or a keyboard shortcut that backgrounds the active session, the entry no longer names those surfaces and the agent can skip loading \u0060references/terminal-side-channels.md\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid claiming grep or static analysis is sufficient for all text and source-code defect sweeps",
+      "file": "skills/product-ui-ux-design/SKILL.md",
+      "line": 154,
+      "body": "Replacing \"Text/source classes may use grep or static analysis\" with \"For text and source code, grep or static analysis is enough\" shifts a bounded permission for purely lexical defect classes into a sufficiency claim over text and source code. If a repeatable defect involves runtime-composed labels, localized strings, conditional ARIA attributes, or behavioral state bugs written in source code (none of which fall under the next sentence's visual render examples), an agent following \"is enough\" can close the sibling sweep with grep alone and miss sibling consumers that only fail at run time, contradicting Step 4's rule that static source proves only existence."
+    },
+    {
+      "severity": "P3",
+      "title": "Add the missing Reviews section or remove the dangling pointer in the evidence record",
+      "file": "specs/repository-cleanup/evidence/native-english-terminal-and-design.md",
+      "line": 7,
+      "body": "Line 7 states that the first review found narrowed rules that were corrected and directs the reader to \u0060see \"Reviews\"\u0060, but the file ends at line 26 after \u0060## Wording\u0060 with no \u0060Reviews\u0060 section. A reviewer or maintainer auditing which narrowed rules were caught and how they were fixed hits a broken reference and cannot verify the review corrections from the evidence file."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "9fe7d81e253dc00861b2309bc163a9f23816428b",
+  "head": "3e81b3b42f9606750b413b8a70496755facb1386",
+  "candidate_digest": "2b3ee73b7fd4dcff7c9c21f10528467d6cfb3e324f179d880a39e6d300529bb8",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "3771d0f61002e6f0d9f3297232176d1754719189cc9a19c48f2068c3af2267c4",
+  "elapsed_seconds": 348.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 348.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T06:24:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T062438Z-challenge-2719273.txt"
+}
