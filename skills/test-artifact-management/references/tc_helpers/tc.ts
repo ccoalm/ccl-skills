@@ -40,7 +40,7 @@
  * `test('login', { annotation: { type: 'tc', description: 'TC-SY-001' } }, ...)`
  *
  * Set `TC_SIDECAR_STRICT=1` in CI, so that a link that cannot be recorded
- * fails the test (otherwise a permission/disk error leaves Bitable stale).
+ * fails the test (otherwise a permission/disk error leaves its case untested).
  *
  * Each registration appends one JSONL line to `test/results/tc-map.jsonl` in
  * the folder of the unit (override via `TC_SIDECAR`). The Makefile `test`
