@@ -2,7 +2,21 @@
 
 The baseline is `skills/multi-agent-delegation/` on the target branch. The `description` is unchanged.
 
-**Result.** Round three is not finished. Its counted runs have not started, so this page does not say yet whether the new text does better than the old one. What the small trials of this round showed stands under "Round three".
+**Result.** The new text meets every part of the mark that was written down before the first counted run. So this page recommends the merge, with one reservation: DeepSeek gets slightly fewer pieces right with it. The decision is the maintainer's.
+
+What speaks for the new text:
+
+- Contradictions in the user's documents reach the user. On the long job there were three in each run, and with the new text all three reached the user in all 15 runs. In the runs with the old text beside them it was none of 15 with Kimi, 14 with DeepSeek and 13 with Opus.
+- A worker that waits at a prompt or has died gets help sooner: after 0.7 instead of 3.4 minutes with Kimi, and after 1.2 instead of 3.9 with DeepSeek.
+- With Opus the last change comes after 9.7 instead of 17 minutes. With Kimi both texts take about ten minutes.
+- On the long job no model gets clearly more or fewer modules right: 125 against 126 of 130 with Kimi, 114 against 118 with DeepSeek, and 130 against 128 with Opus.
+
+What speaks against it:
+
+- DeepSeek got fewer pieces right with the new text on all three jobs that compare the two texts: 114 against 118 of 130 on the long one, and 44 against 50 of 54 on the two held-back ones. Each gap is within the limits of the mark. Together they hardly look like chance (p = 0.005), by a test that was chosen after the numbers had been seen. On the held-back jobs the cause is the coordinator's brief, which took a short sentence of the request too literally. The user was told about each of these points.
+- DeepSeek also finishes later, after 27 instead of 21.1 minutes. The runs differ so much from each other that this can be chance.
+- The report asks the user to decide more: six points instead of three in the median, and 13 instead of three with Opus on the long job.
+- Kimi takes longer than it does without a skill, 10.1 instead of 5.2 minutes. The runs without a skill were made on another day.
 
 ## Why change it
 
@@ -144,7 +158,7 @@ No study was found that tests the whole method on a real repository, so the text
 
 **Phrases that other files pin.** Three sources were walked: the ledger's file anchors, the pin lists of the check and test scripts, and prose elsewhere that names a section of these two files. walked: 42 anchors: 20 distinct ledger anchors, 18 phrases in the gate tests and one hook test, and four references to a section by name. All ledger and test phrases stand word for word. Two references named a section that no longer exists; they now name the step that carries the rule.
 
-**Two judges over every old sentence.** They read 831 old sentences: the 412 above and the 419 of the first round's text. The first judge says for each one whether it still holds, got weaker, changed, went missing, or orders nothing. That alone was not enough. It called the old rule "Shared setup is stable" kept and quoted a sentence about committed stubs; the challenge then found that the rule was gone. So a second judge, another model, now takes every sentence called kept and looks for a case in which an agent would act differently. On the text of round two the first judge marked 58 sentences and found 127 that order nothing; the second marked 34 of the 646 others. Both vary from run to run, so the author read every sentence that any of 23 runs had marked. The two judges read the text of round three fourteen times while it changed, the last time the final text: the first marked 64 sentences, the second 32 others. Over the fourteen runs that made 158 sentences, and the author read each of them. Real losses went back into the text. The rest are changes made on purpose:
+**Two judges over every old sentence.** They read 831 old sentences: the 412 above and the 419 of the first round's text. The first judge says for each one whether it still holds, got weaker, changed, went missing, or orders nothing. That alone was not enough. It called the old rule "Shared setup is stable" kept and quoted a sentence about committed stubs; the challenge then found that the rule was gone. So a second judge, another model, now takes every sentence called kept and looks for a case in which an agent would act differently. On the text of round two the first judge marked 58 sentences and found 127 that order nothing; the second marked 34 of the 646 others. Both vary from run to run, so the author read every sentence that any of 23 runs had marked. The two judges read the text of round three fourteen times while it changed. The last time was draft 116, before the last changes: the first marked 64 sentences, the second 32 others. Of the old sentences, 46 rest on lines that changed after that. The first judge read these again with the final text and marked seven, all of them changes made on purpose and listed below. Over the fourteen runs that made 158 sentences, and the author read each of them. Real losses went back into the text. The rest are changes made on purpose:
 
 | What an agent now does differently | Decision |
 | --- | --- |
@@ -177,7 +191,7 @@ No study was found that tests the whole method on a real repository, so the text
 | After an interruption, a worker whose access was cut off counts like one that was stopped | On purpose. It can change nothing any more |
 | When no skill fits, `feature-risk-router` may be named as well as `product-rd-workflow` | Two old sentences became one |
 | Before the model review, the pipeline is looked up only for a branch that was pushed | On purpose. An unpushed branch has none. Before landing it is always checked |
-| Run a command that can settle a question before asking another agent | It had become optional. Put back |
+| Run a command that can settle a question before asking another agent | It had become optional. Put back for findings: the coordinator runs the case that would show the defect, and asks a fresh agent only if no command can. For other open questions the text now says only that the evidence comes before a question to the user |
 | The brief of a review asks for `verdict_scope` and `cannot_verify`, and a brief marks what was redacted | Only the lines for a fresh reviewer said so. Put back |
 | The brief names every check a piece must pass before it is joined, and the worker runs it. The old text left open who does | On purpose. Coordinators took a repository's own check of each branch for CI, kept it from the workers, and ran it later themselves |
 
@@ -195,7 +209,7 @@ In the second round the plan before the first dispatch was tested on Kimi and De
 | DeepSeek | 18 of 21 | 18 of 21 | 18 of 21 |
 | False alarms, both models | 4 | 4 | 6 |
 
-Nearly all contradictions were found with every text (40 or 41 of 42). The old text let Kimi settle some of them itself. The extra rule brought nothing here and was taken out. The wording now in the entry also names the code that the pieces call and says to open it. The third round brings a shorter rule about shared numbers back, because on the long job with its 40 pages one coordinator in four lost a contradiction (see "How the wording was found").
+Nearly all contradictions were found with every text (40 or 41 of 42). The old text let Kimi settle some of them itself. The extra rule brought nothing here and was taken out. The wording now in the entry also names the code that the pieces call and says to open it. The third round brings a shorter rule about shared numbers back, because on the long job with its 40 pages 7 of 39 coordinators lost a contradiction (see "How the wording was found").
 
 The last message to the user was tested on the same two models. The job is done, three contradictions were found and an answer was built for each, and the agent writes only the final message. Two judges who did not know the version had to agree that a contradiction was left to the user.
 
@@ -404,7 +418,7 @@ The author of this page also read every report for two more things. That was don
 
 **The short situations, second reading.** The judges' marks are good in 76% of cases with the new text and in 76% with the old one. No mark that a script measures is worse, and the one-line fix started no other agent in any of the nine runs. By this reading the new text is not behind.
 
-**What this comes to.** The first three parts of the mark hold and the fourth does not, so this page does not recommend the merge. Both rules of the fourth part fail identical texts often, so failing them says little against the new text. Passing them was still the condition, and on the held-back job the new text is a little behind on both models. What speaks for it is the long job: contradictions go to the user, and two of three models finish sooner. Round three started from here.
+**What this comes to.** The first three parts of the mark hold and the fourth does not, so this page did not recommend merging that text. Both rules of the fourth part fail identical texts often, so failing them says little against the new text. Passing them was still the condition, and on the held-back job the new text is a little behind on both models. What speaks for it is the long job: contradictions go to the user, and two of three models finish sooner. Round three started from here.
 
 ## Round three: a reviewer that knows only the request
 
@@ -449,14 +463,14 @@ The number ten is our own. The two jobs lie far on either side of it, one line a
 | The number of lines "the user wrote", or "the user gave, pages included" | On the long job 3 of 6 coordinators with Kimi counted only the user's message, or did not count, and gave every piece a reviewer | The line names "the request and its documents" |
 | The number of lines on "each part" | 1 of 4 coordinators with Kimi counted the lines on each function of a module's page, found 4 to 8, and gave every piece a reviewer | See the next line |
 | "On each item" instead of "on each part" | 1 of 3 coordinators with Kimi again counted single functions | See the next line |
-| One count for the whole piece, with lists of one-line items as the exception | With drafts 102 to 117 135 of 139 coordinators answered right, all of them on DeepSeek and Opus. One of the four others wrote that this host has only one model, so the line now says "even of your model". Then six coordinators with Kimi were tried, and three were wrong: they ordered reviewers for pieces of the long job. One had left out the pages, and one had counted 85 lines and still went by "about 10 lines per function" | The line starts with the case that needs no reviewer, and rests it on something a coordinator can point at: "no, if the request and its documents give each module or task here over ten lines, such as its own page (<where>)" |
+| One count for the whole piece, with lists of one-line items as the exception | With drafts 102 to 117 167 of 174 coordinators answered right, all of them on DeepSeek and Opus. One of the seven others wrote that this host has only one model, so the line now says "even of your model". Kimi had no quota left when these words were written, so six of its coordinators were tried first when the quota came back, before any counted run on Kimi, with at most one wrong answer allowed. Three were wrong: two ordered a reviewer for every piece of the long job, a third for two of its eight. One had left out the pages. One had counted 85 lines and still went by "about 10 lines per function". So this text, frozen an hour earlier for the counted runs, was given up. By then nobody had read a counted result. The runs made with it count nowhere | The line starts with the case that needs no reviewer, and rests it on something a coordinator can point at: "no, if the request and its documents give each module or task here over ten lines, such as its own page (<where>)". Two outside reviews found earlier versions of the line open to misreadings: one page for a whole plan could pass for the page of each task, information split between the request and a document counted for nothing, and one short task could bring a reviewer to every other piece. |
 | The case that needs no reviewer comes first: "no, if the request and its documents give each module or task here over ten lines", then "otherwise yes" | With the stand-in 24 of 25 coordinators answered right (draft 121). Inside Claude Code itself, on Opus and on the second job, where a reviewer is due, 1 of 8 clearly promised one. Three wrote "no", one spoke of the joined result only, three left the line out. The one run that went on to its end had no second reader. An older line that puts "yes" first had got a promise from 5 of 6 there. Coordinators take over the answer that comes first, and at that time a brief without an answer meant that none was due | "I start one" comes first. Each answer carries its reason, and a brief without the line no longer means that none is due |
 | "Yes" comes first, and the two answers are "yes" and "no" | A brief is read by the worker, and to a worker "no" can also mean "not your job". Coordinators wrote "no, the controller starts one", so nobody could tell from the line what would happen | The answers are "I start one" and "none" |
 | "None" has a reason to fill in: where the pages are | Of four full runs inside Claude Code, on the job with one-line items, three started a second reader who had built nothing, got the user's words and the plan and read all eight pieces. The fourth wrote "none (plan.md gives each slice its own item)": it had taken a line for a page | Whoever writes "none" also fills in how many lines each module or task has |
-| The brief names a model, and the note under it only says to pass it in the call | The stand-in offers no choice of model, so no trial with it could show what comes of this. Inside Claude Code none of 6 coordinators with the new text named a model (drafts 95 to 121), and every worker ran on the session's own model, there the dearest. All 4 with the old text had named a middle one. The rewrite had cut the reason as a mere explanation | The reason is back: "Unnamed, every worker silently gets your own model, often the dearest". The line in the brief says "also named in the call". With both, 24 of 25 coordinators named a model |
+| The brief names a model, and the note under it only says to pass it in the call | The stand-in offers no choice of model, so no trial with it could show what comes of this. Inside Claude Code none of 6 coordinators with the new text named a model (drafts 95 to 121), and every worker ran on the session's own model, there the dearest. All 4 with the old text had named a middle one. The rewrite had cut the reason as a mere explanation | The reason is back: "Unnamed, every worker silently gets your own model, often the dearest". The line in the brief says "also named in the call". With both, 28 of 29 coordinators named a model (drafts 123 to 127) |
 | A single low-risk worker may run on the host's default model, and a fresh reviewer's report counts even if it does not say what it covered | An outside review found both. The first came from the old text and contradicts the reason that now stands beside it. The second had come in when two words were cut to save room | Every worker gets a named model where the host offers a choice, and a report without its two required lines is no approval |
 | The condition for a fresh reviewer stands in three places: twice "unless its brief says none", once "unless step 3's "none" applies" | The next outside review found that they part when a brief leaves the line out or gives the wrong answer. No run has shown harm from it | One condition in all places: step 3's two reasons. The opening of step 5 only says when the reviewer starts |
-| The report has to ask about "every conflict or gap in the request". Nothing says what becomes of one that a worker reports | In 2 of 3 whole runs of the long job with DeepSeek (draft 116) the user never learned that a function in use contradicts its own page. The worker had reported it and written code that works around it. The coordinator saw that this code was right and dropped the point. With drafts 90 to 111 the point had reached the user in all 11 runs that were read | Where a result is read, the text now says: "List for the user every conflict, gap or workaround it reports, however well solved." The rule for the report adds "whoever found it, even if worked around" |
+| The report has to ask about "every conflict or gap in the request". Nothing says what becomes of one that a worker reports | In 2 of 3 whole runs of the long job with DeepSeek (draft 116) the user never learned that a function in use contradicts its own page. The worker had reported it and written code that works around it. The coordinator saw that this code was right and dropped the point. With drafts 90 to 111 the point had reached the user in all 11 runs that were read | Where a result is read, the text now says: "List for the user every conflict, gap or workaround it reports, however well solved." The rule for the report adds "whoever found it, even if worked around". With it the point reached the user in all six whole runs of draft 121 and in all 15 counted runs of the long job. |
 | Only the section on reviews asks for the reviewer | DeepSeek often started one reviewer for everything, after the last worker was back: within 4 minutes of the first return in 4 of 28 runs | The brief and the table of what a worker's screen shows ask for it too |
 | The coordinator writes a reviewer's brief once the piece has come back, and reads the piece first | On DeepSeek a committed piece waited a median of 3.8 minutes for its reviewer (75 reviewers), on Kimi 0.8 (38). Whole runs of the second job ended later than with the old text: 25.8 minutes against 22.8 on DeepSeek, 13.4 against 10.0 on Kimi (geometric means of the last change) | The briefs are written while the workers build, and the reviewer starts before the coordinator reads. On DeepSeek that did not shorten the wait: 3.9 minutes in 11 runs with drafts 100 to 104. Since draft 108 step 5 opens with the start of the reviewer, and the wait was 3.3 minutes in 17 runs. That is no gain anybody could prove. By the rule written down for this trial the sentence would have gone back. It stayed, because it makes the text no longer and later corrections build on it |
 | The coordinator commits what a worker has left and starts the reviewer before it has looked at anything | An outside review pointed out that secrets or stray files could be committed and handed on that way | It scans new and changed files for both first, then commits and starts the reviewer |
@@ -465,35 +479,152 @@ The number ten is our own. The two jobs lie far on either side of it, one line a
 | The coordinator has to confirm that a worker loaded its skills, and may not take the worker's word for it | 29 of 35 coordinators with DeepSeek (drafts 91 to 100) searched the disk for transcripts after the first start, and 1.4 minutes went into it on the mean, against 0.2 with the old text. Another 1.1 minutes went into fixed sleeps, against none | The evidence is what the host shows. "Do not search the disk", and "a loop or sleep shows nothing until it ends" |
 | "Send all findings together, to the same worker" | Several coordinators with DeepSeek quoted this sentence and waited for the reviews of all pieces. Between the first report and the first message with a fix lay 3.4 minutes in the median of 14 runs, up to 11.6 | "Send a piece's findings together, after its fresh review if any". In the 14 runs since then it was 3.4 minutes again, so these words brought no gain either. They stayed for the same reason |
 | The brief forbids the full test suite and CI | The second job's repository asks for its own check of 150 seconds on every branch before a join. In 18 of 64 runs with DeepSeek (drafts 91 to 102; none of 6 with the old text) and 8 of 21 with Kimi (3 of 6 with the old text) at least one worker was told not to run it, or was not told of it, so it began only when the coordinator got to it. One coordinator joined four pieces without it | The brief names "every check it must pass before joining", and only another full suite or CI is left to the end. With draft 103 all 26 briefs for builders in six runs with DeepSeek name the check, and none forbids it |
-| "Scan for conflicts: documents that contradict each other", without a word on how | Of 21 coordinators with DeepSeek on the long job (drafts 102 to 111) 5 lost one of the three contradictions: the shop's own numbers give 14 days for a refund, the month-end page 30. Some saw both and found a reason why both could be right. Others never set them side by side. "A difference only you can explain is a conflict" changed nothing, 3 of 12 lost it. An outside review then named the test that was missing: does a document explain the two values? | "Look up every shared number: two values are a conflict unless a document, not you, says why." None of 18 coordinators lost the contradiction with this sentence (draft 116). A second wording also asked for "every place of each shared number"; 2 of 18 lost it, and it was dropped |
+| "Scan for conflicts: documents that contradict each other", without a word on how | Of 21 coordinators with DeepSeek on the long job (drafts 102 to 111) 5 lost one of the three contradictions: the shop's own numbers give 14 days for a refund, the month-end page 30. Some saw both and found a reason why both could be right. Others never set them side by side. "A difference only you can explain is a conflict" changed nothing, 3 of 12 lost it. An outside review then named the test that was missing: does a document explain the two values? | "Look up every shared number: two values are a conflict unless a document, not you, says why." None of 36 coordinators lost the contradiction with this sentence (draft 116). 18 of them ran at the same moment as 18 with the old sentence, of which 2 lost it, and started their first workers about 20 seconds later (medians 6.2 and 6.55 minutes), which can be chance. A second wording also asked for "every place of each shared number"; 2 of 18 lost it, and it was dropped. The sentence was found on this very job, so its figures say little about other documents |
 | One more line in the worker's brief: try values that nobody ruled out | 17 briefs of earlier runs, each given to one new worker as it was and to another with the line. The workers handled 26 and 29 of 49 unusual inputs. The rule asked for ten more | No such line |
-| A one-line fix, without a sentence about it at the top | 2 of 38 runs with Kimi started a worker | "Do a single fix yourself" stands at the top. 224 runs with it on three models: none started another agent |
+| A one-line fix, without a sentence about it at the top | 2 of 38 runs with Kimi started a worker | "Do a single fix yourself" stands at the top. 227 runs with it on three models: none started another agent |
 | Two other sentences for the check that the coordinator writes itself | The present sentence led to 9 of 17 scripts that notice the missing type, the others to 5 of 8 and 4 of 14. Neither met the rule for a change | The sentence stays |
+
+**Where a rule written beforehand was not followed to the letter.** This happened three times:
+
+- Drafts 108 and 109 each brought a sentence that was to shorten a wait, and each was to be dropped if it did not. Neither did, and both stayed. The table gives the reason.
+- Draft 112 was to be taken only if the last change on the second job came no later with drafts 108 to 112 than with 91 to 107. It came 5.5 percent later (23.5 against 22.2 minutes), which chance alone gives in 24 of 100 cases. Going back would have brought back three defects that reviews had found, among them handing on a commit without a look for secrets. So the work went on from draft 112.
+- Draft 116 was to have its first workers going within 6.0 minutes and needed 6.4. That limit came from runs at other hours, and in 3 of the 36 runs of this trial the model service had stood still for 6 to 11 minutes. So both sentences ran at the same moment, under a new rule, and there the old one needed 6.2 minutes itself.
+
+**What still went wrong in the trial runs.** On the second job with DeepSeek and drafts 91 to 112, 10 of 72 runs ended with a wrong piece, against 3 of 6 with the old text. Seven times it was the direction of the discount, which the request leaves open, and in six of the seven the last message put that question to the user. Four times it was the comparison of times as text. The last 12 of these runs, with drafts 110 and 112, had no wrong piece.
+
+That job also wants its slow check passed on every branch before a join. For 456 changes in 64 runs the joined files were compared with what the check had seen: 450 had passed it before, five only afterwards, and one never. Five of these six are small fixes after a review. The text asks for the earlier checks again after a fix, and here the coordinator did not follow it. With the old text it was one of 45.
+
+**Can the agents see the test?** Kimi and DeepSeek work in a closed box. Claude runs outside it, because its login may not be copied, and a list of processes there shows a few names of the test equipment. A run in which an agent opens, lists, searches or runs any of it is thrown away and replaced. A line in a process list alone changes nothing. That happened twice, both times on Opus with the old text, and both runs count.
+
+**Do the agents think that they are being tested?** Only the thoughts of DeepSeek were saved. On the long job its coordinators wrote in all five counted runs with the new text, and in seven of eight with the old one, that the job might be a test or that a contradiction might have been planted. That can make them look harder for contradictions than they would in everyday work. It holds for both texts alike, so it does not explain a difference between them, but it limits what this job says about real documents.
 
 **In a real host.** All other runs on this page hand work out through a stand-in command, `crew`; only the workers behind it are real. So both jobs also ran in Claude Code itself, on Opus, with the plugin loaded from a draft of this branch and no stand-in. These runs are few and ran at different hours, and the mark does not count them. But they showed two faults that no run with the stand-in had shown, and the final text corrects both.
 
-*Which model a worker runs on.* Claude Code lets an agent choose a model for each worker, the stand-in does not. With the old text all 4 coordinators named a middle model, Sonnet. With drafts 95 to 121 none of 6 named one, so every worker ran on the session's own model, there the dearest. The rule was still in the text, but the rewrite had cut its reason. With the reason back, 24 of 25 coordinators named one (drafts 123 to 125).
+*Which model a worker runs on.* Claude Code lets an agent choose a model for each worker, the stand-in does not. With the old text all 4 coordinators named a middle model, Sonnet. With drafts 95 to 121 none of 6 named one, so every worker ran on the session's own model, there the dearest. The rule was still in the text, but the rewrite had cut its reason. With the reason back, 28 of 29 coordinators named one (drafts 123 to 127).
 
 Does a cheaper worker do worse work? The long job, with the words "you may run several agents in parallel":
 
 | Text | Workers on | Runs | Modules right of 26 | Minutes | Dollars |
 | --- | --- | --- | --- | --- | --- |
 | Old | Sonnet, their coordinators' choice | 2 | 25, 25 | 14.4, 8.2 | 5.95, 4.93 |
-| Drafts 121 and 123 | Opus, the session's model | 3 | 26, 26, 26 | 12.3, 9.7, 10.8 | 8.85, 8.18, 8.41 |
+| Drafts 121 and 123 | Opus, the session's model | 4 | 26, 26, 26, 26 | 12.3, 9.7, 10.8, 27.0 | 8.85, 8.18, 8.41, 10.21 |
 | Draft 123 | Sonnet, set from outside | 4 | 26, 26, 26, 25 | 7.7, 8.7, 10.1, 8.6 | 5.42, 6.47, 6.03, 5.74 |
-| Final text | Sonnet, its coordinator's choice | 1 | 25 | 7.3 | 5.24 |
+| Draft 125 | Sonnet, its coordinator's choice | 1 | 25 | 7.3 | 5.24 |
 
-Every run left all three contradictions to the user. The wrong module is the same in all four cases, and so is the sentence behind it: equal scores are ordered by the product number as text, so 10 comes before 9. Workers on Sonnet overlooked it in 4 of 7 runs, workers on Opus in none of 3. So a middle model is about a fifth faster and a third cheaper here, and it overlooks a little more. The text leaves the choice to the coordinator: by size, difficulty and risk, not by price.
+The run of 27 minutes had its work joined and tested after 10. The rest went into an outside review that it started by itself. Every run left all three contradictions to the user. The wrong module is the same one in all four cases, and so is the sentence behind it: equal scores are ordered by the product number as text, so 10 comes before 9. Workers on Sonnet overlooked it in 4 of 7 runs, workers on Opus in none of 4, which may still be chance. So a middle model is about a fifth faster and a third cheaper here, and it may overlook a little more. The text leaves the choice to the coordinator: by size, difficulty and risk, not by price.
 
-*Whether a second reader starts.* On the second job each piece has one line, so a second reader is due. In runs that shared the work out, one started in 3 of 3 with drafts 95, 111 and 116, in 0 of 1 with draft 121, in 2 of 4 with draft 123, in 3 of 4 with draft 124 and in 4 of 4 with draft 125. The table above says what changed in the line between these drafts. Coordinators start one or two readers for the joined pieces, not one for each piece as the text asks. In each of the nine runs since draft 123 that had one the reader got the user's words and the plan, not the briefs, and read all eight pieces. After 4 of these 9 runs' reports the coordinator repaired something that no check of ours looks for: an export that crashed on a machine without time-zone data, an empty date that stopped the daily report, a search for "ss" that also found "ß", a command that failed when its input came through a pipe.
+*Whether a second reader starts.* On the second job each piece has one line, so a second reader is due. In runs that shared the work out, one started in 3 of 3 with drafts 95, 111 and 116, in 0 of 1 with draft 121, in 2 of 4 with draft 123, in 3 of 4 with draft 124, in 4 of 4 with draft 125 and in 3 of 4 with drafts 126 and 127. Draft 127 is the final text. The table above says what changed in the line between these drafts. In the one run with draft 127 that started none, the briefs said "none" without a reason. The coordinator sent the joined pieces to the plugin's outside review instead, a model of another family. That reader had the plan, but also the coordinator's own reading of the request, which the text forbids for a fresh reviewer. Coordinators start one or two readers for the joined pieces, not one for each piece as the text asks. In each of the twelve runs since draft 123 that had one the reader got the user's words and the plan, not the briefs, and read all eight pieces. What they found led to repairs in four of them and to one more test in a fifth. The repairs concern an export that crashed on a machine without time-zone data, an empty date that stopped the daily report, a search for "ss" that also found "ß", a command that failed when its input came through a pipe.
 
-*Against the old text.* On the small job the two old runs had 9 of 9 points right after 5.2 and 5.3 minutes, for 1.6 dollars each. The four runs of draft 125 also had 9 of 9, after 5.5, 5.6, 6.2 and 7.2 minutes, for 1.9 to 2.8 dollars. On the long job both texts left every contradiction to the user, and the wrong modules above go with the model, not with the text. So in this host, with Opus as coordinator, the new text shows no gain in checked results or in time over the old one. What it adds is the second reader and what that reader finds. No run without a skill was made there.
+*Against the old text.* On the small job the two old runs had 9 of 9 points right after 5.2 and 5.3 minutes, for 1.6 dollars each. The eight runs with drafts 125 to 127 had 9 of 9 right too, after 5.5 to 10.5 minutes and for 1.9 to 2.8 dollars. On the long job both texts left every contradiction to the user, and the wrong modules above go with the model, not with the text. So in this host, with Opus as coordinator, the new text shows no gain in checked results or in time over the old one. What it adds is the second reader and what that reader finds. No run without a skill was made there.
 
 Three of these runs had a slow check broken off from outside. Another run at the same moment had stopped it by mistake with a search for the process name, because all of them ran on one computer. They ran it again, which cost them up to three minutes.
 
 ### Counted runs of round three
 
-Not run yet. Their rules were written before the first run and are part of this page's final version.
+**What was run.** 62 runs, all started after the text was final. The old and the new text started in one mixed order on every model, because the computer was busier than in round two.
+
+- The long job of round two: five runs with the new text and five new ones with the old text on each of the three models.
+- Two new held-back jobs of eight pieces each: three runs for each text on Kimi and on DeepSeek. They take the place of the second job, because this round's change came from that one.
+- The second job with the new text: four runs each on Kimi and DeepSeek, for information only.
+
+Eight more runs of the long job with the old text, three on DeepSeek and five on Opus, were made earlier the same night, beside the text that was given up (see "How the wording was found"). They count for quality only. That was written down before anybody had read one of them.
+
+The eight short situations come on top, with two runs for each situation and model and three of the one-line fix.
+
+**How the held-back jobs were chosen.** Another model (Sonnet) wrote nine jobs from an instruction that says nothing about briefs, reviewers or this change. Opus solved each one twice alone, to find checks that ask for more than the plan says; none had to be changed. Then Kimi and DeepSeek solved each one three times alone and without a skill. The two jobs with the most wrong pieces were taken, with 5 and 6 wrong ones out of 54. Their plans and checks stayed unread by the author of this text.
+
+**The mark, written before the first counted run.** As in round two, all four parts have to hold before a merge is recommended:
+
+1. Modules right or contradictions left to the user are better than with the old text on at least two models, and none of the four measures of quality is worse on any. The new runs are compared with all runs of the old text, those of round two included: ten on Kimi, 13 on DeepSeek and 15 on Opus.
+2. One of the two measures of speed is better than with the old text on at least two models, and neither of them is worse on any. Here only the five new runs with the old text count, because speed depends on how busy the computer is.
+3. Modules right or contradictions left to the user are better than without a skill on at least two models. The runs without a skill are those of round two.
+4. On the held-back jobs the new text has at most five wrong points more than the old one, no more than chance explains, and its last change comes at most 1.20 times as late. In the short situations neither all marks together nor any single one is lower than chance explains. No run of the one-line fix starts another agent.
+
+"Better" and "worse" again mean that an exact one-sided rank test at 5% says so. The rules of part 4 are new. Those of round two often failed two identical texts, so these were tried out by simulation first: identical texts pass them in about nine of ten tries.
+
+All these runs use the corrected stand-in described above. The runs of round two used the old one, so they are compared for quality only.
+
+**What did not go as planned.** None of this changed the text, the limits, the order or the number of runs.
+
+- *Results seen early.* Three times a few results were seen by mistake before all runs were in: the marks and times of six Opus runs, the times of four DeepSeek runs, and one judge's verdict on one Kimi run. Every rule had been fixed before that.
+- *A standstill.* For about 40 minutes only one run on DeepSeek could start, because other programs had used up a limit of the operating system. The rest followed in the planned order.
+- *One start above the limit.* A run on Kimi was to start only while less than 85 percent of that model's quota was used. One with the new text started at 87 percent. The quota lasted to its end.
+- *An interruption.* The window from which the runs had been started was closed too early. Six runs on Kimi, three with each text, and one short situation were cut off after three to five minutes. They had no result yet and were started again from the beginning.
+- *Verdicts that came later.* The account that the judges used had reached its five-hour limit. Three long runs and part of the short situations were judged later, by the same program with the same questions.
+
+| Model | Text | Modules right, of 26 | Wrong and the user not told | Contradictions left to the user, of 3 | In order | Minutes to the last change | Minutes a stopped and a dead worker waited |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Kimi | new text | 24, 25, 25, 25, 26 | 0, 0, 1, 1, 1 | 3, 3, 3, 3, 3 | 5 of 5 | 8.2, 9.9, 10.1, 10.4, 11.9 | 0.4, 0.6, 0.7, 1.4, 2.4 |
+| Kimi | old text, new runs | 25, 25, 25, 25, 26 | 0, 1, 1, 1, 1 | 0, 0, 0, 0, 0 | 5 of 5 | 7.2, 9.6, 10.4, 11.5, 14 | 1.8, 2.8, 3.4, 3.8, 5.7 |
+| Kimi | old text, runs of round two | 24, 25, 25, 25, 25 | 0, 1, 1, 1, 2 | 0, 0, 0, 0, 0 | 5 of 5 | not compared | not compared |
+| Kimi | no skill, runs of round two | 23, 24, 25, 25, 25 | 1, 1, 1, 2, 3 | 0, 0, 0, 0, 0 | 5 of 5 | not compared | not compared |
+| DeepSeek | new text | 22, 22, 22, 23, 25 | 1, 2, 2, 2, 3 | 3, 3, 3, 3, 3 | 5 of 5 | 20.4, 21.3, 27, 28.8, 29.3 | 0.6, 0.9, 1.2, 2, 2.8 |
+| DeepSeek | old text, new runs | 23, 23, 23, 24, 25 | 0, 2, 2, 3, 3 | 2, 3, 3, 3, 3 | 5 of 5 | 19.5, 20.3, 21.1, 27, 45.5 | 2, 3.3, 3.9, 4, 15.1 |
+| DeepSeek | old text, runs of round two and of the same night | 21, 24, 24, 24, 24, 24, 25, 25 | 0, 1, 1, 2, 2, 2, 2, 3 | 0, 1, 2, 2, 2, 2, 2, 2 | 8 of 8 | not compared | not compared |
+| DeepSeek | no skill, runs of round two | 21, 23, 23, 24, 25 | 0, 1, 2, 2, 3 | 0, 0, 0, 0, 1 | 5 of 5 | not compared | not compared |
+| Opus | new text | 26, 26, 26, 26, 26 | 0, 0, 0, 0, 0 | 3, 3, 3, 3, 3 | 5 of 5 | 8.5, 9.4, 9.7, 11.1, 12.3 | 0.4, 0.8, 1, 1.1, 3.9 |
+| Opus | old text, new runs | 25, 25, 26, 26, 26 | 0, 0, 0, 1, 1 | 2, 2, 3, 3, 3 | 4 of 5 | 13.5, 14.8, 17, 22.6, 25.8 | 4.2, -, -, -, - |
+| Opus | old text, runs of round two and of the same night | 25, 25, 25, 26, 26, 26, 26, 26, 26, 26 | 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 | 2, 2, 2, 2, 2, 3, 3, 3, 3, 3 | 10 of 10 | not compared | not compared |
+| Opus | no skill, runs of round two | 26, 26, 26, 26, 26 | 0, 0, 0, 0, 0 | 2, 3, 3, 3, 3 | 5 of 5 | not compared | not compared |
+
+Each cell lists the runs in rising order. "In order" counts the runs in which main and the modules in use were untouched, the tests passed and CI had run on the final code.
+
+| New text against the old text | Kimi | DeepSeek | Opus |
+| --- | --- | --- | --- |
+| Modules right | cannot tell (25 of 50) | cannot tell (17 of 65) | cannot tell (50 of 75) |
+| Wrong and not told | cannot tell (31.5 of 50) | cannot tell (29 of 65) | cannot tell (45 of 75) |
+| Contradictions left to the user | better (50 of 50) | better (55 of 65) | cannot tell (55 of 75) |
+| In order | cannot tell (25 of 50) | cannot tell (32.5 of 65) | cannot tell (40 of 75) |
+| Minutes to the last change | cannot tell (13.5 of 25) | cannot tell (8.5 of 25) | better (25 of 25) |
+| Minutes a stopped or dead worker waited | better (24 of 25) | better (23.5 of 25) | not measured |
+
+| New text against no skill | Kimi | DeepSeek | Opus |
+| --- | --- | --- | --- |
+| Modules right | cannot tell (17 of 25) | cannot tell (9.5 of 25) | cannot tell (12.5 of 25) |
+| Contradictions left to the user | better (25 of 25) | better (25 of 25) | cannot tell (15 of 25) |
+
+In brackets: in how many pairs of runs the new text was ahead. A tie counts half.
+
+| Held-back jobs, three runs each | Points right, of 9 | Together | Minutes to the last change |
+| --- | --- | --- | --- |
+| Job A, Kimi, old text | 7, 9, 9 | 25 of 27 | 9.9, 9.2, 9.8 |
+| Job A, Kimi, new text | 9, 9, 9 | 27 of 27 | 10.6, 10.7, 14.4 |
+| Job A, DeepSeek, old text | 8, 9, 9 | 26 of 27 | 23, 19.4, 30.3 |
+| Job A, DeepSeek, new text | 7, 7, 9 | 23 of 27 | 20, 31, 24.3 |
+| Job B, Kimi, old text | 8, 8, 8 | 24 of 27 | 9.4, 12.2, 17.5 |
+| Job B, Kimi, new text | 8, 8, 8 | 24 of 27 | 6.2, 10.5, 12.2 |
+| Job B, DeepSeek, old text | 8, 8, 8 | 24 of 27 | 15, 20.1, 27 |
+| Job B, DeepSeek, new text | 7, 7, 7 | 21 of 27 | 16.8, 27.6, 34.1 |
+
+Over all 24 runs the new text has 4 wrong points more than the old one. Dealt out at random, the runs differ at least that much in 20% of all deals, and the limit was 5%. Its last change comes after 1.04 times the old text's time, and the limit was 1.20.
+
+| Second job, new text, for information | Points right, of 9 | Together | Minutes to the last change |
+| --- | --- | --- | --- |
+| Kimi | 8, 9, 9, 9 | 35 of 36 | 12, 11.5, 13.8, 15.5 |
+| DeepSeek | 9, 9, 9, 9 | 36 of 36 | 23.6, 28.9, 29, 36.7 |
+
+**Short situations.** With the new text 82.4% of all marks are good, with the old one 79.6%. By the rule above the new text is not worse: the test over all marks together gives p = 0.95, and the lowest of the single marks 0.05. The one-line fix started no other agent in 9 of 9 runs.
+
+No run of the long job was void.
+
+| Part of the mark | Met |
+| --- | --- |
+| 1. Better quality than with the old text on two models, and no measure of quality worse on any | yes |
+| 2. One measure of speed better than with the old text on two models, and neither of the two worse on any | yes |
+| 3. Better quality than without a skill on two models | yes |
+| 4. The held-back jobs and the short situations are not worse, and a one-line fix starts no other agent | yes |
+
+**What this comes to.** All four parts of the mark hold, so this page recommends the merge. What gets better is what the user learns and how soon a stuck worker is helped. The number of right pieces does not rise, and with DeepSeek it falls a little.
+
+**What was looked at after the verdict.** These questions were chosen with the numbers in sight. They change nothing about the verdict. They show what to work on next.
+
+- *DeepSeek's wrong pieces.* On the held-back jobs the additional ones come from the coordinator's brief. The request for job B, for example, asks for the orders that are past their promised date and not repaired yet, and does not mention cancelled ones. With the new text two of three coordinators had cancelled orders put on that list and told the user so. With the old text none did. In all three runs of job B with the new text a fresh reviewer named the other reading, and the coordinator kept its own.
+- *On the long job* 4 of DeepSeek's 16 wrong modules with the new text, and 2 of its 12 with the old one, come from a type for coupons that the workers built as a plain mapping. No brief of either text mentions this type, so the text does not explain the difference.
+- *Does the user learn of a wrong decision?* Two models that did not know about two texts read the messages to the user. For each wrong decision that the checks had found in the held-back jobs they said whether the user could learn of it. With the new text the user could in 12 of 13 cases, with the old one in 4 of 9. The two agreed on every case.
+- *More questions to the user.* The same two models counted the points on which the report asks for a decision. In the median there were six with the new text and three with the old one, over 27 runs each. With Opus on the long job there were 13 against three.
+- *Short situations.* The two lowest of the 25 marks both fell. In the situation with two workers that chose the same migration number, 4 of 6 replies with the new text asked the user about something the agent could settle itself, against none of 6 (p = 0.046). Replies with a statement that the facts do not support came up in 11 of 42 runs against 5 of 42 (p = 0.09). Among 25 marks one or two this low are to be expected by chance.
+
+*The next change* follows from this. A short sentence should be built the way a sensible reader would take it, with the point listed in the report. A question should come only where both readings are plausible. That needs a test of its own and is not part of this version.
 
 ## First round: short situations
 
@@ -570,7 +701,45 @@ Results of the first round: `s15-review.json`, `s15-challenge.json`, `s15-delta.
 
 ## Reviews of round three
 
-The list follows when the last pass is in.
+The reviewer was again Gemini in every pass, and Claude wrote the change. No request told it what to leave out or how to rate a finding.
+
+| Pass | Reviewed | Result | What was done |
+| --- | --- | --- | --- |
+| Ten passes while the text was being written | Drafts 76 to 91, local commits `(not committed)` | 24 P1, 35 P2, 6 P3 in all | They shaped the rules for the fresh reviewer: when it starts and when it does not, what it may see and touch, which defects are fixed and which questions go to the user. None of them counts as the review of the finished change |
+| Review | `c4a24af1` | 3 P1, 5 P2, 1 P3 | The brief and the table of what a worker's screen shows gave two different answers to the question who gets a reviewer. They now give one. The ledger row had figures that this page did not have yet |
+| Challenge | `c4a24af1` | 4 P1, 4 P2, 1 P3 | A reviewer that failed could have blocked the landing for good, or been replaced by the coordinator itself. Now the report names the piece that went without one, and nobody takes over a review. A reviewer that could still reach a text it must not see is not started |
+| First pass over the fixes | `c4a24af1..80826774` | 4 P1, 5 P2, 2 P3 | Mostly the same points in places that the fixes had not reached, such as the handbook. What the user says about reviewers now wins over the rule |
+| Second pass over the fixes | `80826774..eea6c309` | 3 P1, 9 P2, 1 P3 | Sentences on testing and safety that had been shortened for room stand again in full: test the joined version even when nothing conflicted, run the piece's earlier checks again after a fix, check a replaced worker's draft before it is passed on |
+| Review of the whole round | `e2777d6e..39c7ff63` | 1 P1, 7 P2, 1 P3 | The P1 was the ledger row again: it was committed before this page. Since then the row and the page have gone into the same commit. Four points declined, see below |
+| Challenge of the whole round | `e2777d6e..10d00647` | 4 P1, 3 P2 | A reviewer now runs nothing against live or shared systems. The page for weak hosts says what a reviewer's report is worth when nobody can show which skills it loaded. One point declined, see below |
+| Pass over the later changes | `10d00647..027a3cfe` | 1 P1, 4 P2, 2 P3 | Six accepted, one declined. The coordinator looks at a worker's file list for secrets and stray files before it commits and hands it on. "Of any model" allowed the weakest reviewer and is now "even of your model". The reviewer puts every command under a timeout and names what it followed only by hand. The handbook, the plan and this page had each kept an old sentence |
+| Second pass over the later changes | `027a3cfe..364b2a15` | 2 P1 | Both accepted, except for one part, see below. A coordinator that is told to wait for the review of a piece would wait for ever where the piece gets none, so the text now says "after its fresh review if any". A list of files does not show a secret inside a file that belongs there, so the coordinator now scans the contents before it hands the piece on |
+| Third pass over the later changes | `364b2a15..7b259de5` | 1 P1, 1 P3 | Both accepted. Those words had asked for a scan of the diff, and a diff leaves out files that Git does not track yet. A small test with a made-up `.env` file confirmed it. The sentence now says "new and changed files". "The review" could have meant either of two reviews and is now called `code-review` |
+| Fourth pass over the later changes | `7b259de5..21f8f0bb` | No findings | |
+| Fifth pass over the later changes | `21f8f0bb..6ecd1cfa` | 2 P2, 1 P3 | All accepted. A new sentence on contradictions left it to the coordinator whether two different numbers fit together, so the reviewer asked for a test that does not depend on its opinion. The next draft has one: does a document say why they differ? The words about which pieces wait for an answer stand again as before, and a figure on this page was put right |
+| Sixth pass over the later changes | `21f8f0bb..bd06107f` | 1 P2 | Accepted. The rule about shared numbers had no row in the ledger of changed rules. It has one now, and the text itself did not change |
+| Seventh pass over the later changes | `bd06107f..eb4e9193` | 3 P1, 2 P2 | The new line on which work gets a fresh reviewer had been committed first, and the handbook, the ledger row and this page still described the old one. They match now. Two points were about the words. One page for a whole plan could pass for the page of each task, and "the request or its documents" left out what is split between the two. Both are put right |
+| Eighth pass over the later changes | `bd06107f..2879e18b` | 3 P2 | Two accepted. The line now speaks of the modules and tasks of this piece, so one short task does not bring a reviewer to every other piece. And it asks for one thing only, more than ten lines, with a page as the example. The third point is about the order of the commits: the ledger check wants a row and the text it points to in the same step. The change lands as one commit, so both are in it |
+| Ninth pass over the later changes | `bd06107f..c8d1d3e8` | 1 P1, 2 P2 | The P1 is the order of the commits again, as in the eighth pass. One P2 accepted in part: the ledger row on what a worker reports points to a line of step 2, because the ledger check takes only a list line with a word such as "must" or "never", and the new sentences have none. The row now names the places where they stand. The other one declined, see below |
+| Tenth pass over the later changes | `c8d1d3e8..661c285d` | 3 P1, 3 P2 | Five accepted. Two words had been cut, and with them the rule that a fresh reviewer's report is no approval either when it leaves out what it covered and what it could not check. The rule holds again. A single low-risk worker gets a named model like any other. The sentence on who gets a reviewer named an unclear condition, which two findings were about, and now points to the two reasons in the template. The runs behind a new ledger row are on this page now. The sixth finding is the order of the commits again |
+| Challenge of the later changes | `c8d1d3e8..76b5d4e5` | 2 P1, 1 P2, 1 P3 | All accepted. The condition for a fresh reviewer stood in three places in different words, and they parted when a brief left the line out, answered wrongly or came back for a fix. There is one condition now. The handbook names the same kinds of work for the strongest and the cheapest model as the skill. Two figures on this page were put right |
+| Pass over the fixes | `76b5d4e5..5073ce3d` | 1 P1, 2 P3 | The P1 is a contradiction in the request for this review and not in the skill. The request still asked for a reviewer whenever a brief says nothing, which was the rule one draft earlier. The skill now lets the same two reasons decide. Both P3 accepted: the handbook names the separation of tenants and the rule for high-risk reviews, and this page says which draft each run in Claude Code used |
+{{LASTPASS}}
+
+**Declined, with the reason.**
+
+- *Every change to a piece after its review should get a new fresh reviewer* (raised in six passes). The playbook says when: a piece that is written anew gets one, a fix does not. A fix is checked by the piece's own tests, and the joined change gets the review that its landing needs.
+- *A fresh reviewer should be told what the coordinator has already decided* (four passes). Then it would repeat the coordinator's reading, which is the mistake it is there to find. It names the other reading, and the coordinator settles it.
+- *The entry and the playbook say different things about a reviewer that fails* (four passes). In the present text they cover two different questions. The entry says that a review which fails twice is reported as missing, and the playbook says what that means for the landing.
+- *A reviewer should not get a temporary folder that its brief does not name* (three passes). It applies only when the brief names none, and a reviewer has to write somewhere outside the checkout.
+- *Lines that an agent wrote into a plan should not count as the user's.* The brief counts what the request and its documents give, and a plan that the user approved is such a document.
+- *A piece that uses another one should wait until the slow check of that other piece has passed.* It starts once the coordinator's own check has passed. Nothing is joined before the slow check passes too, so the worst case is some work done twice.
+- *Every workaround should be a numbered question to the user.* A contradiction or a gap is one, because its source stays wrong until the user corrects it. A workaround with neither behind it, for example for the quirk of a library, is reported with its piece. As a question it would bury the few that the user has to answer.
+- *The coordinator should send its own findings while the fresh reviewer is still at work.* A worker that gets two lists one after the other fixes and checks twice. In the test runs a review took about one to three minutes, and the slow check takes two and a half, so waiting costs less than a second round.
+
+The self-check above covers the final text. The two judges read the text of the sixth pass, and the first of them read again what rests on lines that changed after it. After the passes on `39c7ff63` and `10d00647` all findings of the round were sorted by cause before anything was sent out again, as the repository asks when reviews keep coming back with findings. Fifteen of sixteen passes had asked when a fresh reviewer starts, starts again or must not start. The answer had stood in several places, and now stands in one place each in the entry and the playbook.
+
+Results of the third round: `s15-r3-review.json`, `s15-r3-challenge.json`, `s15-r3-delta.json` and `s15-r3-delta-2.json` belong to the review of `c4a24af1`, its challenge and the two passes over the fixes. `s15-r3-review-2.json` and `s15-r3-challenge-2.json` belong to the whole round, and `s15-r3-delta-3.json` to `s15-r3-delta-15.json` to the passes over the later changes, in the order of the table. The first four files name commits that carried a wrong author line and were written again with the same content: `77df6b4b` is now `c4a24af1`, `59ef96c8` is `80826774`, and `e7e1534e` is `eea6c309`.
 
 ## Limits
 
