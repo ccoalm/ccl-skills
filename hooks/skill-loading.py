@@ -260,10 +260,13 @@ def subagent_transcript(payload):
     folder next to that one, or one level deeper when a workflow started the subagent.
     """
     main, agent = payload.get('transcript_path'), payload.get('agent_id', '')
-    if not main or not isinstance(main, str) or not re.fullmatch(r'[\w-]{1,128}', agent):
+    if not main or not isinstance(main, str) or not re.fullmatch(r'[\w-]+', agent):
         return None
     folder, name = Path(os.path.splitext(main)[0], 'subagents'), f'agent-{agent}.jsonl'
-    found = [path for path in (folder / name, *folder.glob('workflows/*/' + name)) if path.is_file()]
+    try:
+        found = [path for path in (folder / name, *folder.glob('workflows/*/' + name)) if path.is_file()]
+    except (OSError, ValueError):  # such as a name that is too long, or a folder that may not be read
+        return None
     return found[0] if len(found) == 1 else None
 
 
@@ -605,7 +608,7 @@ def handle(payload, base):
             return base
         if shell and (covered or not shared and not complete):
             # Unknown load state, or an owner is already in context: never a denial.
-            if complete and state.claim_hazard('brief-check', epoch, 'note-'):
+            if covered and state.claim_hazard('brief-check', epoch, 'note-'):
                 return with_context(base, BRIEF_CHECK)
             return base
         if lane == 'delegation':

@@ -1660,7 +1660,7 @@ class SubagentContextTests(HookFixture):
         self.skill_loaded(self.GO, 'main')
         # The last ones are no ids: patterns, paths to a record that exists, a name no file can have.
         for agent in ('missing', 'twice', 'damaged', 'folder',
-                      'onl?', 'x/../workflows/wf_1/agent-only', 'a' * 300):
+                      'onl?', 'x/../workflows/wf_1/agent-only', 'a' * 300, '\u5b57' * 128):
             with self.subTest(edit=agent):
                 reason = self.assert_stopped(self.by_subagent(self.edit('a.py', 'b.go', session='edit'), agent))
                 self.assertIn(self.PYTHON, reason)
@@ -1669,6 +1669,29 @@ class SubagentContextTests(HookFixture):
             with self.subTest(main=main):
                 (self.root / main).write_text('')
                 self.assert_stopped(self.by_subagent(self.edit('a.py'), 'only', transcript_path=str(self.root / main)))
+
+    def test_a_folder_with_the_name_of_the_record_does_not_hide_it(self):
+        (self.log.with_suffix('') / 'subagents' / f'agent-{self.AGENT}.jsonl').mkdir(parents=True)
+        self.own(*self.load(self.PYTHON), run='workflows/wf_1')
+        self.assert_passes(self.by_subagent(self.edit('a.py')))
+
+    def test_a_shell_write_with_an_unusable_main_record(self):
+        # Never stopped, as for a main session. The question about the unseen step needs a loaded skill.
+        for case, events, asked in (('loaded', self.load(self.PYTHON), True), ('not loaded', (), False)):
+            for compacted in (False, True):
+                with self.subTest(case=case, compacted=compacted):
+                    agent = f"{case.replace(' ', '-')}-{compacted}"
+                    self.log.write_text('' if compacted else self.BROKEN)
+                    if compacted:
+                        self.compact(agent_id=agent)
+                        self.own(self.COMPACTED, agent=agent)
+                    self.own(*events, agent=agent)
+                    write = self.by_subagent(self.shell('synthetic'), agent)
+                    result = self.run_hook(write)
+                    self.assertIsNone(self.decision(result))
+                    context = result.get('hookSpecificOutput', {}).get('additionalContext', '')
+                    self.assertEqual('nobody seen working' in context, asked)
+                    self.assertEqual(self.run_hook(write), {})
 
     def test_reading_a_web_page_is_not_handing_over_work(self):
         # Claude Code reads pages through a subagent of its own that has no other tool.

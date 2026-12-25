@@ -28,7 +28,7 @@ A helper agent is not stopped for a skill whose full text is in its own context.
 
 **Helper agents.** The check first looks at the record that it reads today. If a skill is missing there and a helper calls, it reads the helper's own record and decides again, with what the helper has.
 
-- `skill-loading.py` finds the file from the path of the main record and the `agent_id`. The id may hold only letters, digits, `_` and `-`, so it cannot lead to another folder. If there is no such file, or more than one, everything stays as it is.
+- `skill-loading.py` finds the file from the path of the main record and the `agent_id`. The id may hold only letters, digits, `_` and `-`, so it cannot lead to another folder. If there is no such file, more than one, or an error on the way to it, everything stays as it is.
 - **Each context is judged alone.** A shared file of this repository needs two skills, and an edit can touch files in two languages. If the main session has one of the two skills and the helper the other, neither has what the edit needs, and the helper is stopped as today.
 - In a helper's own record, Claude Code marks every entry with `isSidechain`, the mark of a compaction included. The reader skips such entries, because in a main record they belong to someone else. It gets a parameter that says whose record it reads.
 - A skill counts there by the same rules as in the main session: loaded after the last compaction, or put back in full. If the record cannot be read in full, it proves nothing, and everything stays as it is.
@@ -49,6 +49,7 @@ Rejected:
 - A single record over 1 MiB, such as a large image, still makes a context unreadable for the check. That is older, also concerns the checks at the end of a turn, and is not changed here.
 - Two other ways into a context are still not seen: a skill that a person starts by typing its command, and one that the definition of a custom helper loads in advance. The records have one typed command and no such helper, and no stop because of them.
 - A fork starts with the main session's context. If it needs two skills, has one from there and loads the other itself, it is still stopped once.
+- If only the helper's own record can be used, an edit that passes does not name further skills for the file. That is as before; the hint is only advice.
 - A person can define a helper with the name `web-fetch` and give it more tools. Its start is then not stopped either.
 - If Claude Code changes the place of the files, the needless stops come back. Nothing else breaks.
 
@@ -67,7 +68,9 @@ This is for Claude Code. OpenCode names the helper's own record in the event, so
 | Two skills needed, one loaded by the helper, the other by the main session | Stopped once, as before |
 | Nowhere | Stopped once; the message names the missing skill |
 
-The same holds for a helper that starts a helper of its own, and for shell writes. For a shell write, any of our skills is enough unless it goes to a shared file of this repository. That is as before.
+The same holds for a helper that starts a helper of its own.
+
+For shell writes it holds with two differences, both as before. Unless the write goes to a shared file of this repository, any of our skills is enough. And the write is never stopped while the check cannot tell what is in the main session's context. For a helper, that is so when the main session's record cannot be read in full, and after a compaction of the helper itself: the check then looks for a compaction in the main session's record, and there is none.
 
 "Once" means once in a context, as before: after a compaction, the check may stop the helper one more time. Claude Code runs the hooks for a compaction inside helpers too. The check had stored one for 147 of the 148 helpers whose records show a compaction.
 
@@ -84,13 +87,16 @@ They were written before the change. Every entry of a helper's record in them ha
 | A shared file of this repository: a helper with both skills passes, one with only the language skill is stopped | Fails |
 | Two skills needed, one in each context: the message names what the helper lacks | Fails |
 | A start of `web-fetch` passes and does not use up the stop | Fails |
+| A folder has the name of the helper's record in one place, and the record itself lies in the other: the helper passes | Fails |
+| The main session's record cannot be used, and the helper writes a file with a shell command: with a skill of its own, the write brings the question about the step that nobody has seen working | Fails |
+| The same without a skill: the write passes without the question | Passes, must stay |
 | Two skills needed, one in each context: stopped | Passes, must stay |
 | Loaded only before the helper's last compaction, put back but cut, or loaded by another helper: stopped | Passes, must stay |
 | Stopped once, then compacted without the skill: stopped once more | Passes, must stay |
 | Loaded by the main session: the helper passes | Passes, must stay |
 | Put back in the main session only: the helper is stopped | Passes, must stay |
 | The main session does not pass because of what a helper loaded | Passes, must stay |
-| No file for the helper, two files with its id, a file that cannot be read in full, an id with a path or a pattern in it, an id that is too long: an edit and a shell write are treated as today, with the same message and without an error | Passes, must stay |
+| No file for the helper, two files with its id, a file that cannot be read in full, an id with a path or a pattern in it, an id that is too long for a file name: an edit and a shell write are treated as today, with the same message and without an error | Passes, must stay |
 | Any other kind of helper, or a similar name: stopped | Passes, must stay |
 
 Every case that passes on main needs a change to the new code that makes it fail.

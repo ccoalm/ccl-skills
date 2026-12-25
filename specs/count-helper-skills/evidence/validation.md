@@ -24,7 +24,7 @@ The 25 helpers of this kind made 120 calls, all with WebFetch.
 
 ## Cases that fail without the change
 
-The 10 new tests in `hooks/test_skill_loading.py`, run with the hook files of `main`: 5 fail and 5 pass. With the change, all pass. The 5 that pass on `main` protect what must stay.
+The 12 new tests in `hooks/test_skill_loading.py`, run with the hook files of `main`: 7 fail and 5 pass. With the change, all pass. The 5 that pass on `main` protect what must stay.
 
 The cases were written before the code. One came with it: an id that is too long for a file name.
 
@@ -63,7 +63,7 @@ Each of these changes to the new code, made one at a time in a copy, makes at le
 **Whose record is read:**
 
 - the helper's own record is never read, or always, even if the main session has the skill
-- the id is not checked, or may have any length
+- the id is not checked, or an error on the way to the file is not caught
 - one of the two places is left out, the first of two files is taken, or a folder counts as a file
 - the marks in the helper's own record hide its compactions, or what it loaded
 - the marks do not matter in the main session's record
@@ -81,6 +81,7 @@ Each of these changes to the new code, made one at a time in a copy, makes at le
 - any skill is enough for a shared file, or for the start of a helper
 - no skill is enough for the start of a helper
 - a shell write is stopped when the main session's record cannot be read
+- the question about the unseen step is left out when only the helper's record can be read, or comes without a loaded skill
 - the one stop is used up although the helper has the skills
 
 **Page reads:**
