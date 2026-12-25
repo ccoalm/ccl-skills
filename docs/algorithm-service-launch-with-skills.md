@@ -73,7 +73,7 @@ These four files define the launch gates:
 
 | File | What it is for |
 |---|---|
-| [Launch gate SOP for algorithm capabilities](../skills/product-rd-workflow/references/algorithm-launch-sop.md) | The product definition, the business baseline, the launch requirements for new capabilities and iterations, and the veto items, which stop a launch |
+| [Launch gate SOP for algorithm capabilities](../skills/product-rd-workflow/references/algorithm-launch-sop.md) | The product definition, the business baseline, the launch requirements for new capabilities and iterations, and the veto items, which in principle stop a launch |
 | [Evaluation report template](../skills/product-rd-workflow/references/algorithm-launch-evaluation-report-template.md) | The sections that an evaluation report must have |
 | [Launch checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) | The documents, evidence, status and owner that the launch review confirms item by item |
 | [Launch execution spec](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) | Experiments with several versions or gradual rollout, combined chains, monitoring and rollback, how the evaluation sets are managed, and what happens after full launch |

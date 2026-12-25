@@ -49,7 +49,7 @@ For all the gates, the [SOP](../skills/product-rd-workflow/references/algorithm-
 
 ## What you have to prove
 
-It depends on the kind of change. Find the list for yours and work through it in order.
+It depends on the kind of change. Work through the list for a new capability or for an iteration in order. If the change is part of a combined chain, the third list comes on top.
 
 **A new algorithm capability:**
 
@@ -65,7 +65,7 @@ It depends on the kind of change. Find the list for yours and work through it in
 **A combined chain of several algorithms:**
 
 1. What the chain really looks like in the product and in the code.
-2. The module you changed, the contracts upstream and downstream, the end-to-end result, version attribution (logs and dashboards show which version produced a result) and the rollback path all pass acceptance.
+2. The module you changed, the contracts upstream and downstream, the end-to-end result, version attribution (logs, event tracking, the evaluation report and the dashboards show which version produced a result) and the rollback path all pass acceptance.
 
 ## What the launch review looks at
 

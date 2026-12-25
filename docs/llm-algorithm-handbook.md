@@ -26,7 +26,7 @@ It also owns two areas that are easy to miss:
 - **Treat retrieval, tool and model output as untrusted data.** User uploads, retrieved documents, web content, tool results and model output are all untrusted until you have validated them. Check them at a trust boundary **before you use them in any privileged action**; this prevents prompt injection, privilege escalation and data leaks. The boundaries for security, authorization, data integrity and tool execution always **fail closed**: if a check fails or cannot decide, the action does not happen. Only non-critical telemetry and logs may fail soft, so that the work goes on without them.
 - **For high-risk AI output, product decides first.** Product defines what users see when the system degrades or refuses, and how support explains it. Only then does engineering build fallback, retry and degradation. On a high-impact route, a fallback needs evidence that its quality is equal, or an approval from compliance. Without either, refuse or degrade openly. Never switch silently to a weaker model.
 - **Evaluate before launch.** A change to a model or a prompt needs an offline evaluation baseline and a comparison of old and new; the happy path alone is not enough. Judge the launch by whether the **core business metrics hold**, not by a better metric for one algorithm in the chain.
-- **Treat what an optimizer or automatic prompt rewriting produces as untrusted input.** Before you adopt it, it must pass an evaluation on a held-out set (examples that nobody has used for tuning), a security review, a check of the traces for personal data (PII), a check that the contract still holds, and a PR reviewed by a person.
+- **Treat what an optimizer or automatic prompt rewriting produces as untrusted input.** Before you adopt it, it must pass an evaluation on a held-out set (examples that have not been used to build or tune anything, or to choose between attempts), a security review, a check of the traces for personal data (PII), a check that the contract still holds, and a PR reviewed by a person.
 - **Count token cost and latency as part of the engineering baseline.** Look at them before launch, not only afterwards.
 
 ## When model output reaches a client
@@ -42,9 +42,9 @@ If your change might do this, first list everything that consumes the output. Th
 3. Implement and run it. `llm-inference-integration` returns the `producer_record` for prompt/model/tool and so on, with an immutable binding. Each affected client returns its own part of the record, and names the producer part and version that it actually ran.
 4. After the run, Phase 1 combines the design/test/producer/client set and judges sufficiency; the design owner then gives the verdict.
 
-**If the list is incomplete, or you cannot access one of the consumers**, record `unknown-consumers` and the owner/action for the gap, and stay `pending + blocked`. An offline evaluation, a model service that is ready or the producer's logs cannot close a gap on the client side.
+**If the list or what you know about one of the consumers is incomplete, or you cannot access one**, record `unknown-consumers` and the owner/action for the gap, and stay `pending + blocked`. An offline evaluation, a model service that is ready or the producer's logs cannot close a gap on the client side.
 
-**The work may stay on the inference or backend side only** if the full list proves that no client displays the output or uses it for a state, an action or a decision. The product owner still decides what the output means for the product. `testing-strategy` still needs the results of the API, log and output checks, and the proof that the list is complete. A list of consumers does not verify behavior.
+**The work may stay on the inference or backend side only when** the full list proves that no client displays the output or uses it for a state, an action or a decision. The product owner still decides what the output means for the product. `testing-strategy` still needs the results of the API, log and output checks, and the proof that the list is complete. A list of consumers does not verify behavior.
 
 ## Launching an algorithm
 
@@ -62,15 +62,18 @@ flowchart TD
   F --> RT["Retrospective: what to reuse from failures and from what worked reliably"]
 ```
 
-The review looks at product evidence, evaluation evidence and launch evidence. The [launch handbook](algorithm-service-launch-handbook.md#what-the-launch-review-looks-at) lists what each one contains and names the four conclusions. The [launch SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-veto-items) lists the veto items, which stop a launch.
+The review looks at product evidence, evaluation evidence and launch evidence. The [launch handbook](algorithm-service-launch-handbook.md#what-the-launch-review-looks-at) lists what each one contains, and the launch SOP has the [four conclusions](../skills/product-rd-workflow/references/algorithm-launch-sop.md#16-launch-review-conclusions) and the [veto items](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-veto-items). In principle, any veto item stops the launch.
 
 ## Example: semantic reranking for search
 
-1. **Build it** with `llm-inference-integration`: the embedding and reranking models, the cache, the token budget, and what happens when the model is down (search goes back to the original order).
-2. **Evaluate it.** Compare the ranking quality of old and new offline on a held-out set, and confirm that the business metrics do not drop.
-3. **Decide on the launch.** This is the launch of an algorithm capability, so follow the launch handbook: freeze the thresholds in the solution review, observe the gradual rollout, and reach one of the four conclusions.
-4. **Make it observable.** Add metrics and alerts for the reranking latency and for how often search degrades. The [platform handbook](platform-infra-handbook.md) says how.
-5. **Run a retrospective.** Take the failures, and what worked reliably, to `skill-extraction-workflow`. It decides which reusable lessons to keep, merge, move or add.
+This is the launch of an algorithm capability, so follow the launch handbook from the start.
+
+1. **Freeze the thresholds** in the solution review.
+2. **Build it** with `llm-inference-integration`: the embedding and reranking models, the cache, the token budget, and what happens when the model is down (search goes back to the original order).
+3. **Make it observable.** Add metrics and alerts for the reranking latency and for how often search degrades. The [platform handbook](platform-infra-handbook.md) says how.
+4. **Evaluate it.** Compare the ranking quality of old and new offline on a held-out set, and confirm that the business metrics do not drop.
+5. **Decide on the launch.** The launch review reaches one of the four conclusions. If it allows a gradual rollout, observe that before the full launch.
+6. **Run a retrospective.** Take the failures, and what worked reliably, to `skill-extraction-workflow`. It decides which reusable lessons to keep, merge, move or add.
 
 ## Further reading
 
