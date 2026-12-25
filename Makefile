@@ -1,7 +1,7 @@
 # Install and update ccl-skills (a thin wrapper; the logic is in scripts/install*.sh)
 .PHONY: help test test-affected test-affected-plan test-repo-gates test-regressions-fast test-code-review test-code-review-1 test-code-review-2 test-code-review-abort-leak test-code-review-abort-leak-1 test-code-review-abort-leak-2 test-check-ccl-regressions test-verify-sandbox test-code-quality-tasks install install-dsh prepare-stable-marketplaces update-local install-npm uninstall-npm install-antigravity update-antigravity install-opencode install-opencode-no-agent install-opencode-commands install-gates install-codex-cron update update-npm update-opencode update-opencode-no-agent prune-cache eval-routing eval-routing-bank eval-body-compliance eval-golden-trace eval-health eval-paired npm-build npm-test npm-pack-verify npm-host-smoke npm-publish-dry
 .DEFAULT_GOAL := help
-CCL_SKILL_DEFAULT_BASE_REF ?= origin/dev
+CCL_SKILL_DEFAULT_BASE_REF ?= refs/remotes/origin/main
 # Ruby takes its encoding from the locale; under a POSIX/unset locale it reads the
 # UTF-8 skill text as US-ASCII and crashes. Targets that call ruby directly pin
 # UTF-8 here (the gate scripts pin themselves).

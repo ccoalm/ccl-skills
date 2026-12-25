@@ -54,18 +54,17 @@ if trigger is None or not re.search(r"\bedited\b", trigger.group(1)):
     sys.exit(1)
 
 # The shared metadata gate is also the backstop for authorized direct landing
-# pushes. Both landing branches must trigger CI; the local hook is opt-in.
+# pushes. A push to main must trigger CI; the local hook is opt-in.
 push_trigger = re.search(r"^  push:\s*\n((?: {4}.*\n)*)", src, re.M)
 branches = set()
 if push_trigger is not None:
     branch_row = re.search(r"branches:\s*\[([^]]*)\]", push_trigger.group(1))
     if branch_row is not None:
         branches = {item.strip() for item in branch_row.group(1).split(",") if item.strip()}
-missing_push_branches = {"dev", "main"} - branches
-if missing_push_branches:
+if branches != {"main"}:
     print(
-        "FAIL: push trigger does not cover landing branch(es): "
-        + ", ".join(sorted(missing_push_branches)),
+        "FAIL: the push trigger must name main, the only landing branch, and no other; found: "
+        + (", ".join(sorted(branches)) or "none"),
         file=sys.stderr,
     )
     sys.exit(1)
@@ -306,10 +305,11 @@ def default_base(dry_run: str) -> str:
 
 default_value = default_base(sys.argv[1])
 override_value = default_base(sys.argv[2])
-if default_value != "origin/dev":
+# The full name: Git prefers a local branch or tag named origin/main to the short one.
+if default_value != "refs/remotes/origin/main":
     raise SystemExit(
-        f"FAIL: test-repo-gates compatibility default is {default_value!r}, "
-        "expected 'origin/dev'"
+        f"FAIL: test-repo-gates default base is {default_value!r}, "
+        "expected 'refs/remotes/origin/main'"
     )
 if override_value != "refs/remotes/upstream/dev":
     raise SystemExit(

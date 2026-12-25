@@ -61,7 +61,7 @@ PACKAGE_LOCK = "packages/ccl-skills-npm/package-lock.json"
 ORCA_MANIFEST = "orca-plugin.json"
 TAG_RE = re.compile(r"^(?:ccl-skills-)?v(\d+\.\d+\.\d+)$")
 STABLE_SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
-DEFAULT_BASE_REF = "origin/dev"
+DEFAULT_BASE_REF = "refs/remotes/origin/main"
 BASE_LABEL = "the merge target"
 
 

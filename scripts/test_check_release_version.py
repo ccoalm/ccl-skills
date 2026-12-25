@@ -155,6 +155,22 @@ class ReleaseVersionCheckTest(unittest.TestCase):
         )
         self.assert_fires_with(root, "is BELOW the released")
 
+    def test_without_a_configured_base_the_floor_is_the_version_on_origin_main(self) -> None:
+        root = self.make_repo(package_version="0.9.0", tags=("ccl-skills-v0.9.0",))
+        self.base_branch(root, "0.10.0")
+        self.git(root, "update-ref", "refs/remotes/origin/main", "target")
+        # Git prefers a local branch of this name to the tracking ref.
+        self.git(root, "branch", "origin/main", "HEAD")
+        del os.environ["CCL_SKILL_BASE_REF"]
+        self.assert_fires_with(root, "0.10.0")
+
+    def test_a_leftover_origin_dev_does_not_set_the_floor(self) -> None:
+        root = self.make_repo(package_version="0.9.0", tags=("ccl-skills-v0.9.0",))
+        self.base_branch(root, "0.10.0")
+        self.git(root, "update-ref", "refs/remotes/origin/dev", "target")
+        del os.environ["CCL_SKILL_BASE_REF"]
+        self.assertEqual(self.problems(root), [])
+
     def test_m2_package_and_lock_disagree(self) -> None:
         root = self.make_repo(package_version="0.10.0", lock_version="0.9.0")
         self.assert_fires_with(root, "sites disagree")

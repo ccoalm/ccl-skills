@@ -84,26 +84,25 @@ history outside the selected `<merge-base>..<candidate-head>` range may be
 `known_debt`; the merge-base itself is target-side history and is not a candidate
 commit. Candidate commits, the current destination branch, and current PR text
 have zero exceptions, including a violation hidden in an earlier candidate
-commit behind a clean HEAD. CI runs the gate on direct pushes to `dev`/`main`
+commit behind a clean HEAD. CI runs the gate on direct pushes to `main`
 and on PR `edited` events because title/body changes do not require a new
 commit. Before a PR is created or edited, pass its exact proposed title and
 body through `--pr-text-file`; a local run with neither an event nor that file
 has checked no PR text. The optional pre-push hook is early feedback; the
 protected CI check is the merge boundary.
 
-The repository command fallback `origin/dev` applies only to the normal
-feature→dev lane. Promotion or any other target passes that target explicitly
-(for example, `--base-ref origin/main` for dev→main); a default is not evidence
-of the intended landing target. The pre-push hook uses an existing destination ref's remote SHA
-as its base only when that destination is an actual landing target (`dev` or
-`main`); ambient `CCL_SKILL_BASE_REF` cannot replace that SHA. The environment
+The repository command fallback `origin/main` applies only to a branch that
+lands on `main`. Any other target passes that target explicitly (for example,
+`--base-ref origin/release-1.x`); a default is not evidence of the intended
+landing target. The pre-push hook uses an existing destination ref's remote SHA
+as its base only when that destination is `main`; ambient `CCL_SKILL_BASE_REF` cannot replace that SHA. The environment
 base may delimit a new zero-OID landing target. Every non-delete pushed ref is
 scanned at its own local object ID and destination name without checking it
 out. An ordinary feature ref always uses an explicitly bound landing target or
-the pushed remote's `dev` tracking ref; if that ref is absent, fetch it or set
+the pushed remote's `main` tracking ref; if that ref is absent, fetch it or set
 `CCL_SKILL_BASE_REF`. Its existing remote feature tip is still candidate history
 and must never become the base/`known_debt`. A new
-`dev`/`main` destination without an explicit base fails closed. Provider aliases
+`main` destination without an explicit base fails closed. Provider aliases
 are shared across the provider-shaped
 surface patterns, but unknown future AI providers remain an enumerated-pattern
 coverage risk; the shared prose prohibition is broader than the currently

@@ -724,17 +724,28 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             dev_ref_file.parent.mkdir(parents=True, exist_ok=True)
             for corrupt_contents in (blob_sha + "\n", "1234\n"):
                 dev_ref_file.write_text(corrupt_contents, encoding="utf-8")
-                proc_corrupt_ref = subprocess.run(
+                proc_leftover_ref = subprocess.run(
                     [sys.executable, str(SELECTOR_PATH), "--repo", str(repo), "--json"],
                     env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(proc_leftover_ref.returncode, 0, msg=proc_leftover_ref.stderr)
+                self.assertEqual(
+                    json.loads(proc_leftover_ref.stdout)["resolved_base_ref"], "refs/remotes/origin/main"
+                )
+                proc_corrupt_ref = subprocess.run(
+                    [sys.executable, str(SELECTOR_PATH), "--repo", str(repo), "--json"],
+                    env=dict(env, CCL_SKILL_DEFAULT_BASE_REF="origin/dev"),
                     capture_output=True,
                     text=True,
                 )
                 self.assertEqual(proc_corrupt_ref.returncode, 2, msg=corrupt_contents)
                 self.assertEqual(proc_corrupt_ref.stdout, "", msg=corrupt_contents)
 
+            # A leftover origin/dev at HEAD is the nearest ref, and would hide every change.
             dev_ref_file.unlink(missing_ok=True)
-            subprocess.run(["git", "update-ref", "-d", "refs/remotes/origin/dev"], cwd=repo, env=env, check=True)
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/dev", "HEAD"], cwd=repo, env=env, check=True)
             with unittest.mock.patch.dict(os.environ, env, clear=True):
                 changed_single, resolved_single = mod.collect_changed_files(repo)
             self.assertEqual(resolved_single, "refs/remotes/origin/main")
@@ -763,7 +774,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 check=True,
             )
             with unittest.mock.patch.dict(os.environ, env, clear=True):
-                _, resolved_unrelated = mod.collect_changed_files(repo)
+                _, resolved_unrelated = mod.collect_changed_files(repo, default_base_ref="origin/dev")
             self.assertEqual(resolved_unrelated, "refs/remotes/origin/main")
 
             subprocess.run(["git", "update-ref", "-d", "refs/remotes/origin/main"], cwd=repo, env=env, check=True)
@@ -779,6 +790,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             self.assertEqual(changed_up, ["feature.txt"])
 
             subprocess.run(["git", "update-ref", "-d", "refs/remotes/upstream/dev"], cwd=repo, env=env, check=True)
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/dev", origin_main_sha], cwd=repo, env=env, check=True)
             proc_no_base = subprocess.run(
                 [sys.executable, str(SELECTOR_PATH), "--repo", str(repo), "--json"],
                 env=env,
@@ -787,6 +799,11 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             )
             self.assertEqual(proc_no_base.returncode, 2)
             self.assertEqual(proc_no_base.stdout, "")
+
+    def test_a_plan_without_a_resolved_base_names_origin_main_as_the_default(self):
+        plan = load_selector().build_test_plan(["scripts/select-affected-tests.py"], repo_root=REPO_ROOT)
+        gate = next(c for c in plan["preflight_commands"] if "shared_git_surface_gate.py" in " ".join(c))
+        self.assertEqual(gate[gate.index("--default-base-ref") + 1], "refs/remotes/origin/main")
 
     def test_resolved_base_snapshot_reaches_child_subprocess_and_strips_overrides(self):
         mod = load_selector()
