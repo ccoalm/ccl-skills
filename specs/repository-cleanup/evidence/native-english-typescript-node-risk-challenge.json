@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Restore or waive the removed source-register firing-path anchor",
+      "file": "skills/nodejs-service-dev/SKILL.md",
+      "line": 10,
+      "body": "The append-only row at \u0060skills/skill-extraction-workflow/references/source-register.md:649\u0060 declares \u0060firing-path: file:skills/nodejs-service-dev/SKILL.md#Code/test changes require self-checks\u0060, and \u0060skills/skill-extraction-workflow/scripts/register-firing-path-resolution.rb\u0060 does not list that locator in \u0060EXEMPT\u0060. Rewriting line 10 to \u0060After you change code or tests, check your own work, then invoke \\\u0060code-review\\\u0060 automatically before completion.\u0060 removes the literal anchor text from the file, so running \u0060check-ccl-skills.sh\u0060 (and therefore \u0060make test-affected\u0060 and CI \u0060repository-gates\u0060) fails with \u0060register_firing_path_unresolved\u0060 (\u0060anchor text absent from target\u0060) and exits 1."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the pending-dedicated-review ceiling unconditional when a security skill runs",
+      "file": "skills/feature-risk-router/SKILL.md",
+      "line": 127,
+      "body": "Previously, \u0060The gate stays **pending-dedicated-review**.\u0060 stood as an unconditional sentence matching \u0060references/security-review-gate.md\u0060, where both inline triage and any external security-skill run (such as \u0060gstack-cso\u0060) cap the gate at \u0060pending-dedicated-review\u0060. Folding \u0060, and the gate stays **pending-dedicated-review**\u0060 into the \u0060If no dedicated security-audit skill or owner is available\u0060 conditional makes the clause false whenever an installed security-audit skill is run on a change-triggered \u0060security-review\u0060 (not an explicit audit request), allowing an agent acting on the router body alone to wrongly mark the gate \u0060passed\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Forbid retrying unverified writes in write-finality step 4",
+      "file": "skills/feature-risk-router/SKILL.md",
+      "line": 67,
+      "body": "Step 3 restricts repetition to the check (\u0060repeat the check (not the write)\u0060), whereas step 4 covers fire-and-forget calls and write-only endpoints where no read check exists and replaces the old \u0060never loop unbounded\u0060 with \u0060never retry without a limit\u0060. On a non-idempotent write-only or fire-and-forget endpoint where nothing proves the effect landed, saying \"never retry without a limit\" implies bounded retries of the call are permitted, causing duplicate side effects before reporting \u0060accepted-not-applied\u0060 or \u0060unverifiable\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore authorization-sensitive decision scope in ai-action",
+      "file": "skills/feature-risk-router/SKILL.md",
+      "line": 73,
+      "body": "Changing \u0060make authorization-sensitive decisions\u0060 to \u0060makes decisions that depend on authorization\u0060 flips the trigger from decisions that determine or gate authorization to decisions conditioned on caller authorization. When an LLM evaluates untrusted input to return an allow/deny decision for an approval, account-unlock, or access-exception workflow without directly mutating stored permissions or calling a state-changing tool, an agent can classify it as \u0060ai-output\u0060 and skip \u0060ai-action\u0060's fail-closed authorization and prompt-injection defenses."
+    },
+    {
+      "severity": "P2",
+      "title": "Require shared-gate review and challenge to clear findings before push or merge",
+      "file": "skills/feature-risk-router/SKILL.md",
+      "line": 107,
+      "body": "Replacing \u0060an explicit independent review/challenge decision\u0060 with \u0060an independent review and a challenge (...), each with an explicit result\u0060 only requires each pass to produce a result rather than a passing or resolved clearance. If an agent modifies a shared CI or merge-readiness gate and the challenge returns \u0060findings\u0060 (with an unresolved false-negative defect) or \u0060inconclusive\u0060, both passes still have an explicit result, letting the agent push to a shared branch or merge without resolving the findings."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "d60a0633b30e86a5bdaa81386d9e6919f715b397",
+  "head": "35f1006b28fa9b5ac9d106f57cb02569aec985b1",
+  "candidate_digest": "08273f2659736794b74fc784d2217712a0dd823f00b3d1cfa0cc689b7a8a9054",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "cfcd634ad8eddecc909e6752081f7e45bad0a621e076ffeaaaf4904566c6462d",
+  "elapsed_seconds": 467.5,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 467.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T06:00:43+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T060043Z-challenge-2045863.txt"
+}
