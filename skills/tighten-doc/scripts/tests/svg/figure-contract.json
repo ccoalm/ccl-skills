@@ -1,0 +1,21 @@
+{
+ "_note": "Fixture contract. The colors are Okabe-Ito (safe for color vision deficiency, smallest measured distance under dichromacy 38): the earlier semantic colors reached only 19 under tritan, and every fixture would then also trip a color-distance check, so that predicates could not be isolated. #7C3AED is deliberately not listed (negative case offcontract-shape).",
+ "canvas_ratios": [
+  2.0
+ ],
+ "font_scale": [
+  13.0,
+  14.0
+ ],
+ "color_tokens": {
+  "c0": "#111827",
+  "c1": "#009E73",
+  "c2": "#0072B2",
+  "c3": "#98A2B3",
+  "c4": "#D55E00",
+  "c5": "#F7F8FA",
+  "c6": "#FFFFFF",
+  "warnX": "#B54708",
+  "critX": "#B42318"
+ }
+}

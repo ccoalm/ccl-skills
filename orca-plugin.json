@@ -1,0 +1,33 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "ccl-skills",
+  "name": "CCL Skills",
+  "description": "Adds engineering skills and their hooks to the Claude Code terminals Orca starts on this computer: plan, build, debug, test, review and release software.",
+  "author": {
+    "name": "ccoalm",
+    "url": "https://github.com/ccoalm/ccl-skills"
+  },
+  "repository": "https://github.com/ccoalm/ccl-skills",
+  "homepage": "https://github.com/ccoalm/ccl-skills#readme",
+  "license": "Apache-2.0",
+  "engines": {
+    "orca": ">=1.4.276"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "orca/worker.mjs",
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    }
+  ],
+  "contributes": {
+    "hooks": [
+      {
+        "event": "agent.launch.before"
+      }
+    ]
+  },
+  "version": "0.28.0"
+}
