@@ -89,11 +89,14 @@ Rules:
   Check the quote against the record without inferring scope from its wording.
   Keep the timeline free of counters, locks and per-grant expiry.
 - `host-input.py` reads a Codex code-mode turn (tools wrapped in an `exec`
-  script) only through its completed `event_msg` `item_completed` records,
-  never the script text: a `FileChange` adds its paths to the edit paths, and a
+  script) only through its completed `event_msg` `item_completed` records and the
+  output that the model received, never the script text: a `FileChange` adds its paths to the edit paths, and a
   `<shell> -c|-lc` `CommandExecution` that exited 0 goes through the same
   byte-compared `SKILL.md` read check as a top-level `exec_command`. Any other
-  command shape naming `SKILL.md` stays unverifiable. For the `proposed-next`
+  command shape naming `SKILL.md` stays unverifiable. A skill also counts, however it
+  was read, once every line of its installed text is in the tool outputs that the model
+  received since the last compaction (`ReceivedSkills`). Never take a command's own
+  output for that: a script often prints only a part of it. For the `proposed-next`
   Stop recheck, a completed `defect-diagnosis` read plus an edit inside the
   session `cwd` counts as a delivery, like a `product-rd-workflow`,
   `release-coordination` or `platform-release-engineering` load. A final that

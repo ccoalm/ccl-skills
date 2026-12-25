@@ -2064,7 +2064,7 @@ class ProposedNextTests(unittest.TestCase):
     def test_reviewed_test_session_needs_its_own_completion(self):
         start = self.codex_read('make test')
         start[-1]['payload']['output'] = 'Process running with session ID 81\nOutput:\n'
-        poll = self.codex_read(call_id='poll', output_id='poll')
+        poll = self.codex_read(body='12 passed\n', call_id='poll', output_id='poll')
         poll[0]['payload']['name'] = 'write_stdin'
         for session in (82, 81):
             poll[0]['payload']['arguments'] = json.dumps({'session_id': session, 'chars': ''})
@@ -2864,7 +2864,8 @@ class ProposedNextTests(unittest.TestCase):
 
     def test_successful_fragment_read_is_visibility_not_completed_owner(self):
         for command, body in [(f'sed -n \'10,12p\' {self.skill}', self.contract),
-                              (f'printf before; sed -n \'1,20p\' {self.skill}', self.skill.read_text())]:
+                              (f'printf before; sed -n \'1,20p\' {self.skill}',
+                               self.skill.read_text().replace('name: product-rd-workflow', '...'))]:
             with self.subTest(command=command):
                 self.events(self.codex_read(command, body))
                 self.assert_block(self.run_hook())

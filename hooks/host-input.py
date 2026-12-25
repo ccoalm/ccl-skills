@@ -3,9 +3,10 @@
 
 Codex shapes: openai/codex rust-v0.154.0 protocol/models.rs and
 core/src/tools/context.rs. Code mode (an `exec` script wrapping tool calls) is
-read only through its `event_msg` `item_completed` records, never the script
-text. Unsupported evidence remains unverifiable.
+read only through its `event_msg` `item_completed` records and the output that
+the model received, never the script text. Unsupported evidence remains unverifiable.
 """
+import bisect
 import contextlib
 import fcntl
 import hashlib
@@ -258,6 +259,112 @@ def skill_reads(name, args, cwd, sources):
     return result
 
 
+class ReceivedSkills:
+    """Installed skills of which the model has received every line since the last reset.
+
+    Codex reads skills in loops, scripts and small slices, and a script often keeps what a
+    command returned and prints only a part of it. So the command proves little: what counts
+    is the text that reached the model. A slice may cut a line in two; it counts once both
+    ends that arrived cover all of it.
+    """
+    MAX_ITEMS = 200000  # unpacked per context, so that JSON with a million items stays cheap
+
+    def __init__(self):
+        self.sources = self.skills = None
+        self.reset()
+
+    def reset(self):
+        self.wanted, self.calls = None, set()
+
+    def start(self, call_id):
+        """Only the output of a call from this context counts, not a late one from before a reset."""
+        if isinstance(call_id, str):
+            self.calls.add(call_id)
+
+    def _load(self):
+        if self.sources is None:
+            self.sources = {}
+            for path in (Path(__file__).resolve().parents[1] / 'skills').glob('*/SKILL.md'):
+                try:
+                    source = bounded_skill_source(path).decode('utf-8')
+                except (OSError, ValueError):
+                    continue
+                self.sources['ccl-skills:' + path.parent.name] = {line for line in source.split('\n') if line.strip()}
+        self.skills = {}
+        for skill, lines in self.sources.items():
+            for line in lines:
+                self.skills.setdefault(line, []).append(skill)
+        # Sorted by their beginning and, reversed, by their end, to look up a piece of a cut line.
+        self.edges = sorted(self.skills), sorted(line[::-1] for line in self.skills)
+
+    def _texts(self, output):
+        """The texts in a tool output; a result that was printed as JSON is unpacked.
+
+        What follows the header of a command ("Output:") is a text of its own: it may begin
+        with JSON or with the rest of a cut line.
+        """
+        pending = [output]
+        while pending and self.items_left:
+            self.items_left -= 1
+            value = pending.pop()
+            if isinstance(value, dict):
+                pending.extend(value.values())
+            elif isinstance(value, list):
+                pending.extend(value)
+            elif isinstance(value, str):
+                header, mark, body = value.partition('\nOutput:\n')
+                if mark:
+                    yield header + mark
+                    value = body
+                try:
+                    nested = json.loads(value) if value[:1] in ('{', '[') else None
+                except (ValueError, RecursionError):
+                    nested = None
+                if nested:
+                    pending.append(nested)
+                else:
+                    yield value
+
+    def _cut_lines(self, first, last, single):
+        """Lines that are complete now that a text began with `first` and ended with `last`."""
+        for side, piece in enumerate((last, first[::-1])):
+            # A short piece fits many lines, and many outputs may end in the same one.
+            if not piece or (side, piece, single) in self.pieces:
+                continue
+            index = self.edges[side]
+            at = bisect.bisect_left(index, piece)
+            while at < len(index) and index[at].startswith(piece):
+                self.pieces.add((side, piece, single))
+                line = index[at][::-1] if side else index[at]
+                at += 1
+                ends = self.ends.setdefault(line, [0, 0])
+                if side and single and line.startswith(first):
+                    continue  # one piece is not both ends of a line; then it counts as the beginning
+                ends[side] = max(ends[side], len(piece))
+                if sum(ends) >= len(line):
+                    yield line
+
+    def add(self, call_id, output):
+        """Take the output of one call; return the skills that it completes."""
+        if not isinstance(call_id, str) or call_id not in self.calls:
+            return []
+        if self.skills is None:
+            self._load()
+        if self.wanted is None:
+            self.wanted, self.ends, self.pieces = dict(self.skills), {}, set()
+            self.items_left = self.MAX_ITEMS
+            self.left = {skill: len(lines) for skill, lines in self.sources.items()}
+        complete = []
+        for text in self._texts(output):
+            lines = text.split('\n')
+            for line in (*lines, *self._cut_lines(lines[0], lines[-1], len(lines) == 1)):
+                for skill in self.wanted.pop(line, ()):
+                    self.left[skill] -= 1
+                    if not self.left[skill]:
+                        complete.append(skill)
+        return complete
+
+
 REMEDY_FOLLOWUP = re.compile(
     r'(?:(?:少说话|简短点|简洁点)[，,。 ]*)?(?:(?:怎么|如何)(?:优化解决|修复|解决|修)|直接修复)'
     r'|(?:please )?(?:fix (?:it|this)|how (?:do we|can we|to) fix (?:it|this))', re.I)
@@ -297,6 +404,7 @@ def summarize(lines, cwd, current=False, subagent=False):
     pending = {}
     pending_reads, coverage, sources = {}, {}, {}
     pending_visibility = set()
+    received = ReceivedSkills()
     contract = continuation_contract()
     contract_visible = False
     prior_handoff = False
@@ -345,6 +453,7 @@ def summarize(lines, cwd, current=False, subagent=False):
             pending_reads.clear()
             pending_visibility.clear()
             coverage.clear()
+            received.reset()
             continue
         if current and event.get('isSidechain'):
             continue
@@ -468,6 +577,7 @@ def summarize(lines, cwd, current=False, subagent=False):
             prior_handoff = prior_handoff or handoff(text_content(item.get('content')))
         if kind in ('function_call', 'custom_tool_call'):
             verifiable = True
+            received.start(item.get('call_id'))
             # Code-mode `exec` scripts count through their executed records above.
             if kind == 'function_call':
                 ran_tools = True
@@ -501,6 +611,10 @@ def summarize(lines, cwd, current=False, subagent=False):
             reads = pending_reads.pop(call_id, []) if isinstance(call_id, str) else []
             if reads and successful_output(item.get('output')):
                 unverifiable_reads = not credit(reads, item['output'].partition('\nOutput:\n')[2]) or unverifiable_reads
+        if kind in ('function_call_output', 'custom_tool_call_output'):
+            whole = received.add(item.get('call_id'), item.get('output'))
+            completed.update(whole)
+            requested.update(whole)  # as for a completed read: Codex has no Skill request
     return {'requested_skills': sorted(requested), 'completed_skills': sorted(completed),
             'restored_skills': restored,
             'edit_paths': sorted(edited), 'verifiable': verifiable and not invalid and not unverifiable_reads,
