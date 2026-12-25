@@ -22,13 +22,18 @@ Mutants that MUST fire (and on which predicate):
       version                            -> "is BELOW the released" via the base floor
   M10 a release tag on a commit unreachable from HEAD is still part of the
       record                                           -> "is BELOW the released"
+  M11 the highest version is released only under `vX.Y.Z`  -> "is BELOW the released"
+  M12 orca-plugin.json disagrees                            -> "sites disagree"
+  M13 orca-plugin.json absent                                      -> "missing"
+  M14 the Git configuration prints tags in columns       -> "is BELOW the released"
 
 Benign neighbours that MUST NOT fire:
   B1  version exactly equal to the highest release tag (the steady state)
   B2  version above every release tag (an ordinary pending bump)
-  B3  tags this repository does not own (`v1.0.0`, `other-v9.9.9`) present
+  B3  tags that are not releases (`other-v9.9.9`, `v9.9`, `v9.9.9-rc.1`) present
   B4  a release tag pointing at an unrelated commit
   B5  no base ref resolves, so the base floor simply does not apply
+  B6  a later release with both names on one commit
 """
 
 from __future__ import annotations
@@ -53,6 +58,8 @@ GIT_IDENTITY = (
     "user.email=gate@example.invalid",
     "-c",
     "user.name=gate",
+    "-c",
+    "tag.gpgSign=false",
 )
 
 
@@ -68,6 +75,7 @@ class ReleaseVersionCheckTest(unittest.TestCase):
         package_version: str | None = "0.10.0",
         lock_version: str | None = None,
         lock_root_version: str | None = None,
+        orca_version: str | None = None,
         tags: tuple[str, ...] = ("ccl-skills-v0.10.0",),
     ) -> Path:
         sandbox = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -84,6 +92,9 @@ class ReleaseVersionCheckTest(unittest.TestCase):
         (package_dir / "package-lock.json").write_text(
             json.dumps({"version": lock, "packages": {"": {"version": lock_root}}}),
             encoding="utf-8",
+        )
+        (root / "orca-plugin.json").write_text(
+            json.dumps({"version": orca_version or package_version}), encoding="utf-8"
         )
         self.git(root, "init", "--quiet", init=True)
         # Track the fixture files: a branch that only exists as an empty commit
@@ -171,7 +182,32 @@ class ReleaseVersionCheckTest(unittest.TestCase):
         )
         self.assert_fires_with(root, "is BELOW the released")
 
+    def test_m11_a_release_under_the_new_name_counts(self) -> None:
+        root = self.make_repo(package_version="0.10.0", tags=("ccl-skills-v0.10.0", "v0.11.0"))
+        self.assert_fires_with(root, "is BELOW the released 0.11.0 (tag v0.11.0)")
+
+    def test_m12_the_orca_manifest_disagrees(self) -> None:
+        self.assert_fires_with(self.make_repo(orca_version="0.9.0"), "sites disagree")
+
+    def test_m13_a_missing_orca_manifest_is_reported(self) -> None:
+        root = self.make_repo()
+        (root / "orca-plugin.json").unlink()
+        self.assert_fires_with(root, "orca-plugin.json: missing")
+
+    def test_m14_tags_shown_in_columns_are_all_read(self) -> None:
+        root = self.make_repo(package_version="0.10.0", tags=("ccl-skills-v0.10.0", "v0.11.0", "v0.9.0"))
+        self.git(root, "config", "column.ui", "always")
+        self.assert_fires_with(root, "is BELOW the released 0.11.0 (tag v0.11.0)")
+
     # --- benign neighbours ---------------------------------------------------
+
+    def test_b6_a_later_release_with_both_names_passes(self) -> None:
+        root = self.make_repo(package_version="0.11.0", tags=("ccl-skills-v0.10.0",))
+        self.git(root, "commit", "--quiet", "--allow-empty", "-m", "release")
+        # One plain and one annotated tag on the same commit.
+        self.git(root, "tag", "ccl-skills-v0.11.0")
+        self.git(root, "tag", "-a", "-m", "release", "v0.11.0")
+        self.assertEqual(self.problems(root), [])
 
     def test_b1_version_equal_to_the_highest_tag_passes(self) -> None:
         root = self.make_repo(
@@ -189,7 +225,7 @@ class ReleaseVersionCheckTest(unittest.TestCase):
     def test_b3_foreign_tags_are_not_release_records(self) -> None:
         root = self.make_repo(
             package_version="0.10.0",
-            tags=("ccl-skills-v0.10.0", "v1.0.0", "other-v9.9.9"),
+            tags=("ccl-skills-v0.10.0", "other-v9.9.9", "v9.9", "v9.9.9-rc.1"),
         )
         self.assertEqual(self.problems(root), [])
 
@@ -227,6 +263,7 @@ class ReleaseVersionCheckTest(unittest.TestCase):
             json.dumps({"version": "0.9.0", "packages": {"": {"version": "0.9.0"}}}),
             encoding="utf-8",
         )
+        (root / "orca-plugin.json").write_text(json.dumps({"version": "0.9.0"}), encoding="utf-8")
         # The tag record now tops out at 0.9.0 and would clear this tree on its own.
         self.assert_fires_with(root, "is BELOW the released")
 

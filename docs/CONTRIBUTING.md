@@ -34,7 +34,7 @@ Each skill has a file `SKILL.md` and a folder `references/` with the details. Re
 - **Keep `SKILL.md` short.** It has the triggers, the routing, the hard rules, and stable links. Long checklists, examples and details go into `references/`.
 - **Changing a `description` is never only a change of wording.** The `description` at the top of a `SKILL.md` decides when an agent picks the skill. We call this routing. It contains trigger phrases, that is, words that people use for such a task, and sometimes a "Skip" line, which says when to leave the skill alone. A line that sends the reader to another skill is part of the routing too.
 - **Give every folder with source code an `AGENTS.md`.**
-- **Do not add a `version`** to `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `.antigravity-plugin/plugin.json` or `packages/orca-plugin/orca-plugin.json`. The release adds it where it is needed.
+- **Do not add a `version`** to `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` or `.antigravity-plugin/plugin.json`. The release adds it where it is needed. `orca-plugin.json` does have one, and it is always the version of the npm package.
 
 ## 4. Show that it works
 

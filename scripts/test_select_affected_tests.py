@@ -452,9 +452,15 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             "packages/opencode-plugin/ccl-skills.ts",
             ".antigravity-plugin/plugin.json",
             "hooks.json",
+            "orca-plugin.json",
         ):
             plan = mod.build_test_plan([changed], repo_root=REPO_ROOT)
             self.assertTrue(plan["npm_required"], msg=changed)
+
+    def test_orca_manifest_selects_the_version_check(self):
+        plan = load_selector().build_test_plan(["orca-plugin.json"], repo_root=REPO_ROOT)
+        self.assertIn(["python3", "scripts/check-release-version.py", "."], plan["serial_commands"])
+        self.assertIn("scripts/test_check_release_version.py", plan["parallel_suites"])
 
     def test_ci_and_makefile_select_binding_and_lane_guards(self):
         mod = load_selector()

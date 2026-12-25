@@ -6,7 +6,7 @@ This plugin adds the [CCL Skills](https://github.com/ccoalm/ccl-skills) and thei
 
 - **The hooks apply to every project** you open in such a terminal. The agent is told to test a change, get it reviewed, push the branch and open a pull request. Say so if you don't want that.
 - **Your code may go to another AI provider.** After a change, the agent is told to have another AI model review it, without asking you first. Read [what the full install changes](https://github.com/ccoalm/ccl-skills#what-the-full-install-changes).
-- **Orca shows "Full access"** because the plugin runs code to change the launch command. That code is [`orca/worker.mjs`](https://github.com/ccoalm/ccl-skills/blob/main/packages/orca-plugin/worker.mjs). It reads your list of Orca workspaces and Claude Code's list of installed plugins. It writes nothing and makes no network requests.
+- **Orca shows "Full access"** because the plugin runs code to change the launch command. That code is [`packages/orca-plugin/worker.mjs`](https://github.com/ccoalm/ccl-skills/blob/main/packages/orca-plugin/worker.mjs). It reads your list of Orca workspaces and Claude Code's list of installed plugins. It writes nothing and makes no network requests.
 
 You need macOS or Linux, Orca 1.4.276 or later, Claude Code, Git, Bash, Python 3 and jq.
 

@@ -212,11 +212,11 @@ async function gitOutput(s: State, command: Command, args: string[], timeout = 1
 async function targetCommit(s: State, source: CodexSource, command: Command) {
 	const ref = source.stable ? "refs/heads/stable" : "HEAD";
 	const refs = await gitOutput(s, command, ["ls-remote", "--exit-code", "https://github.com/ccoalm/ccl-skills.git",
-		ref, ...(source.stable ? ["refs/tags/ccl-skills-v*"] : [])], 60000);
+		ref, ...(source.stable ? ["refs/tags/v*", "refs/tags/ccl-skills-v*"] : [])], 60000);
 	const rows = refs.trim().split("\n").map(line => line.split("\t"));
 	const target = rows.find(([, name]) => name === ref)?.[0];
 	if (!target || !commit.test(target)) throw new Error("Cannot resolve the configured Git ref");
-	if (source.stable && !rows.some(([sha, name]) => sha === target && /^refs\/tags\/ccl-skills-v(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:\^\{\})?$/.test(name)))
+	if (source.stable && !rows.some(([sha, name]) => sha === target && /^refs\/tags\/(?:ccl-skills-)?v(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:\^\{\})?$/.test(name)))
 		throw new Error("Stable has no matching release tag; retry after the release is verified");
 	return target;
 }

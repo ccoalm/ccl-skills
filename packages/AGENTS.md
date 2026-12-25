@@ -2,14 +2,14 @@
 
 `packages/` holds everything this repository ships to other machines: the unified
 npm distribution (`ccl-skills-npm`), the standalone OpenCode plugin source
-(`opencode-plugin`) and the Orca plugin source (`orca-plugin`). The boundary is *distributable*, not
+(`opencode-plugin`) and the code of the Orca plugin (`orca-plugin`). The boundary is *distributable*, not
 *npm package* — a subdirectory belongs here when its content is copied or
 published to a host outside this checkout.
 
 Rules:
 
 - Do not put host-convention directories here. `.claude-plugin/`,
-  `.codex-plugin/`, `.opencode/` and `opencode.json` stay at the repository root
+  `.codex-plugin/`, `.opencode/`, `opencode.json` and `orca-plugin.json` stay at the repository root
   because their location is pinned by the host, not by us.
 - This is not an npm workspace. The repository root has no `package.json` and no
   `workspaces` field; a non-package subdirectory here breaks no build.

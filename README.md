@@ -14,6 +14,8 @@ With all of them installed, you describe the task as you normally would, and the
 
 You can [try one skill](#try-one-skill) in a single project, or [install all of them](#quick-start) with hooks, which remind the agent of the method and block some actions.
 
+If you use the plugin in [Orca](https://orca.dev), read [what it covers and what to know before you install it](packages/orca-plugin/README.md).
+
 ## In real work
 
 **One week on a real product.** A maintainer of these skills builds a product with them, in five private repositories. From 17 to 24 December 2026, 411 changes merged there could be matched to agent sessions:

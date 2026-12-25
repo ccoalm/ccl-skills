@@ -122,10 +122,11 @@ def verify_release(root, sha):
     version = metadata["version"]
     require(metadata["name"] == "@ccoalm/ccl-skills" and VERSION.fullmatch(version),
             "invalid stable package identity")
-    tag = f"refs/tags/ccl-skills-v{version}"
-    refs = git(root, "ls-remote", "--exit-code", URL, tag, tag + "^{}")
+    # Releases up to 0.28.0 have only the second name.
+    tags = [f"refs/tags/v{version}", f"refs/tags/ccl-skills-v{version}"]
+    refs = git(root, "ls-remote", "--exit-code", URL, *tags, *(tag + "^{}" for tag in tags))
     commits = {name: oid for oid, name in (line.split("\t") for line in refs.splitlines())}
-    require(tag in commits and commits.get(tag + "^{}", commits[tag]) == sha,
+    require(sha in (commits.get(tag + "^{}", commits.get(tag)) for tag in tags),
             "stable does not match the release tag; retry after publication")
     print(f"Verified stable v{version}", flush=True)
 

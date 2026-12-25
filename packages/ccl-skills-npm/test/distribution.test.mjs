@@ -29,10 +29,10 @@ test("out-of-order tags cannot take Latest or advance a channel", () => {
 });
 
 test("retries only add absent assets after verifying the page and every existing digest", () => {
-  const page = { tag_name: "ccl-skills-v1.9.9", name: "@ccoalm/ccl-skills 1.9.9",
+  const page = { tag_name: "v1.9.9", name: "@ccoalm/ccl-skills 1.9.9",
     body: "notes\r\n", draft: false, prerelease: false };
   verifyPage(page, "1.9.9", "notes\n");
-  for (const bad of [{ name: "" }, { body: "edit" }, { draft: true }, { prerelease: true }, { tag_name: "" }])
+  for (const bad of [{ name: "" }, { body: "edit" }, { draft: true }, { prerelease: true }, { tag_name: "ccl-skills-v1.9.9" }])
     assert.throws(() => verifyPage({ ...page, ...bad }, "1.9.9", "notes"));
   const asset = { name: "a.zip", state: "uploaded", digest: "sha256:abc" };
   const expected = { "a.zip": "abc", "b.zip": "def" };
@@ -71,6 +71,9 @@ test("the latest published catalogue must identify the tag and actual ZIP digest
   verifyMarketplace(catalog, state.version, zip);
   assert.throws(() => verifyMarketplace(catalog, state.version, "a".repeat(64)), /Invalid Antigravity/);
   assert.throws(() => verifyMarketplace(catalog, "1.0.0", zip), /Invalid Antigravity/);
+  const url = version => marketplace(version, zip).plugins[0].source.url;
+  assert.match(url("0.28.0"), /\/download\/ccl-skills-v0\.28\.0\/antigravity\.zip$/);
+  assert.match(url("0.29.0"), /\/download\/v0\.29\.0\/antigravity\.zip$/);
   catalog.plugins[0].source.url = "https://example.invalid/other.zip";
   assert.throws(() => verifyMarketplace(catalog, state.version, zip), /Invalid Antigravity/);
 });
@@ -84,7 +87,10 @@ test("daily audit binds the latest catalogue to both published digests", async (
     { name: "antigravity.zip", state: "uploaded", digest: "sha256:" + zip },
     { name: "marketplace.json", state: "uploaded", digest: "sha256:" + createHash("sha256").update(bytes).digest("hex") },
   ];
-  const request = async () => new Response(bytes);
+  const request = async url => {
+    assert.equal(url, "https://github.com/ccoalm/ccl-skills/releases/download/v1.9.9/marketplace.json");
+    return new Response(bytes);
+  };
   await auditMarketplace(state.version, assets, request);
   await assert.rejects(auditMarketplace(state.version, assets.slice(0, 1), request), /digest/);
   await assert.rejects(auditMarketplace(state.version, assets, async () => new Response("other")), /digest/);

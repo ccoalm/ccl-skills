@@ -30,7 +30,9 @@ jq -r '.findings[] | select(.severity=="warning") | .file + " " + .message' vali
 # Exercise the real catalogue loader against the built ZIP, without contacting GitHub.
 openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -subj /CN=127.0.0.1 \
   -addext "subjectAltName=IP:127.0.0.1,DNS:localhost" -days 1 2>/dev/null
-python3 -I - "$assets" "$version" "$expected" <<'PY'
+tag=$(node --input-type=module -e 'const { releaseTag } = await import(process.argv[1]); console.log(releaseTag(process.argv[2]))' \
+  "$source_root/packages/ccl-skills-npm/scripts/release-tags.mjs" "$version")
+python3 -I - "$assets" "$version" "$expected" "$tag" <<'PY'
 import http.server
 import json
 import os
@@ -45,7 +47,7 @@ archive = (assets / "antigravity.zip").read_bytes()
 catalog = json.loads((assets / "marketplace.json").read_text())
 plugin, = catalog["plugins"]
 version = sys.argv[2]
-url = f"https://github.com/ccoalm/ccl-skills/releases/download/ccl-skills-v{version}/antigravity.zip"
+url = f"https://github.com/ccoalm/ccl-skills/releases/download/{sys.argv[4]}/antigravity.zip"
 if plugin["source"]["url"] != url:
     sys.exit("unexpected catalogue URL")
 

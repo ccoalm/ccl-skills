@@ -129,7 +129,7 @@ When you open this repository in OpenCode, `opencode.json` loads the skills and 
 
 ## How a version reaches the users
 
-`packages/ccl-skills-npm/package.json` has the version. A release starts with a tag, `ccl-skills-vX.Y.Z`. The workflow builds the npm package and the archives for OpenCode and Antigravity from this commit. When all of them are published and checked, it moves the branch `stable` there. Claude Code, Codex and OpenCode read the plugin from `stable`, so all of them get the same commit. As its last step, the workflow builds a commit that contains only the plugin, and tags it as `vX.Y.Z` for Orca. After an install with npm, the command `ccl-skills` manages a local copy instead.
+`packages/ccl-skills-npm/package.json` has the version. A release starts with a tag, `vX.Y.Z`. The workflow builds the npm package and the archives for OpenCode and Antigravity from this commit. When all of them are published and checked, it moves the branch `stable` there. Claude Code, Codex and OpenCode read the plugin from `stable`, so all of them get the same commit. Orca installs the whole repository from the tag. After an install with npm, the command `ccl-skills` manages a local copy instead.
 
 [Publish a release](npm-release.md) has the steps, and [Install, update and remove](installation.md) has the user's side.
 

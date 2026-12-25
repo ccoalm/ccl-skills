@@ -3,7 +3,7 @@ name: Publish npm package
 on:
   push:
     tags:
-      - "ccl-skills-v*"
+      - "v*"
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          node -e 'const p=require("./package.json"); if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(p.version)) throw new Error(`release version must be stable MAJOR.MINOR.PATCH: ${p.version}`); if(process.env.RELEASE_TAG!==`ccl-skills-v${p.version}`) throw new Error(`tag ${process.env.RELEASE_TAG} does not match ${p.version}`)'
+          node -e 'const p=require("./package.json"); if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(p.version)) throw new Error(`release version must be stable MAJOR.MINOR.PATCH: ${p.version}`); if(process.env.RELEASE_TAG!==`v${p.version}`) throw new Error(`tag ${process.env.RELEASE_TAG} does not match ${p.version}`); const o=require("../../orca-plugin.json"); if(o.version!==p.version) throw new Error(`orca-plugin.json has version ${o.version}, not ${p.version}`)'
           git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"
       # The github-release job builds the release from this file after npm
       # publishes. Check for it now, while a missing or ambiguous file can still
