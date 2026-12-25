@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "ccl-skills",
   "name": "CCL Skills",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "description": "Adds engineering skills and their hooks to the Claude Code terminals Orca starts on this computer: plan, build, debug, test, review and release software.",
   "author": {
     "name": "ccoalm",
