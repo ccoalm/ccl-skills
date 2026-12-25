@@ -3579,7 +3579,8 @@ class _PythonProject(_Project):
                 (self.unit / file).write_text(textwrap.dedent(text), encoding="utf-8")
         (self.unit / "run_tests.sh").write_text(
             "mkdir -p test/results && cd api && python -m pytest --junit-xml=../test/results/python.xml\n")
-        self.env.update(TC_SIDECAR_STRICT="1", PYTEST_CURRENT_TEST="")  # pytest sets it for the test that runs this one
+        self.env.update(TC_SIDECAR_STRICT="1", PYTHONPATH="", PYTEST_ADDOPTS="",
+                        PYTEST_CURRENT_TEST="")  # pytest sets it for the test that runs this one
 
 
 @pytest.mark.parametrize("layout", _GO_LAYOUTS)
@@ -3713,10 +3714,15 @@ def test_go_test_says_that_it_is_not_linked_if_its_package_is_not_known(tmp_path
 @pytest.mark.parametrize("config", ["pyproject.toml", "pytest.ini"])
 def test_python_project_set_up_as_on_the_page_links_its_test(config, tmp_path):
     project = _PythonProject(tmp_path, config)
-    assert (project.unit / config).exists()
+    # The marker needs the plugin, and the call only needs the module.
+    (project.unit / "api/test_login.py").write_text(
+        f"import pytest\nfrom tc import tc\n@pytest.mark.tc('{A}')\ndef test_login(): pass\n"
+        f"def test_logout(): tc('{B}')\n")
     done = project.sh("make report-run")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert project.links() == {_LINKS: [A]}
+    assert project.links() == {_LINKS: [A, B]}
+    # Before version 8.4, pytest cannot load the helper from `addopts`. CI has only the newest version.
+    assert "addopts" not in (project.unit / config).read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("workers, worker, links", [

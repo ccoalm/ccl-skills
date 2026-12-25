@@ -293,7 +293,7 @@ If you miss either one, you get 91403.
 |---|---|---|
 | 91403 Forbidden | Not authorized at document level | Add the document app |
 | FieldNameNotFound (1254045) | A field was renamed or never created | List the fields and add the missing ones as `bitable-setup` describes; on a type conflict, stop and confirm |
-| The test report was written but 0 cases were updated | JUnit ↔ TC ID matching failed | For pytest, check that the top `conftest.py` loads the plugin `tc` / where `test/.report-config.json` points |
+| The test report was written but 0 cases were updated | JUnit ↔ TC ID matching failed | For pytest, check that the `conftest.py` next to the pytest config loads the plugin `tc` / where `test/.report-config.json` points |
 
 ---
 

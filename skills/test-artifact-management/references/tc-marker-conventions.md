@@ -108,33 +108,38 @@ fail there. Set it for the test command and for `gen_report.py`.
 ### Python (pytest)
 
 1. Copy `tc.py` from `tc_helpers/` into the project (e.g. `<project>/test/tc.py`).
-2. Make it importable and load it as a pytest plugin. In `pyproject.toml`:
+2. Make it importable. In `pyproject.toml`:
 
    ```toml
    [tool.pytest.ini_options]
    pythonpath = ["test"]
    ```
 
-   or in `pytest.ini`:
+   pytest reads its settings from only one file. If the project already has them in another file,
+   such as `pytest.ini`, `tox.ini` or `setup.cfg`, add `pythonpath` there. In `pytest.ini`:
 
    ```ini
    [pytest]
    pythonpath = test
    ```
 
-   and next to it, in `conftest.py`:
+   In every case, load it as a pytest plugin in the `conftest.py` next to that file:
 
    ```python
    pytest_plugins = ["tc"]
    ```
 
-   - If `conftest.py` already sets `pytest_plugins`, add `"tc"` to its list.
-   - Do not use `-p tc` in `addopts` instead. Before version 8.4, pytest loads such a plugin before
-     it reads `pythonpath`, and stops with `Error importing plugin "tc"`.
-   - Start pytest in this folder or below it, for example with `cd api && pytest`. In a folder above,
-     plain `pytest` stops with an error, because only the top `conftest.py` may set
-     `pytest_plugins`. `pytest api` runs there, but writes the links into the folder above, where the
-     report of the unit does not look.
+   - If `conftest.py` already sets `pytest_plugins`, add `"tc"` to it.
+   - Do not put `-p tc` into `addopts`. Before version 8.4, pytest loads such a plugin before
+     it reads `pythonpath`, and stops with `Error importing plugin "tc"`. If an older set-up has it
+     there, delete it.
+   - Start pytest in the folder of this `conftest.py` or below it. In a folder above, pytest stops
+     with an error, or it writes the links into that folder, where the report of the unit does not
+     look.
+   - To see that it works, run a test that has a marker. `test/results/tc-map.jsonl` must then have
+     a line for it. If pytest does not load this `conftest.py`, it runs the test without a link, and
+     only warns: `Unknown pytest.mark.tc`. With `--strict-markers` it stops instead. This happens
+     with `--noconftest`, with `--confcutdir` for a folder below, and for tests outside of the folder.
 
 3. Use the `@pytest.mark.tc(...)` marker:
 

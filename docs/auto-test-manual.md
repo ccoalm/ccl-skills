@@ -131,6 +131,8 @@ and this in `conftest.py` next to it:
 pytest_plugins = ["tc"]
 ```
 
+If the project already has pytest settings in another file, or already loads plugins, read [the details](../skills/test-artifact-management/references/tc-marker-conventions.md#python-pytest) first.
+
 ### 1.4 Configure `test_suites`
 
 `test/.report-config.json`:
