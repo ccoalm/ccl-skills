@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Cover non-string and empty-string transcript_path with agent_transcript_path",
+      "file": "hooks/test_skill_loading.py",
+      "line": 1675,
+      "body": "`test_a_subagent_is_stopped_when_the_host_names_only_its_own_record` only deletes `transcript_path`, which passes `main = None` and satisfies both halves of `if not main or not isinstance(main, str)` at `hooks/skill-loading.py:263` at the same time. Removing `not isinstance(main, str)` leaves the entire suite green, even though a payload with a valid `agent_transcript_path` and a truthy non-string `transcript_path` (such as `123` or `['x']`) is accepted by `actor()` (short-circuiting on `agent_transcript_path`), bypasses `if not main`, raises `TypeError` in `os.path.splitext(main)`, and makes `main()` turn the stop into a degraded pass with `systemMessage`. Similarly, removing `not main` also leaves the suite green, even though `agent_transcript_path` paired with `transcript_path=\"\"` passes `isinstance('', str)` and resolves `Path(os.path.splitext('')[0], 'subagents')` to relative `Path('subagents')` in `cwd`, letting a file at `<cwd>/subagents/agent-<id>.jsonl` be read as the subagent's transcript."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "8edeeedbb1affbf269498716e86e2cef7838d7d2",
+  "head": "c1b201cc2a17e29e33643a54be522080a8baf465",
+  "candidate_digest": "32f8359ba23840dd39b66aab5e97c125b4ec4af3c8413dd20a9622063e78116e",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "a0e41d80a4f6a961315e1913e80ea8cdaa64c8244b312ce1d0f38adbed19a0c3",
+  "elapsed_seconds": 170.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 169.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T02:32:17+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T023217Z-review-1693192.txt"
+}

@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Preserve \"in principle\" qualification on SOP veto items",
+      "file": "docs/llm-algorithm-handbook.md",
+      "line": 65,
+      "body": "The rewrite adds \", which stop a launch\" to the link to SOP §17, whereas the base page stated only \"The veto items are in the SOP.\" Both `skills/product-rd-workflow/references/algorithm-launch-sop.md` (§17) and `docs/algorithm-service-launch-handbook.md` qualify that veto items stop a launch \"in principle\", and `algorithm-launch-templates.md` and `algorithm-launch-checklist.md` permit a documented exception with scope, risk, owner, and follow-up date. A team or agent following this handbook treats every veto item as an unconditional hard block with no exception path, making the rule stricter than the authoritative SOP and contradicting the correction recorded in `specs/repository-cleanup/evidence/native-english-algorithm.md`."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve \"in principle\" qualification on SOP veto items",
+      "file": "docs/algorithm-service-launch-with-skills.md",
+      "line": 76,
+      "body": "The rewrite adds \", which stop a launch\" to the Launch gate SOP row, where the base page said only \"and the veto items.\" Because `skills/product-rd-workflow/references/algorithm-launch-sop.md` (§17) states that veto items stop a launch \"in principle\" and `algorithm-launch-templates.md` and `algorithm-launch-checklist.md` allow recorded exceptions with scope, risk, owner, and follow-up date, an agent or reader using this guide will enforce an unconditional stop and reject launches that carry a valid documented exception, conflicting with both the SOP and `docs/algorithm-service-launch-handbook.md`."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep \"only if\" exclusivity for leaving the UI/UX delivery contract",
+      "file": "docs/llm-algorithm-handbook.md",
+      "line": 47,
+      "body": "The base page stated \"The work may stay inference/backend-only only when the full set proves that no client renders the output or uses it for a state, action or decision,\" matching `skills/product-ui-ux-design/references/delivery-contract.md` (\"Only a value or contract change proven not to render on or alter any client may leave this contract\"). By bolding `**The work may stay on the inference or backend side only**` and following it with a bare `if`, the rewrite drops the second \"only\" and turns a necessary condition into a sufficient one; an engineer whose consumer check is unverified or incomplete can read the sentence as allowing backend-only work through another path instead of strictly forbidding it."
+    },
+    {
+      "severity": "P2",
+      "title": "Retain incomplete-member trigger for unknown-consumers",
+      "file": "docs/llm-algorithm-handbook.md",
+      "line": 45,
+      "body": "The base page required recording `unknown-consumers` and staying `pending + blocked` \"If the universe or a member is incomplete or cannot be accessed,\" matching `skills/product-ui-ux-design/references/delivery-contract.md` (\"If the universe or any member is inaccessible or incomplete, record `unknown-consumers`\"). The rewrite narrows the condition to \"If the list is incomplete, or you cannot access one of the consumers.\" When the consumer list is complete and every consumer repo is accessible, but the audit of one consumer member is only partial (for example, one target runtime or branch was not checked), neither rewritten condition triggers, allowing a team to skip `unknown-consumers` and `pending + blocked`."
+    },
+    {
+      "severity": "P2",
+      "title": "Include event tracking and evaluation reports in version attribution",
+      "file": "docs/algorithm-service-launch-handbook.md",
+      "line": 68,
+      "body": "The base page left `version attribution` to the authoritative spec, but the rewrite adds an inline definition \"(logs and dashboards show which version produced a result)\" that omits event tracking and the evaluation report. Both `skills/product-rd-workflow/references/algorithm-launch-execution-spec.md` (§3) and `algorithm-launch-sop.md` (§17) require logs, event tracking, and dashboards (plus the evaluation report in §3) to distinguish versions; an engineer who implements attribution only in logs and dashboards based on this definition fails launch review under the SOP §17 veto for missing event-tracking attribution."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not narrow held-out set contamination to tuning alone",
+      "file": "docs/llm-algorithm-handbook.md",
+      "line": 29,
+      "body": "The base page required optimizer output to \"pass a heldout set,\" while the rewrite adds the inline definition \"(examples that nobody has used for tuning).\" Per `skills/llm-inference-integration/references/model-prompt-evaluation.md` (§Automated prompt/artifact optimization and §Eval Reliability), a holdout is also contaminated by training, fine-tuning, writing manual rules, repeated inspection, or repeated adoption attempts against the same holdout. A team evaluating an optimizer-generated prompt against a set previously used for training, manual rule authoring, or repeated variant selection would satisfy the rewritten gloss while violating `model-prompt-evaluation.md` and contradicting the broader definition in `docs/algorithm-service-launch-handbook.md`."
+    },
+    {
+      "severity": "P3",
+      "title": "Fix handbook anchor that does not list the four launch conclusions",
+      "file": "docs/llm-algorithm-handbook.md",
+      "line": 65,
+      "body": "The sentence states that `algorithm-service-launch-handbook.md#what-the-launch-review-looks-at` \"lists what each one contains and names the four conclusions,\" but the target section in `docs/algorithm-service-launch-handbook.md` lists only the three evidence categories and the checklist link. A reader following the anchor to find the four launch conclusions lands near the bottom of the page in a section that never names them (they appear earlier under `## The steps` and in `algorithm-launch-sop.md#16-launch-review-conclusions`)."
+    },
+    {
+      "severity": "P3",
+      "title": "Correct inaccurate baseline description in the evidence record",
+      "file": "specs/repository-cleanup/evidence/native-english-algorithm.md",
+      "line": 13,
+      "body": "The evidence note claims that before the rewrite, the compliance-confirmation question in `docs/algorithm-service-launch-handbook.md` \"named financial data and large models only.\" In the base commit diff, that line actually read `We use a third-party large model / customer files / financial data / private user data?`, which already included customer files and private user data and only narrowed \"third-party AI service\" and \"sensitive industry data.\" An auditor relying on the evidence record gets a false picture of what the base page omitted."
+    },
+    {
+      "severity": "P3",
+      "title": "Verify or update the comparison commit recorded in the evidence note",
+      "file": "specs/repository-cleanup/evidence/native-english-algorithm.md",
+      "line": 3,
+      "body": "The evidence file records that the three rewritten pages were compared against commit `7c0bae33`, whereas this review's base commit is `d60a0633b30e86a5bdaa81386d9e6919f715b397`. If any of the three guides changed between `7c0bae33` and `d60a0633b30e86a5bdaa81386d9e6919f715b397`, the recorded rule-by-rule comparison checked an outdated baseline and could miss rules added in the interim; I could not confirm from the files alone whether the three pages are identical between `7c0bae33` and `d60a0633b30e86a5bdaa81386d9e6919f715b397` because shell and Git history access are unavailable in this review."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "d60a0633b30e86a5bdaa81386d9e6919f715b397",
+  "head": "f582a035ff69ead731ca17bc066b09507d8edc79",
+  "candidate_digest": "4ca79e2ba04be0942ddb589855f9a61eff7f83b6253bd04cebc7d3d36aa6ccfb",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "3eb06e1f4761a523953929e3797967e2e1106a96ab43708b4840aa0144c8c4a2",
+  "elapsed_seconds": 382.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 382.3,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T02:33:05+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T023305Z-review-1619100.txt"
+}

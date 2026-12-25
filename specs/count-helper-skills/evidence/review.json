@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Catch filesystem errors in `subagent_transcript` and restrict `agent_id` to ASCII",
+      "file": "hooks/skill-loading.py",
+      "line": 263,
+      "body": "Because `r'[\\w-]{1,128}'` omits `re.ASCII`, Python 3 `\\w` matches multi-byte Unicode word characters (e.g., 100 CJK characters = 300 UTF-8 bytes), so `f'agent-{agent}.jsonl'` exceeds the 255-byte filename limit (`NAME_MAX`); a valid `transcript_path` near `PATH_MAX` (up to 8192 bytes in `actor()`) also overflows `PATH_MAX` once `/subagents/agent-<id>.jsonl` is appended, an unsearchable `<session>/subagents` directory hits `EACCES`, and a NUL byte in `transcript_path` (when `agent_transcript_path` is valid) raises `ValueError`. `Path.is_file()` only suppresses `ENOENT`, `ENOTDIR`, `EBADF`, and `ELOOP`, so `ENAMETOOLONG`, `PermissionError`, or `ValueError` escapes `subagent_transcript()` to `main()`, which catches `(OSError, ValueError, TypeError, AttributeError, ImportError)` and turns a `deny` into a pass with a `systemMessage` instead of falling back to the main transcript without error."
+    },
+    {
+      "severity": "P2",
+      "title": "Emit `BRIEF_CHECK` on passing subagent shell writes when the main record is incomplete",
+      "file": "hooks/skill-loading.py",
+      "line": 608,
+      "body": "When a subagent runs a `Bash` source write (project or shared-surface) that is covered by its own complete record (`covered == True`), `complete` still reflects only the main transcript and is `False` whenever the main record is unreadable (such as a >1 MiB entry) or after the subagent itself has compacted (`PostCompact` stores `context.json` against the main transcript, where no new `compact_boundary` appears, so `fresh` and `complete` stay `False`). Line 606 takes the pass branch, but line 608 checks `if complete and state.claim_hazard('brief-check', epoch, 'note-'):` instead of `if covered`, silently dropping `BRIEF_CHECK`—unlike `Edit` at line 646 (`if covered`) and contradicting `hooks/AGENTS.md`'s rule that `BRIEF_CHECK` goes out when a shell command writes source while a ccl-skills skill is loaded."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile post-compaction helper shell writes with the plan's stop rule",
+      "file": "hooks/skill-loading.py",
+      "line": 606,
+      "body": "`specs/count-helper-skills/plan.md` (\"When a helper's first edit is stopped\") states that a helper whose skill was loaded only before its last compaction or put back cut is stopped once for shell writes as well, and relies on Claude Code running `PreCompact`/`PostCompact` inside helpers (147 of 148 helpers). Because `PostCompact` saves `context.json` against the main transcript while the main session does not compact, `fresh` is `False` and `complete` becomes `False` on every subsequent call of that helper; if the helper then runs a non-shared `Bash` source write (`printf x > a.py`) with no skill or a cut skill in its complete post-compaction record (`context['context_complete'] == True`, `covered == False`), line 606's `not shared and not complete` lets the shell write pass without stopping. Neither `test_a_skill_that_is_not_in_the_subagents_context_still_stops_it` nor `test_a_compaction_of_the_subagent_allows_one_more_stop` exercises `self.shell()` after `self.compact(agent_id=...)`, so the contradiction passes untested."
+    },
+    {
+      "severity": "P2",
+      "title": "Test directory-versus-file ambiguity so the folder mutation actually fails",
+      "file": "specs/count-helper-skills/evidence/validation.md",
+      "line": 67,
+      "body": "The evidence page claims that changing the new code so \"a folder counts as a file\" makes at least one test in `hooks/test_skill_loading.py` fail, but weakening `if path.is_file()` in `hooks/skill-loading.py:266` to `if path.exists()` (or `path.is_file() or path.is_dir()`) leaves the entire suite green. For `agent='folder'` in `test_without_a_usable_record_of_its_own_a_subagent_is_judged_by_the_main_session`, `subagent_transcript()` returns the directory `subagents/agent-folder.jsonl`, and `context_transcript()` in `hooks/host-input.py` independently rejects non-regular files via `stat.S_ISREG` and returns `unknown`, producing the exact same fallback denial; no test places both a directory at one lookup path and a valid regular record for the same `agent_id` at the other path where counting the directory would trigger `len(found) != 1` and falsely stop a covered subagent."
+    },
+    {
+      "severity": "P3",
+      "title": "Use the active complete context when emitting non-first owner hints",
+      "file": "hooks/skill-loading.py",
+      "line": 634,
+      "body": "When a subagent's own record is complete (`context['context_complete'] == True`) while the main transcript's `complete` is `False` (unreadable main record, or after the subagent's `PostCompact`), a passing edit whose loaded skill leaves a companion owner unloaded (e.g., `nodejs-service-dev` loaded on `a.ts` with `typescript-dev` unloaded) or a post-checkpoint edit in a new language has `first == False` and `complete == False`, so `if owners and (first or complete):` skips emitting the `Candidate stack owner(s)` advisory note even though `loaded` came from a complete context."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "d60a0633b30e86a5bdaa81386d9e6919f715b397",
+  "head": "90f86790373eea2c36a431c533e7e6b21880651b",
+  "candidate_digest": "2d7ff0e35c4badd9eebc606aa4505b9dc25ad175a15721125f7f640512e15838",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "3546b7665e0153b22cdf776b796f318f46d9d83482281a85af4b18a371d7a6b4",
+  "elapsed_seconds": 484.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 484.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T01:48:27+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T014827Z-review-339892.txt"
+}
