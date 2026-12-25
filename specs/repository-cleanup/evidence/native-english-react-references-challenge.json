@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Anchor the source-register firing path to newly rewritten wording",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1361,
+      "body": "The added row points \u0060firing-path\u0060 at \u0060file:skills/web-react-dev/references/web-ui-quality.md#Dispatch must isolate shortcuts from text inputs\u0060, but that exact substring was already present verbatim in \u0060skills/web-react-dev/references/web-ui-quality.md\u0060 at base commit \u0060f2bdf686\u0060. If the entire rewrite across all six \u0060web-react-dev\u0060 references were reverted to \u0060f2bdf686\u0060 while keeping this register row, \u0060register-firing-path-resolution.rb\u0060 would still resolve the anchor and pass, so the firing path fails to distinguish the rewritten text from the unchanged baseline; point it at wording introduced by this change instead."
+    },
+    {
+      "severity": "P3",
+      "title": "Fix plural scope wording in the single-skill evidence record",
+      "file": "specs/repository-cleanup/evidence/native-english-react-references.md",
+      "line": 3,
+      "body": "Line 3 describes the change as covering \u0060the \\\u0060references/\\\u0060 directories of \\\u0060web-react-dev\\\u0060\u0060 and says \u0060The main pages of the skills are not part of it\u0060, even though only one skill (\u0060web-react-dev\u0060), one \u0060references/\u0060 directory, and one \u0060SKILL.md\u0060 main page exist in scope. A reader auditing the evidence record against the table below sees a multi-skill description left over from another template and cannot tell from the opening summary whether additional skills were omitted."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "f2bdf686f53e5dcbc36c1c4637e4290654e4ae89",
+  "head": "857fc721269c15b1fe07a0362572a431d537a28e",
+  "candidate_digest": "649ff4fab90048fd6390a9c16f7a24ea58e48a3051dee936450bdd691db3650f",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "d968da7dcf39fa04208cd27d35124124c307a2d078754d731e86152bc801dc59",
+  "elapsed_seconds": 540.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 540.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T12:01:36+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T120136Z-challenge-2798236.txt"
+}
