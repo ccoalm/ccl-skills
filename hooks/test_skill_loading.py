@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -42,6 +43,21 @@ class HookFixture(unittest.TestCase):
     def decision(self, value):
         return value.get('hookSpecificOutput', {}).get('permissionDecision')
 
+    def assert_stopped(self, payload, hook='owner-dispatch-guard.sh'):
+        result = self.run_hook(payload, hook)
+        self.assertEqual(self.decision(result), 'deny')
+        return result['hookSpecificOutput']['permissionDecisionReason']
+
+    def assert_passes(self, payload):
+        # Asks the check itself: when it crashes, the wrappers let the call through and drop the error.
+        result = subprocess.run(['python3', str(ROOT / 'hooks/skill-loading.py')], input=json.dumps(payload),
+                                text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10)
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        answer = json.loads(result.stdout) if result.stdout else {}
+        self.assertIsNone(self.decision(answer))
+        # A check that could not decide lets the call through as well, but says so.
+        self.assertNotIn('systemMessage', answer)
+
     def append(self, *events):
         with self.log.open('a') as stream:
             for event in events:
@@ -54,14 +70,14 @@ class HookFixture(unittest.TestCase):
             {'type': 'user', 'message': {'content': [
                 {'type': 'tool_result', 'tool_use_id': ident, 'content': 'Loaded owner'}]}})
 
-    def compact_event(self, event):
+    def compact_event(self, event, **extra):
         return self.run_hook({'hook_event_name': event, 'session_id': 'synthetic',
-                              'transcript_path': str(self.log), 'cwd': str(self.root)},
+                              'transcript_path': str(self.log), 'cwd': str(self.root), **extra},
                              'skill-context-compact.sh')
 
-    def compact(self):
-        self.assertEqual(self.compact_event('PreCompact'), {})
-        return self.compact_event('PostCompact')
+    def compact(self, **extra):
+        self.assertEqual(self.compact_event('PreCompact', **extra), {})
+        return self.compact_event('PostCompact', **extra)
 
     def boundary(self):
         self.append({'type': 'compacted', 'payload': {'message': 'summary'}})
@@ -84,11 +100,14 @@ class HookFixture(unittest.TestCase):
             {'type': 'user', 'message': {'content': [
                 {'type': 'tool_result', 'tool_use_id': ident, 'content': 'Loaded owner'}]}})
 
-    def skill_loaded(self, name, ident):
-        self.append({'type': 'assistant', 'message': {'content': [
+    def load(self, name, ident='load'):
+        return ({'type': 'assistant', 'message': {'content': [
             {'type': 'tool_use', 'id': ident, 'name': 'Skill', 'input': {'skill': name}}]}},
             {'type': 'user', 'message': {'content': [
                 {'type': 'tool_result', 'tool_use_id': ident, 'content': 'Loaded owner'}]}})
+
+    def skill_loaded(self, name, ident):
+        self.append(*self.load(name, ident))
 
 
 class SkillLoadingTests(HookFixture):
@@ -1409,21 +1428,6 @@ class RestoredSkillTests(HookFixture):
     def dispatch(self):
         return self.payload('Agent', tool_input={'prompt': 'x'}, session_id='dispatch')
 
-    def assert_stopped(self, payload, hook='owner-dispatch-guard.sh'):
-        result = self.run_hook(payload, hook)
-        self.assertEqual(self.decision(result), 'deny')
-        return result['hookSpecificOutput']['permissionDecisionReason']
-
-    def assert_passes(self, payload):
-        # Asks the check itself: when it crashes, the wrappers let the call through and drop the error.
-        result = subprocess.run(['python3', str(ROOT / 'hooks/skill-loading.py')], input=json.dumps(payload),
-                                text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10)
-        self.assertEqual((result.returncode, result.stderr), (0, ''))
-        answer = json.loads(result.stdout) if result.stdout else {}
-        self.assertIsNone(self.decision(answer))
-        # A check that could not decide lets the call through as well, but says so.
-        self.assertNotIn('systemMessage', answer)
-
     def test_a_skill_put_back_in_full_lets_the_first_edit_through(self):
         for session in ('without-saved-position', 'synthetic'):
             with self.subTest(session=session):
@@ -1527,6 +1531,144 @@ class RestoredSkillTests(HookFixture):
         self.assert_stopped(self.edit('a.py', session='broken'))
         self.append({'type': 'attachment', 'attachment': {'type': 'invoked_skills', 'skills': broken + [whole]}})
         self.assert_passes(self.edit('a.py', session='one-whole'))
+
+
+class SubagentContextTests(HookFixture):
+    """A subagent has a context of its own.
+
+    Claude Code names the main session's record in a subagent's events. It keeps the subagent's own
+    record in a folder next to that one and marks every entry of it with `isSidechain`.
+    """
+
+    PYTHON, GO = RestoredSkillTests.PYTHON, RestoredSkillTests.GO
+    EXTRACTION, DELEGATION = RestoredSkillTests.EXTRACTION, RestoredSkillTests.DELEGATION
+    COMPACTED, CUT = RestoredSkillTests.COMPACTED, RestoredSkillTests.CUT
+    AGENT, BROKEN = 'a1b2c3d4e5f60718', 'this is not a record\n'
+
+    edit, restored = RestoredSkillTests.edit, RestoredSkillTests.restored
+    shell, dispatch = RestoredSkillTests.shell, RestoredSkillTests.dispatch
+
+    def own(self, *events, agent=AGENT, run=''):
+        """Add events to a subagent's own record; `run` is the folder of a workflow."""
+        path = self.log.with_suffix('') / 'subagents' / run / f'agent-{agent}.jsonl'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('a') as stream:
+            for event in events:
+                stream.write(json.dumps({**event, 'isSidechain': True, 'agentId': agent}) + '\n')
+        return path
+
+    def by_subagent(self, payload, agent=AGENT, **extra):
+        return dict(payload, agent_id=agent, **extra)
+
+    def test_a_subagent_that_loaded_the_skill_itself_is_not_stopped(self):
+        for case, run, main in (('plain', '', ''), ('workflow', 'workflows/wf_1', ''),
+                                ('main record broken', '', self.BROKEN), ('record named by the host', '', '')):
+            with self.subTest(case=case):
+                shutil.rmtree(self.log.with_suffix(''), ignore_errors=True)
+                self.log.write_text(main)
+                path = self.own(*self.load(self.PYTHON, 'first'), *self.load(self.DELEGATION, 'second'), run=run)
+                extra = {'session_id': case}
+                if case == 'record named by the host':
+                    extra['agent_transcript_path'] = str(path)
+                before = self.attempts()
+                for call in (self.edit('a.py'), self.shell(), self.dispatch()):
+                    self.assert_passes(self.by_subagent(call, **extra))
+                self.assertEqual(self.attempts(), before)
+                # The one stop is still there for a file in another language.
+                reason = self.assert_stopped(self.by_subagent(self.edit('b.go'), **extra))
+                self.assertIn(self.GO, reason)
+                self.assertNotIn(self.PYTHON, reason)
+
+    def test_a_skill_put_back_in_the_subagent_lets_it_through(self):
+        for told in (False, True):
+            with self.subTest(told=told):
+                agent = f'agent-{told}'
+                self.own(*self.load(self.PYTHON), agent=agent)
+                if told:
+                    self.compact(agent_id=agent)
+                self.own(self.COMPACTED, self.restored(self.PYTHON), agent=agent)
+                self.assert_passes(self.by_subagent(self.edit('a.py'), agent))
+
+    def test_a_shared_skill_file_needs_both_skills_in_the_subagent(self):
+        gate = str(self.ccl_checkout() / 'hooks/gate.py')
+        self.own(*self.load(self.PYTHON))
+        self.assert_stopped(self.by_subagent(self.edit(gate, session='one')))
+        self.own(*self.load(self.EXTRACTION, 'second'))
+        self.assert_passes(self.by_subagent(self.edit(gate, session='both')))
+        write = self.payload('Bash', tool_input={'command': 'printf x > ' + gate}, session_id='shell')
+        self.assert_passes(self.by_subagent(write))
+
+    def test_a_skill_that_is_not_in_the_subagents_context_still_stops_it(self):
+        for index, events in enumerate((
+                (), self.load(self.GO), (*self.load(self.PYTHON), self.COMPACTED),
+                (self.COMPACTED, self.restored(self.PYTHON, ending=self.CUT)),
+                (self.COMPACTED, self.restored(self.PYTHON), self.COMPACTED))):
+            with self.subTest(events=events):
+                self.own(*events, agent=f'agent-{index}')
+                self.assert_stopped(self.by_subagent(self.edit('a.py'), f'agent-{index}'))
+        self.own(*self.load(self.PYTHON), agent='another')
+        self.own()
+        self.assert_stopped(self.by_subagent(self.edit('a.py')))
+
+    def test_a_compaction_of_the_subagent_allows_one_more_stop(self):
+        call = self.by_subagent(self.edit('a.py'))
+        self.own()
+        self.assert_stopped(call)
+        self.assert_passes(call)
+        self.compact(agent_id=self.AGENT)
+        self.own(self.COMPACTED)
+        self.assert_stopped(call)
+        self.assert_passes(call)
+
+    def test_one_skill_in_each_context_is_not_enough_for_a_call_that_needs_two(self):
+        gate = str(self.ccl_checkout() / 'hooks/gate.py')
+        self.skill_loaded(self.EXTRACTION, 'main')
+        self.own(*self.load(self.PYTHON))
+        reason = self.assert_stopped(self.by_subagent(self.edit(gate, session='shared')))
+        # The message names what the subagent lacks, not what the main session lacks.
+        self.assertIn('This edit targets a ccl-skills shared-skill', reason)
+        self.assertNotIn(self.PYTHON, reason)
+        self.skill_loaded(self.GO, 'second')
+        reason = self.assert_stopped(self.by_subagent(self.edit('a.py', 'b.go', session='two-languages')))
+        self.assertIn(self.GO, reason)
+        self.assertNotIn(self.PYTHON, reason)
+
+    def test_of_the_main_sessions_skills_only_the_loaded_ones_count_for_a_subagent(self):
+        self.own(*self.load(self.GO))
+        self.append(self.COMPACTED, self.restored(self.PYTHON))
+        self.assert_stopped(self.by_subagent(self.edit('a.py', session='put-back')))
+        self.skill_loaded(self.PYTHON, 'main')
+        self.assert_passes(self.by_subagent(self.edit('a.py', session='loaded')))
+
+    def test_what_a_subagent_loaded_does_not_count_for_the_main_session(self):
+        self.own(*self.load(self.PYTHON))
+        self.append(*({**event, 'isSidechain': True} for event in self.load(self.PYTHON)))
+        self.assert_stopped(self.edit('a.py'))
+
+    def test_without_a_usable_record_of_its_own_a_subagent_is_judged_by_the_main_session(self):
+        folder = self.log.with_suffix('') / 'subagents'
+        for run in ('', 'workflows/wf_1'):
+            self.own(*self.load(self.PYTHON), agent='twice', run=run)
+        self.own(*self.load(self.PYTHON), agent='only', run='workflows/wf_1')
+        with self.own(*self.load(self.PYTHON), agent='damaged').open('a') as stream:
+            stream.write(self.BROKEN)
+        (folder / 'agent-folder.jsonl').mkdir()
+        (folder / 'agent-x').mkdir()
+        for agent in ('missing', 'twice', 'damaged'):
+            with self.subTest(shell=agent):
+                self.assert_stopped(self.by_subagent(self.shell('shell'), agent))
+        self.skill_loaded(self.GO, 'main')
+        # The last ones are no ids: patterns, paths to a record that exists, a name no file can have.
+        for agent in ('missing', 'twice', 'damaged', 'folder',
+                      'onl?', 'x/../workflows/wf_1/agent-only', 'a' * 300):
+            with self.subTest(edit=agent):
+                reason = self.assert_stopped(self.by_subagent(self.edit('a.py', 'b.go', session='edit'), agent))
+                self.assertIn(self.PYTHON, reason)
+                self.assertNotIn(self.GO, reason)
+        for main in ('without-ending', 'another.jsonl'):
+            with self.subTest(main=main):
+                (self.root / main).write_text('')
+                self.assert_stopped(self.by_subagent(self.edit('a.py'), 'only', transcript_path=str(self.root / main)))
 
 
 class HazardHelperTests(unittest.TestCase):

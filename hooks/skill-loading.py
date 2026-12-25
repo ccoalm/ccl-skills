@@ -253,6 +253,25 @@ def actor(payload):
     return digest([str(ROOT), session, agent, transcript]), transcript
 
 
+def subagent_transcript(payload):
+    """The record of the subagent that makes this call, or None when no single file is found for it.
+
+    Claude Code names the main session's record in a subagent's events. The subagent's own lies in a
+    folder next to that one, or one level deeper when a workflow started the subagent.
+    """
+    main, agent = payload.get('transcript_path'), payload.get('agent_id', '')
+    if not main or not isinstance(main, str) or not re.fullmatch(r'[\w-]{1,128}', agent):
+        return None
+    folder, name = Path(os.path.splitext(main)[0], 'subagents'), f'agent-{agent}.jsonl'
+    found = [path for path in (folder / name, *folder.glob('workflows/*/' + name)) if path.is_file()]
+    return found[0] if len(found) == 1 else None
+
+
+def whole_skills(summary):
+    """The skills whose full text is in a context: loaded there, or put back in full after a compaction."""
+    return summary['completed_skills'] + [name for name, whole in summary['restored_skills'].items() if whole]
+
+
 def owned_directory(path=None, *, name=None, parent=None):
     if parent is None:
         try:
@@ -551,15 +570,36 @@ def handle(payload, base):
             same = (proof_context == latest or native and int(latest.split(':')[1]) < offset
                     and proof_context == 'offset:' + str(offset))
             complete = complete and fresh and same
-        loaded = summary.get('completed_skills', []) if complete else []
-        if complete and not payload.get('agent_id'):
-            # A text the host put back in full after a compaction is as good as a load. A helper's
-            # event names the main session's transcript, and what was put back there is not in the
-            # helper's context.
-            loaded = loaded + [name for name, whole in summary.get('restored_skills', {}).items() if whole]
-        if lane == 'delegation' and 'ccl-skills:multi-agent-delegation' in loaded:
+        # Hazard cards read edit text, so a shell command gets only the owner
+        # hint, and loads the helper only when its denial is actually emitted.
+        hazards = hazard_helper() if lane == 'implementation' and not shell else None
+        targets = (shared or project) if shell else parsed['paths']
+
+        def covers(loaded):
+            """Whether these skills are all that this call needs."""
+            if lane == 'delegation':
+                return 'ccl-skills:multi-agent-delegation' in loaded
+            if shell:
+                return extraction_owner_loaded(loaded) if shared else ccl_skill_loaded(loaded)
+            return edit_owners_loaded(hazards, targets, shared, loaded, cwd)
+
+        loaded = []
+        if complete:
+            # What the main session loaded counts for its subagents too, but not what was put back there.
+            loaded = summary['completed_skills'] if payload.get('agent_id') else whole_skills(summary)
+        # A call whose skills are all loaded passes without spending the
+        # attempt, so a later edit in another language still meets the checkpoint.
+        covered = covers(loaded)
+        own = None if covered else subagent_transcript(payload)
+        if own:
+            # Judged alone: a call that needs two skills does not pass with one from each context.
+            context = get_normalizer().context_transcript(own, cwd, subagent=True)
+            if context['context_complete']:
+                loaded = whole_skills(context)
+                covered = covers(loaded)
+        if lane == 'delegation' and covered:
             return base
-        if shell and (extraction_owner_loaded(loaded) if shared else not complete or ccl_skill_loaded(loaded)):
+        if shell and (covered or not shared and not complete):
             # Unknown load state, or an owner is already in context: never a denial.
             if complete and state.claim_hazard('brief-check', epoch, 'note-'):
                 return with_context(base, BRIEF_CHECK)
@@ -583,14 +623,6 @@ def handle(payload, base):
         reason += routing_rule() + (' Resolve this checkpoint yourself; do not ask the user to approve skill loading. '
                           'Respect explicit user scope and skill choices. This is one bounded replan opportunity, '
                           'not new authority or proof that the owner is correct.')
-        # Hazard cards read edit text, so a shell command gets only the owner
-        # hint, and loads the helper only when its denial is actually emitted.
-        hazards = hazard_helper() if lane == 'implementation' and not shell else None
-        targets = (shared or project) if shell else parsed['paths']
-        # An edit whose files all have their owner loaded passes without spending the
-        # attempt, so a later edit in another language still meets the checkpoint.
-        covered = lane == 'implementation' and not shell and edit_owners_loaded(
-            hazards, targets, shared, loaded, cwd)
         first = not covered and state.claim_attempt(lane, epoch)
         owners = hazard_helper() if shell and first else hazards
         missing = []
