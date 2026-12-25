@@ -6,7 +6,16 @@ In short: **decide the layout first. Let the claim, the one thing that the figur
 
 ## Decide the layout before you draw
 
-Write the layout down once, in a file named `figure-contract.json`, and then keep to it for all figures. This is the layout contract. It must list the aspect ratios of the canvas, the font sizes and the colors. If one of them is missing, the checker rejects the contract. It also has to say how much contrast each color has with its background, how much text fits into one box, and which elements form a group. There are no fixed fields for these, so write them into the file under names of your own; the checker ignores names that it does not know.
+Write the layout down once, in a file named `figure-contract.json`, and then keep to it for all figures. This is the layout contract. It must list the aspect ratios of the canvas (`canvas_ratios`), the font sizes (`font_scale`) and the colors (`color_tokens`). If one of them is missing, the checker rejects the contract.
+
+The contract also has to say how much contrast each color has with its background, how much text fits into one box, and which elements form a group. There are no fixed fields for these, so write them into the file under names of your own; the checker ignores names that it does not know. Do not use the names of its four optional fields for this:
+
+| Field | Meaning |
+|---|---|
+| `themes` | The background color of each theme, for example light and dark. The checker tests the contrast of the text on each of them |
+| `semantic_colors` | The colors that have a meaning, such as a status. The checker measures how well people with a color vision deficiency can tell them apart |
+| `ratio_tolerance` | How far an aspect ratio may be off. Without it, the ratio has to match exactly |
+| `connector_classes` | The CSS classes that mark a line as a connector. Without it, they are `flow`, `edge`, `link`, `connector` and `arrow` |
 
 Put the file into the folder of the figure or into one of the five folders above it. The checker does not look further up. There is an example in §5 of `figure-and-table-craft.md`.
 
@@ -84,7 +93,7 @@ python3 skills/tighten-doc/scripts/doc-lint.py   <document.md>
 | | `figure-lint.py` | `doc-lint.py` |
 |---|---|---|
 | Checks | SVG figures | Tables and structure of Markdown documents |
-| Blocks on (ERROR) | A missing title, text that overflows, low contrast, boxes whose shape and text are not grouped, a connector with no direction or with two, scripts inside the figure (also in attributes such as `onclick`), HTML inside the figure, anything that the figure loads from elsewhere (an image, symbol, font, style, filter and so on), a layout contract that is missing, invalid or not followed, invalid geometry, a file it cannot read | A table header that has only empty or placeholder cells, text that refers to a missing figure (only references written as `图 N`), a file it cannot read |
+| Blocks on (ERROR) | A missing title, text that overflows, low contrast, boxes whose shape and text are not grouped, a connector with no direction or with two, scripts inside the figure (also in attributes such as `onclick`), HTML inside the figure, anything that the figure loads from elsewhere (an image, symbol, font, style, filter and so on), a layout contract that is missing, invalid or not followed, invalid geometry, a file it cannot read | A table header that has only empty or placeholder cells, text that refers to a missing figure (only references written as `图 N`, and only if the document has a figure or a numbered caption), a file it cannot read |
 | Only warns about (WARN), for example | A missing legend, connectors without a label, a background it cannot resolve | A column of numbers without a unit, a table that should be a figure, a document that puts too much into tables |
 | Does not check | Whether the type of figure is right, whether the caption states a claim, whether people understand the figure without the text | How well the text reads (that is the job of the skill `tighten-doc`) |
 
@@ -102,9 +111,10 @@ Half of this depends on the caption: **write what the figure claims, not what is
 
 ## When not to trust the checkers
 
-1. **A figure that passes on your machine can still be broken where it is published.** At least one platform changes which element lies on top when a figure is uploaded. If a shape and its text are not grouped, the shape can then cover the text. **Look at the published figure before you accept it.**
-2. **There can be more connectors without a label than the checker reports.** It looks for a label near the middle of each line. A section title that happens to be there hides a missing label.
-3. **The checker skips checks if it cannot work out a color or a position.** Reasons are, for example, `transform`, a gradient, a CSS variable, a color written as `rgb(…)` or by its name, or a filled shape that is not a rectangle. It then warns with `CONTRAST-UNSUPPORTED` and skips every check that needs colors or positions: contrast, overflowing text, groups, the labels of connectors, lines that cross, and the direction of the flow. Check all of these yourself. **"No errors" does not mean "no problems".**
+1. **A figure that looks right on your machine can still be broken where it is published.** At least one platform changes which element lies on top when a figure is uploaded. If a shape and its text are not grouped, the shape can then cover the text. The checker finds this only for rectangles. **Look at the published figure before you accept it.**
+2. **The checker does not see every line as a connector.** It checks only a `<path>` or `<line>` that has an arrowhead or one of the classes for connectors. If you draw a line without either, or as a `<polyline>`, the checker does not tell you that its direction or its label is missing.
+3. **There can be more connectors without a label than the checker reports.** It looks for a label near the middle of each line. A section title that happens to be there hides a missing label.
+4. **The checker skips checks if it cannot work out a color or a position.** Reasons are, for example, `transform`, a gradient, a CSS variable, a color written as `rgb(…)` or by its name, or a filled shape that is not a rectangle. It then warns with `CONTRAST-UNSUPPORTED` and skips every check that needs colors or positions: contrast (also in each theme), overflowing text, groups, the labels of connectors, lines that cross, and the direction of the flow. It compares only colors written as `#…` with the contract. If another color is not in the contract, it does not say so. Check all of these yourself. **"No errors" does not mean "no problems".**
 
 ## Example: adding figures to a design document
 

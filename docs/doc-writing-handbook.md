@@ -61,14 +61,15 @@ You **do not need it** when you only fix typos, links or format. You also do not
 
 **To bring new information into a page**, do not just add it at the end. For each new fact, change every place on the page that it affects: the conclusion at the top, the numbers, risks and to-dos, and the questions and answers.
 
-- Where there is no new number, keep the old one with its date. Write "to be measured" only for something that was never measured.
+- Where there is no new number, keep the old one with its date, unless it was withdrawn or turned out to be wrong. Write "to be measured" only for something that was never measured. If it was measured and only the result is missing, write that.
 - If the page told people to do something and that has changed, do not just delete the old instruction. Write what to do now.
 - If the new information does not say that something is allowed now, keep the old restriction.
 
 **To clean up several pages on one subject**, first decide which page is authoritative for each topic, and link the other pages to it.
 
+- Before you replace content with a link, check that all readers can open the authoritative page. If some of them are not meant to see it, keep a separate page with the part that they may see. Publish that page only after the owner of the authoritative one has confirmed it, and do not say in it where the content comes from.
 - If two statements conflict and you cannot tell which is right, list both for the person who is responsible for the content.
-- Mark an old page as retired, with a link to the new one, only when all its content has moved and no question is open. Keep its text and its comments.
+- Mark an old page as retired, with a link to the new one, only when all its content has moved and no question is open. Keep its text and its comments. If some of its readers cannot see the new page, do not name or link it. Write only that the old page is retired, and where these readers can go.
 - If a document was signed off and has to stay exactly as it is, do not change anything in it. Do not even write on it that it is retired. When its replacement is complete, say so on the new page or in the index.
 - Do not delete anything yourself. Whoever gave you the task decides that.
 
@@ -82,7 +83,7 @@ The details are in `skills/tighten-doc/references/wiki-upkeep.md`.
 - the tone of AI-written text: too many polite phrases, one sentence after the other with the same pattern, summaries that say nothing
 - words that add nothing, so that the text gets shorter and clearer and still contains every decision
 
-It also protects comments. If other people have commented on a shared document, on whatever platform, it never overwrites the whole document. It changes only the passages that need it, or gives you a list of proposed changes, so that every comment stays attached to its text.
+It also protects comments, whatever platform the document is on. It overwrites a whole shared document only if the document is yours and nobody else has commented on it. Otherwise it changes only the passages that need it, or gives you a list of proposed changes. Even a small change can detach a comment, if it touches the words that the comment is attached to. So `tighten-doc` looks up these words before it edits, keeps them as they are, and checks the comments again afterwards.
 
 ## How it shapes the text
 
@@ -98,13 +99,15 @@ For abbreviations, the order of lists, first sentences, code comments, and activ
 
 ## The last read before you publish
 
-Do this read **before you share, publish or sync a document that others will read, or open a merge request (MR) with it**: a spec, a technical design, an SOP, a template, a checklist, a report, a task card, launch material. If you edit a live page, where every change is public at once, do it after your last edit, and read the whole page.
+Do this read **before you share, publish, sync or commit a document that others will read, or open a merge request (MR) with it**: a spec, a technical design, an SOP, a template, a checklist, a report, a task card, launch material. If you edit a live page, where every change is public at once, do it after your last edit, and read the whole page.
+
+You do not need it for a private draft that nobody reviews yet, or for a text that has not changed since its last recorded read. If this round only fixed typos, links or format, it is enough to write that down.
 
 1. Check that the document has been through `tighten-doc` in this round of changes.
 2. **Stop writing.** Then read at least every block that you changed, as if a stranger had just pasted it in. Read once for each kind of problem: first for structure and for repetition across sections, then for wordy sentences and mixed languages, and then for things that do not belong in the text, such as internal codes, text about the document itself and bare URLs. If you change something during this read, look again for the problems that the change may have brought back.
 3. Record one line of evidence, for example in your report or in the merge request: the mode, the document, and what you changed or why nothing needed a change. The mode is *draft* (notes become a first version), *rewrite* (a document gets a new structure) or *tighten* (filler and overlong sentences go).
 
-If you publish without this read, record a waiver in the same place: a line that says why. A waiver counts in only two cases: whoever gave you the task asked for it, or something makes the read impossible. In the second case, name the obstacle, the risk, and who acts next. A reason of your own, such as being short of time, does not count.
+If you publish without this read, record a waiver in the same place: a line that says why. A waiver counts in only two cases: whoever gave you the task asked for it, or something makes the read impossible. In the second case, name the obstacle, the risk, and who acts next. A reason of your own, such as being short of time, does not count. Without the read or such a waiver, do not report the document as published, shared, synced or committed.
 
 Rereading while you write **does not count**. If you say "I ran `tighten-doc`" while you are still writing, this read has not happened. There is a simple test: if a reader still finds a sentence with one of the problems from step 2, you did not do this read.
 
