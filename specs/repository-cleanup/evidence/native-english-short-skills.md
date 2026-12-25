@@ -44,3 +44,15 @@ Gemini also read each page three times, without knowing whether it was old or ne
 | `agents-file-coverage-gate` | 29, 35, 31 | 37, 27, 26 | 25, 25, 26 |
 
 In the first new version, only `grill-me` was clearly better. `release-coordination` got more marks than the old page, though it was also about 45% longer. About 100 places were marked by at least two readers. Most were corrected: for example, `release-coordination` now explains "read back", and "repairs within the scope" became "in-scope fixes". Marks that asked for a synonym only, for a translation of the Chinese trigger phrases, or for a change of a rule were not followed. The corrected version of every page has fewer marks than its old page.
+
+## Reviews
+
+Gemini reviewed each version; the author used another model.
+
+| Pass | Commit | Result |
+| --- | --- | --- |
+| Review | `78eb673c` | 5 findings (2 P2, 3 P3), all accepted. Four are the rules listed above. The fifth said that this record claimed more about the script than had been tried |
+| Challenge | `c5e4611b` | 1 finding (P3), accepted: check the version before the merge too |
+| Check of that correction | `4f7ae12f` | No findings |
+
+The results are in `native-english-short-skills-review.json`, `native-english-short-skills-challenge.json` and `native-english-short-skills-delta-review.json`.
