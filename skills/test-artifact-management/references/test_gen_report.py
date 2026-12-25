@@ -3078,10 +3078,10 @@ def test_same_run_is_known_by_its_files_and_their_times(tmp_path):
 
 def test_run_without_a_single_test_does_not_replace_the_last_run(tmp_path):
     project = _Project(tmp_path)
-    for tests in ({A: True, B: True}, {}, {A: True, B: False}):
+    for tests in ({A: False, B: True}, {}, {A: True, B: True}):
         project.set_outcomes({"unit": tests})
         project.sh("make report-run")
-    assert project.changes(_NEW) == [B]
+    assert project.changes(_FIXED) == [A]
 
 
 def test_snapshot_that_cannot_be_saved_is_reported(tmp_path, monkeypatch, capsys):
