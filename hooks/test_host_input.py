@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -201,7 +202,7 @@ class HostInputTests(unittest.TestCase):
             ('mismatch', [request, self.output('Process exited with code 0\nOutput:\n' + skill.read_text(), 'other')], True),
             ('empty', [request, self.output('Process exited with code 0\nOutput:\n')], True),
             ('unrelated-output', [request, self.output('Process exited with code 0\nOutput:\nhello')], True),
-            ('truncated', [request, self.output('Process exited with code 0\nOutput:\nWarning: truncated output\n' + skill.read_text())], True),
+            ('truncated', [request, self.output('Process exited with code 0\nOutput:\nWarning: truncated output\n' + skill.read_text().replace('Loaded', '...'))], True),
             ('completed', [request, self.output('Process exited with code 0\nOutput:\n' + skill.read_text())], False),
         ]:
             with self.subTest(label=label):
@@ -914,6 +915,7 @@ class ContextTranscriptTests(unittest.TestCase):
                     list(self.helper.transcript_lines(str(self.path)))
 
     def test_partial_failed_truncated_and_mismatched_reads_never_complete(self):
+        # A failed or cut output counts only for the lines that it still has.
         for variant in ('partial', 'failed', 'truncated', 'mismatch', 'pending'):
             with self.subTest(variant=variant):
                 self.path.write_text('')
@@ -923,8 +925,10 @@ class ContextTranscriptTests(unittest.TestCase):
                 body = ''.join(self.source.splitlines(True)[4:])
                 if variant == 'partial':
                     body = body.splitlines(True)[0]
+                elif variant == 'failed':
+                    body = 'sed: read error\n'
                 elif variant == 'truncated':
-                    body += 'Warning: truncated output'
+                    body = 'Warning: truncated output\n' + body.splitlines(True)[-1]
                 elif variant == 'mismatch':
                     body = 'different body\n'
                 if variant != 'pending':
@@ -946,7 +950,7 @@ class ContextTranscriptTests(unittest.TestCase):
 
     def test_compound_skill_reads_are_explicitly_unverifiable_and_never_executed(self):
         marker = self.root / 'executed'
-        self.append(self.call(f'cat {self.skill}; touch {marker}'), self.output())
+        self.append(self.call(f'cat {self.skill}; touch {marker}'), self.output(self.source[:-20]))
         summary = self.summary()
         self.assertEqual(summary['completed_skills'], [])
         self.assertFalse(summary['verifiable'])
@@ -957,6 +961,102 @@ class ContextTranscriptTests(unittest.TestCase):
         self.assertTrue(repaired['context_complete'])
         self.assertTrue(repaired['unverifiable_reads'])
         self.assertEqual(repaired['completed_skills'], ['ccl-skills:example-owner'])
+
+    def script(self, *texts, call_id='script', listed=True):
+        """A code-mode script and the texts that the model received from it."""
+        shown = [{'type': 'input_text', 'text': text} for text in ('Script completed\nOutput:\n', *texts)]
+        return ({'type': 'response_item', 'payload': {'type': 'custom_tool_call', 'name': 'exec', 'call_id': call_id,
+                 'input': f'text(await tools.exec_command({{cmd: "for s in x; do cat {self.skill}; done"}}))'}},
+                {'type': 'response_item', 'payload': {'type': 'custom_tool_call_output', 'call_id': call_id,
+                 'output': shown if listed else '\n'.join(texts)}})
+
+    def test_a_skill_counts_when_the_model_received_all_of_its_text(self):
+        other = self.root / 'skills/second-owner/SKILL.md'
+        other.parent.mkdir()
+        other.write_text(self.source.replace('example-owner', 'second-owner'))
+        self.source = self.source.replace('# Owner\n', '# Owner\nOutput:\n')
+        self.skill.write_text(self.source)
+        both = ['ccl-skills:example-owner', 'ccl-skills:second-owner']
+        loop = f'== one\n{self.source}\n== two\n{other.read_text()}'
+        # The cuts leave long and short pieces of a line. No line is longer than a slice.
+        slices = [self.source[at:at + 30] for at in range(0, len(self.source), 30)]
+
+        def apart(*texts):
+            """All but the `---` lines, then each text from a call of its own."""
+            return [event for index, text in enumerate((self.source.replace('---\n', ''), *texts))
+                    for event in self.script(text, call_id=str(index))]
+        for case, events, expected in (
+                ('loop in a shell command', (self.call('for s in x; do cat $s; done'), self.output(loop)), both),
+                ('loop in a script', self.script(loop), both),
+                ('output as one string', self.script(loop, listed=False), both),
+                ('printed as JSON', self.script(json.dumps({'exit_code': 0, 'output': self.source})), both[:1]),
+                ('JSON in a list', self.script(json.dumps([['example', 8, self.source]])), both[:1]),
+                ('slices in one script', self.script(*slices), both[:1]),
+                ('slices over several calls', [event for index, part in enumerate(slices)
+                                               for event in self.script(part, call_id=str(index))], both[:1]),
+                ('slices of plain commands', [event for index, part in enumerate(slices) for event in (
+                    self.call('tail -c +1 x | head -c 30', str(index)), self.output(part, str(index)))], both[:1]),
+                ('JSON from a plain command', (self.call('python3 x'), self.output(json.dumps({'a': self.source}))), both[:1]),
+                ('results of commands with their header in a script', self.script(
+                    *(f'Process exited with code 0\nOutput:\n{part}' for part in slices)), both[:1]),
+                ('the skill has a line like the header', self.script(json.dumps({'a': self.source})), both[:1]),
+                ('text of a header after the skill', self.script(self.source + '\nOutput:\nx', listed=False), both[:1]),
+                ('a short piece alone, later as the end of a cut line', apart(json.dumps(['-']), 'x\n--', '-\nx'), both[:1]),
+                ('the command failed later', (self.call('cat x; false'), self.output(self.source, code=1)), both[:1])):
+            with self.subTest(case=case):
+                self.path.write_text('')
+                self.append(*events)
+                summary = self.summary()
+                self.assertEqual(summary['completed_skills'], expected)
+                self.assertEqual(summary['requested_skills'], expected)
+                self.assertEqual(self.helper.transcript(str(self.path), str(self.root))['completed_skills'], expected)
+
+    def test_a_skill_does_not_count_when_the_model_received_only_a_part(self):
+        lines = self.source.splitlines(True)
+        half = len(self.source) // 2
+        returned = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+            'type': 'CommandExecution', 'status': 'completed', 'exit_code': 0, 'aggregated_output': self.source,
+            'command': ['/bin/bash', '-lc', f'for s in x; do cat {self.skill}; done']}}}
+        for case, events in (
+                ('one line is missing', self.script(''.join(lines[:-2] + lines[-1:]))),
+                ('the middle of a line is missing', self.script(''.join(lines[:-1]) + 'Last req', 'uired rule.\n'[3:])),
+                ('the command returned it, the script printed a part', (returned, *self.script(''.join(lines[:5])))),
+                ('a header stands between two pieces', self.script(''.join(lines[:-1]) + 'Last req\nOutput:\nuired rule.\n')),
+                ('one piece is not both ends of a line', self.script(
+                    self.source.replace('---\n', ''), json.dumps(['--']))),
+                ('a compaction in between', (*self.script(self.source[:half], call_id='1'),
+                                             {'type': 'compacted', 'payload': {}},
+                                             *self.script(self.source[half:], call_id='2'))),
+                ('half a line before a compaction, all the rest after it', (
+                    *self.script('Last req', call_id='1'), {'type': 'compacted', 'payload': {}},
+                    *self.script(''.join(lines[:-1]), 'uired rule.\n', call_id='2'))),
+                ('the call began before a compaction', (self.script()[0], {'type': 'compacted', 'payload': {}},
+                                                        self.script(self.source)[1])),
+                ('another text under the same name', self.script(self.source.replace('all rules', 'some rules'))),
+                ('only sent, not received', (self.call("cat > copy <<'E'\n" + self.source + 'E'), self.output('')))):
+            with self.subTest(case=case):
+                self.path.write_text('')
+                self.append(*events)
+                self.assertEqual(self.summary()['completed_skills'], [])
+                self.assertEqual(self.helper.transcript(str(self.path), str(self.root))['completed_skills'], [])
+
+    def test_many_outputs_that_end_in_the_same_short_piece_stay_cheap(self):
+        self.skill.write_text(''.join(f'- rule {number}\n' for number in range(4000)))
+        received = self.helper.ReceivedSkills()
+        received.start('read')
+        started = time.process_time()
+        for _ in range(8000):
+            received.add('read', 'x\n- ')
+        self.assertLess(time.process_time() - started, 2)
+
+    def test_the_number_of_items_in_one_context_is_bounded(self):
+        received = self.helper.ReceivedSkills()
+        received.MAX_ITEMS = 5
+        for unrelated, expected in ((4, []), (3, ['ccl-skills:example-owner'])):
+            received.reset()
+            received.start('read')
+            self.assertEqual(received.add('read', [1] * unrelated), [])
+            self.assertEqual(received.add('read', self.source), expected)
 
     def test_recent_native_context_survives_large_omitted_prefix(self):
         for padding in ([{'type': 'ignored'}] * 20010,

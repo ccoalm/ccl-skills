@@ -1599,6 +1599,22 @@ class SubagentContextTests(HookFixture):
         self.assert_passes(self.edit('b.go'))
         self.assertIn(self.PYTHON, self.assert_stopped(self.edit('a.py')))
 
+    def test_a_skill_that_codex_received_through_a_script_counts_at_the_first_edit(self):
+        text = (ROOT / 'skills' / self.PYTHON.partition(':')[2] / 'SKILL.md').read_text()
+
+        def script(shown):
+            return ({'type': 'response_item', 'payload': {
+                'type': 'custom_tool_call', 'name': 'exec', 'call_id': 'c', 'input': 'text(await read(names))'}},
+                {'type': 'response_item', 'payload': {'type': 'custom_tool_call_output', 'call_id': 'c', 'output': [
+                    {'type': 'input_text', 'text': part} for part in shown]}})
+        whole = [text[at:at + 7000] for at in range(0, len(text), 7000)]
+        self.append(*script(whole))
+        self.assert_passes(self.edit('a.py', session='whole'))
+        self.assert_stopped(self.edit('b.go', session='whole'))
+        self.log.write_text('')
+        self.append(*script(whole[:-1]))
+        self.assertIn(self.PYTHON, self.assert_stopped(self.edit('a.py', session='part')))
+
     def test_a_skill_put_back_in_the_subagent_lets_it_through(self):
         for told in (False, True):
             with self.subTest(told=told):
