@@ -23,7 +23,7 @@
     },
     "tc": {
       "description": "Generate or update structured test cases",
-      "template": "Use test-artifact-management for this test case task: $ARGUMENTS\n\nEstablish the sources and the risk matrix first; then create or update the structured TCs, the automation hooks and the plan for syncing reports. Reply in the user's language."
+      "template": "Use test-artifact-management for this test case task: $ARGUMENTS\n\nEstablish the sources and the risk matrix first; then create or update the structured TCs, the links to the tests, and the test report if it is wanted. Reply in the user's language."
     },
     "retro": {
       "description": "Extract reusable lessons into skills",

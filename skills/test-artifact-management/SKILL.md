@@ -259,7 +259,7 @@ make report-run    # run the tests, then write the report
 make report        # write the report from the results that are there
 ```
 
-Without `make`: `python test/scripts/gen_report.py --run-tests`, or the same without `--run-tests`.
+Without `make`: `python3 test/scripts/gen_report.py --run-tests`, or the same without `--run-tests`.
 
 The report is `test/results/report.html`. It starts with a verdict, "Ready for release", "Check before release" or "Not ready for release", and with every reason for it. Then come the failures with their messages, what changed since the last run, the cases that nobody has tested, and all cases and tests. `references/report-config-schema.md` says [what leads to which verdict](references/report-config-schema.md#the-verdict).
 

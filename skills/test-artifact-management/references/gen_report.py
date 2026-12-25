@@ -3,10 +3,10 @@
 gen_report.py — run the tests, and write one HTML page that says whether the version can be released.
 
 Usage, in the folder of the unit:
-  python test/scripts/gen_report.py --run-tests   # run the tests of the config, then write the report
-  python test/scripts/gen_report.py               # write the report from the results that are there
-  python test/scripts/gen_report.py --next-id     # the next free case ID of each module
-  python test/scripts/gen_report.py --validate-matrix test/cases/test-matrix.md   # compare it with the cases
+  python3 test/scripts/gen_report.py --run-tests   # run the tests of the config, then write the report
+  python3 test/scripts/gen_report.py               # write the report from the results that are there
+  python3 test/scripts/gen_report.py --next-id     # the next free case ID of each module
+  python3 test/scripts/gen_report.py --validate-matrix test/cases/test-matrix.md   # compare it with the cases
 
 The report is test/results/report.html. It is one file, and it opens without a network. The script
 also prints a short summary, and its exit code says whether the tests passed (--fail-on).

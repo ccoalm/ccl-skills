@@ -60,8 +60,8 @@ For trigger phrases and execution details, read each skill's `description` and `
 ## Testing
 
 - `testing-strategy` `entry` — Use for: how to test, a test plan, choosing test layers, writing test code, adding tests, mocks, unit/integration/E2E tests, regression coverage, CI gates, and verification evidence.
-  - Not for: a test case document or syncing a Feishu Bitable → `test-artifact-management`; a settled layer that only needs to run in a given language → the matching stack dev skill.
-- `test-artifact-management` `entry` — Use for: writing test case documents, generating cases from requirements or code, setting up or syncing a test case Bitable, and the lifecycle of case status and retirement.
+  - Not for: a test case document or a test report → `test-artifact-management`; a settled layer that only needs to run in a given language → the matching stack dev skill.
+- `test-artifact-management` `entry` — Use for: writing test case documents, generating cases from requirements or code, updating and retiring cases, and an HTML report of the test results.
   - Not for: executable test code and coverage → `testing-strategy`; a larger feature delivery → `product-rd-workflow`.
 - `defect-diagnosis` `entry` — Use for: bugs, errors, failing tests, production problems, reproducing, isolating, finding the root cause, and verifying a fix with regression evidence.
   - Not for: a fix that touches a shared deterministic gate or verifier, or the contract, state, version or release semantics across repositories → back to the shared-gate classification in `product-rd-workflow`; designing the missing test layer → `testing-strategy`.

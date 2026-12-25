@@ -22,7 +22,7 @@ Use this skill for React web client engineering. It covers browser-rendered Reac
 - Use `typescript-dev` alongside this skill for the TypeScript layer: `tsconfig` and strictness, module resolution, type design, typing untrusted API data, declaration output for shared packages, and the type-check gate. React-specific typing (props, events, component state unions) stays here.
 - For checking a React project against team standards (deterministic vs agent review split), read `references/web-quality-release.md`.
 - Use `testing-strategy` to choose unit/component/API/E2E layers; return here for React-specific implementation.
-- Use `test-artifact-management` when the ask is about generating structured test cases from a Feishu requirements doc or codebase and tracking them in Feishu Bitable before implementation begins.
+- Use `test-artifact-management` when the ask is about writing structured test cases from a requirements document or the code before implementation begins, or about the test report.
 - Use `defect-diagnosis` first for failed tests, browser bugs, hydration/rendering issues, flaky UI, API integration symptoms, or production regressions.
 - For money, quota, permission, tenant/user data, high-impact AI, repeated submit, async finality, or support-traceable incidents, apply `product-rd-workflow` high-risk resilience gates before treating the UI as complete.
 

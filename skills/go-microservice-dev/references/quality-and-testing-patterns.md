@@ -96,7 +96,7 @@ Use this when adding tests, fixing brittle tests, setting CI targets, validating
   - **`tc.Mark` MUST be the first non-comment line in the test body, BEFORE any `t.Skip` / `t.Skipf` / setup that may call `t.Fatal`** — otherwise the sidecar entry won't be written for skipped tests.
   - See `test-artifact-management/references/tc-marker-conventions.md`.
   - Before adding tests, `grep -rn 'tc\.Mark.*"TC-[A-Z]' .` plus the sidecar `test/results/tc-map.jsonl` to check for existing coverage — extend rather than duplicate.
-  - When a TC is marked 废弃, grep both source and sidecar for that TC ID; follow deprecation cascade and orphan rules in `testing-strategy`.
+  - When a TC is retired, grep both source and sidecar for that TC ID; follow deprecation cascade and orphan rules in `testing-strategy`.
   - Tests without `tc.Mark` calls: prompt user only when the underlying code is also removed.
 - **Deprecation cascade: is the business code still in use?** Take the real import graph from `go list` instead of grepping by hand:
   1. List the product packages the test files import: `go list -f '{{join .TestImports "\n"}}{{"\n"}}{{join .XTestImports "\n"}}' ./internal/foo/`

@@ -104,4 +104,4 @@ First settle:
 - Use `terminal-cli-dev` for terminal interface contract, PTY/ANSI/keyboard rendering, and full-screen TUI testing.
 - First `defect-diagnosis` when a test fails, flakes or reproduces a bug; first `product-rd-workflow` when testing is part of an end-to-end delivery plan.
 - `product-ui-ux-design` owns design acceptance criteria and the design verdict. Testing confirms every affected client wrote its canonical pre-edit `client_entry` and complete client-record member; anything missing, stale or changed after the run fails closed.
-- `test-artifact-management` only for a structured TC document, Bitable sync or cases generated from a source. "写测试用例" / "write test cases" about test code, CI coverage or mocks stays here.
+- `test-artifact-management` only for a structured TC document, cases written from a source, or the test report. "写测试用例" / "write test cases" about test code, CI coverage or mocks stays here.

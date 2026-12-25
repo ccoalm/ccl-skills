@@ -80,8 +80,8 @@ A skipped test counts as `blocked` if its reason names the environment, for exam
 ## The report
 
 ```bash
-python test/scripts/gen_report.py --run-tests    # run the tests first
-python test/scripts/gen_report.py                # use the results that are there
+python3 test/scripts/gen_report.py --run-tests    # run the tests first
+python3 test/scripts/gen_report.py                # use the results that are there
 ```
 
 The page is one file. It has no script, loads nothing, and opens without a network. `--version` and `--author` replace what the script takes from Git.

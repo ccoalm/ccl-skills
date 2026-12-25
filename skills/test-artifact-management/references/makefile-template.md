@@ -152,6 +152,7 @@ SHELL := /bin/bash
 # Defaults to the copy of the script committed in this project (docs/auto-test-manual.md §1.0 puts it there).
 # Override with GEN_REPORT=... if you keep the script elsewhere.
 GEN_REPORT    ?= test/scripts/gen_report.py
+PYTHON        ?= python3
 # Keep the config at this path: the test helpers look for it there to find the folder of the unit.
 REPORT_CONFIG ?= test/.report-config.json
 # The script always writes the report here.
@@ -183,19 +184,19 @@ ci: test ## Run CI locally in one go (lint + test; add a lint target for your st
 # ── Report ────────────────────────────────────────────────────────────────────
 
 report: ## Write the report test/results/report.html from the results that are there
-	python $(GEN_REPORT) --config $(REPORT_CONFIG)
+	$(PYTHON) $(GEN_REPORT) --config $(REPORT_CONFIG)
 
 report-run: clean-results ## Run the tests and write the report
 	# The "-" lets make go on when a test fails, because the report is most useful then.
 	# The script reads the results, and its exit code says whether the tests passed (--fail-on).
 	-$(MAKE) test
-	python $(GEN_REPORT) --config $(REPORT_CONFIG)
+	$(PYTHON) $(GEN_REPORT) --config $(REPORT_CONFIG)
 
 report-validate-matrix: ## Report where the matrix and the case file differ; never blocks
 	@test -n "$(MATRIX)" || { echo "MATRIX is required, e.g. MATRIX=test/cases/test-matrix.md"; exit 1; }
 	@test -f "$(MATRIX)" || { echo "MATRIX file not found: $(MATRIX)"; exit 1; }
 	@echo "NOT A GATE: report-only MATRIX drift is printed but this target does not block"
-	python $(GEN_REPORT) --config $(REPORT_CONFIG) --validate-matrix "$(MATRIX)" --matrix-drift-gate warn
+	$(PYTHON) $(GEN_REPORT) --config $(REPORT_CONFIG) --validate-matrix "$(MATRIX)" --matrix-drift-gate warn
 
 report-validate-matrix-report: report-validate-matrix ## Non-blocking alias of report-validate-matrix
 
@@ -203,7 +204,7 @@ report-validate-matrix-gate: ## Run the tests, and fail if the matrix does not f
 	@test -n "$(MATRIX)" || { echo "MATRIX is required, e.g. MATRIX=test/cases/test-matrix.md"; exit 1; }
 	@echo "The cases in the matrix are always checked. A layer is checked once a suite in the config has this layer."
 	mkdir -p test/results
-	python $(GEN_REPORT) --config $(REPORT_CONFIG) --run-tests --validate-matrix "$(MATRIX)" --matrix-drift-gate fail
+	$(PYTHON) $(GEN_REPORT) --config $(REPORT_CONFIG) --run-tests --validate-matrix "$(MATRIX)" --matrix-drift-gate fail
 ```
 
 **Why `clean-results` must run before the tests**:

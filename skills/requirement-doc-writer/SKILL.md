@@ -80,7 +80,7 @@ This order is recommended for the text. You may adapt it to the reader, but **un
 - Scope, version slices or open decisions are not closed → `requirement-scope`.
 - IA, interaction, page states and prototypes of a product with a UI or anything users can see → `product-ui-ux-design`; the implementation → the owner of the web, app or miniapp stack.
 - Only polishing a finished document, cutting filler or restructuring → `tighten-doc`.
-- Test case documents, Feishu/Bitable TC → `test-artifact-management`; test layers and coverage strategy → `testing-strategy`.
+- Test case documents → `test-artifact-management`; test layers and coverage strategy → `testing-strategy`.
 - Multi-stage delivery, technical solution, implementation or release plan → `product-rd-workflow`.
 
 ## Completion criteria

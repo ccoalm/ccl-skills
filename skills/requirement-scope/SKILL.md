@@ -80,7 +80,7 @@ If any of these is missing, call the result `interim`:
 - You need an inventory of what the system does today → `requirement-baseline`.
 - You need a risk rating, a gradual rollout, or a choice of reviews and gates → `feature-risk-router`.
 - You need an implementation plan, a release plan or work that spans several stages → `product-rd-workflow`.
-- You need to choose test layers, a test matrix or a CI gate → `testing-strategy`. For structured test cases or a Feishu Bitable → `test-artifact-management`.
+- You need to choose test layers, a test matrix or a CI gate → `testing-strategy`. For structured test cases → `test-artifact-management`.
 - You need the full PRD → `requirement-doc-writer`, once `product-rd-workflow` has issued `PRD Ready`.
 
 ## Template

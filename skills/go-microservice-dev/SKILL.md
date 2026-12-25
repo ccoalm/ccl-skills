@@ -14,7 +14,7 @@ Use this for implementation of new backend products and services. It should adap
 - Use `defect-diagnosis` first when the task is to reproduce, isolate, instrument, fix, verify, or root-cause a backend defect, regression, repeated failure, review finding, or failing test.
 - System design, service boundaries, contract strategy, storage ownership, reliability design, or architecture review without code changes must go to `software-architecture`.
 - Use `testing-strategy` when the main question is which unit, integration, contract, or E2E layer should prove behavior; then return here for Go-specific implementation.
-- Use `test-artifact-management` when the ask is about generating structured test cases from a Feishu requirements doc or codebase and tracking them in Feishu Bitable before implementation begins.
+- Use `test-artifact-management` when the ask is about writing structured test cases from a requirements document or the code before implementation begins, or about the test report.
 - Use codebase-specific skills only when the task is explicitly about an existing legacy/workspace repository.
 - Development references should turn already-chosen architecture into code, tests, and generated artifacts. If a change requires choosing ownership, security model, source of truth, or release governance, first apply `software-architecture`.
 - For money, billing, quota, permission, tenant/user data isolation, high-impact AI, repeated writes, async finality, or incident-explanation risk, apply `product-rd-workflow` high-risk resilience gates and route test-layer design through `testing-strategy`.
@@ -62,7 +62,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
    - Run focused unit tests for changed packages.
    - When writing the test code itself (structure, naming, smells, fixtures, behavior-vs-state, coverage, isolation, table-driven parameterization), pick the matching § from the decision table in `testing-strategy/references/test-code-authoring-patterns.md`; enable the per-stack lint executors for its machine-decidable smells (conditional logic / sleep / assertion-free tests) per `testing-strategy/references/fitness-functions.md` §4.1.4 (e.g. `forbidigo` for `time.Sleep` in tests).
    - Run integration-ish tests for DB/Redis/MQ wrappers only when environment is available.
-   - Apply **TC traceability** when tracking TCs (Bitable, `tc.Mark`, sidecar) and **import-graph deprecation checks** when removing symbols, methods, tests, or packages; read `references/quality-and-testing-patterns.md`.
+   - Apply **TC traceability** when the repository has test cases (`test/cases/all.md`, `tc.Mark`, sidecar) and **import-graph deprecation checks** when removing symbols, methods, tests, or packages; read `references/quality-and-testing-patterns.md`.
    - Run codegen and formatting when generated inputs changed.
    - Keep fast tests deterministic; isolate tests that need live infrastructure, long sleeps, generated files, or external credentials.
 
