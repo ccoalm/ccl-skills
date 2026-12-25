@@ -6,7 +6,7 @@ These are the four mandatory middleware that the platform HTTP/RPC framework MUS
 
 ### 1. Context Inject (`ctx_inject`)
 
-First in the chain. Establishes correlation before anything else runs.
+First of our steps in the chain. Establishes correlation before anything else runs.
 
 Responsibilities:
 - Read `<log-id-header>` from incoming request; if absent, generate (`time_ns + random + pod_suffix` or UUIDv7).
@@ -62,7 +62,7 @@ Catches panics so a bad request does not kill the pod.
 Responsibilities:
 - On panic, capture stack trace, log at ERROR level with `_stack` field.
 - Increment `service_panic_total` counter with route label.
-- Return 500 with a fixed error code (e.g. `code: SERVER_PANIC`, `message: server panic: <type>`).
+- Return 500 with a fixed error code (e.g. `code: SERVER_PANIC`, `message: internal error`). The panic value and its type go to the log only.
 - Continue serving (do not propagate the panic up).
 
 Verification: deliberately trigger a panic in a test endpoint; service stays up, log includes stack, panic counter increments.
@@ -77,16 +77,19 @@ Optional but standard for public-facing APIs. Configure allow-list per environme
 incoming request
     │
     ▼
-  ctx_inject     ← must be first; everything else relies on ctx fields
+  outer recovery ← the framework's own; catches only panics from the steps before `recovery`
+    │
+    ▼
+  ctx_inject     ← must be the first of our steps; everything else relies on ctx fields
     │
     ▼
   tracing        ← starts span; subsequent log/metrics get trace fields
     │
     ▼
-  metrics        ← measures full handler duration including child middleware
+  metrics        ← measures full handler duration including child middleware; counts a recovered panic as failed
     │
     ▼
-  recovery       ← wraps everything; catches panics from later middleware + handler
+  recovery       ← wraps everything below it; catches panics from later middleware + handler
     │
     ▼
   cross_domain   ← may short-circuit OPTIONS before handler; place after recovery so its panic is caught
@@ -95,7 +98,13 @@ incoming request
   user handler
 ```
 
-Order rationale: each later middleware relies on earlier ctx state. Recovery is placed late enough to wrap the handler but early enough that its own log/metric writes have valid ctx.
+Order rationale:
+
+- Each later middleware relies on earlier ctx state. Recovery is placed late enough that its own log/metric writes have valid ctx, but early enough to wrap the handler and every middleware after it, authentication included.
+- Metrics must stand outside recovery. Recovery turns the panic into the failure result (HTTP 500, or the server-panic error of the RPC framework); only then can the metrics step count the request as failed. With recovery outside, a panic skips the recording, or a `defer` records it before the result is set.
+- Recovery must end the request. In a linear chain (Hertz, Gin) it calls `Abort`. If it only sets the status, the outer `Next` goes on with the next step: after a panic in the login check, the handler runs for a caller nobody has checked.
+- If the response has already started when the panic comes, its status can no longer change, and an error body would be added to the data already sent. Recovery must then write nothing, mark the failure on the request object (`c.Set` in Hertz and Gin), and metrics must read that mark. A value added with `context.WithValue` does not reach a step further out.
+- This recovery does not protect the steps before it. For them, keep the framework's own recovery as the outermost step. In Hertz, `server.Default()` installs it. In Gin, start from `gin.New()` and add `gin.Recovery()` first, because `gin.Default()` also adds a plain-text request log. Without this outer step, a panic there drops the connection and, with some HTTP transports, ends the process. It does not replace the recovery behind metrics: with the outer one alone, a panic in the handler is missing from the metrics. Test each early step with missing and malformed headers and with an unwired backend.
 
 ## Verification commands
 

@@ -14,7 +14,7 @@ Use this when designing an HTTP API layer, generated HTTP routes, gateway-to-RPC
 
 - Derive method, path, path/query/body/header binding, and docs from IDL annotations or one authoritative route source.
 - Route groups should mirror path and trust boundaries, not incidental folder structure.
-- Middleware should be ordered deliberately: request context, tracing/log id, authentication, authorization, validation, recovery/error mapping, metrics/logging, then handler logic.
+- Middleware should be ordered deliberately: request context, tracing/log id, metrics, recovery/error mapping, authentication, authorization, validation, request logging, then handler logic. Recovery must wrap authentication and validation, because they can panic too. Metrics must stand outside recovery, so that a panic is counted as a failed request. The conditions for that order are under "Order" in `../../platform-observability/references/framework-middleware-checklist.md`.
 - Bypass middleware should be explicit, reviewed, and small.
 - Generated middleware hooks should default to no-op and require intentional implementation.
 
