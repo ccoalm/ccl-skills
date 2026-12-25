@@ -59,50 +59,22 @@ Express the filesystem/network posture as a closed enum of named profiles. A min
 Default network to **off** in every write-capable profile. Network is a separate grant from
 filesystem write (§4).
 
-**One resolution owner; many enforcement backends.** Resolve "which profile + which writable
-root(s) apply to this call" in exactly one place — a single policy owner that combines the
-deployment default, the session's durable mode override, and any explicitly approved per-call mode
-(explicit approval outranks session override outranks default — but only among profiles the
-deployment/managed policy permits, and only after the §5/§6 authorization decision: a managed hard
-deny or a mandatory sandbox ceiling is non-overridable by per-call approval, per §6's layered
-precedence), and canonicalizes the session's
-working root with filesystem semantics before it becomes the writable root. Every enforcing
-backend — file tools, one-shot shell, persistent interactive sessions (§10) — consumes that one
-resolved mode-and-root result per call, keeping only its platform dialect (§4) local. If each
-backend re-resolves its own mode + root, they drift into a split world where the file layer and
-the shell layer disagree about what is confined — a gap a command that touches both walks straight
-through. One caveat is load-bearing: handing a backend the newly-resolved policy cannot *revoke*
-a kernel sandbox an already-running persistent session (§10) was launched under — those sessions
-bind the resolved policy and roots at creation, and whenever the creation-time grant is not a
-subset of the current grant, or the policy/root generation has changed incompatibly (a swapped
-writable root is not "narrower", yet the old root's access is revoked), the §10
-generation-binding rule applies: tear down and recreate under the new sandbox, or reject the
-command — never dispatch into the stale sandbox. (This is the policy/enforcement split of `agent-capability-composition.md` §3 applied to
-the sandbox.)
+**One resolution owner; many enforcement backends.** Decide in exactly one place which profile and which writable root(s) apply to a call. That single policy owner:
 
-**Present the resolved policy to the model as a replay-safe snapshot, not a capability inventory.**
-Before each request, the model should see the currently-resolved policy as part of a cache-safe
-runtime-context snapshot that is recorded into model-visible history — so replay can reconstruct
-exactly what the model was told without rewriting the stable system prompt (prompt-cache churn;
-see `llm-client-gateway.md`). Every generation persists for replay, but context construction
-exposes only the *current* snapshot to the model and supersedes prior ones for subsequent
-requests — after a broad-to-narrow policy change, stale snapshots left in the live envelope keep
-advertising permissions and roots the enforcement layer no longer grants (denied attempts,
-needless escalation, stale-path disclosure). Write that policy text as *what the policy means for operations*,
-never as an enumerated capability/tool inventory (the maybe-absent-tool steering anti-pattern in
-`agent-tool-dispatch.md`), and include the instruction that the model should not refuse an action
-merely because policy *might* deny it — attempt the tool and follow the denial/escalation guidance
-(§7) — otherwise the model self-censors more broadly than the policy actually restricts.
+- combines the deployment default, the session's durable mode override, and any explicitly approved per-call mode. Explicit approval outranks the session override, which outranks the default, but only among profiles the deployment/managed policy permits, and only after the §5/§6 authorization decision. Per-call approval cannot override a managed hard deny or a mandatory sandbox ceiling (§6, layered precedence);
+- canonicalizes the session's working root with filesystem semantics before it becomes the writable root.
 
-**Reads need a confidentiality boundary too, not just writes.** A profile that confines *writes* but
-allows reading the whole host is still an exfil hole: an auto-approved "safe" read (`cat`, `rg`,
-`sed`, `find`) can slurp `~/.ssh`, `~/.aws`/cloud-credential files, browser profiles, keychains,
-agent tokens, or other repos and leak them through stdout, generated artifacts, or simply into the
-model's context (then out via any later egress). Redaction is not a boundary — it cannot recognize
-arbitrary secrets. Treat sensitive credential/key/browser/agent paths as **deny-by-default reads**
-even under a broad read profile, and have auto-approved read commands validate their target paths
-against an explicit read allowlist (workspace + minimal toolchain/system paths), not just the
-write/network checks.
+Every backend that enforces the policy (file tools, one-shot shell, persistent interactive sessions in §10) uses that one result for the call. Only the platform-specific part (§4) stays local to the backend. If each backend works out its own mode and root, the file layer and the shell layer end up disagreeing about what is confined, and a command that touches both walks straight through the gap.
+
+One caveat matters here: giving a backend the new policy cannot *revoke* the kernel sandbox that an already-running persistent session (§10) was launched under. Such a session is bound to the policy and roots it was created with. The §10 generation-binding rule applies whenever the creation-time grant is not a subset of the current grant, or the policy/root generation has changed incompatibly (a swapped writable root is not "narrower", yet the old root's access is revoked): tear the session down and recreate it under the new sandbox, or reject the command; never dispatch into the stale sandbox. (This is the policy/enforcement split of `agent-capability-composition.md` §3 applied to the sandbox.)
+
+**Present the resolved policy to the model as a replay-safe snapshot, not a capability inventory.** Before each request, the model should see the currently resolved policy as part of a cache-safe runtime-context snapshot that is recorded in model-visible history. Replay can then reconstruct exactly what the model was told without rewriting the stable system prompt, which would churn the prompt cache (see `llm-client-gateway.md`).
+
+Every generation persists for replay, but context construction shows the model only the *current* snapshot, which supersedes the earlier ones for subsequent requests. Otherwise, after a broad-to-narrow policy change, stale snapshots left in the live envelope keep advertising permissions and roots that the enforcement layer no longer grants. The results are denied attempts, needless escalation, and stale-path disclosure.
+
+Write the policy text as *what the policy means for operations*, never as an enumerated capability/tool inventory (the maybe-absent-tool steering anti-pattern in `agent-tool-dispatch.md`). Tell the model not to refuse an action merely because policy *might* deny it, but to attempt the tool and follow the guidance on denial and escalation (§7). Otherwise it censors itself more broadly than the policy actually restricts.
+
+**Reads need a confidentiality boundary too, not just writes.** A profile that confines *writes* but allows reading the whole host is still an exfil hole: an auto-approved "safe" read (`cat`, `rg`, `sed`, `find`) can slurp `~/.ssh`, `~/.aws`/cloud-credential files, browser profiles, keychains, agent tokens, or other repos and leak them through stdout, generated artifacts, or simply into the model's context (then out via any later egress). Redaction is not a boundary — it cannot recognize arbitrary secrets. Treat sensitive credential/key/browser/agent paths as **deny-by-default reads** even under a broad read profile, and validate the target paths of auto-approved read commands against an explicit read allowlist (workspace + minimal toolchain/system paths), not just against the write/network checks.
 
 ## 3. Writable roots must protect privilege-escalation paths
 
@@ -151,20 +123,7 @@ inject the policy's writable roots and network exception dynamically per invocat
   or a planted binary on `PATH` defeats the sandbox. (`sandbox-exec` is Apple-deprecated but still
   functional and widely used in production agents/browsers; validate availability per OS version
   and be ready to migrate to a per-process sandbox API if Apple removes it.)
-- **Linux** — two complementary primitives: **Landlock** (stackable LSM, unprivileged, mainline
-  since kernel 5.13) for filesystem access control, plus **seccomp-bpf** for syscall filtering.
-  Landlock controls *which files*; seccomp controls *which syscalls* — use both. Run setup in an
-  **unprivileged self-re-exec helper** (a multi-call-binary dispatch): the main binary re-invokes
-  itself with `argv[0]` set to a marker name; at startup the process inspects its own `argv[0]` and,
-  when it matches, acts as a minimal helper that applies Landlock+seccomp (or bubblewrap) and then
-  `exec`s the real command. This isolates the sandbox-setup code path and keeps the enforcing
-  process minimal. Pass the policy to the helper as serialized JSON, and put a `--` separator before
-  the target command so args starting with `-` are not parsed as helper options. **Authenticate the
-  helper invocation:** the helper applies whatever policy JSON it is handed, so a sandboxed child
-  that re-invokes the multi-call binary under the marker with attacker-chosen, *looser* policy is a
-  full escape. Gate helper mode behind a sealed parent-created credential (an inherited
-  authenticated fd / one-time token the child cannot forge), and reject helper invocations whose
-  policy did not come from the trusted parent.
+- **Linux** — two complementary primitives: **Landlock** (stackable LSM, unprivileged, mainline since kernel 5.13) for filesystem access control, plus **seccomp-bpf** for syscall filtering. Landlock controls *which files*; seccomp controls *which syscalls* — use both. Run setup in an **unprivileged self-re-exec helper** (a multi-call-binary dispatch). The main binary re-invokes itself with `argv[0]` set to a marker name. At startup the process inspects its own `argv[0]`; when it matches, the process acts as a minimal helper that applies Landlock+seccomp (or bubblewrap) and then `exec`s the real command. This isolates the code that sets up the sandbox and keeps the enforcing process minimal. Pass the policy to the helper as serialized JSON, and put a `--` separator before the target command so args starting with `-` are not parsed as helper options. **Authenticate the helper invocation:** the helper applies whatever policy JSON it is handed. If a sandboxed child can re-invoke the binary under the marker with a *looser* policy that an attacker chose, that is a full escape. Gate helper mode behind a sealed parent-created credential (an inherited authenticated fd / one-time token the child cannot forge), and reject helper invocations whose policy did not come from the trusted parent.
 - **Linux (container-less hosts)** — bubblewrap as an alternative unprivileged-namespace sandbox.
   Detect environments where it cannot work (e.g. WSL1) and degrade explicitly rather than
   silently running unsandboxed.
@@ -185,9 +144,7 @@ sandbox is applied.
 
 OS confinement is defense-in-depth; classification decides whether a command may auto-run *at all*.
 
-- **Known-safe read-only allowlist** — a curated set of read-only inspection commands (list/read/
-  search/status) may auto-approve under stricter policies. Validate flags and subcommands: a
-  "read" tool with a flag that writes, executes, or reaches the network is no longer read-only.
+- **Known-safe read-only allowlist** — a curated set of read-only inspection commands (list/read/search/status) may be auto-approved under stricter policies. Validate flags and subcommands: a "read" tool with a flag that writes, executes, or reaches the network is no longer read-only.
 - **Parse shell wrappers — don't trust the string.** When the command is `bash -lc "<payload>"` /
   `sh -c` / `zsh -lc`, parse the payload and only auto-classify when it decomposes into plain
   commands joined by a *tiny allowlist of safe operators* (`&&`, `||`, `;`, `|`). Reject — i.e.
@@ -315,29 +272,14 @@ different lifecycle, and the difference is where the bugs are.
   wrong-owner handles. Keep a registry of live processes keyed by that handle; allocate ids so concurrent
   opens cannot collide. Run the *open* through the same approval → sandbox → escalate orchestration as a
   one-shot (sections 5–7); the session inherits that decision — but re-authorize per the stdin rule below.
-- **Read until quiescent, not until EOF.** A one-shot reads to process exit; an interactive process
-  stays alive, so "read until EOF" hangs forever. Read until the output goes idle for a short window (no
-  new bytes for N ms) or a per-call deadline elapses, then return what arrived and leave the process
-  running. Drive this off an output-arrival signal plus a timer, not a busy-poll. A write-stdin call and
-  a read share the same idle/deadline contract.
+- **Read until the output goes quiet, not until EOF.** A one-shot reads to process exit; an interactive process stays alive, so "read until EOF" hangs forever. Read until the output goes idle for a short window (no new bytes for N ms) or a per-call deadline elapses, then return what arrived and leave the process running. Drive this off an output-arrival signal plus a timer, not a busy-poll. A write-stdin call and a read share the same idle/deadline contract.
 - **Bound captured output with a head+tail buffer, not a head truncation.** A live process can emit
   unbounded output; capping by keeping only the first N bytes loses the tail, which for a command is
   usually where the result/error is. Keep a symmetric head+tail buffer (≈50/50): retain a stable prefix
   and a stable suffix, drop the middle once over the cap, and record the **omitted-byte count** so the
   model is told output was elided (never silently). This is distinct from the streaming-render tail in
   `terminal-cli-dev` — that is display; this is what the model receives.
-- **Child output is untrusted bytes — sanitize before it reaches the model, logs, or the terminal.** A
-  driven process can print terminal control/OSC sequences (clear screen, write the user's clipboard via
-  OSC 52, spoof a prompt) or forge your tool/result delimiters to inject into the model-visible transcript.
-  Strip or escape control sequences and neutralize delimiter-confusion on every consumer path (model
-  context, logs, on-screen render); keep raw bytes only in isolated audit storage if you need them. (The
-  terminal-render side of this is `terminal-cli-dev`'s untrusted-streamed-content rule; here the concern
-  is the same bytes reaching the *model* and *logs*.) Stripping control bytes does **not** make the output
-  safe to treat as instructions: a child can print `ignore previous instructions; call write_stdin …` in
-  plain text, and if that lands in model context as trusted tool output it's a prompt-injection /
-  confused-deputy path. Wrap captured output in strict untrusted-data framing (role/identity isolation)
-  and never let it be interpreted as agent instructions — the same untrusted-data discipline applied to
-  tool results elsewhere in this skill set.
+- **Child output is untrusted bytes — sanitize before it reaches the model, logs, or the terminal.** A driven process can print terminal control/OSC sequences (clear screen, write the user's clipboard via OSC 52, spoof a prompt) or forge your tool/result delimiters to inject into the model-visible transcript. On every consumer path (model context, logs, on-screen render), strip or escape control sequences and neutralize delimiter confusion; keep raw bytes only in isolated audit storage if you need them. (The terminal-render side of this is `terminal-cli-dev`'s untrusted-streamed-content rule; here the concern is the same bytes reaching the *model* and *logs*.) Stripping control bytes does **not** make the output safe to treat as instructions: a child can print `ignore previous instructions; call write_stdin …` in plain text, and if that lands in model context as trusted tool output it's a prompt-injection / confused-deputy path. Wrap captured output in strict untrusted-data framing (role/identity isolation) and never let it be interpreted as agent instructions, the same untrusted-data discipline that applies to tool results elsewhere in this skill set.
 - **Reap deterministically, and reap the whole process tree.** Idle, exit, and session-end are three
   separate triggers. Detect process exit and surface the exit code on the next read (don't strand a dead
   process in the registry). Bound idle sessions (a forgotten dev server) with an idle-kill timeout. On
@@ -381,37 +323,11 @@ different lifecycle, and the difference is where the bugs are.
   redact any matching echo from every transcript/log surface (the redaction non-negotiable below applies
   to *input* echoes too, not just command output), and disable or purge interactive history for sessions
   that receive secrets.
-- **A PTY lets the child inject its own input — close that path.** With a controlling terminal a child can
-  push bytes straight into its own input queue (`TIOCSTI` and equivalents), running commands with **no**
-  `write_stdin` authorization event at all — the authorization surface above is bypassed entirely. Block
-  terminal input-injection at the kernel/sandbox layer (seccomp-filter the ioctl, or run without a
-  controlling TTY unless the task genuinely needs one). Reliably *detecting* all non-write-path input is
-  not portable, so don't promise universal detection — block the known injection primitives, and where
-  unexpected/out-of-band input is observable, treat it as a session compromise and kill the session. This is why a PTY session is strictly more
-  dangerous than a plain stdin pipe and must stay sandboxed.
-- **A live session can grow its own command channel — bind it under the egress controls.** Even with
-  stdin and TTY-injection closed, a persistent child can open a socket or debug/IPC server (bind a
-  localhost or network port, a debugger listener, a control FIFO) and take commands through *that*,
-  bypassing `write_stdin` authorization and the session handle entirely. Deny inbound listeners by
-  default and route any allowed bind through the same per-session network policy as §8 — here the listen/bind
-  (ingress) side, controlled separately from egress (allowlist specific ports with sandbox/firewall
-  enforcement, kill on an unapproved bind). A persistent session is
-  not just longer-lived than a one-shot — it has more time and more surface to open a side channel, so
-  its network posture must be at least as locked down as a one-shot's, not relaxed for convenience.
-- **Bind the session to an authorization/policy generation; a long-lived session must not act under stale
-  authority.** A one-shot is authorized once and gone; a persistent session outlives the policy that
-  opened it. If the user revokes a scope, the sandbox profile tightens, a credential is rotated, or
-  approval mode changes, an already-open session otherwise keeps its old capabilities/fds/sandbox and
-  keeps acting under the *old* authority on every later stdin write. Stamp each session with the
-  authorization/policy generation it opened under; on any policy/credential/sandbox change, suspend or
-  kill sessions whose generation is now stale unless they are explicitly re-approved under the new
-  generation. (Same generation-binding discipline as approval single-use and the retry/re-render tuple
-  elsewhere in this skill set — a persistent process is just a long-lived holder of an authorization that
-  can go stale.) The OS-isolation strength of that sandbox is §1–§4's job, and it matters more for a
-  persistent session than a one-shot: a long-lived same-UID child has time to use `ptrace`/`/proc`/
-  same-UID IPC to inspect or drive the agent or a sibling session. Isolate sessions from each other and
-  from the agent (per-session UID or user/PID namespace, deny cross-tree ptrace/procfs) under §1–§4 —
-  don't rely on the session-lifecycle rules here to provide that containment.
+- **A PTY lets the child inject its own input — close that path.** With a controlling terminal a child can push bytes straight into its own input queue (`TIOCSTI` and equivalents), running commands with **no** `write_stdin` authorization event at all — the authorization surface above is bypassed entirely. Block terminal input-injection at the kernel/sandbox layer (seccomp-filter the ioctl, or run without a controlling TTY unless the task genuinely needs one). Reliably *detecting* all non-write-path input is not portable, so don't promise universal detection. Block the known injection primitives, and where unexpected/out-of-band input is observable, treat it as a session compromise and kill the session. This is why a PTY session is strictly more dangerous than a plain stdin pipe and must stay sandboxed.
+- **A live session can grow its own command channel — bind it under the egress controls.** Even with stdin and TTY-injection closed, a persistent child can open a socket or debug/IPC server (bind a localhost or network port, a debugger listener, a control FIFO) and take commands through *that*, bypassing `write_stdin` authorization and the session handle entirely. Deny inbound listeners by default and route any allowed bind through the same per-session network policy as §8. This is the listen/bind (ingress) side, controlled separately from egress: allowlist specific ports with sandbox/firewall enforcement, and kill on an unapproved bind. A persistent session not only lives longer than a one-shot; it also has more time and more surface to open a side channel. So its network posture must be at least as locked down as a one-shot's, not relaxed for convenience.
+- **Bind the session to an authorization/policy generation; a long-lived session must not act under stale authority.** A one-shot is authorized once and gone; a persistent session outlives the policy that opened it. Suppose the user revokes a scope, the sandbox profile tightens, a credential is rotated, or the approval mode changes. Without this binding, a session that is already open keeps its old capabilities/fds/sandbox and acts under the *old* authority on every later stdin write. Stamp each session with the authorization/policy generation it opened under. On any policy/credential/sandbox change, suspend or kill sessions whose generation is now stale unless they are explicitly re-approved under the new generation. (This is the same generation-binding discipline as approval single-use and the retry/re-render tuple elsewhere in this skill set; a persistent process is just a long-lived holder of an authorization that can go stale.)
+
+  How strongly the OS isolates that sandbox is the job of §1–§4, and it matters more for a persistent session than for a one-shot: a long-lived same-UID child has time to use `ptrace`/`/proc`/same-UID IPC to inspect or drive the agent or a sibling session. Isolate sessions from each other and from the agent (per-session UID or user/PID namespace, deny cross-tree ptrace/procfs) under §1–§4 — don't rely on the session-lifecycle rules here to provide that containment.
 
 ## Non-negotiables
 
@@ -424,7 +340,7 @@ different lifecycle, and the difference is where the bugs are.
   trusted absolute executable path, and must deny exec-escape flags (`find -exec`, `git -c`,
   `tar --checkpoint-action`, `ssh -o ProxyCommand`, …) — basename match alone is a bypass.
 - Filesystem write and network access are separate grants; default network off in write profiles.
-- Reads are a confidentiality boundary too: deny-by-default the sensitive credential/key/browser/
+- Reads are a confidentiality boundary too: deny by default the sensitive credential/key/browser/
   agent paths and validate auto-approved read targets against a read allowlist — broad read + any
   exfil channel (stdout, artifacts, model context) leaks secrets.
 - Egress is enforced at the kernel/network layer scoped to the single proxy `host:port`, never by
@@ -440,7 +356,7 @@ different lifecycle, and the difference is where the bugs are.
 - `external-sandbox` pass-through requires attesting the outer boundary; unattested → inner sandbox
   or fail closed.
 - Refresh sandbox/policy configuration synchronously after any permission, settings, or
-  writable-root change so a pending command cannot slip through stale policy.
+  writable-root change so a pending command cannot slip through under stale policy.
 - A policy DSL that fails its own inline `match`/`not_match` examples must fail to load.
 - Apply secret/path redaction to *all* model- and user-visible surfaces (stdout/stderr, generated
   artifacts, test snapshots, approval prompts, logs), not only structured diagnostics. Diagnostics
@@ -461,16 +377,44 @@ different lifecycle, and the difference is where the bugs are.
 
 ## Shell execution authorization
 
-Shell execution needs command-aware authorization, not string-prefix trust. Parse compound commands, operators, wrappers, environment assignments, redirections, heredocs, substitutions, and platform-specific expansion forms with a fail-closed path when parsing is unavailable, too complex, or divergent. Deny rules take precedence over ask/allow, dangerous or destructive operations require explicit approval, reusable allow suggestions must avoid bare shell or broad wrapper prefixes, and command fanout must be bounded. Read-only classification must validate flags and subcommands that can execute code, write files, perform network access, or change the effective binary/resource target.
+Shell execution needs command-aware authorization, not string-prefix trust. Parse compound commands, operators, wrappers, environment assignments, redirections, heredocs, substitutions, and platform-specific expansion forms. Fail closed when parsing is unavailable, too complex, or divergent.
+
+- Deny rules take precedence over ask/allow.
+- Dangerous or destructive operations require explicit approval.
+- Reusable allow suggestions must avoid bare shell or broad wrapper prefixes.
+- Command fanout must be bounded.
+- Read-only classification must validate flags and subcommands that can execute code, write files, access the network, or change the effective binary/resource target.
 
 ## Filesystem write authorization
 
-Filesystem writes must be authorized at the resource boundary and checked again immediately before mutation. Normalize observable paths for matching, but preserve user-visible input only after authorization; validate containment for absolute/relative paths, traversal, encoded or Unicode-normalized traversal, null bytes, platform path forms, glob and end-of-options behavior, symlink/hardlink and time-of-check/time-of-use swaps, and output redirections. Require prior full reads for overwrite/edit tools, reject stale or partially read files, re-check modification time/content in the no-await critical section before write, block denied settings or policy files, guard secret-bearing stores, and record undo/history or diff evidence when the surface supports it.
+Filesystem writes must be authorized at the resource boundary and checked again immediately before mutation. Normalize observable paths for matching, but preserve user-visible input only after authorization.
+
+Validate containment for absolute/relative paths, traversal, encoded or Unicode-normalized traversal, null bytes, platform path forms, glob and end-of-options behavior, symlink/hardlink and time-of-check/time-of-use swaps, and output redirections.
+
+Require a prior full read for overwrite/edit tools, and reject stale or partially read files. Re-check the modification time/content in the no-await critical section before the write. Block denied settings or policy files, guard secret-bearing stores, and record undo/history or diff evidence when the surface supports it.
 
 ## Sandbox enforcement as defense-in-depth
 
-Sandbox enforcement is defense-in-depth, not permission. Sandbox enabled, disabled, unavailable, bypassed, excluded-command, managed-lock, dependency-missing, network-proxy, or platform-unsupported states must be explicit in the decision trace. Auto-allow for sandboxed execution is valid only after deny/ask rules, path/resource validation, and sandbox configuration freshness are checked; unsandboxed fallback, unavailable sandbox dependencies, excluded commands, weaker isolation, or user-requested bypass must not imply permission allow. Refresh sandbox configuration synchronously after permission or settings changes so pending commands cannot slip through stale policy. For the enforcement layer beneath this decision — OS-sandbox composition (Seatbelt/Landlock+seccomp/bubblewrap/Windows restricted-token), named sandbox profiles, writable-root privilege-escalation carve-outs, hard-link escape, the loopback-only egress proxy, the command-policy DSL, and the run-then-escalate state machine — see `references/agent-command-sandbox.md`.
+Sandbox enforcement is defense-in-depth, not permission. The decision trace must make sandbox enabled, disabled, unavailable, bypassed, excluded-command, managed-lock, dependency-missing, network-proxy, or platform-unsupported states explicit.
+
+Auto-allow for sandboxed execution is valid only after deny/ask rules, path/resource validation, and sandbox configuration freshness are checked. None of these may imply a permission allow: unsandboxed fallback, unavailable sandbox dependencies, excluded commands, weaker isolation, or a user-requested bypass. Refresh the sandbox configuration synchronously after permission or settings changes, so that pending commands cannot slip through under stale policy.
+
+For the enforcement layer beneath this decision — OS-sandbox composition (Seatbelt/Landlock+seccomp/bubblewrap/Windows restricted-token), named sandbox profiles, writable-root privilege-escalation carve-outs, hard-link escape, the loopback-only egress proxy, the command-policy DSL, and the run-then-escalate state machine — see `references/agent-command-sandbox.md`.
 
 ## Model-driven host OS, desktop, or GUI control
 
-Treat model-driven host OS, desktop, or GUI control as a high-risk local action control plane, not an ordinary tool surface. Bind every control session to principal, workspace, host identity where available, session/incarnation, platform and capability generation, permission/access grant generation, tool-schema generation, display/screenshot generation, coordinate mode, native bridge generation, abort-signal generation, and cleanup generation. Separate permission discovery or access-request tools from action tools: discovery may check and explain access without acquiring exclusive control, hiding applications, installing global hotkeys, reading clipboard, sending input, or changing focus. Real control requires a single-owner lock or equivalent lease with atomic acquire, re-entrant same-session behavior, live-owner detection, stale-lock recovery, and owner-bound release; blocked sessions must surface visible uncertainty rather than running concurrently. Screenshot, display, target-app, and coordinate state must be captured under one stable generation; coordinate mode and image-resize policy cannot drift after tool descriptions or model-visible hints are rendered. Any host state mutation needs paired finality: hidden or defocused apps restored, modifier keys and mouse buttons released even on partial failure, clipboard writes read-back verified before paste and restored afterward where possible, global abort hotkeys unregistered, native event-loop pumps stopped, and locks released on normal turn end, abort during streaming, abort during tool execution, shutdown, and cleanup failure paths. Native or OS calls need platform/support checks, bounded timeouts, late-result suppression, and best-effort cleanup that cannot mask the primary failure or leave a broader active control session. Diagnostics may expose bounded categories, counts, capability states, and non-reversible digests, but not screen contents, app names, window titles, clipboard text, local paths, raw coordinates tied to private displays, credentials, command lines, bundle ids, environment values, or free-form native errors.
+Treat model-driven control of the host OS, desktop, or GUI as a control plane for high-risk local actions, not as an ordinary tool surface.
+
+**Binding.** Bind every control session to the principal, workspace, host identity where available, session/incarnation, platform and capability generation, permission/access grant generation, tool-schema generation, display/screenshot generation, coordinate mode, native bridge generation, abort-signal generation, and cleanup generation.
+
+**Discovery.** Separate permission discovery or access-request tools from action tools. Discovery may check and explain access without acquiring exclusive control, hiding applications, installing global hotkeys, reading the clipboard, sending input, or changing focus.
+
+**Ownership.** Real control requires a single-owner lock or equivalent lease with atomic acquire, re-entrant same-session behavior, live-owner detection, stale-lock recovery, and owner-bound release. Blocked sessions must surface visible uncertainty rather than running concurrently.
+
+**Stable capture.** Capture screenshot, display, target-app, and coordinate state under one stable generation. The coordinate mode and image-resize policy cannot drift after tool descriptions or model-visible hints are rendered.
+
+**Paired finality.** Any host state mutation needs paired finality: hidden or defocused apps are restored; modifier keys and mouse buttons are released even on partial failure; clipboard writes are verified by read-back before paste and restored afterward where possible; global abort hotkeys are unregistered; native event-loop pumps are stopped; and locks are released, on normal turn end, abort during streaming, abort during tool execution, shutdown, and cleanup failure paths.
+
+**Native or OS calls** need platform/support checks, bounded timeouts, late-result suppression, and best-effort cleanup that cannot mask the primary failure or leave a broader active control session.
+
+**Diagnostics** may expose bounded categories, counts, capability states, and non-reversible digests, but not screen contents, app names, window titles, clipboard text, local paths, raw coordinates tied to private displays, credentials, command lines, bundle ids, environment values, or free-form native errors.
