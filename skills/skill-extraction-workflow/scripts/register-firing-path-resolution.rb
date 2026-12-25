@@ -88,6 +88,36 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "command:scripts/check-spec-references.py" =>
+    "Plans and records left the repository, and this check only compared their citations with the files; scripts/check-plugin-limits.py now refuses a file in specs/",
+  "command:scripts/test_check_spec_references.py" =>
+    "Plans and records left the repository, and this check only compared their citations with the files; scripts/check-plugin-limits.py now refuses a file in specs/",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#c3_regrade_contract_tests_pending_dirty_owners" =>
+    "Plans and records left the repository, and this test lay among them; it stays in the Git history up to the tag ccl-skills-v0.28.0",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#CANONICAL_FILE_SHA256" =>
+    "Plans and records left the repository, and this test lay among them; it stays in the Git history up to the tag ccl-skills-v0.28.0",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#C3_EVIDENCE_JSON_PREFIXES" =>
+    "Plans and records left the repository, and this test lay among them; it stays in the Git history up to the tag ccl-skills-v0.28.0",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#C3_CONTROL_WORKTREE_PATHS" =>
+    "Plans and records left the repository, and this test lay among them; it stays in the Git history up to the tag ccl-skills-v0.28.0",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#make_test_candidate_invocation?" =>
+    "Plans and records left the repository, and this test lay among them; it stays in the Git history up to the tag ccl-skills-v0.28.0",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#effective_c3_invocations" =>
+    "Plans and records left the repository, and this test lay among them; it stays in the Git history up to the tag ccl-skills-v0.28.0",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#line-sha256:5172-b00d-c562-745a-83e9-d49b-2881-464c-cc65-0836-8782-6c54-1ccb-5466-124d-40d0" =>
+    "Plans and records left the repository, and this test lay among them; it stays in the Git history up to the tag ccl-skills-v0.28.0",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#line-sha256:7f8e-93c0-5652-31f3-d4c0-f1cf-8f70-399e-11c9-512c-10a6-20ac-14ac-f9f4-e533-9c51" =>
+    "Plans and records left the repository, and this test lay among them; it stays in the Git history up to the tag ccl-skills-v0.28.0",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#line-sha256:cfb5-50a0-c72b-db21-0fd8-16db-4798-7e01-57bd-07ad-497a-f268-ab70-c06a-a7b0-9ae0" =>
+    "Plans and records left the repository, and this test lay among them; it stays in the Git history up to the tag ccl-skills-v0.28.0",
+  "command:skills/skill-extraction-workflow/scripts/test_obligation_ledger_repo_audit.sh" =>
+    "Records left the repository, so nothing remains for this audit to read; test_obligation_ledger.sh still tests obligation-ledger.py itself",
+  "command:skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh" =>
+    "Review results and evidence records are no longer committed, and this check read nothing else; reviews themselves are still required",
+  "command:skills/skill-extraction-workflow/scripts/test_check_evidence_claims.sh" =>
+    "Review results and evidence records are no longer committed, and this check read nothing else; reviews themselves are still required",
+  "command:skills/skill-extraction-workflow/scripts/check_review_evidence_present.py" =>
+    "Review results and evidence records are no longer committed, and this check read nothing else; reviews themselves are still required",
   "file:skills/test-artifact-management/SKILL.md#but it is optional and must not trigger creation" =>
     "The external table, its commands and the CI templates are gone. The row added with the HTML report (specs/html-test-report/evidence/validation.md) says what took their place",
   "file:skills/test-artifact-management/references/update-lifecycle.md#do not run concurrent uncoordinated RMW updaters against the same record" =>
@@ -726,10 +756,76 @@ end
 # is append-only and its line numbers shift, so nothing else is stable.
 # Pages that were deleted on purpose. For every other page, a missing file is an error even
 # if the locator is in EXEMPT.
-DELETED_PAGES = ["skills/test-artifact-management/references/ci_templates/README.md"].freeze
+DELETED_PAGES = [
+  "skills/test-artifact-management/references/ci_templates/README.md",
+  "specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb"
+].freeze
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "command:scripts/check-spec-references.py" => [
+    "4208f5810008dfe82dbefc9b9fa8f5e10e8d27bf56f132e63bc666147dca6fff",
+    "411fcc212f966b1eabcf867245fdfb7b0b6e844ab01b8b18e48538681c65a0d8",
+    "e34c4a510acc4a5259a7bd04bf7e6e48a75363416bd8269193a1b571304f5a3a",
+    "a3e26467898ea282269e1a42da7b35422b08d3c8c8982506f161f68aeb6262f7",
+    "1d98c9086e464f5e3bf030465f1aef3d07d095638cb3450028873b6b81402cee"
+  ],
+  "command:scripts/test_check_spec_references.py" => [
+    "799dd1cae4c3310e0517ae93629f6be92ffc661051414fd6d23df4c109adcfbe",
+    "978df26c1a825c079c46e74659a583c13db98c7496af4666d0b7a5218f107fb6",
+    "b07e5dd6ed27661e01e39e263642858c8aa51fd17815dca068688b0dd3b5d329",
+    "ce58c59b8224e06f8ecfb231c1ebde65ddca5b3583a7be085cbd38f86532fe5f",
+    "bc7f3fb66ab9a1525b6353d2d41adb050589a0d652791739821794bf98b1a3ab",
+    "0a1621ca4b0b801c6300a5d9e56d48acbc531cae875a1eb84cee9e111fbc9ec3",
+    "02458ec76dd07efcfd8a191bca059d5c309c389cbca847c96ef33271fd45516c",
+    "6dee5afce63ff3e4d484e89df9e11f73890df21995b600a7f47eade1eaf43b03",
+    "374640e94a5992004a39d43ae2b12d7114c1e6f4bc383fd4acd24938f75ece6e",
+    "fb3079d7f9ba22e5cd124d5aece30769ced564a8ac4b7c22792c41215c9c49e7",
+    "2c6a771c08347995b741b223fbae742e236e1dcec749b31a345154480263601d",
+    "166c0b8bf33233c2aa143e77bf94ca7ab38d30c4bf12baef96aeb2a7219d038e",
+    "fe5fd2defd87ab7368023f294eb4b07027eac1ca6701b0753f32d3d2133317b4",
+    "d46302d2063bb0ce81550fa39a9f2cf098b6cc7bf3009714d05f7c531e3e87ba",
+    "ee3d001cb447d36f222bc64a12a3ef16d562781c1225ee734ab0aef568d0b321",
+    "6d4383df7a21f07bfc4c85773504dde35f6d05073b0eebbc3a5ea316adcb5478",
+    "eb0fb8c99f40c29d76ec3aa5886575ecbadea4d98c8934a6eb058c1b29f610cf",
+    "bfb4fc3abbcea408fd787ae9641da351872f5c92a46b8af429f7a7d2b264b15b",
+    "3afb19c22b93f8571733cbdfb5907fefc021680a1bd1895a4e43b2f1700c11cc",
+    "0ebc4dbea0a5905a80130bfae3b20c4a2818d372e1012949f485e238c479aeb9"
+  ],
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#c3_regrade_contract_tests_pending_dirty_owners" =>
+    "eb09c9071306f8799f3779a2ed149722a6a785997a25a24392450e0c48d0060b",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#CANONICAL_FILE_SHA256" =>
+    "f27f87711253a960370b7dd15155bcd2fb23ce0d324c2d1d351316ac851a20b0",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#C3_EVIDENCE_JSON_PREFIXES" =>
+    "9c4bb53b03797357e5309d0e5fcdaadc5ac15e480e2b5063fd30587a777e0478",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#C3_CONTROL_WORKTREE_PATHS" =>
+    "d0461cdd2eb3186b57612f02c76b78a8762ad456c1791194850bf0be0fe38b3e",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#make_test_candidate_invocation?" => [
+    "b02e3bc5e422f012a6d8aa448966257d07d509c7f44c83c18ed5e6ad62b88e80",
+    "5364c858506247b70c6005a6204edeafa55e19ef55f6d80e31262028d958409f"
+  ],
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#effective_c3_invocations" =>
+    "ca6dc0689729fdf3466a64ab0a6f07894d6d020813d52724c6e0db90246f3b79",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#line-sha256:5172-b00d-c562-745a-83e9-d49b-2881-464c-cc65-0836-8782-6c54-1ccb-5466-124d-40d0" =>
+    "0c424afe4fb63442f483e8bd3fb24f139ff285a0e3548091cec75f088542256d",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#line-sha256:7f8e-93c0-5652-31f3-d4c0-f1cf-8f70-399e-11c9-512c-10a6-20ac-14ac-f9f4-e533-9c51" =>
+    "0c424afe4fb63442f483e8bd3fb24f139ff285a0e3548091cec75f088542256d",
+  "file:specs/023-agent-native-repo-borrowing/evidence/test_red_baseline_023_c3_regrade.rb#line-sha256:cfb5-50a0-c72b-db21-0fd8-16db-4798-7e01-57bd-07ad-497a-f268-ab70-c06a-a7b0-9ae0" =>
+    "9fa5f6f44423c6f88829ba6fb713704f4c003b1cd9bbfe11fdc9b41c2fca5116",
+  "command:skills/skill-extraction-workflow/scripts/test_obligation_ledger_repo_audit.sh" => [
+    "29e27a01841737a58d07bc80caa22fb889b6df583bb9338316c503411b7ce97a",
+    "7382fc36181731d7788c7d4ce6bb677e382e35aec9a35c703ac9870bf28956ca"
+  ],
+  "command:skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh" => [
+    "7c8ee0ff833fb56e99e1eead98484bc07aed70a37e9414dc94e10416612ce08e",
+    "df44194c9937e0394cf0db00ee18356521c05bf497bc398e86bcadf7474e1a03",
+    "6737a4468167dcb98bb41cb453a2fadc3d6401b3af3e253b61595ace3dd21ccc",
+    "667d8200670dfdeef6956ccf0315227d2b18ffc16586322a50e2956a0d24a69d"
+  ],
+  "command:skills/skill-extraction-workflow/scripts/test_check_evidence_claims.sh" =>
+    "08c10b89a980f3d752b51ee9fb2653e488f848c746278d04aee71cd79298cfe6",
+  "command:skills/skill-extraction-workflow/scripts/check_review_evidence_present.py" =>
+    "a6eee2c4a67aeb867d4f1350ebd0c73d6a4014d51f8ae524bf0a309efc2098b8",
   "file:skills/test-artifact-management/SKILL.md#but it is optional and must not trigger creation" =>
     "cdfc71e61627e545fb89de9e05dec6186da7e40798ce71776bae14d26aa92e1a",
   "file:skills/test-artifact-management/references/update-lifecycle.md#do not run concurrent uncoordinated RMW updaters against the same record" =>

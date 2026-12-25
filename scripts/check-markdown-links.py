@@ -20,6 +20,17 @@ REFERENCE_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(.+)$")
 INLINE_CODE_RE = re.compile(r"(`+).*?\1")
 FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+# Rows of the register are never rewritten, so some still link to records that
+# are no longer kept in the repository. The register says how to read them. Each
+# link may occur as often as it does today. Do not add to this list: a new row
+# links only to files that exist.
+REGISTER = "skills/skill-extraction-workflow/references/source-register.md"
+REMOVED_RECORDS = {
+    "../../../specs/065-uiux-evidence-delivery/obligation-preservation.md": 1,
+    "../../../specs/065-uiux-evidence-delivery/plan.md": 3,
+    "../../../specs/065-uiux-evidence-delivery/validation-evidence.md": 2,
+    "../../../specs/068-review-loop-retro/plan.md": 1,
+}
 
 
 def tracked_markdown_paths(root: Path) -> list[Path]:
@@ -116,6 +127,7 @@ def broken_links(root: Path) -> list[tuple[str, int, str]]:
     findings: list[tuple[str, int, str]] = []
     for path in tracked_markdown_paths(root):
         relative = path.relative_to(root).as_posix()
+        removed = dict(REMOVED_RECORDS) if relative == REGISTER else {}
         fence: str | None = None
         for line_number, original in enumerate(
             path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
@@ -143,6 +155,9 @@ def broken_links(root: Path) -> list[tuple[str, int, str]]:
                 raw_targets.append(reference.group(1))
             for raw_target in raw_targets:
                 target = destination(raw_target)
+                if removed.get(target, 0) > 0:
+                    removed[target] -= 1
+                    continue
                 if missing_local_target(root, path, target):
                     findings.append((relative, line_number, target))
     return findings

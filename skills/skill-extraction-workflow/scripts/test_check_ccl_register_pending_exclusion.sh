@@ -35,6 +35,9 @@ assert_last_line() {
 
 REPO="$TMP/repo"
 git clone -q "$ROOT" "$REPO"
+# A clone takes over loose objects. With many of them a commit starts a gc in the
+# background, which still writes to .git when the trap removes it.
+git -C "$REPO" config gc.auto 0
 git -C "$REPO" config user.email test@example.invalid
 git -C "$REPO" config user.name "Test User"
 git -C "$REPO" branch fixture-base HEAD

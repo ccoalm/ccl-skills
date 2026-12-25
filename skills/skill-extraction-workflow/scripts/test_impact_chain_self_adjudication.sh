@@ -24,7 +24,7 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 GATE="$ROOT/skills/skill-extraction-workflow/scripts/impact-chain-gate.rb"
 LEDGER_REL="skills/skill-extraction-workflow/references/source-register.md"
 BANK_REL="eval/routing-tasks.jsonl"
-PLAN_REL="specs/045-self-adjudicated-obligation-trigger/plan.md"
+PLAN_REL="docs/045-fixture-plan.md"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT INT TERM
 
 REPO="$TMP/repo"
@@ -70,7 +70,17 @@ NON_CURATED_OWNER="terminal-cli-dev"
 NON_CURATED_OWNER2="web-react-dev"
 
 new_case() { git -C "$REPO" switch -q -C "$1" fixture-base; }
-commit_case() { git -C "$REPO" add -A >/dev/null; git -C "$REPO" commit -qm "$1"; }
+# The message carries the downscope record of the round, and always a line with
+# ordinary words that a bare-token search would hit.
+DOWNSCOPE_RECORD=""
+# A case may judge its commits against another base than fixture-base.
+CASE_BASE=""
+commit_case() {
+  git -C "$REPO" add -A >/dev/null
+  git -C "$REPO" commit -qm "$1" -m "- Bank evidence anchor $1 is an ordinary bullet." \
+    ${DOWNSCOPE_RECORD:+-m "$DOWNSCOPE_RECORD"}
+  DOWNSCOPE_RECORD=""
+}
 
 anchor() { printf 'SELF-ADJUDICATION-FIXTURE-%s' "$1"; }
 
@@ -110,14 +120,8 @@ write_plan() { # <downscope-token or empty>
   {
     printf '# 045 fixture plan\n\n'
     printf -- '- Bank evidence anchor %s must be reachable from the ledger row.\n' "$(anchor BANKEV)"
-    # An `[ -n ... ] && printf` tail returns 1 when the token is absent, and the
-    # group's status is the script's under errexit — that silently truncated the
-    # whole suite after its first leg. Spelled as an if so a no-token call is a
-    # normal success, not a run that ends without saying it ended.
-    if [ -n "${1:-}" ]; then
-      printf -- '- Downscope downscoped:%s is recorded here, so skipping the bank run still leaves an artifact.\n' "$1"
-    fi
   } > "$REPO/$PLAN_REL"
+  DOWNSCOPE_RECORD="${1:+- Downscope downscoped:$1 is recorded here, so skipping the bank run still leaves an artifact.}"
   return 0
 }
 
@@ -130,7 +134,7 @@ append_row() { # <marker> <lesson> <extra-behavior-fragments>
 
 run_gate() {
   set +e
-  out="$(env -u ALIAS_AUDIT_CMD CCL_SKILL_BASE_REF=fixture-base ruby "$GATE" "$REPO" 2>&1)"
+  out="$(env -u ALIAS_AUDIT_CMD CCL_SKILL_BASE_REF="${CASE_BASE:-fixture-base}" ruby "$GATE" "$REPO" 2>&1)"
   rc=$?
   set -e
 }
@@ -210,14 +214,14 @@ append_row A3 'A fixture lesson that edits the task bank without bank evidence' 
 commit_case "A3"; run_gate
 report_leg A3 1 "a task-bank change without bank-evidence is refused" "$RC_MISSING"
 
-# A4 an explicit downscope whose token is recorded in the plan -> passes
+# A4 an explicit downscope whose token is recorded in the commit message -> passes
 new_case case-a4; add_owner_rule A4; edit_owner_description A4; write_plan "DOWNSCOPE-A4"
 append_row A4 'A fixture lesson that downscopes the bank run on the record' \
   '; result-class: failure; bank-evidence: downscoped:DOWNSCOPE-A4'
 commit_case "A4"; run_gate
 report_leg A4 0 "a downscope with a recorded token passes (a downscope still leaves an artifact)"
 
-# A5 a downscope whose token is in no plan -> red
+# A5 a downscope whose token is in no commit message -> red
 new_case case-a5; add_owner_rule A5; edit_owner_description A5; write_plan
 append_row A5 'A fixture lesson that downscopes with no recorded reason' \
   '; result-class: failure; bank-evidence: downscoped:DOWNSCOPE-A5'
@@ -393,13 +397,53 @@ commit_case "A16"; run_gate
 report_leg A16 1 "the first description of a new skill owes bank evidence too (creation is not an exemption)" "$RC_MISSING"
 
 # A17 a prefix collision of downscope tokens -> must be red
-# `include?` let `downscoped:TOKENLONGER` in a spec satisfy `downscoped:TOKEN` in a row, so someone
+# `include?` let `downscoped:TOKENLONGER` in a record satisfy `downscoped:TOKEN` in a row, so someone
 # else's token paid this row's debt. The declaration must end at a token boundary.
 new_case case-a17; add_owner_rule A17; edit_owner_description A17; write_plan "DOWNSCOPE-A17-LONGER"
 append_row A17 'A fixture lesson whose token is a strict prefix of the recorded one' \
   '; result-class: failure; bank-evidence: downscoped:DOWNSCOPE-A17'
 commit_case "A17"; run_gate
 report_leg A17 1 "a prefix collision is not a trace (the declaration must end at a token boundary)" "$RC_MISSING"
+
+# A17B the token is recorded, but by a commit of another round -> must be red
+# A record pays for its own round only. Read over the whole range, one old downscope would pay
+# for every later round that reuses its token.
+new_case case-a17b; write_plan "DOWNSCOPE-A17B"
+touch_bank A17B
+printf '| A fixture round that moves the bank with evidence | `downstream-executor` | behavioral-evidence: RED-baseline; observed-failure: yes; result-class: failure; bank-evidence: file:%s#%s | `updated` | supporting note only |\n' \
+  "$PLAN_REL" "$(anchor BANKEV)" >> "$REPO/$LEDGER_REL"
+commit_case "A17B round 1: records the token for itself"
+add_owner_rule A17B; edit_owner_description A17B
+append_row A17B 'A fixture lesson whose token an earlier round recorded' \
+  '; result-class: failure; bank-evidence: downscoped:DOWNSCOPE-A17B'
+commit_case "A17B round 2: reuses the token"; run_gate
+report_leg A17B 1 "a record of an earlier round is not a trace of this one" "$RC_MISSING"
+
+# A17C the same round also has a commit whose message is not valid UTF-8 -> passes
+new_case case-a17c; write_plan "DOWNSCOPE-A17C"
+# `git commit` converts such a message, other tools do not, so the object is written directly.
+raw_commit="$({ git -C "$REPO" cat-file commit HEAD | sed '/^$/,$d; /^parent /d' \
+  | sed "/^tree /a parent $(git -C "$REPO" rev-parse HEAD)"; printf '\ncaf\351\n'; } \
+  | git -C "$REPO" hash-object -t commit -w --stdin)"
+git -C "$REPO" reset -q --soft "$raw_commit"
+add_owner_rule A17C; edit_owner_description A17C
+append_row A17C 'A fixture lesson beside a commit message in another encoding' \
+  '; result-class: failure; bank-evidence: downscoped:DOWNSCOPE-A17C'
+commit_case "A17C"; run_gate
+report_leg A17C 0 "a commit message that is not valid UTF-8 does not stop the gate"
+
+# A17D the token is recorded only on the target branch, which was merged in between two rounds -> must be red
+git -C "$REPO" switch -q -C a17d-target fixture-base
+git -C "$REPO" commit -q --allow-empty -m "unrelated work" -m "- Downscope downscoped:DOWNSCOPE-A17D is recorded here."
+new_case case-a17d
+printf '\nA fixture note that opens a round.\n' >> "$REPO/$LEDGER_REL"
+commit_case "A17D round 1"
+git -C "$REPO" merge -q --no-edit a17d-target
+add_owner_rule A17D; edit_owner_description A17D
+append_row A17D 'A fixture lesson whose token only the target branch recorded' \
+  '; result-class: failure; bank-evidence: downscoped:DOWNSCOPE-A17D'
+commit_case "A17D round 2"; CASE_BASE=a17d-target run_gate
+report_leg A17D 1 "a record that came in from the target branch is not a trace of this round" "$RC_MISSING"
 
 # G3 the declaring section is deleted but the marker is put into a register row -> must still be
 # handled as a withdrawal. With include? over the whole blob, both sides read as "declared", the

@@ -30,10 +30,10 @@ test("release writer verifies both jobs' bytes and promotes exactly once", async
   git("commit", "-qm", "baseline");
   env.BASELINE = git("rev-parse", "HEAD");
   git("push", "origin", "HEAD:refs/heads/stable");
-  for (const dir of [".agents/plugins", ".claude-plugin", "scripts", "specs/test"]) mkdirSync(join(repo, dir), { recursive: true });
+  for (const dir of [".agents/plugins", ".claude-plugin", "scripts", "docs/release-notes"]) mkdirSync(join(repo, dir), { recursive: true });
   for (const dir of [".agents/plugins", ".claude-plugin"]) write(join(repo, dir, "marketplace.json"), { plugins: [{ source: { ref: "stable" } }] });
   cpSync("../../scripts/create-github-release.sh", join(repo, "scripts/create-github-release.sh"));
-  writeFileSync(join(repo, "specs/test/release-notes-1.1.0.md"), "notes\n");
+  writeFileSync(join(repo, "docs/release-notes/1.1.0.md"), "notes\n");
   const version = "1.1.0";
   write(join(pkg, "package.json"), { version });
   write(join(pkg, "package-lock.json"), { version, packages: { "": { version } } });

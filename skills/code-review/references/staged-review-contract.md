@@ -51,7 +51,7 @@ Two mechanics that cost time when they are discovered by experiment:
 The extraction-owned wrapper runs its single-shot review and challenge on
 `review_diff.py` (`skill-extraction-workflow/references/dual-track-review-gate.md`).
 The controller's own `--review-lane extraction` was removed once it had no
-caller (`specs/review-runner-convergence/plan.md`, slice 9): the controller
+caller: the controller
 refuses the option as an unknown argument. Release and high-risk review keep
 their challenge requirement, with the proof-bound wording-only single review
 below as the one exception.

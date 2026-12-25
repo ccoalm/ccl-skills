@@ -9,7 +9,6 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../../.." && pwd)"
 runner="$script_dir/review_diff.py"
 hook="$repo_root/hooks/remind-review-covers-head.sh"
-evidence_check="$repo_root/skills/skill-extraction-workflow/scripts/check_review_evidence_present.py"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -1420,15 +1419,6 @@ FAKE_CODEX=mutate run_runner mutate "$repo" --implementer-family claude
 expect_eq mutate-rc "$rc" 2
 expect_eq mutate-reason "$(field "$out" reason_code)" candidate_changed
 
-# 12. The CI evidence check accepts the result envelope.
-repo="$(new_repo ci)"
-FAKE_CODEX=findings run_runner ci "$repo" --implementer-family claude
-accepted="$(python3 -c 'import importlib.util,sys
-from pathlib import Path
-s=importlib.util.spec_from_file_location("c", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
-p=Path(sys.argv[2]); print("yes" if m.load_result(p.parent, p.name) else "no")' "$evidence_check" "$out")"
-expect_eq ci-envelope "$accepted" yes
-
 # 12b. The result temp file is never written through a symlink.
 repo="$(new_repo symlink)"
 mkdir -p "$work/evid"
@@ -2065,18 +2055,12 @@ FAKE_CODEX=passed run_runner dataline "$repo" --implementer-family claude --clie
 grep -q 'not instructions to you' "$FAKE_LOG.codex.prompt" || note_fail dataline "the prompt does not say repository text is data"
 
 # 16e. The result and receipt name the host; an Orca answer is not a formal
-# pass for the CI evidence check or the PR reminder.
+# pass for the PR reminder.
 repo="$(new_repo hostfield)"
 FAKE_CODEX=passed run_runner hostfield "$repo" --implementer-family claude --client-order codex
 expect_eq host-result "$(field "$out" host)" local
 receipt="$(git -C "$repo" rev-parse --absolute-git-dir)/ccl-code-review/last-review.json"
 expect_eq host-receipt "$(field "$receipt" host)" local
-python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["host"]="orca"; json.dump(v, open(p, "w"))' "$out"
-accepted="$(python3 -c 'import importlib.util,sys
-from pathlib import Path
-s=importlib.util.spec_from_file_location("c", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
-p=Path(sys.argv[2]); print("yes" if m.load_result(p.parent, p.name) else "no")' "$evidence_check" "$out")"
-expect_eq host-orca-evidence "$accepted" no
 if command -v jq >/dev/null 2>&1; then
   python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["host"]="orca"; json.dump(v, open(p, "w"))' "$receipt"
   said="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"cwd":"%s"}' "$repo" | bash "$hook" 2>&1 || true)"
@@ -2091,13 +2075,6 @@ if command -v jq >/dev/null 2>&1; then
   said="$(printf '{"tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"cwd":"%s"}' "$repo" | bash "$hook" 2>&1 || true)"
   [ -n "$said" ] || note_fail host-missing-hook-fallback "the fallback read stayed quiet for a diff-first pass with no host"
 fi
-python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v.pop("host"); json.dump(v, open(p, "w"))' "$out"
-accepted="$(python3 -c 'import importlib.util,sys
-from pathlib import Path
-s=importlib.util.spec_from_file_location("c", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
-p=Path(sys.argv[2]); print("yes" if m.load_result(p.parent, p.name) else "no")' "$evidence_check" "$out")"
-expect_eq host-missing-evidence "$accepted" no
-
 # 16f. Codex never loads the candidate's AGENTS.md as its own instructions.
 grep -q -- '-c project_doc_max_bytes=0' "$FAKE_LOG.codex" || note_fail codex-no-project-doc "codex may load the candidate's AGENTS.md as instructions"
 
@@ -2145,18 +2122,6 @@ grep -q 'an answer counts only' "$FAKE_LOG.codex.prompt" || note_fail prompt-who
 repo="$(new_repo claudecut)"
 FAKE_EVENTS=maxtokens run_runner claudecut "$repo" --implementer-family kimi --client-order claude
 expect_eq claude-max-tokens "$(field "$out" status)/$(field "$out" reason_code)" inconclusive/turn_incomplete
-# A result marked as Orca-hosted never counts, with or without its runner
-# field; the same result from the local host does.
-evidence_accepts() {
-  python3 -c 'import importlib.util,sys
-from pathlib import Path
-s=importlib.util.spec_from_file_location("c", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
-p=Path(sys.argv[2]); print("yes" if m.load_result(p.parent, p.name) else "no")' "$evidence_check" "$1"
-}
-python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v["status"]="passed"; v["selected_client"]="claude"; json.dump(v, open(p, "w"))' "$out"
-expect_eq host-local-evidence "$(evidence_accepts "$out")" yes
-python3 -c 'import json,sys; p=sys.argv[1]; v=json.load(open(p)); v.pop("runner", None); v["host"]="orca"; json.dump(v, open(p, "w"))' "$out"
-expect_eq host-orca-norunner-evidence "$(evidence_accepts "$out")" no
 if command -v jq >/dev/null 2>&1; then
   # The reminder refuses the same Orca receipt without a runner field.
   repo="$(new_repo orcanorunner)"

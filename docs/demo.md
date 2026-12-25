@@ -184,7 +184,7 @@ An earlier version of this page compared [a plan review and a bug fix](https://g
 
 ### Other models
 
-An [earlier test of `defect-diagnosis`](../specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay) used Kimi K3.2 Flash, DeepSeek V4.1 Flash and Claude Opus 5.6 on four tasks, two runs each. The agents were told to read the skill and follow it. In the runs without it, they were told not to use any skill. Two of the four tasks used a copy of this repository, so the skill files were in reach there, but no run without the skill opened one.
+An [earlier test of `defect-diagnosis`](https://github.com/ccoalm/ccl-skills/blob/5d02059a75c5d46042b41763550dcc4ae7624636/specs/skill-effectiveness-optimization/evidence/s14-defect-diagnosis-purpose.md#replay) used Kimi K3.2 Flash, DeepSeek V4.1 Flash and Claude Opus 5.6 on four tasks, two runs each. The agents were told to read the skill and follow it. In the runs without it, they were told not to use any skill. Two of the four tasks used a copy of this repository, so the skill files were in reach there, but no run without the skill opened one.
 
 | | Without the skill | With the revised skill |
 | --- | --- | --- |
@@ -192,7 +192,7 @@ An [earlier test of `defect-diagnosis`](../specs/skill-effectiveness-optimizatio
 | Cause proved by a test | 8 of 24 | 24 of 24 |
 | Defect fixed | 0 of 24 | 24 of 24 |
 
-The skill's text was revised after seeing results on these tasks, so the table doesn't show that the gain carries over to others. A similar [test of the writing skill](../specs/skill-effectiveness-optimization/evidence/s13-tighten-doc-purpose.md) showed no clear gain.
+The skill's text was revised after seeing results on these tasks, so the table doesn't show that the gain carries over to others. A similar [test of the writing skill](https://github.com/ccoalm/ccl-skills/blob/5d02059a75c5d46042b41763550dcc4ae7624636/specs/skill-effectiveness-optimization/evidence/s13-tighten-doc-purpose.md) showed no clear gain.
 
 ### The sample repository
 

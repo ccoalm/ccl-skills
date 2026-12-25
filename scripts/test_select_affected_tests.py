@@ -269,7 +269,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         self.assertIn("eval-routing.rb", joined)
         self.assertIn("check-markdown-links.py", joined)
         self.assertIn("check-public-sanitization.py", joined)
-        self.assertIn("test_obligation_ledger_repo_audit.sh", joined)
+        self.assertIn("check-plugin-limits.py", joined)
         self.assertNotIn("test_init_policy_matrix.sh", joined)
         self.assertNotIn("test_code_review_identity.sh", joined)
         self.assertNotIn("test_review_gate_abort_leak.sh", joined)
@@ -456,7 +456,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             plan = mod.build_test_plan([changed], repo_root=REPO_ROOT)
             self.assertTrue(plan["npm_required"], msg=changed)
 
-    def test_ci_and_makefile_select_binding_and_spec_guards(self):
+    def test_ci_and_makefile_select_binding_and_lane_guards(self):
         mod = load_selector()
         plan = mod.build_test_plan(
             ["Makefile", ".github/workflows/ci.yml", "requirements-test.txt"],
@@ -465,7 +465,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         for expected in (
             "skills/skill-extraction-workflow/scripts/test_ci_checkout_ref_binding.sh",
             "scripts/test_check_repo_hygiene.py",
-            "scripts/test_check_spec_references.py",
+            "scripts/test_ci_workflow_contract.py",
             "scripts/test_lane_isolation.py",
             "scripts/test_run_parallel_suites.sh",
         ):
@@ -476,7 +476,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         suites = mod.makefile_suites(REPO_ROOT)
         self.assertIn("scripts/test_check_public_sanitization.py", suites)
         self.assertIn("scripts/test_check_repo_hygiene.py", suites)
-        self.assertIn("scripts/test_check_spec_references.py", suites)
+        self.assertIn("scripts/test_check_plugin_limits.py", suites)
         recipe_paths, unsafe = mod.makefile_recipe_paths(REPO_ROOT)
         self.assertFalse(unsafe)
         self.assertIn("scripts/check-public-sanitization.py", recipe_paths)
@@ -489,7 +489,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
         for suite in (
             "scripts/test_check_markdown_links.py",
             "scripts/test_check_public_sanitization.py",
-            "scripts/test_check_spec_references.py",
+            "scripts/test_check_plugin_limits.py",
             "scripts/test_check_repo_hygiene.py",
         ):
             self.assertIn(suite, text_helper_plan["parallel_suites"])
@@ -1674,7 +1674,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 "skills/skill-extraction-workflow/scripts/check-ccl-skills.sh",
                 "skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py",
                 "skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh",
-                "scripts/check-spec-references.py",
+                "scripts/check-plugin-limits.py",
                 "scripts/check-public-sanitization.py",
             ):
                 stub = repo / stub_rel
@@ -2130,6 +2130,7 @@ class SelectAffectedTestsUnit(unittest.TestCase):
                 "skills/skill-extraction-workflow/scripts/check-ccl-skills.sh",
                 "skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py",
                 "skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh",
+                "scripts/check-plugin-limits.py",
                 "scripts/check-public-sanitization.py",
             ):
                 stub = repo / stub_rel

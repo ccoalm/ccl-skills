@@ -37,7 +37,7 @@ python3 "$R" --cwd "$PWD" --mode review --implementer-family claude --base <chal
 ```
 
 - `--implementer-family` is the family that wrote the change (`claude`, `codex`, `gemini`, `kimi`, `deepseek`, ...), and `--base` is the branch the change will land on. The runner picks the reviewer and replaces an unavailable one, so do not choose one yourself.
-- The user's [config](references/review-agents.md) sets host, order, models and own agents. `--host orca` shows the reviewer in Orca, but the CI evidence check and the pull-request reminder count only a `--host local` result. Pass `--allow NAME` only after the user agreed to it for this review.
+- The user's [config](references/review-agents.md) sets host, order, models and own agents. `--host orca` shows the reviewer in Orca, but the pull-request reminder counts only a `--host local` result. Pass `--allow NAME` only after the user agreed to it for this review.
 - If the change deliberately departs from a rule in the repository's own contract files, name the rule and the reason in `--intent`.
 - Reviewer attempts may take up to 40 minutes (`--total-timeout`, 2400 seconds); selection, teardown and the receipt come on top. Run it in the background, or set the host's command limit at least 120 seconds above that.
 - Result files go under the git directory. Keep an `--out` file outside the worktree until the last pass, or the next reviewer reads it as part of the change.

@@ -121,7 +121,6 @@ The contract for the scripts, with all details, is [`hooks/AGENTS.md`](../hooks/
 | `scripts/control-plane/`, `scripts/owner-dispatch/` | Checks that you can [install into your own repository](installation.md#install-the-gates-into-your-own-repository). `control-plane` finds changes to files that control the checks themselves, such as the Makefile, CI and the hooks. `owner-dispatch` is explained above |
 | `scripts/verify-sandbox/` | Runs the checks of another repository in Docker, without a network. It always runs from here and is not installed there, so that a change in that repository cannot weaken it |
 | `eval/` | Tasks and data for measuring the skills |
-| `specs/` | Change plans for this repository, with their reviews and test records |
 | `docs/` | Guides for people. What an agent needs is in the skills |
 | `.github/workflows/`, `.githooks/` | The checks in CI, the release, and a check before each push that you can turn on |
 | `AGENTS.md`, `opencode.json`, `.worktree-only` | How agents work in this repository: the contract, the settings for OpenCode, and the file that allows no exceptions in the main checkout |

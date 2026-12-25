@@ -296,7 +296,7 @@ def _is_hygiene_trigger_path(path: str) -> bool:
         return True
     if path.startswith("eval/evidence/") and name == "MANIFEST.json":
         return True
-    if path.startswith(("specs/", "eval/evidence/")):
+    if path.startswith("eval/evidence/"):
         return False
     if not name.endswith(_HYGIENE_TEST_EXTENSIONS):
         return False
@@ -1610,11 +1610,11 @@ def build_test_plan(
                 ".",
                 "--enforce",
             ],
+            ["python3", "scripts/check-plugin-limits.py", "."],
         ]
     )
 
     need_doc_gates = False
-    need_spec_refs = False
     need_routing_gates = False
     need_sanitization = False
     need_repo_hygiene = False
@@ -1649,7 +1649,7 @@ def build_test_plan(
         for suite in sibling_found:
             builder.add_suite(suite)
 
-        if is_md or path.startswith(("docs/", "specs/", "agent-context/")):
+        if is_md or path.startswith(("docs/", "agent-context/")):
             need_doc_gates = True
             need_sanitization = True
 
@@ -1677,9 +1677,9 @@ def build_test_plan(
             "opencode.json",
             "Makefile",
             "requirements-test.txt",
-        ) or path.startswith((".github/", "docs/", "specs/")):
+        ) or path.startswith((".github/", "docs/")):
             if path in ("Makefile", "requirements-test.txt", "docs/CONTRIBUTING.md") or path.startswith(".github/"):
-                builder.add_suite("scripts/test_check_spec_references.py")
+                builder.add_suite("scripts/test_ci_workflow_contract.py")
             if path == ".github/workflows/npm-publish.yml":
                 builder.add_suite("scripts/test_create_github_release.py")
             if path in ("Makefile", "requirements-test.txt") or path.startswith(".github/"):
@@ -1693,8 +1693,6 @@ def build_test_plan(
                 need_release_version = True
                 builder.npm_required = True
                 builder.add_suite("scripts/test_install_opencode_skill_migration.sh")
-            if path.startswith("specs/065-uiux-evidence-delivery/"):
-                builder.add_suite("skills/skill-extraction-workflow/scripts/test_obligation_ledger_repo_audit.sh")
             continue
 
         if path.startswith((".claude-plugin/", ".codex-plugin/", ".antigravity-plugin/", ".agents/", "packages/")):
@@ -1768,12 +1766,11 @@ def build_test_plan(
 
         if path.startswith("scripts/"):
             need_sanitization = True
-            need_spec_refs = True
             if path == "scripts/AGENTS.md":
                 continue
             if path == "scripts/_repo_text.py":
                 builder.add_suite("scripts/test_check_markdown_links.py")
-                builder.add_suite("scripts/test_check_spec_references.py")
+                builder.add_suite("scripts/test_check_plugin_limits.py")
                 builder.add_suite("scripts/test_check_public_sanitization.py")
                 builder.add_suite("scripts/test_check_repo_hygiene.py")
                 need_doc_gates = True
@@ -1785,9 +1782,10 @@ def build_test_plan(
             elif path in ("scripts/check-markdown-links.py", "scripts/test_check_markdown_links.py"):
                 builder.add_suite("scripts/test_check_markdown_links.py")
                 need_doc_gates = True
-            elif path in ("scripts/check-spec-references.py", "scripts/test_check_spec_references.py"):
-                builder.add_suite("scripts/test_check_spec_references.py")
-                need_doc_gates = True
+            elif path in ("scripts/check-plugin-limits.py", "scripts/test_check_plugin_limits.py"):
+                builder.add_suite("scripts/test_check_plugin_limits.py")
+            elif path == "scripts/test_ci_workflow_contract.py":
+                builder.add_suite(path)
             elif path in ("scripts/check-release-version.py", "scripts/test_check_release_version.py"):
                 builder.add_suite("scripts/test_check_release_version.py")
                 need_release_version = True
@@ -1984,12 +1982,6 @@ def build_test_plan(
                     elif fname == "shared_git_surface_gate.py":
                         builder.add_suite("skills/skill-extraction-workflow/scripts/test_shared_git_surface_gate.sh")
                         builder.add_suite("skills/skill-extraction-workflow/scripts/test_ci_checkout_ref_binding.sh")
-                    elif fname == "check_review_evidence_present.py":
-                        builder.add_suite(
-                            "skills/skill-extraction-workflow/scripts/test_check_review_evidence_present.sh"
-                        )
-                    elif fname == "check_evidence_claims.py":
-                        builder.add_suite("skills/skill-extraction-workflow/scripts/test_check_evidence_claims.sh")
                     else:
                         builder.add_suite("skills/skill-extraction-workflow/scripts/test_eval_runtime.py")
                         builder.add_suite("skills/skill-extraction-workflow/scripts/test_skill_paired_eval.py")
@@ -2035,20 +2027,17 @@ def build_test_plan(
             + "; only the checks listed here run, and CI covers the rest."
         )
 
-    if untracked_clean and (need_doc_gates or need_spec_refs or need_sanitization):
+    if untracked_clean and (need_doc_gates or need_sanitization):
         preview_names = ", ".join(_terminal_safe(p) for p in untracked_clean[:5])
         more = f" (+{len(untracked_clean) - 5} more)" if len(untracked_clean) > 5 else ""
         builder.add_note(
             f"untracked-files: {len(untracked_clean)} untracked path(s) ({preview_names}{more}) "
-            "are skipped by git-ls-files gates (markdown-links, spec-references, doc-lint, sanitization) until staged."
+            "are skipped by git-ls-files gates (markdown-links, doc-lint, sanitization) until staged."
         )
 
     if need_doc_gates:
         builder.add_serial(["python3", "scripts/check-markdown-links.py", "."])
-        builder.add_serial(["python3", "scripts/check-spec-references.py", "."])
         builder.add_serial(["python3", "skills/tighten-doc/scripts/doc-lint-repo.py", "."])
-    elif need_spec_refs:
-        builder.add_serial(["python3", "scripts/check-spec-references.py", "."])
 
     if need_sanitization:
         builder.add_serial(["python3", "scripts/check-public-sanitization.py", "."])
@@ -2064,7 +2053,6 @@ def build_test_plan(
 
     if need_routing_gates:
         builder.add_serial(["ruby", "-Ku", "skills/skill-extraction-workflow/scripts/eval-routing.rb", "."])
-        builder.add_suite("skills/skill-extraction-workflow/scripts/test_obligation_ledger_repo_audit.sh")
 
     if need_pytest_report:
         builder.add_serial_suite(

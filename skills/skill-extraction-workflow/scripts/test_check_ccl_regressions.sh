@@ -21,8 +21,6 @@
 #   - test_check_evidence_card_leak_cache.sh
 #   - test_shared_git_surface_gate.sh
 #   - test_extraction_review_gate.sh
-#   - test_check_review_evidence_present.sh
-#   - test_check_evidence_claims.sh
 #   - test_check_ccl_route_drift.sh
 #   - test_check_sync_pointers.sh
 #   - test_check_ccl_register_pending_exclusion.sh
@@ -36,7 +34,6 @@
 #   - test_uiux_delivery_contract.sh
 #   - test_uiux_loading_budget.sh
 #   - test_obligation_ledger.sh
-#   - test_obligation_ledger_repo_audit.sh
 #   - test_reference_access_census.sh
 # --full runs --fast plus the heavy full-checker regressions:
 #   - test_check_ccl_r0_status.sh
@@ -134,10 +131,6 @@ fast_tests=(
   test_check_evidence_card_leak_cache.sh
   test_shared_git_surface_gate.sh
   test_extraction_review_gate.sh
-  # Review-evidence presence gate: own throwaway git repo, seconds.
-  test_check_review_evidence_present.sh
-  # Evidence-record claim gate: own throwaway git repo, seconds.
-  test_check_evidence_claims.sh
   # Candidate-SHA-bound gate receipts (mint/verify): own throwaway git repo,
   # no clone, seconds — belongs in the lane every run exercises.
   test_gate_receipt.sh
@@ -196,13 +189,6 @@ fast_tests=(
   test_uiux_loading_budget.sh
   test_governing_chain_diff.sh
   test_obligation_ledger.sh
-  # Audits the REAL specs/065 mapping and ledger against the base and head
-  # pinned in the ledger header, catching carrier drift the synthetic fixtures
-  # above cannot see: any edit that moves a cited line in skills/**/*.md makes
-  # the ledger stale. It needs full history (the CI fast job checks out with
-  # fetch-depth 0) and takes seconds, so it runs here, where `make test` and the
-  # fast CI job reach it before a push, not only in the heavy lane.
-  test_obligation_ledger_repo_audit.sh
   # Owned by another skill package; run_test resolves it relative to SCRIPTS_DIR.
   # Registered here because this runner is the repo's only regression lane —
   # a skill-local test left unregistered is the false-green this file guards.

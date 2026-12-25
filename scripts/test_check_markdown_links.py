@@ -83,6 +83,27 @@ class MarkdownLinkCheckTest(unittest.TestCase):
             ],
         )
 
+    def test_only_known_register_links_may_point_to_removed_records(self) -> None:
+        target, count = max(MODULE.REMOVED_RECORDS.items(), key=lambda item: item[1])
+        known = f"| row | [plan]({target}) |\n" * count
+        root = self.make_repo(
+            {
+                MODULE.REGISTER: known
+                + f"[again]({target})\n[new](../../../specs/round/plan.md)\n[up](../../../specs/../docs/gone.md)\n",
+                "skills/skill-extraction-workflow/references/other.md": known,
+            }
+        )
+        self.assertEqual(
+            [(Path(path).name, line) for path, line, _ in MODULE.broken_links(root)],
+            [("other.md", line + 1) for line in range(count)]
+            + [("source-register.md", count + line) for line in (1, 2, 3)],
+        )
+
+    def test_the_known_links_are_all_in_the_register(self) -> None:
+        register = (SCRIPT.parent.parent / MODULE.REGISTER).read_text(encoding="utf-8")
+        for target, count in MODULE.REMOVED_RECORDS.items():
+            self.assertEqual(register.count(f"]({target})"), count, target)
+
 
 class InvalidUtf8FilenameTest(unittest.TestCase):
     """git tracks raw bytes and Linux allows a filename that is not valid UTF-8.

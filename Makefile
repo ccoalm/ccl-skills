@@ -50,7 +50,7 @@ test-repo-gates: ## Repository gates and script/Python regressions (CI job repos
 	python3 skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py --repo . --default-base-ref "$(CCL_SKILL_DEFAULT_BASE_REF)"
 	bash skills/product-rd-workflow/scripts/check-agent-contract-coverage.sh --repo . --enforce
 	python3 scripts/check-markdown-links.py .
-	python3 scripts/check-spec-references.py .
+	python3 scripts/check-plugin-limits.py .
 	python3 scripts/check-release-version.py .
 	python3 scripts/check-public-sanitization.py .
 	python3 scripts/check-repo-hygiene.py .
@@ -60,7 +60,8 @@ test-repo-gates: ## Repository gates and script/Python regressions (CI job repos
 	REQUIRE_BASELINE=1 bash scripts/run-parallel-suites.sh --label repo_gates \
 	  skills/product-rd-workflow/scripts/test_check_agent_contract_coverage.sh \
 	  scripts/test_check_markdown_links.py \
-	  scripts/test_check_spec_references.py \
+	  scripts/test_check_plugin_limits.py \
+	  scripts/test_ci_workflow_contract.py \
 	  scripts/test_check_release_version.py \
 	  scripts/test_create_github_release.py \
 	  scripts/test_check_public_sanitization.py \

@@ -333,7 +333,7 @@ Rules:
   same hook is `modified` or `untrusted` with the same `currentHash`, and writes
   only `trusted_hash` and `trusted_content_hash` of `ccl-skills@ccl-skills:` and
   `ccl-skills@ccl-skills-npm:` entries with `config/batchWrite` and the
-  `expectedVersion` it read (spec `specs/codex-hook-trust-sync/plan.md`). It
+  `expectedVersion` it read. It
   never edits `config.toml` itself. Failures degrade silently: a missing or
   failing `codex`, an unreadable config, an unconsented or moved home, a changed
   source or a concurrent writer skips that home and is recorded only in

@@ -25,7 +25,7 @@ The maintainer's own rules for the agent ask for these reviews too. With the ski
 
 The repositories are private, so you can't check the numbers. Nobody built the same changes without the skills, so the numbers don't show whether the skills lead to fewer defects. [How we counted](docs/demo.md#one-week-on-a-real-product).
 
-**A change you can check.** This repository is built with its own skills too. [Pull request #404](https://github.com/ccoalm/ccl-skills/pull/404) repaired a comment that never listed newly failing tests. The agent found that each test run was compared with itself, and wrote tests of which 39 fail on the old script. The review raised seven more problems, five right and two partly right, and every real one was fixed before the merge. [Its record](specs/pr-comment-new-failures/evidence/validation.md) lists them all.
+**A change you can check.** This repository is built with its own skills too. [Pull request #404](https://github.com/ccoalm/ccl-skills/pull/404) repaired a comment that never listed newly failing tests. The agent found that each test run was compared with itself, and wrote tests of which 39 fail on the old script. The review raised seven more problems, five right and two partly right, and every real one was fixed before the merge. [Its record](https://github.com/ccoalm/ccl-skills/blob/5d02059a75c5d46042b41763550dcc4ae7624636/specs/pr-comment-new-failures/evidence/validation.md) lists them all.
 
 ## Try one skill
 

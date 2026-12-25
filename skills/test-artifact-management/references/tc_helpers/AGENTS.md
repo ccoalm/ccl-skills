@@ -34,6 +34,6 @@ Validation:
   `@types/node`, and `"type": "module"`:
   `npx tsc --noEmit --types node --skipLibCheck --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --verbatimModuleSyntax --module nodenext --moduleResolution nodenext tc.ts`,
   then again with `--module esnext --moduleResolution bundler`.
-- After editing a helper, record the results of its test tools again with
-  `specs/test-names/evidence/record_results.py`, and run the tests with them. CI does not have
+- After editing a helper, you must record the results of its test tools again with
+  `skills/test-artifact-management/references/record_results.py`, and run the tests with them. CI does not have
   Vitest, Jest, Dart, Flutter or Playwright, so it only checks the recorded results.

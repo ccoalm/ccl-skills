@@ -1,5 +1,0 @@
-这里没有选择直接报错，是为了不让一个损坏的 checkpoint 把 worker 卡在启动阶段。如果直接报错，worker 会起不来，用户那边的同步会一直停着，要等人工介入才能恢复。回退到 `state.prev_cursor` 的代价只是多同步上一个 checkpoint 之后的那一小段，数据不会丢。
-
-另外，这个回退也不是静默的。走到回退分支时会打一条 warning 日志，同时 `checkpoint_fallback_total` 计数加一。如果是磁盘问题导致 checkpoint 反复损坏，这个计数会持续上涨，从监控上能直接看到，不会被掩盖。
-
-如果你觉得光有指标还不够，我可以再给 `checkpoint_fallback_total` 加一条告警规则，比如短时间内多次回退就触发，这样磁盘问题能更早有人处理。

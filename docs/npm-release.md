@@ -49,9 +49,9 @@ Do not write a version into the files named `plugin.json` in `.claude-plugin/`, 
 
 ### 3. Write the release notes
 
-Every change with a plan has a folder of its own under `specs/`. Write the notes to a file `release-notes-<version>.md` in the folder of the change that prepares the release. Cover how to update, compatibility, changed settings, and what to do if something goes wrong.
+Write the notes to `docs/release-notes/<version>.md`. Cover how to update, compatibility, changed settings, and what to do if something goes wrong.
 
-The release page gets its text from this file in the tagged commit, not from your working copy. The workflow stops if there is no such file or more than one, or if the file is empty, not UTF-8, not a regular file, or longer than 125,000 characters.
+The release page gets its text from this file in the tagged commit, not from your working copy. The workflow stops if there is no such file, or if it is empty, not UTF-8, not a regular file, or longer than 125,000 characters.
 
 ### 4. Check the commit
 

@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "create-github-release.sh"
 WORKFLOW = ROOT / ".github" / "workflows" / "npm-publish.yml"
 TAG = "ccl-skills-v1.2.3"
-NOTES = "specs/round-a/release-notes-1.2.3.md"
+NOTES = "docs/release-notes/1.2.3.md"
 
 # Routes: `api .../commits/refs/tags/<tag>` prints the tag's commit (HEAD
 # unless FAKE_TAG_SHA is set); `api .../releases/tags/<tag>` succeeds when the
@@ -181,7 +181,7 @@ class ScriptCase(unittest.TestCase):
     # T1
     def test_absent_release_is_created_with_exact_arguments(self) -> None:
         self.notes(NOTES, body="## 1.2.3\n\n- café\n")
-        self.notes("specs/round-b/release-notes-1.2.2.md")
+        self.notes("docs/release-notes/1.2.2.md")
         result = self.run_script("publish", TAG, **ABSENT)
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.gh_calls()
@@ -217,21 +217,7 @@ class ScriptCase(unittest.TestCase):
 
     # T3
     def test_missing_notes_fail_before_any_gh_call(self) -> None:
-        self.assert_fails_before_gh(self.run_script("publish", TAG, **ABSENT), "release-notes-1.2.3.md")
-
-    # T4
-    def test_ambiguous_notes_fail_and_name_every_match(self) -> None:
-        self.notes(NOTES)
-        second = self.notes("specs/round-b/release-notes-1.2.3.md")
-        result = self.run_script("publish", TAG, **ABSENT)
-        self.assert_fails_before_gh(result, second)
-        self.assertIn(NOTES, result.stderr)
-
-    # T4b: an empty duplicate still counts as a second match.
-    def test_empty_duplicate_still_makes_the_notes_ambiguous(self) -> None:
-        self.notes(NOTES)
-        self.notes("specs/round-b/release-notes-1.2.3.md", body="")
-        self.assert_fails_before_gh(self.run_script("notes", TAG), "several release notes")
+        self.assert_fails_before_gh(self.run_script("publish", TAG, **ABSENT), NOTES)
 
     # T5
     def test_failed_lookup_fails_without_create(self) -> None:
@@ -338,7 +324,7 @@ class ScriptCase(unittest.TestCase):
     # T7
     def test_invalid_invocations_fail_before_any_gh_call(self) -> None:
         self.notes(NOTES)
-        self.notes("specs/round-a/release-notes-1.2.3-rc.1.md")
+        self.notes("docs/release-notes/1.2.3-rc.1.md")
         for args in (
             ("publish", "v1.2.3"),
             ("publish", "ccl-skills-v1.2"),
@@ -363,10 +349,12 @@ class ScriptCase(unittest.TestCase):
 
     # T9
     def test_notes_of_other_versions_do_not_match(self) -> None:
-        self.notes("specs/round-a/release-notes-1.2.30.md")
-        self.notes("specs/round-b/release-notes-11.2.3.md")
-        self.notes("specs/round-c/release-notes-1.2.3.md.bak")
-        self.notes("specs/round-d/nested/release-notes-1.2.3.md")
+        self.notes("docs/release-notes/1.2.30.md")
+        self.notes("docs/release-notes/11.2.3.md")
+        self.notes("docs/release-notes/1.2.3.md.bak")
+        self.notes("docs/release-notes/nested/1.2.3.md")
+        # The folder that held the notes until 0.28.0.
+        self.notes("specs/round-e/release-notes-1.2.3.md")
         self.assert_fails_before_gh(self.run_script("notes", TAG), "no release notes")
 
     # T10
@@ -413,22 +401,6 @@ class ScriptCase(unittest.TestCase):
         result = self.run_script("notes", TAG)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, NOTES + "\n")
-
-    def test_ambiguity_hidden_by_the_checkout_still_fails(self) -> None:
-        self.notes(NOTES)
-        second = self.notes("specs/round-b/release-notes-1.2.3.md")
-        (self.repo / second).unlink()
-        self.assert_fails_before_gh(self.run_script("notes", TAG), second)
-
-    # T22
-    def test_path_that_is_not_utf8_still_counts_as_a_match(self) -> None:
-        self.notes(NOTES)
-        odd = self.repo.joinpath("specs").joinpath(os.fsdecode(b"round-\xff"))
-        odd.mkdir()
-        (odd / "release-notes-1.2.3.md").write_text("## other\n", encoding="utf-8")
-        self.commit()
-        result = self.run_script("notes", TAG, LC_ALL="C.UTF-8")
-        self.assert_fails_before_gh(result, "several release notes")
 
     # T23
     def test_replacement_refs_do_not_change_the_notes(self) -> None:
