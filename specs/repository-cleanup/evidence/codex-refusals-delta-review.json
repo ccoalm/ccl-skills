@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Fix false strict-mode Codex pointer and unverified strict-mode claim",
+      "file": "scripts/owner-dispatch/README.md",
+      "line": 294,
+      "body": "Replacing \u0060(Claude only)\u0060 with \u0060Under strict:true a precise gated edit is hard-denied; the table above names the exceptions for Codex.\u0060 widens the strict-mode hard-deny claim across hosts while pointing to a table that lists no Codex \u0060strict:true\u0060 exceptions at all: the \u0060Surfaces (defense in depth)\u0060 table above states that Codex \u0060apply_patch\u0060 uses \u0060deny\u0060 under \u0060strict\u0060 both normally and when the Python normalizer is unavailable (the record-only \u0060Bash\u0060 caveat applies to shell writes on every host, not precise edits). The actual \u0060strict:true\u0060 exception — downgrading \u0060strict\u0060 to \u0060ask\u0060, which \u0060emit_pretool_deny\u0060 in \u0060scripts/owner-dispatch/owner-dispatch.sh\u0060 converts to non-blocking \u0060additionalContext\u0060 for \u0060apply_patch\u0060 when the state directory is unwritable — is documented in \u0060Safety posture\u0060, not in the table. In addition, \u0060hooks/hooks.json\u0060 still matches \u0060owner-dispatch-guard.sh\u0060 only on \u0060Edit|Write|MultiEdit|NotebookEdit|Bash\u0060 (omitting \u0060apply_patch\u0060), no Codex \u0060strict:true\u0060 session was checked (it could not be confirmed from the repository whether Codex 0.179.0 passes \u0060apply_patch\u0060 or \u0060Edit\u0060 as \u0060tool_name\u0060 or enforces \u0060owner-dispatch.sh\u0060 under \u0060strict:true\u0060), and this README still omits OpenCode and Antigravity. An operator enabling \u0060strict:true\u0060 in a Codex repository and consulting the cited table will expect every Codex edit to be hard-denied and miss the unwritable-state-dir downgrade and unverified \u0060apply_patch\u0060 matching path."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct inaccurate strict-mode and Stop claims in the evidence record",
+      "file": "specs/repository-cleanup/evidence/codex-refusals.md",
+      "line": 7,
+      "body": "This paragraph states that no session was checked for a refused end of a turn or an edit in strict mode and then asserts that \"for those, the texts now only point to the documents that describe each host.\" That contradicts the diff: \u0060scripts/owner-dispatch/README.md\u0060 does not merely point to host documentation, it removes \u0060(Claude only)\u0060 to affirmatively assert \u0060Under strict:true a precise gated edit is hard-denied; the table above names the exceptions for Codex.\u0060 and points only to the table in the same README (which neither lists Codex \u0060strict:true\u0060 exceptions nor covers OpenCode or Antigravity). Likewise, \u0060hooks/owner-dispatch-stop.sh\u0060 drops its \u0060advisory on Codex\u0060 caveat and points readers to \u0060scripts/owner-dispatch/README.md\u0060, which asserts that Codex native Stop hooks block once per actor per session despite zero Stop sessions having been checked. A maintainer auditing this evidence record will believe the change avoided unverified strict-mode and Codex Stop claims when it actually strengthened both."
+    },
+    {
+      "severity": "P2",
+      "title": "Record the full P1 and P2 challenge findings accurately instead of dismissing them",
+      "file": "specs/repository-cleanup/evidence/codex-refusals.md",
+      "line": 14,
+      "body": "This bullet reduces the P1 finding in \u0060specs/repository-cleanup/evidence/codex-refusals-challenge.json\u0060 to \"\u0060hooks/hooks.json\u0060 does not name \u0060apply_patch\u0060\" and claims the sessions in the section above contradict it, omitting both the post-challenge edit to \u0060scripts/owner-dispatch/README.md\u0060 and the rest of P1 that those sessions never exercised (\u0060strict:true\u0060 enforcement, the unwritable-state-dir downgrade to Codex \u0060additionalContext\u0060, record-only \u0060Bash\u0060 writes under \u0060strict:true\u0060, and missing OpenCode and Antigravity coverage). Even on reachability, the record cites only \u0060\"this edit attempt did not execute\"\u0060 from \u0060hooks/owner-dispatch-guard.sh\u0060 without stating what tool Codex 0.179.0 invoked (\u0060apply_patch\u0060 versus \u0060Edit\u0060), so it could not be confirmed from the repository that \u0060apply_patch\u0060 reaches \u0060owner-dispatch.sh\u0060's \u0060apply_patch\u0060 branch. The bullet also collapses P2 into claiming too much about OpenCode and Antigravity while omitting P2's finding that the Codex Stop caveat was dropped without a Stop or SubagentStop check. A reviewer relying on this summary will treat unresolved P1 and P2 gaps as closed."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the unverified Codex Stop caveat and document OpenCode and Antigravity Stop limits",
+      "file": "hooks/owner-dispatch-stop.sh",
+      "line": 8,
+      "body": "Replacing \u0060Claude-Code-only hard enforcement; advisory on Codex.\u0060 with \u0060Hosts differ: see scripts/owner-dispatch/README.md (Claude Code and Codex) and docs/ARCHITECTURE.md (OpenCode and Antigravity).\u0060 introduces gaps on both pointers. Pointing to \u0060scripts/owner-dispatch/README.md\u0060 for Codex drops the advisory caveat and directs readers to a table stating \u0060Claude/Codex native hooks: block once per actor per session\u0060, even though \u0060specs/repository-cleanup/evidence/codex-refusals.md\u0060 admits no Codex Stop or SubagentStop session was inspected (Codex 0.179.0 Stop enforcement could not be confirmed from the repository). Pointing to \u0060docs/ARCHITECTURE.md\u0060 for OpenCode and Antigravity leaves out their actual Stop limits: \u0060docs/ARCHITECTURE.md\u0060 notes only that Antigravity lacks a subagent-end event and OpenCode 1 lacks the next-step check, omitting that OpenCode (\u0060packages/opencode-plugin/ccl-skills.ts\u0060) runs \u0060owner-dispatch-stop.sh\u0060 on \u0060session.idle\u0060/\u0060session.status\u0060 or \u0060experimental.idle\u0060 via synthetic prompts capped by \u0060MAX_STOP_REMINDERS\u0060, and that Antigravity (\u0060hooks/agy-bridge.py\u0060) maps \u0060decision: \"block\"\u0060 to \u0060continue\u0060 and skips Stop hooks whenever \u0060continuationActive\u0060 is true or \u0060terminationReason\u0060 is non-empty and not \u0060NO_TOOL_CALL\u0060. A maintainer following this comment will assume Stop parity on Codex and miss OpenCode and Antigravity Stop skip and cap behaviors."
+    },
+    {
+      "severity": "P3",
+      "title": "Document OpenCode 2 unguarded execution modes at the merge-guard target doc",
+      "file": "hooks/guard-merge-authorization.sh",
+      "line": 49,
+      "body": "Pointing readers to \u0060docs/ARCHITECTURE.md\u0060 for OpenCode and Antigravity removes the earlier inaccurate claim that \u0060hooks/agy-bridge.py\u0060 enforces denials in-process, but \u0060docs/ARCHITECTURE.md\u0060 never mentions that OpenCode 2's experimental \u0060codemode_agents\u0060, \u0060full_codemode\u0060, and \u0060machines\u0060 flags open execution paths that bypass the OpenCode plugin and are unguarded (documented only in \u0060packages/ccl-skills-npm/README.md\u0060), nor OpenCode 2's top-level-only merge-grant and automation limits. An operator or maintainer auditing merge-guard coverage across hosts from this comment and \u0060docs/ARCHITECTURE.md\u0060 can wrongly assume every OpenCode 2 execution mode is guarded by \u0060guard-merge-authorization.sh\u0060."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "0ec2fa5e74df020dd4ed0f1cec310bf951585faf",
+  "head": "12bdd37b38345d21e075683ba8ffd79edaedb579",
+  "candidate_digest": "34239b000252c2372467cb5d3473f164f6a8209de2fbbe845e01c91e8c2d37ae",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "2438310fc5479b42f6d3ab0471fb8d9d37759289a31d3bbdd7315d2f773f4032",
+  "elapsed_seconds": 298.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 298.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T11:06:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T110638Z-review-1167686.txt"
+}

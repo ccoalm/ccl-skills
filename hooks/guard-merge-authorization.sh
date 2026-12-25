@@ -45,8 +45,9 @@
 #     or a human disabling the hook via /hooks.
 #   - No session_id, no python3, an unreadable or foreign timeline, or a failed
 #     branch lookup falls back to deny — fail-closed.
-# Enforcement is Claude-Code-hard only; hosts that ignore PreToolUse deny
-# (e.g. Codex) get advisory coverage via bootstrap + worktree-isolation.
+# Claude Code and Codex (seen with 0.179.0) enforce the deny and show its reason
+# to the agent. On a host that ignores a PreToolUse deny, only bootstrap +
+# worktree-isolation apply.
 # NOT a security boundary: obfuscation (eval, subshell, interpreter -e,
 # xargs) is out of scope — this catches the ROUTINE direct spellings.
 # Also out of scope by the same declaration: branch names reaching push/merge
