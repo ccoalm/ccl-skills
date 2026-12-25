@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Restore \"number of values\" in the label-cardinality formula",
+      "file": "skills/platform-observability/SKILL.md",
+      "line": 213,
+      "body": "Deleting \"number of\" changes the cardinality factor from a count of distinct values (\"maximum number of values\") to \"maximum values\", which literally multiplies by the label's largest value rather than its cardinality and is undefined for non-numeric labels. For example, a numeric label with 4 distinct values \u0060{100, 500, 2000, 10000}\u0060 on a metric with 1,000 series has cardinality \u00604 × 1,000 = 4,000\u0060 (allowed), whereas multiplying by its maximum value yields \u006010,000 × 1,000 = 1e7 > 1e6\u0060 and wrongly rejects it; commit \u0060e2d6d407\u0060 could not be inspected directly without shell access, so this is confirmed against base commit \u006002ae6d05\u0060 and \u0060skills/platform-observability/references/metrics-conventions.md:32\u0060 (\u0060count_distinct(label_value)\u0060)."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "02ae6d05859c2e0777cae45f103e0cffec897843",
+  "head": "4378f80373bf527dc37556d476ac236e98cb6fbd",
+  "candidate_digest": "dbaa71ba93f648a85035e82d36e08af14783485e8cd39a0e759847093c1de62b",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "fa5af6e9366458daacf59410259e5ccdb0f6a2cabb8faaef58c8d05bc5690896",
+  "elapsed_seconds": 338.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 338.9,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T07:10:58+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T071058Z-review-4021453.txt"
+}

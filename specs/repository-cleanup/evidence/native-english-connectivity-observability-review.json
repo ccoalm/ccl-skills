@@ -1,0 +1,103 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Preserve the pinned burn-rate literal or update \u0060contract-anchors.tsv\u0060",
+      "file": "skills/platform-observability/SKILL.md",
+      "line": 138,
+      "body": "Rewriting \u0060page 14.4× 1h/5m, page 6× 6h/30m, ticket 1× 3d/6h\u0060 to \u0060page at 14.4× (1h/5m), page at 6× (6h/30m), ticket at 1× (3d/6h)\u0060 removes the exact byte literal pinned by \u0060burn-rate-tiers-entry\u0060 in \u0060skills/skill-extraction-workflow/scripts/contract-anchors.tsv\u0060 line 11 without updating that table. When \u0060check-contract-anchors.sh\u0060 runs via \u0060check-ccl-skills.sh\u0060, \u0060make test-affected\u0060, \u0060make test-repo-gates\u0060, or CI, it counts zero occurrences of the pinned string and fails the gate with \u0060contract_anchor_missing: burn-rate-tiers-entry in skills/platform-observability/SKILL.md\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the ban on trusting \u0060lane\u0060 and routing keys from inbound Baggage",
+      "file": "skills/platform-observability/SKILL.md",
+      "line": 45,
+      "body": "Merging the old Propagation mechanism and Trust boundary bullets under \u0060- **Trust:** the edge does NOT trust routing or correlation headers from outside.\u0060 dropped the explicit rule that \u0060lane\u0060 and routing keys are \u0060never trusted from inbound Baggage\u0060 and scoped the Baggage warning to \u0060Never accept it unvalidated from outside.\u0060 An engineer or agent implementing an internal service behind the gateway can read this as permitting \u0060lane\u0060 or routing keys to be read from inbound W3C \u0060baggage\u0060 after the external edge, breaking the trust boundary recorded in \u0060skills/platform-observability/references/source-register.md\u0060 and allowing tampered or leaked Baggage to steer internal routing."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep non-ownership exclusions instead of softening them to \"load first\"",
+      "file": "skills/platform-observability/SKILL.md",
+      "line": 19,
+      "body": "Removing the \u0060You do not own:\u0060 list and folding its items into \u0060## Which other skills to load\u0060 with \u0060→ platform-release-engineering first\u0060 (and \u0060→ platform-service-connectivity first\u0060 on line 18) turns hard ownership exclusions for deploy pipelines, secret distribution, mTLS, retries, and timeouts into sequencing hints. An agent that already loaded \u0060platform-observability\u0060 for instrumentation and receives a follow-up request to configure secret distribution, deploy pipelines, or mTLS policy can treat \u0060platform-observability\u0060 as co-owning that work after consulting the other skill instead of handing it off completely."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore \u0060service-local\u0060 ownership semantics for equivalent header sets",
+      "file": "skills/platform-service-connectivity/SKILL.md",
+      "line": 149,
+      "body": "Rewriting \u0060An unresolvable, non-enumerating, uncited, service-local, or unchecked header set is an open gap\u0060 to \u0060if the headers exist in only one service\u0060 changes an ownership rule (defined locally by a service rather than by a platform owner record) into a deployment-count rule. The first or sole HTTP service adopting a valid, cited, platform-owner-recorded header set now fails review as an open gap simply because only one service uses those headers so far, while an ad hoc convention shared by two services no longer matches the service-local check directly."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep general business and vertical terms in the sanitization rule",
+      "file": "skills/platform-service-connectivity/SKILL.md",
+      "line": 246,
+      "body": "Merging \u0060## Sanitization and Provenance\u0060 and Verification item 5 into \u0060## When you add a rule to this skill\u0060 dropped both \u0060vertical terms\u0060 and \u0060business terms\u0060, leaving only \u0060header values with a business meaning\u0060 and \u0060tenant types\u0060. An author adding or rewriting examples in this skill can now include concrete vertical/business-domain vocabulary outside header values and tenant types without violating this page's sanitization check, leaking product-specific domain terms into a product-agnostic shared skill."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the overclaim that workflows now point to rules instead of repeating them",
+      "file": "specs/repository-cleanup/evidence/native-english-connectivity-observability.md",
+      "line": 9,
+      "body": "The evidence record claims \u0060Now the workflow points to the rules\u0060 after stating that both pages used to repeat rules as numbered rules and again as workflow phases. In the actual diff, \u0060skills/platform-observability/SKILL.md\u0060 (\u0060## Workflow\u0060) still restates Identity, Framework, Transport, Storage, and SLIs/SLOs/alerts inline (adding only one \u0060(R5)\u0060 parenthetical), and \u0060skills/platform-service-connectivity/SKILL.md\u0060 (\u0060## Workflow\u0060) still restates Identity and lane, Mesh policy, Service discovery, and Framework middleware inline (adding only \u0060(R2)\u0060; the R4 and R6 pointers already existed). A reviewer or future maintainer relying on this record will assume duplication was eliminated and update only \u0060## Hard rules\u0060, leaving stale restated rules in \u0060## Workflow\u0060."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore \"prompt-cache stability\" in the \u0060llm-inference-integration\u0060 handoff",
+      "file": "skills/platform-service-connectivity/SKILL.md",
+      "line": 18,
+      "body": "Changing \u0060prompt-cache or manifest stability\u0060 to \u0060prompt and manifest stability\u0060 drops the LLM prompt-cache concept, which is distinct from tool-catalog caching and prompt semantics. When a task investigates dynamic MCP tool definitions breaking LLM KV/prompt-cache hits, this routing bullet no longer names prompt-cache stability as belonging to \u0060llm-inference-integration\u0060, weakening the handoff trigger."
+    },
+    {
+      "severity": "P3",
+      "title": "Use \"multi-environment routing\" instead of \"cross-environment routing\"",
+      "file": "skills/platform-service-connectivity/SKILL.md",
+      "line": 7,
+      "body": "Replacing \u0060multi-environment routing\u0060 with \u0060cross-environment routing\u0060 misstates what the skill owns (\u0060references/multi-env-routing.md\u0060 and R3 isolate multiple environments into separate lanes rather than routing traffic across environments). A reader or agent can misread the opening scope as supporting traffic crossing between environments, which directly contradicts R3's rule that dropping a lane puts every environment at risk."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep cache and queue scoping as a standing rule rather than a state-change action",
+      "file": "skills/platform-observability/SKILL.md",
+      "line": 163,
+      "body": "Moving \u0060Persistent telemetry queues and remote-config caches must be scoped by account, organization, workspace, provider path, and privacy state...\u0060 into a sub-bullet under \u0060- **When authentication, account, organization, trust or privacy changes,**\u0060 and dropping \u0060must\u0060 frames storage scoping as part of a transition handler instead of an unconditional storage invariant. When designing initial disk-cache or queue layout for a multi-workspace or shared runtime before any auth or account switch occurs, an implementer can overlook the scoping requirement and mix state across principals or privacy levels."
+    },
+    {
+      "severity": "P3",
+      "title": "Confirm or update the baseline commit cited in the evidence record",
+      "file": "specs/repository-cleanup/evidence/native-english-connectivity-observability.md",
+      "line": 3,
+      "body": "The evidence file states that both \u0060SKILL.md\u0060 pages were compared with commit \u0060e2d6d407\u0060, whereas this review's base commit is \u00605a02a6e5cea75c807c8083fc899c4fef91f7ed48\u0060. If either \u0060SKILL.md\u0060 changed between \u0060e2d6d407\u0060 and \u00605a02a6e5\u0060, the recorded rule-by-rule audit, script check, and model runs evaluated an outdated baseline and would miss rules added in between; without shell access to run \u0060git\u0060, it could not be confirmed whether both files are identical between \u0060e2d6d407\u0060 and \u00605a02a6e5\u0060."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "5a02a6e5cea75c807c8083fc899c4fef91f7ed48",
+  "head": "ff9e2dcfbf709d1a362ce992ae1d0294686c64e9",
+  "candidate_digest": "6feca165a6f14e95131ecfda5bc0ac6c10341516f4d8a81108265f9d3b5dda8c",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "60948b5af2ab61dfc94fcec76e637cd3748e587dd77f151ae05645d43db5d4dd",
+  "elapsed_seconds": 457.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 456.9,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T06:47:01+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T064701Z-review-3218452.txt"
+}

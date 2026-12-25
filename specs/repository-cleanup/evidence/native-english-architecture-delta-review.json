@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Correct the record's false claims about the 1,240-row obligation audit and the updated quote",
+      "file": "specs/repository-cleanup/evidence/native-english-architecture.md",
+      "line": 37,
+      "body": "A reader relying on this record to understand what CI verifies will conclude that every one of the 1,240 historical obligations still appears verbatim on a current page and that row 338 quotes the full rewritten rule from \u0060skills/software-architecture/SKILL.md:29\u0060. Both claims are false against the repository files: \u0060specs/065-uiux-evidence-delivery/obligation-preservation.md\u0060 shows 98 of the 1,240 rows are \u0060retired-dead\u0060 (no current carrier exists) and 26 are \u0060partial-retirement\u0060, and only 82 match verbatim (\u0060exact-mechanical\u0060) while 1,158 are \u0060reviewed-semantic\u0060 rewrites where \u0060obligation-ledger.py\u0060 checks each non-retired row's mapped \u0060carrier_text\u0060 quote rather than the older obligation; moreover, \u0060specs/065-uiux-evidence-delivery/obligation-mapping.jsonl:338\u0060 quotes only the opening clause before the colon (\u0060When you change a rule that implementation must obey, name the downstream owner before the change lands:\u0060), omitting both the list of four downstream owners that finishes the first new sentence and the second sentence about routing through \u0060skill-extraction-workflow\u0060."
+    },
+    {
+      "severity": "P3",
+      "title": "Narrow the shared-table ban back to shared-table writes instead of all writes to shared tables",
+      "file": "skills/software-architecture/SKILL.md",
+      "line": 55,
+      "body": "If Service A owns and updates an explicit read-model table (permitted by the first half of the same sentence) or a legacy table during migration that Service B only reads, both services share that table, and an agent reading \u0060services never write to tables that they share\u0060 literally would reject even the sole owning writer updating it rather than banning multi-service or non-owner writes (\u0060not shared table writes\u0060 in \u0060skills/software-architecture/references/service-design-rules.md:142\u0060). Commit \u0060cd2e5835\u0060 could not be inspected directly without shell access, so this comparison relies on the full rule wording in \u0060references/service-design-rules.md:141-142\u0060 and the diff context."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore full safe-debug-exposure scope instead of limiting Step 5 to how debug information is exposed",
+      "file": "skills/software-architecture/SKILL.md",
+      "line": 76,
+      "body": "When reviewing a service that exposes an active debug control or profiler—such as an unauthenticated \u0060/debug/pprof/profile\u0060 or heap-snapshot trigger (whose primary risk is main-thread pause or memory exhaustion) or an interactive debugger/log-level toggle—an agent following \u0060how debug information is exposed safely\u0060 can treat the rule as covering only passive data disclosure like stack traces, and the phrasing \u0060how ... is exposed\u0060 also assumes debug information is exposed instead of covering disabling debug surfaces in production (\u0060safe debug exposure\u0060 in \u0060skills/software-architecture/references/service-design-rules.md:208\u0060 and \u0060references/observability-and-ops.md:11\u0060). Commit \u0060cd2e5835\u0060 could not be inspected directly without shell access, so this comparison relies on \u0060references/service-design-rules.md:208\u0060 and \u0060specs/repository-cleanup/evidence/native-english-architecture.md:34\u0060."
+    },
+    {
+      "severity": "P3",
+      "title": "Restore full safe-debug-exposure scope for Go runtime wrappers instead of limiting them to debug information",
+      "file": "skills/software-architecture/SKILL.md",
+      "line": 117,
+      "body": "When designing Go HTTP, RPC, and worker runtime wrappers that attach \u0060pprof\u0060 profiling handlers or runtime debug actions, an agent reading \u0060safe exposure of debug information\u0060 can miss non-information debug exposure risks such as CPU/heap profiling DoS or state-mutating debug controls that were covered by \u0060safe debug exposure\u0060 in \u0060skills/software-architecture/references/service-design-rules.md:167\u0060 and \u0060references/runtime-observability.md:70-75\u0060. Commit \u0060cd2e5835\u0060 could not be inspected directly without shell access, so this comparison relies on \u0060references/service-design-rules.md:167\u0060 and \u0060specs/repository-cleanup/evidence/native-english-architecture.md:34\u0060."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "366345527251c1e3bc079b0bce527d5ed2c4dd17",
+  "head": "0301250cc0188097fac0ddbec64f42ab86947cb9",
+  "candidate_digest": "a12c92f8877271b3e0df382f4afe65df36cb34ffc2596e9af4b8aab908ca1134",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "3c3a67a8df16f72a7c87df225477f91af97312345ccbdb0c7aab18386f4a3b98",
+  "elapsed_seconds": 383.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 383.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T07:24:52+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T072452Z-review-378627.txt"
+}

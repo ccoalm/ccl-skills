@@ -5,138 +5,131 @@ description: "Make calls between services reliable. Triggers: timeout, retry, ci
 
 # Platform Service Connectivity
 
+Use this skill for service-to-service communication: the service mesh, service discovery, multi-environment routing, retry, timeout and circuit-breaker policy, and the framework middleware that propagates context from hop to hop.
+
 - Code/test changes require self-checks; invoke `code-review` automatically before completion.
 
-This skill owns **how requests move between services**: the transport layer (mesh), service discovery, multi-environment routing, retry/timeout/circuit-breaker policy, and the framework middleware that propagates app-level context across hops.
+It covers introducing or auditing a mesh, choosing a service discovery mode, setting default retry, timeout and circuit-breaker policy, shifting traffic by lane or canary, finding out why service A cannot reach service B, writing connectivity middleware, deciding where mTLS lives, and carrying tenant, lane and log ID across hops.
 
-You do not own:
-- Whether the right signals exist or how to alert on them — go to `platform-observability`.
-- Whether a change is safe to promote across environments — `platform-release-engineering` consumes connectivity policy as input.
-- HTTP handler shape, DB schema, or business contract design must route to `software-architecture`.
-- Agent/MCP tool exposure, dynamic tool catalog/cache behavior, model-visible schemas, or execution-time tool authorization — route those to `llm-inference-integration`. This skill owns the connector's network path, egress policy, mTLS/TLS boundary, service identity, and transport observability, not whether the agent may call a tool.
+## Which other skills to load
 
-## Skill Routing
+- **Whether the right signals exist, and how to alert on them,** belongs to `platform-observability`, not here. Load it to see a connectivity failure: Envoy access logs, Kitex or gRPC traces, Prometheus mesh metrics.
+- **Shifting traffic during a deploy, promoting a canary, rolling back through a VirtualService, and whether a change is safe to promote from one environment to the next** belong to `platform-release-engineering`, not here. It takes the connectivity policy as input.
+- **HTTP handler shape, DB schema, or business contract design must route to `software-architecture`.**
+- **Agent and MCP tools** → `llm-inference-integration`: tool catalogs and their caches, MCP tool, resource and prompt semantics, prompt-cache or manifest stability, model-visible schemas, tool-call approval, and authorization at execution time. This skill owns only the network side of a connector: reachability, service identity, the egress policy and allowlist, TLS and mTLS, timeouts and retries, mesh and discovery, and transport observability. It does not decide whether an agent may call a tool.
+- **An active incident** → `defect-diagnosis`. Come back here to fix the pattern behind it.
 
-- Use this skill for: introducing or auditing service mesh, choosing service-discovery mechanism, setting retry/timeout/circuit-breaker defaults, designing lane-based or canary-based traffic shifts, debugging a "service A can't reach service B" failure, writing connectivity middleware, deciding where mTLS lives, propagating tenant/lane/log-id across hops.
-- Use `platform-observability` for: anything about whether you can *see* a connectivity failure (envoy access log, kitex/grpc trace, Prom mesh metrics).
-- Use `platform-release-engineering` for: shifting traffic during a deploy, promoting a canary, or rolling back via mesh VirtualService.
-- Use `llm-inference-integration` for: agent tool catalogs, MCP tool/resource/prompt semantics, prompt-cache or manifest stability, tool-call approval policy, execution-time authorization, and model-visible connector schemas. Return here only for the connector's network reachability, service identity, egress allowlist, TLS/mTLS, timeout/retry transport policy, or mesh/discovery path.
-- Use `defect-diagnosis` for: an active connectivity incident — come back here to land the recurring pattern.
+## Two layers
 
-## Core Mental Model — Two Layers
-
-A request crossing two services traverses two cooperating layers:
+A request from service A to service B passes through two layers that work together:
 
 ```
-Service A app code
-   │ writes ctx fields (log_id, lane, business ctx)
+Service A: application code
+   │ puts log ID, lane and business context into ctx
    ▼
-Framework client middleware (kitex/hertz/equivalent)
-   │ packs ctx fields into request headers / RPC base struct
-   │ resolves callee via the chosen service-discovery mode
+Framework client middleware (Kitex, Hertz or similar)
+   │ copies ctx fields into request headers or the RPC base struct
+   │ finds the callee through the chosen discovery mode
    ▼
-A's mesh sidecar (Envoy)         ◄── owns: mTLS, retries, timeouts,
-   │ TLS, traffic policy, lane     traffic policy, lane routing,
-   │ routing, retry, timeout       circuit breaking, telemetry
+Service A's mesh sidecar (Envoy)
+   │ mTLS, retries, timeouts, traffic policy, lane routing,
+   │ circuit breaking, telemetry
    ▼
 Network
    ▼
-B's mesh sidecar (Envoy)
-   │ TLS terminate, authz
+Service B's mesh sidecar (Envoy)
+   │ terminates TLS, checks authorization
    ▼
 Framework server middleware
-   │ extracts ctx fields from headers / base struct
-   │ injects into ctx for handler
+   │ reads the fields from headers or the base struct
+   │ puts them into ctx for the handler
    ▼
-Service B app code
+Service B: application code
 ```
 
-**Layer ownership is non-negotiable:**
+**Each concern has a fixed owner:**
 
-| Concern | Owner | Reason |
+| Concern | Owner | Why |
 |---|---|---|
-| mTLS | Mesh | Identity is platform-level; apps must not see keys. |
+| mTLS | Mesh | Identity belongs to the platform. Applications must not see keys. |
 | Connection-level retry | Mesh | Network failures are infrastructure noise. |
-| Idempotent retry of business call | App or framework client | App knows idempotency. |
-| Per-call timeout (transport) | Mesh + framework client | Mesh sets ceiling; client sets budget. |
-| Per-call timeout (business) | App | Mesh cannot know intent. |
-| Circuit breaker | Mesh primary, framework fallback | Outlier detection at network. |
-| Load balancing across replicas | Mesh | Topology-aware. |
-| Service discovery | Framework client + platform resolver | Resolver may use registry, k8s-native discovery, or a mixed mode; mesh consumes the resulting endpoints/subsets. |
-| Lane / env / canary routing | Mesh | Single source of traffic truth. |
-| Log-id propagation | Framework | Mesh sees but does not mutate. |
-| Business context propagation (tenant, user, lane awareness in code) | Framework | Mesh stays oblivious to business. |
-| Authz at request level | App (gateway or service) | Business rules. |
-| Authz at network level (which service may call which) | Mesh AuthorizationPolicy | Infrastructure rule. |
+| Retry of idempotent business calls | Application or framework client | The application knows what is idempotent. |
+| Call timeout (transport) | Mesh and framework client | The mesh sets the ceiling, the client sets the budget. |
+| Call timeout (business) | Application | The mesh cannot know the business intent. |
+| Circuit breaker | Mesh first, framework as fallback | Outlier detection works at the network level. |
+| Load balancing across replicas | Mesh | It is topology-aware. |
+| Service discovery | Framework client and platform resolver | The resolver may use a registry, Kubernetes or both. The mesh uses the resulting endpoints and subsets. |
+| Routing by lane, environment or canary | Mesh | One source of truth for traffic. |
+| Log ID propagation | Framework | The mesh sees it but does not change it. |
+| Business context propagation (tenant, user, lane in code) | Framework | The mesh knows nothing about the business. |
+| Request authorization | Application (gateway or service) | It depends on business rules. |
+| Network authorization (which service may call which) | Mesh AuthorizationPolicy | It is infrastructure policy. |
 
-Confusing these is the source of most "why doesn't this work" connectivity bugs. When in doubt: **mesh is transparent transport; framework is explicit context**.
+Most connectivity bugs come from mixing these up. When in doubt: **the mesh is transparent transport, the framework is explicit context.**
 
-## Non-Negotiable Rules
+## Hard rules
 
-### R1 — Mesh is opt-out, not opt-in
+### R1: Every service is in the mesh unless it opts out
 
-- Every service pod runs the mesh sidecar by default (`sidecar.istio.io/inject: "true"` or namespace label).
-- Specific workloads MAY opt out via explicit annotation. Documented exceptions:
-  - Telemetry collectors (would observe themselves).
-  - File-log shippers (DaemonSet with hostPath).
-  - Service discovery / registry pods (would bootstrap-cycle).
-  - Mesh control plane itself.
-- A new service that opts out of mesh without documented reason fails review.
+- Every service pod runs the mesh sidecar by default (`sidecar.istio.io/inject: "true"` or a namespace label).
+- A workload may opt out with an explicit annotation. The documented exceptions are telemetry collectors (they would observe themselves), log shippers (a DaemonSet with hostPath), service discovery or registry pods (they would depend on themselves to start), and the mesh control plane.
+- A new service that opts out without a documented reason fails the review.
 
-### R2 — Service discovery mode is explicit
+### R2: The service discovery mode is an explicit choice
 
-- Pick and document the platform's service-discovery mode: registry-based, k8s-native, or mixed. Use `references/service-discovery-choice.md` before mandating a registry.
-- App code MUST NOT bypass the chosen lane-routing mechanism with hard-coded cluster URLs or ad hoc hostnames.
-- Registry mode carries lane and weight in instance metadata; k8s-native mode carries lane through pod labels, Services, EndpointSlices, and mesh subsets. Both require health to be honored before routing.
+- Choose and document one: a registry, Kubernetes, or both. Read `references/service-discovery-choice.md` before you require a registry.
+- Application code MUST NOT bypass lane routing with hardcoded cluster URLs or ad hoc hostnames.
+- With a registry, lane and weight are in the instance metadata. With Kubernetes, the lane is in pod labels, Services, EndpointSlices and mesh subsets. Both must respect health before they route.
 
-### R3 — Lane is the canonical multi-env primitive
+### R3: Lanes separate environments
 
-- "Lane" = a logical traffic isolation label: `prod`, `test`, `pre`, named per-developer lanes for staging, named per-test-run lanes for integration.
-- Lane flows through:
-  1. **Request header** (a platform-wide header name; treat the literal value as a constant) at the entry edge.
-  2. **`context.Context`** field via framework server middleware.
-  3. **Outbound RPC base struct / outbound HTTP header** via framework client middleware.
-  4. **Mesh `VirtualService` match rule** that routes lane-tagged traffic to lane-specific endpoints or subsets.
-  5. **Discovery metadata** (registry instance tag or k8s pod label) so callees are discoverable under the right lane.
-- A service that does not propagate lane through ctx is a multi-env hazard. Lane must traverse every hop, including queue boundaries.
+A lane is a label that isolates traffic: `prod`, `test`, `pre`, a named lane per developer in staging or per test run in integration. It travels through
 
-### R4 — Default retry/timeout/circuit-breaker live at mesh, app overrides for business reasons
+1. a **request header** at the edge, with one header name across the platform. Treat that name as a constant.
+2. a field in **`context.Context`**, set by the framework server middleware
+3. the **outbound RPC base struct or HTTP header**, set by the framework client middleware
+4. a match rule in the mesh **`VirtualService`** that sends a lane's traffic to its endpoints or subsets
+5. **discovery metadata** (a tag in the registry or a pod label), so that callees can be found in the right lane
 
-- On Istio HTTP/gRPC paths, `VirtualService` HTTP routes own request `timeout` and `retries`; `DestinationRule` owns connection-pool settings and `outlierDetection`. Other transports use their platform-owned equivalents.
-- Before configuring retries or timers, read `references/retry-timeout-circuit-breaker.md` for field paths, single-owner retry selection, and idempotency checks. Both mesh and SDK follow them; a 5xx or missing response alone never proves replay safe.
-- Framework client SDK may provide method-specific retry/hedging; its total call budget must fit the caller's remaining duration and any platform cap. A longer mesh timeout is a backstop, not an extended caller deadline.
-- App code MAY override per-RPC. App code MUST NOT silently disable mesh-level outlier detection.
-- Budget rule: downstream work, attempts, and backoff fit the remaining duration minus a safety margin (e.g. 100ms). Propagate deadline and cancellation; never reset the full budget at each hop.
+The lane must survive every hop, including queues. A service that drops it puts every environment at risk.
 
-### R5 — mTLS is mesh-default, app cannot disable
+### R4: Default retry, timeout and circuit-breaker policy lives in the mesh
 
-- Mesh PeerAuthentication enforces STRICT mTLS namespace-wide.
-- App code MUST NOT use plaintext HTTP/gRPC between services. Local dev can use plaintext (no mesh) but the build/staging path always tests with mesh on.
+- With Istio and HTTP or gRPC, the HTTP routes of a `VirtualService` own the request `timeout` and `retries`. A `DestinationRule` owns the connection pool and `outlierDetection`. Other transports use the equivalent that the platform provides.
+- Before you configure retries or timeouts, read `references/retry-timeout-circuit-breaker.md` for the field paths, how to choose a single retry owner, and the idempotency checks. They apply to the mesh and the SDK. In particular, a 5xx or missing response alone never proves replay safe.
+- The framework client may offer per-method retries or hedging. Its total budget must fit within the caller's remaining time and any platform limit. A longer mesh timeout is a backstop. It does not extend the caller's deadline.
+- Application code MAY override the policy for a single RPC, for business reasons. It MUST NOT silently disable the mesh's outlier detection.
+- **Budget:** downstream work, attempts and backoff must together fit within the remaining time minus a safety margin (such as 100 ms). Propagate the deadline and cancellation. Never reset to the full budget at a hop.
 
-### R6 — Framework client/server middleware chain is mandatory
+### R5: mTLS comes from the mesh, and applications cannot turn it off
 
-Every service uses the platform framework client and server suites; ad-hoc construction is reviewed. The default chain (RPC side) MUST include:
+- The mesh's PeerAuthentication policy enforces STRICT mTLS across the namespace.
+- Application code MUST NOT use plaintext HTTP or gRPC between services. Local development may use plaintext without a mesh, but build and staging always test with the mesh enabled.
 
-| Middleware | Purpose |
+### R6: The framework's middleware chain is mandatory
+
+Every service uses the client and server suites of the platform framework. Hand-built clients and servers get a review. For RPC, the default chain MUST include:
+
+| Middleware | What it does |
 |---|---|
-| `ctx_inject` | extract log-id from inbound RPC headers/base; generate if missing on client side; write into `context.Context` |
-| `base_inject` / request-metadata inject (client side) | populate the outbound request-metadata carrier — the in-message `base` struct where that carrier is standardized, else the R7 owner-recorded metadata/header set (the default for ordinary gRPC) — with `log_id`, lane, idc, cluster, caller identity from ctx (uniform shape regardless of the calling language); the middleware is mandatory, the in-message `base` struct specifically is not (carrier is scenario-driven, see R7) |
-| `request_info_log` | log inbound/outbound RPC line with method, duration, error code (gated by env flag for noisy paths) |
-| `metrics` | count + histogram with baseline labels + caller/callee identity + method |
-| `error_handler` | map framework errors (timeout, panic, ACL, biz) to a stable error-code enum |
-| `tracing` (via OTel contrib) | span per RPC, parent-child link across services |
+| `ctx_inject` | Reads the log ID from the inbound RPC's headers or base, or creates one on the client side if it is missing, and writes it into `context.Context` |
+| `base_inject`, or another way to inject request metadata (client) | Fills the outbound metadata from ctx: `log_id`, lane, idc (data center), cluster and caller identity, in the same shape for every client language. The middleware is mandatory. An in-message `base` struct is not: use it where the platform has standardized it. Otherwise use the headers or metadata that the platform owner has documented, which is the default for ordinary gRPC (see R7) |
+| `request_info_log` | Logs each inbound and outbound RPC with method, duration and error code. An environment flag can switch it off for noisy paths |
+| `metrics` | A counter and a histogram labeled with the baseline labels, caller and callee identity, and the method |
+| `error_handler` | Maps framework errors (timeout, panic, ACL, business) to a stable error-code enum |
+| `tracing` (through OTel contrib) | One span per RPC, with parent linkage across services |
 
-If a developer can build a new client/server without these, the framework is broken.
+If a developer can build a new client or server without these, the framework is broken.
 
-### R7 — Standard RPC base field contract
+### R7: The platform defines the standard RPC metadata
 
-For RPC platforms that support a structured request "base" (Kitex `base.Request`, Thrift `Base`, protobuf-backed gRPC request fields, or metadata-only fallbacks), the platform defines a canonical shape:
+Where RPC requests support a structured "base" (Kitex `base.Request`, Thrift `Base`, fields in protobuf-backed gRPC requests, or a metadata-only fallback), the platform defines one shape:
 
 ```
 Base {
-  UnixTime  int64           // ms since epoch (caller's view)
-  LogId     string          // platform log-id
-  Caller    string          // PSM-style identity of caller
+  UnixTime  int64           // ms since epoch, as the caller sees it
+  LogId     string          // platform log ID
+  Caller    string          // caller service identity, such as <owner>.<class>.<env>
   Tags      map[string]string {
     "idc":     <region>,
     "cluster": <k8s cluster>,
@@ -146,133 +139,117 @@ Base {
 }
 ```
 
-Whether a platform carries this metadata in an **in-message `base` field at all**, versus the **transport metadata / context channel** (gRPC HTTP/2 metadata + interceptors — the industry-standard default for ordinary unary and streaming gRPC), is a scenario decision, not a universal mandate; the propagation obligation (R6) holds on either carrier, but the in-message field-number contract applies only where the in-message `base` carrier is used. See the Carrier decision in `references/rpc-framework-recipe.md`.
+The client middleware fills it from ctx, and the server middleware reads it back. **Application code does not touch the base struct directly.**
 
-For protobuf-backed internal RPC on a platform that has standardized the in-message `base` carrier, the protobuf base-field declarations are owned by `references/rpc-framework-recipe.md`. Field name, type, field number, request/response shape, exception handling, and generated-artifact provenance are fixed by that shared contract source; service repos and language-specific generated packages must consume them as generated, not rename, renumber, retype, or replace them locally.
+- **Which carrier?** Ordinary unary and streaming gRPC normally uses HTTP/2 metadata and interceptors. A `base` field inside the message is an option for certain scenarios, not a universal rule. Either way, the metadata must be propagated (R6). The field-number contract applies only to a `base` inside the message. See the Carrier decision in `references/rpc-framework-recipe.md`.
+- **Protobuf with a standardized `base` field:** `references/rpc-framework-recipe.md` owns the declarations. This shared source fixes the field name, type and number, the shape of request and response, how exceptions are handled, and where generated files come from. Service repositories and generated packages in any language use them as generated. They must not rename, renumber, retype or replace them.
+- **Without protobuf, with metadata only, or with plain HTTP:** a set of headers, also filled by middleware, is an accepted equivalent only if it cites a platform-owner record that can be looked up: a repository path, a URL, a registry ID, a gateway policy or the ID of the owner's test suite. The record must list the exact header names.
+  - A reviewer who sees only the diff and cannot look up the record needs a stable reference to it and the exact header names in the diff. With tools to look it up, the reviewer or the owner's test suite may take the names from the record.
+  - Then compare the names with the headers that are actually propagated and exposed. Identity headers supplied by the caller must be absent unless there is positive evidence that the caller is authenticated.
+  - It is an open gap, not a permitted alternative, if there is no reference, if the reference cannot be found or does not list the names, if the headers are a service's own convention and not the platform's, or if nobody checked them.
 
-The client middleware fills this from ctx automatically; the server middleware extracts it back. **App code does not touch the base struct directly.**
+### R8: Look at the real request path before you change gRPC `:authority`
 
-For non-protobuf or metadata-only transports, an equivalent header set is compliant only when it cites a resolvable platform owner record, such as a repo/path, document URL, registry id, gateway policy, or owner-suite id. The owner record must enumerate the concrete header names. In diff-only review without resolver tooling, the diff must cite a stable owner-record locator and list the concrete header names inline; with resolver tooling, the reviewer or owner-suite may resolve the locator to those names instead. The enumerated header names must then be checked against the actual propagated and exposed headers: caller-supplied identity headers are absent unless positive authenticated-caller evidence exists. An unresolvable, non-enumerating, uncited, service-local, or unchecked header set is an open gap, not a permitted alternative. For pure HTTP (no RPC base), the equivalent is a stable owner-recorded header set, also filled by middleware.
+HTTP/2 `:authority` carries a URI authority, not a single DNS label. An underscore alone does not prove a gRPC protocol violation. DNS hostnames, certificate identity checks, SDK validation and proxy routing can each have their own constraints. Respect those of the deployed path.
 
-### R8 — gRPC `:authority` compatibility follows the actual request path
+- Before you rename a service or add a rewrite, capture the failing request's authority, the layer that rejects it and its version, and the error or trace.
+- A platform may require DNS-compatible service names and enforce that at registration and in CI. But the name in the registry does not have to be the authority on the wire.
+- A rewrite in a proxy helps only if the request reaches that filter before the layer that rejects it. It cannot help if the client rejects the request before sending it, or if an inbound parser rejects it before the filter runs.
+- Limit a verified rewrite to the affected traffic and explicit authority mappings. Keep the route, TLS identity and authorization checks.
 
-HTTP/2 `:authority` carries URI authority, not a single DNS label. An underscore alone does not prove a gRPC protocol violation. DNS hostnames, certificate identity checks, SDK validation, and proxy routing can impose different constraints; preserve the constraints of the deployed path.
+See `references/grpc-authority-workaround.md` for diagnosis, migration and verification.
 
-Before renaming a service or adding a rewrite, capture the failing request's authority, the rejecting layer and version, and the relevant error or trace. A platform may require DNS-compatible service names and enforce that policy at registration and CI, but a registry name need not be the wire authority.
+### R9: Ingress and egress are explicit
 
-A proxy rewrite is an option only when the request reaches that filter before the rejecting layer. It cannot fix a client rejection before transmission or an inbound parser rejection before the filter runs. Scope any verified rewrite to the affected traffic and explicit authority mappings; retain route, TLS identity, and authorization checks. Diagnosis, migration, and verification: `references/grpc-authority-workaround.md`.
+- **Ingress:** traffic from outside enters the cluster through a documented gateway (Istio Gateway or Kubernetes Ingress). One default gateway per environment is fine. An ad hoc NodePort is not.
+- **Egress:** traffic that leaves the cluster goes through an egress gateway, or the mesh policy explicitly allows it. Internet access is an explicit configuration decision, not a default.
+- A service that calls a third-party API declares it. The platform sets up the egress path with mTLS termination, retries and observability.
 
-### R9 — Ingress and egress are explicit, not implicit
+### R10: Envoy access logs are part of observability
 
-- Ingress: traffic from outside the cluster enters via a documented Gateway (Istio Gateway / k8s Ingress). One default gateway per environment is fine; ad-hoc NodePort exposure is not.
-- Egress: traffic leaving the cluster goes through an egress gateway OR is explicitly allowed via mesh policy. "Service can reach the internet" is a configuration decision, not a default.
-- A service that needs to call an external third-party API declares it; the platform sets up the egress path with mTLS termination, retry, observability.
+- Mesh access logs MUST include `log-id` and `lane`, read from the request headers.
+- They go to the same log pipeline as the application logs, so that the on-call engineer can match what the mesh saw with what the application saw by log ID.
+- Turn on `enablePrometheusMerge` (Istio), so that Prometheus scrapes Envoy and application metrics together.
 
-### R10 — Envoy access log is part of the observability contract
+### R11: Long-lived streaming channels need a transport contract
 
-- Mesh access logs MUST include `log-id` and `lane` fields (read from request headers).
-- Access logs ship to the same log pipeline as app logs so on-call can join "what mesh saw" with "what app saw" by log-id.
-- `enablePrometheusMerge` (Istio) is enabled so Envoy stats appear in the same Prom scrape as the app — one less moving part.
+This covers WebSocket, SSE, long polling, and transports with separate read and write channels.
 
-### R11 — Long-lived streaming control channels need transport contracts
+- **State:** make the connection state explicit: idle, connected, reconnecting, closing, closed. Permanent rejections (authentication, not found, protocol) stop retries. Network errors, 429 and 5xx get capped exponential backoff with jitter and a total reconnect budget.
+- **Reconnecting** must
+  - refresh the credentials
+  - keep or send a high-water mark that advances only after a durable apply or write
+  - replay only outbound messages that are unconfirmed and whose original principal, workspace, session, policy, capability and auth generation are all still the same. If any of them changed, cancel or fail closed and report that the outcome is unknown. Never replay under fresh credentials
+  - deduplicate by a stable event or request ID
+  - ignore callbacks from an earlier incarnation of the transport
+- **Several sessions in one process:** authentication headers and tokens belong to one transport instance, never to process-wide mutable state.
+- **Liveness is not optional.** Define the heartbeat or keepalive interval, the liveness timeout, how to avoid proxy idle timeouts, what happens on sleep and wake, how listeners and timers are cleaned up on reconnect and close, and how long a graceful shutdown drains. A closed transport must release blocked writers and leave no listeners, timers, pings or callbacks behind.
+- **Writing** needs backpressure and bounded queues. Serialize batches if the store behind them cannot safely handle concurrent writes. Cap retry-after hints and add jitter. Report permanent failures, messages dropped after too many failures or on close, and what a best-effort flush guarantees. Never silently treat them as delivered.
 
-- WebSocket, SSE, long-poll, or split read/write transports need explicit connection state: idle, connected, reconnecting, closing, and closed. Permanent auth/not-found/protocol rejections stop retry; retryable network, 429, and 5xx failures use bounded exponential backoff with jitter and a total reconnect horizon.
-- Reconnect must refresh credentials, preserve or send a high-water mark that advances only after durable apply or write, replay only unconfirmed outbound messages whose original principal/workspace/session/policy/capability/auth-generation tuple still matches, deduplicate by stable event/request id, and fence callbacks from a previous transport incarnation.
-  - If that tuple changed, cancel or fail closed and surface unknown finality instead of replaying under fresh credentials.
-  - If multiple sessions run in one process, auth headers and tokens must be per transport instance, not process-global mutable state.
-- Liveness is not optional. Define heartbeat or keepalive cadence, liveness timeout, proxy idle-timeout mitigation, sleep/wake behavior, listener/timer cleanup on reconnect and close, and graceful shutdown drain windows. A closed transport must release blocked writers and must not leave orphan listeners, timers, pings, or callbacks.
-- Streaming writes need backpressure and queue bounds. Batches are serialized when the downstream store cannot safely handle concurrent writes; retry-after hints are clamped and jittered; permanent failures, max-failure drops, close-time drops, and best-effort flush semantics are surfaced as diagnostics rather than silently treated as delivered.
+### R12: A local egress relay carries credentials
 
-### R12 — Local egress relays are credentialed transport, not environment sugar
+This is about a local proxy or relay that injects credentials, changes trust roots, or tunnels subprocess traffic.
 
-- A local proxy or relay that injects credentials, rewrites trust roots, or tunnels subprocess traffic must bind only to loopback, fail open only before credentials are accepted or injected when optional setup fails, and fail closed once it has accepted a credentialed tunnel but cannot safely continue. Delete or revoke bootstrap secrets only after the listener, trust bundle, and cleanup path are proven ready, and before launching credentialed children or accepting traffic when possible; keep the secret out of model context, child-visible arguments, logs, dumps, crash reports, and fixture files.
-- A local browser authorization callback listener is also credentialed transport.
-  - Bind only to loopback, prefer an OS-assigned port unless a caller explicitly owns the port, validate callback path and host/port, accept only the pending flow's state, and reject duplicate or late callbacks after manual fallback, cancellation, timeout, success, or failure.
-  - Pending HTTP responses must have exactly one terminal outcome, listeners must remove handlers and close on every exit path, and callback secrets or authorization codes must never be echoed into child process args, model-visible prompts, logs, telemetry, dumps, or fixture files.
-- Trust-root and proxy environment changes are scoped runtime state. Publish them only to the intended child process tree, include explicit bypass rules for loopback, metadata, private networks, first-party control channels, package registries, and other direct paths, and never route plain traffic through a credential-injecting tunnel unless the protocol explicitly supports it. Per-runtime proxy support differences need tests; inherited proxy variables must be passed through only when the parent relay is still the intended authority.
-- CONNECT-style or byte-tunnel relays need parser and stream contracts: cap header size, reject non-tunnel methods, preserve bytes that arrive before the upstream tunnel is open, chunk large payloads, validate tunnel frame encoding, implement keepalive inside proxy idle windows, handle partial writes and backpressure per runtime, avoid writing plaintext errors after encrypted payloads may have begun, and cleanup listeners, timers, sockets, and upstream sessions on every close path.
+- **Binding and failure:** bind only to loopback. If optional setup fails, fail open only as long as no credentials have been accepted or injected. After it has accepted a tunnel with credentials and cannot continue safely, fail closed.
+- **Bootstrap secrets:** delete or revoke them only after the listener, the trust bundle and the cleanup path have proven ready, and where possible before you start child processes that have credentials, or accept traffic. Keep them out of the model's context, command-line arguments visible to child processes, logs, dumps, crash reports and fixtures.
+- **A local listener for a browser login** carries credentials too.
+  - Bind only to loopback, and let the operating system assign the port unless a caller explicitly owns one. Validate the callback path, host and port. Accept only the `state` value of the pending flow. Reject duplicate callbacks, and late ones after a manual fallback, cancellation, timeout, success or failure.
+  - A pending HTTP response must have exactly one final outcome. Listeners must remove their handlers and close on every exit path. Never echo callback secrets or authorization codes into child-process arguments, model-visible prompts, logs, telemetry, dumps or fixtures.
+- **Trust roots and proxy variables** are scoped runtime state. Give them only to the intended process tree. Add explicit bypass rules for loopback, metadata, private networks, your own control channels, package registries and other direct paths. Never send plaintext traffic through a credential-injecting tunnel unless the protocol explicitly supports it. Runtimes support proxies differently, so test each. Pass on inherited proxy variables only while the parent relay is still the one that should handle this traffic.
+- **CONNECT and other byte tunnels** need contracts for parsing and streaming. Limit the header size, reject methods that do not open a tunnel, and keep bytes that arrive before the upstream tunnel is open. Split large payloads, validate the encoding of tunnel frames, and send keepalives within the proxies' idle timeout. Handle partial writes and backpressure for each runtime. Do not write plaintext errors once the encrypted payload may have started. Clean up listeners, timers, sockets and upstream sessions on every close path.
 
 ## Workflow
 
-### Phase A — Identity and lane chain
+1. **Identity and lane.** Confirm that the lane and the log ID propagate through ctx on every kind of hop: HTTP, RPC and queue. Read the framework middleware, not user code. The RPC base struct or the HTTP headers carry `log_id` and the tags `{idc, cluster, lane}`. A missing tag is a bug.
+2. **Mesh policy.** Set PeerAuthentication to STRICT. Give every critical callee a DestinationRule with connection pool limits, connect timeout and outlier detection. In the VirtualService routes, match the lane header to the lane subset and set the request timeout and the retry policy from R4. An AuthorizationPolicy says which services may call which.
+3. **Service discovery.** Confirm that the chosen mode is documented (R2).
+   - A registry has several replicas and is explicitly not in the mesh. The SDK resolver uses its metadata.
+   - With Kubernetes, Services, EndpointSlices and pod labels are the source.
+   - The metadata contains `lane`, so that VirtualService subsets can select it.
+   - Health checks exist: registry heartbeats or Kubernetes readiness remove unhealthy endpoints within the documented time.
+4. **Framework middleware.** Read the module with the default options for clients and servers. Confirm that the chain matches R6 and that nobody can build a client or server without it. Then test: push one callee over the outlier threshold and check that it is ejected and comes back, that the configured layer retries only eligible calls within its budget, and that exhausted calls return a stable error code.
+5. **Failure modes.** Answer these for the design:
+   - The sidecar crashes, so the pod fails its readiness check. What is configured to happen?
+   - The discovery backend is unreachable. Does the resolver use cached endpoints for a limited time, or fail closed by a documented policy?
+   - The lane label is lost in transit, and a service calls the wrong environment. How do you detect it?
+   - The caller's deadline has passed, but downstream work is still running. Do you hedge or cancel?
+6. **Evidence.** Before you call the work done, collect
+   - one request traced through at least two services, with the same log ID in the mesh access log, the application log and the trace
+   - one artificial outlier: a pod returns 5xx, the mesh ejects it, it comes back when it is healthy, and metrics and access log show this
+   - one request with the header lane=test that reaches only instances of the test lane, shown by `upstream_host` in the access log
 
-1. Confirm lane and log-id propagate through ctx for every hop type (HTTP, RPC, queue). Spot-check by reading framework client/server middleware, not user code.
-2. Confirm the RPC base struct (or HTTP header equivalent) carries `log_id` + tags `{idc, cluster, lane}`. A missing tag is a propagation bug.
+## Decisions
 
-### Phase B — Mesh policy
+- **A new retry policy for a service?** Check that a replay is safe and that there is one owner (R4). For retries in Istio, use the matching HTTP route of the VirtualService. If the SDK owns the retries, disable them in the route and verify that. A DestinationRule limits concurrent retries, not the number of attempts per request.
+- **Service A times out when it calls service B?** Check three layers in this order: the application deadline (ctx timeout), the framework client timeout, and the mesh request timeout. The smallest one wins. Align them.
+- **Is a different service discovery mode needed?** Use `references/service-discovery-choice.md`. Do not require a registry unless the platform needs what only a registry can do, such as draining single instances, lookups from outside the cluster, or federation with an existing registry.
+- **mTLS to an external service that is not in the mesh?** Use an egress gateway that terminates TLS, not application-managed certificates.
+- **An old and a new registry?** Run them side by side, write to both during the migration, and read from only one source in each lane.
 
-1. PeerAuthentication = STRICT (mTLS namespace-wide).
-2. DestinationRule per critical callee: connection-pool limits, connect timeout, outlier detection.
-3. VirtualService HTTP routes: lane header match → lane subset, request timeout, and the R4 retry policy.
-4. AuthorizationPolicy expresses which services may call which (zero-trust at network level).
+## Verify before you call it done
 
-### Phase C — Service discovery
+1. **The setup:** the framework's default options include all middleware from R6, PeerAuthentication is STRICT, and every callee that takes part in lane routing has a DestinationRule and a VirtualService.
+2. **Identity, live:** a cross-service trace shows the same log ID and lane on all hops, and the mesh access log contains both.
+3. **Mesh policy, live:** reach the configured outlier threshold with a pool that is large enough. Check ejection and recovery against the effective policy and the metrics. Checks for consecutive errors happen at once, not only at the next periodic analysis.
+4. **Lane routing, live:** a request for a non-default lane is served only by instances of that lane.
 
-1. Confirm the chosen mode is documented: registry-based, k8s-native, or mixed.
-2. Registry mode: registry is multi-replica, explicitly NOT in mesh; SDK resolver uses registry metadata.
-3. K8s-native mode: Service / EndpointSlice / pod labels are the discovery source; app code does not bypass mesh/lane routing with raw cluster URLs.
-4. Discovery metadata includes `lane` (registry tag or pod label) so VirtualService subsets can target correctly.
-5. Healthcheck contract exists: registry heartbeat or k8s readiness removes unhealthy endpoints within the documented window.
+If a check fails, the work is interim, not done.
 
-### Phase D — Framework middleware
+## When you edit this skill
 
-1. Read the framework default client/server options module. Confirm middleware chain matches R6.
-2. Confirm dev cannot build a client/server without inheriting these.
-3. Test: induce the configured outlier threshold on one callee → verify ejection and recovery, the configured retry layer retries only eligible calls within its budget, and exhausted calls propagate a stable error-code.
-
-### Phase E — Failure modes
-
-1. Mesh sidecar crash → app pod fails readiness. Configured behavior?
-2. Discovery backend unreachable → resolver uses cached endpoints for a bounded TTL, or fails closed by documented policy?
-3. Lane label drops mid-chain → service calls wrong env. Detected how?
-4. Cascading timeout → caller deadline exceeded but downstream still running. Hedge or cancel?
-
-### Phase F — Evidence
-
-Before marking work done:
-- One request traced end-to-end across ≥ 2 services; mesh access log + app log + trace all share the same log-id.
-- One synthetic outlier: pod 5xx → mesh ejects → recovers when pod healthy → metrics + access log show the pattern.
-- One lane-routing verification: request with lane=test header → arrives only at lane=test instances. Verified via access log `upstream_host`.
-
-## Decision Points
-
-- **"Add a new retry policy for service X"** → apply R4's replay-safety and single-owner checks. Use the matching VirtualService HTTP route for Istio retries; disable and verify route retries when the SDK owns them. DestinationRule limits concurrent retries, not per-request attempts.
-- **"Service A times out calling Service B"** → check three layers in order: app deadline (ctx timeout) → framework client timeout → mesh request timeout. Whichever is smaller wins; align them.
-- **"Switch service discovery mode"** → use `references/service-discovery-choice.md`; do not mandate registry unless the platform needs registry-specific capabilities such as per-instance drain, out-of-cluster lookup, or existing registry federation.
-- **"Need mTLS to a non-mesh external service"** → egress gateway with terminating TLS, not app-managed certs.
-- **"Multiple registries (legacy + new)"** → run them side-by-side, dual-write during migration, single read source per lane.
-
-## Sanitization and Provenance
-
-This skill is product-agnostic. It must not contain:
-- Repository names, service names, internal hostnames, internal IPs, namespaces, cluster names.
-- Business-domain header values, tenant types, or vertical terms.
-- Specific image registry URLs, ingress hostnames, or cloud-provider artifact paths.
-- Concrete credentials or example certificates.
-
-Reused industry patterns (PSM-style identity, `<owner>.<class>.<env>` shape, `traceparent`, `:authority` semantics) are fair game.
+It has to fit any product. Leave out repository, service, namespace and cluster names, internal hostnames and IPs, business and vertical terms, also in header values, tenant types, registry URLs, ingress hostnames, cloud-provider artifact paths, and credentials or example certificates. Before you finish, search the skill for them: any hit means the edit is not done. Common patterns are fine, such as PSM-style identity in the form `<owner>.<class>.<env>`, `traceparent` and `:authority`.
 
 ## References
 
-- `references/mesh-architecture.md` — Istio (or equivalent) topology, sidecar injection rules, gateway shape, EnvoyFilter use, what mesh owns vs framework owns.
-- `references/service-discovery-recipe.md` — Registry-based SD (Nacos as recurring example), instance metadata, lane tag, healthcheck contract, dev-vs-prod differences.
-- `references/framework-middleware.md` — Server and client middleware chain (HTTP + RPC); the canonical RPC base struct shape; verification commands.
-- `references/multi-env-routing.md` — Lane label end-to-end recipe; VirtualService patterns; queue-boundary propagation; stress/shadow tags.
-- `references/retry-timeout-circuit-breaker.md` — Mesh defaults vs SDK overrides; cascading timeout budgets; idempotency awareness; outlier detection tuning.
-- `references/grpc-authority-workaround.md` — Locate authority rejection; distinguish naming policy from protocol syntax; verify scoped compatibility changes.
-- `references/dual-sidecar-and-traffic-config-center.md` — Pod-level dual sidecar (mesh + platform), per-protocol mesh injection policy, per-caller-callee traffic config via config center (separate from mesh routing).
-- `references/rpc-framework-recipe.md` — Concrete kitex/hertz default suite: shared RPC base field contract, RPC base.Request full schema (8 fields incl From/To), dual-channel ctx propagation (metainfo + grpc metadata), 9-code error enum + framework error mapping table, three resolver strategies (registry / FQDN fallback / proxy), platform latency histogram buckets, CORS defaults exposing log-id header, server boot sequence with graceful shutdown.
-- `references/service-discovery-choice.md` — Decision framework: registry-based vs k8s-native SD; both support lane routing + canary + multi-env; pick by per-instance drain need, laptop access pattern, federation preference, operational burden; mixed mode (k8s east-west + thin registry for laptop) is workable; migration paths in both directions.
-- `references/service-discovery-migration-playbook.md` — Step-by-step playbook: 6-phase registry-retirement (inventory / add k8s resolver / dual-resolve burn-in / switch registration off / migrate off-cluster tools / decommission); per-phase risk + rollback path; total ~3 months active work for medium platform; reverse direction (add thin sync-only registry) for off-cluster lookup; 6 anti-patterns to avoid during migration.
-- `references/protobuf-http-contract-signals.md` — Cross-stack gate for classifying an HTTP surface as routine JSON/OpenAPI vs protobuf-backed: the in-scope/out-of-scope predicate, protobuf signal list, authoritative wire-format record, and owner-approval decision list. Shared by the Go/Python/web/mini-program/testing skills (each points here; do not redefine per stack).
-- `references/http-response-envelope-contract.md` — Cross-stack JSON business-response envelope (`code`/`message`/`data`): canonical shape, new-service vs new-route vs existing-surface adoption/migration, non-JSON surfaces that record their own contract, and the invent/duplicate/hide anti-patterns. The response-side companion to the request-side base struct; shared by the same stack skills (each adds only its define/implement/consume/assert verb).
-
-## Verification before marking work done
-
-1. **Static**: framework default options module includes all R6 middleware; mesh PeerAuthentication is STRICT; DestinationRule and VirtualService exist for every callee that participates in lane routing.
-2. **Live, identity**: cross-service trace shows log-id + lane consistent across all hops; mesh access log lines include both.
-3. **Live, mesh policy**: trigger the configured outlier threshold with an eligible pool size; verify ejection and recovery against the effective policy and metrics. Consecutive-error checks are inline, not delayed until the periodic analysis interval.
-4. **Live, lane routing**: send request with non-default lane → confirm only matching-lane instances serve it.
-5. **Static, no leakage**: grep this skill's content — zero internal hostnames, repo names, or business terms.
-
-If any check fails, the work is interim, not done.
+- `references/mesh-architecture.md`: the topology of an Istio-style mesh, sidecar injection, gateways, EnvoyFilter, and what belongs to the mesh or the framework.
+- `references/service-discovery-recipe.md`: discovery with a registry (Nacos as the example), instance metadata, lane tags, health checks, and differences between development and production.
+- `references/service-discovery-choice.md`: how to choose between a registry, Kubernetes and both, and how to migrate either way.
+- `references/service-discovery-migration-playbook.md`: retiring a registry in six phases, with the risks and the rollback for each, the reverse direction with a thin registry for lookups from outside the cluster, and what to avoid.
+- `references/framework-middleware.md`: the HTTP and RPC middleware chains for server and client, the RPC base struct, and commands to verify them.
+- `references/rpc-framework-recipe.md`: a default suite for Kitex and Hertz: the shared base field and its full schema, context propagation, error codes and their mapping, resolver strategies, latency buckets, CORS defaults that expose the log ID, and server startup and shutdown order.
+- `references/multi-env-routing.md`: lanes end to end, VirtualService patterns, queues, stress and shadow tags.
+- `references/retry-timeout-circuit-breaker.md`: mesh defaults and SDK overrides, timeout budgets across hops, idempotency, and outlier-detection tuning.
+- `references/grpc-authority-workaround.md`: finding out who rejects an authority, telling a naming policy from protocol syntax, and verifying a limited change.
+- `references/dual-sidecar-and-traffic-config-center.md`: two sidecars in a pod (mesh and platform), mesh injection by protocol, and traffic settings for each caller and callee in a config center.
+- `references/protobuf-http-contract-signals.md`: how to tell whether an HTTP surface is ordinary JSON/OpenAPI or backed by protobuf, the wire-format record, and what needs the owner's approval. The Go, Python, web, mini-program and testing skills point here. Do not define it again for a stack.
+- `references/http-response-envelope-contract.md`: the JSON envelope for business responses (`code`, `message`, `data`): its shape, when new services, new routes and existing surfaces adopt it, non-JSON surfaces that document their own contract, and what to avoid. The same skills share it, and each adds only how it defines, implements, consumes or checks it.
