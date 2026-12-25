@@ -48,4 +48,4 @@ A challenge by Gemini on the corrected commit `35f1006b` reported five more find
 - An agent that decides whether something is allowed counts as `ai-action` again.
 - For a shared gate, the review and the challenge must be conclusive, and their findings must be resolved.
 
-A last review by Gemini of these five corrections, commit `65ff3251`, had no findings. The results of all three passes are in the files `native-english-typescript-node-risk-review.json`, `-challenge.json` and `-delta-review.json` next to this one.
+A last review by Gemini of these five corrections, commit `65ff3251`, had no findings. The results of all three passes are in the files `native-english-typescript-node-risk-review.json`, `-challenge.json` and `-delta-review.json` next to this one. After the reviews, the commits were combined on a newer `main`. The three pages are the same as in `65ff3251`.
