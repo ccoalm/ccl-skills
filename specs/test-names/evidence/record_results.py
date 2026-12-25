@@ -139,7 +139,8 @@ def files_of(tool):
     if tool == "pytest":
         code = test_gen_report._PYTHON_NAMES
         return {"tests/v1.2/test_names.py": code, "tests/unlinked/test_unlinked.py": test_gen_report._without_links(code),
-                "test/tc.py": helper("tc.py"), "pytest.ini": "[pytest]\naddopts = -p tc -m 'not slow'\nmarkers = slow\n"}
+                "test/tc.py": helper("tc.py"), "conftest.py": 'pytest_plugins = ["tc"]\n',
+                "pytest.ini": "[pytest]\npythonpath = test\naddopts = -m 'not slow'\nmarkers = slow\n"}
     if tool == "go":
         code = test_gen_report._GO_NAMES
         return {"auth.v2/login_test.go": code, "unlinked/login_test.go": test_gen_report._without_links(code),
@@ -170,7 +171,7 @@ def files_of(tool):
 
 # As on the page makefile-template.md. It has no command for Playwright, and none for Dart without Flutter.
 COMMANDS = {
-    "pytest": "PYTHONPATH=test pytest tests/ --junit-xml=test/results/test.xml -v",
+    "pytest": "pytest tests/ --junit-xml=test/results/test.xml -v",
     "go": "go test -count=1 ./... -v 2>&1 | go-junit-report -set-exit-code > test/results/go.xml",
     "vitest": "npx vitest run --reporter=junit --outputFile=test/results/test.xml",
     "jest": "JEST_JUNIT_OUTPUT_DIR=test/results JEST_JUNIT_CLASSNAME='{filepath}' npx jest --reporters=default --reporters=jest-junit",

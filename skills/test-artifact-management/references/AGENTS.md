@@ -12,6 +12,8 @@ Rules:
 - Read-modify-write examples must fail loudly on read/write errors and preserve
   existing state.
 - Behavioral changes to report semantics need tests.
+- A change to a set-up in `tc-marker-conventions.md` must also reach the header of its helper in
+  `tc_helpers/`, because projects copy the helper without the page.
 - `run_pytestless.py` must be able to run every test of `test_gen_report.py`, on a machine without pytest.
   If a new test uses something else of pytest, add it to the stand-in there.
 
