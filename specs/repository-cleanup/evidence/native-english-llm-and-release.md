@@ -11,7 +11,7 @@ Both pages stated many rules twice, and most pairs are now one rule:
 - The LLM page described each reference about agent runtimes in a long list and listed it again in a workflow step. Now one table says which reference to read for which concern.
 - The release page gave thirteen numbered rules and then repeated most of them as phases. Now the workflow points to the rules. Their numbers are unchanged, because references use them.
 
-The repository also keeps a list of 1,240 older obligations and checks that a current page still states each of them, word for word. Four of its rows quoted sentences of the LLM page: when to load the delivery contract (three rows), and that generated content shows its review state (one row). They now quote the new sentences, which say the same. This was found by the check after the reviews, so no reviewer has read these four rows.
+The repository also keeps a list of 1,240 older obligations. For each one that is not retired, it quotes the text of a current page that carries it, and a check requires that the page still has this quote. Four rows quoted sentences of the LLM page: when to load the delivery contract (three rows), and that generated content shows its review state and where it comes from (one row). They now quote the new text. The check found this after the reviews of this branch. The review of the combined branches read the four rows and found that the last one quoted only the first of the two new sentences, so the second could have been deleted without a failure. It now quotes both.
 
 ## Situations
 
