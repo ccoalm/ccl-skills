@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Update the cited evidence record to match the ledger row's new measurements",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1322,
+      "body": "The new ledger row cites `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md` as the evidence for all of its fresh-reviewer measurements (`14 of 14` time catches, `3 of 3` discount catches, `39 right pieces`, `not once in 12 tries`, `2 of 11` brief-line fixes, `7 of 18 wrong modules and took 2 to 17 minutes`, `16 of 44 runs`, and `with the reason beside the number and under the template, 14 of 14 answered right`). That evidence file was not updated by this change, records none of those runs, and still states on lines 163 and 487 that a fresh reviewer runs only where a mistake would be expensive and that asking for one more often \"has not been tried\", breaking ledger provenance when an auditor checks the cited evidence."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the ten-line fresh-reviewer trigger for mixed-part briefs and self-written pieces",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "Step 3's `fresh reviewer:` template asks for a single line count `<n>` (`the user wrote <n> lines on each part (<where>)`) and branches on `Under ten` versus `Ten or more` without stating that any single part under ten lines forces `yes`, while `SKILL.md:73` still uses the vague phrase `Where the user wrote a page about every part` instead of the ten-line cutoff. On a piece covering two parts where the user wrote 20 lines on Part A and 3 lines on Part B, a literal coordinator filling in the total (23) or main part (20) writes `no` and skips a fresh reviewer required by `docs/multi-agent-delegation-handbook.md:19,64`; and on a piece the coordinator writes itself under `SKILL.md:129` (which has no worker brief), following `SKILL.md:73`'s \"a page\" wording can start an unnecessary reviewer for a 12-line inline specification or skip a required one for a 6-line dedicated file."
+    },
+    {
+      "severity": "P2",
+      "title": "Support explicit user opt-in and opt-out overrides in the fresh reviewer trigger",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "Step 3's `fresh reviewer:` line forces a closed choice (`Under ten ...: yes` or `Ten or more, or you change nothing: no`) with no branch for explicit user overrides, and `SKILL.md:129` (mirrored in `source-register.md:1322`) attaches `Unless the user asks` only to a single-agent job. When the user explicitly requests a fresh reviewer on a ≥10-line piece or a read-only worker, a literal coordinator cannot satisfy both the user's request and the closed rule and skips the review; conversely, when the user sets an explicit limit opting out of extra reviewers on a <10-line piece (for example, \"use at most two agents, no extra reviewers\"), `SKILL.md:63` and `SKILL.md:129` mandate starting one in direct contradiction to `SKILL.md:29` (\"A limit the user set still wins\")."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile fresh-reviewer retry caps, confidentiality exits, and completion unblocks between SKILL.md and the playbook",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 143,
+      "body": "`SKILL.md:143` allows recording a failed, timed-out, empty, or partial review as `inconclusive` after a single attempt (`narrow the scope ... and rerun, or record the review as inconclusive`), whereas `multi-agent-delegation-playbook.md:54` blocks landing on an inconclusive review and unblocks it `Only where the replacement of a fresh reviewer fails too, or where it may not get the text it needs or cannot be kept from what you cleaned`, requiring the report to name the unreviewed piece. Meanwhile `SKILL.md:131` unconditionally says `only landing and \"finished\" wait for it` and handles only the cleaned-copy confinement skip (`if it could still reach the original, start none`), omitting the \"may not get the text it needs\" (NDA/redacted request) exit stated in `playbook.md:54` and `docs/multi-agent-delegation-handbook.md:64` and never unblocking `\"finished\"` in `SKILL.md`. On a landing job (where `SKILL.md:42` opens the playbook only before landing), a coordinator following `SKILL.md:143` stops after one failure and hits a landing block under `playbook.md:54`; on a non-landing job that never opens the playbook, a double failure or confidentiality skip leaves `\"finished\"` blocked with no rule requiring the unreviewed piece to be named."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile fresh-reviewer skill-loading rules on hosts that neither preload nor show loading",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 87,
+      "body": "The new clause in `multi-agent-delegation-playbook.md:87` for hosts that neither preload skills nor show loading states `What a fresh reviewer finds still counts here, because you confirm every finding yourself; say in the report that its skills could not be shown`, which directly contradicts `SKILL.md:121`. Because `SKILL.md:131` defines a fresh reviewer as a worker carrying `required_skills` and `SKILL.md:121` contains no weak-host exception, a literal coordinator on such a host (for example, after dispatching read-only explorers and writing a <10-line piece itself under `SKILL.md:129`) must reject the fresh reviewer's return and send it back once even though loading can never be shown there; and when that reviewer returns `\"no findings\"`, `playbook.md:87`'s \"because you confirm every finding yourself\" rationale leaves undefined whether the unverified clean verdict satisfies `playbook.md:54` for landing or leaves the piece unreviewed."
+    },
+    {
+      "severity": "P2",
+      "title": "Check Yours boundaries before committing in Step 4 and re-arm fresh review after rejected rework",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 102,
+      "body": "Step 4 instructs `Read it, commit it if needed, and start its fresh reviewer now (step 5), unless its brief says no or it only fixes a reviewed change` before Step 5 verifies `Yours` boundaries (`SKILL.md:118`), focused checks (`SKILL.md:120`), or `required_skills` (`SKILL.md:121`). When a worker returns uncommitted edits that touch files outside `Yours` or alter fixtures/check scripts, following Step 4 commits those out-of-scope edits into the snapshot sent to the fresh reviewer; and when a fresh reviewer completes on an unaccepted commit `C1` while Step 5 item 2 or item 3 sends the worker back to load a missing skill or implement omitted requirements into `C2`, Step 4's `\"unless ... it only fixes a reviewed change\"` suppresses fresh review on the rewritten `C2`."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile fresh-review.md and Step 5 with Step 2 settled interfaces, repo overrides, and security gates",
+      "file": "skills/multi-agent-delegation/references/fresh-review.md",
+      "line": 7,
+      "body": "On a short request (<10 lines per part) split across parallel workers, Step 2 requires the coordinator to settle shared sibling signatures, shapes, errors, and config keys (`SKILL.md:40`), fix stale paths from the repository (`SKILL.md:36`), make cheap-to-undo choices without asking (`SKILL.md:34`), and keep clauses crossing security, production, destructive, or authority boundaries under their owning gate unless the user is the accountable owner (`SKILL.md:38`). Because `SKILL.md:131` forbids giving Step 2 decisions to the fresh reviewer, `fresh-review.md:7,10` declares `The request alone is the requirement` and flags every open reading or discrepancy with existing code, and `SKILL.md:140,142` mandates `fix every defect in the piece, however rare or low-rated`, `What the request leaves open is the user's choice (step 2)`, and `If the plan itself requires the defect, the user decides which governs`, a literal coordinator either breaks a settled sibling interface or strips a standing repository/security override to match the short prompt, or escalates every cheaply reversible convention to the user in contradiction to Step 2."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify historical source-register.md firing-path anchors against reworded sentences in SKILL.md",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 143,
+      "body": "`s15-multi-agent-delegation-purpose.md:117,118,131,155` notes that Step 5 item 2, Step 5 reviews, and Step 6's last paragraph were preserved word for word for 20 historical `firing-path:` anchors in `source-register.md` enforced by `register-firing-path-resolution.rb`, which has no waivers for `skills/multi-agent-delegation/SKILL.md`. This diff removes `\"Done\" is a claim.` on `SKILL.md:117`, replaces `a free-form verdict` with `one outside code-review` and shortens `narrow the review scope to concrete files, diffs, or questions` to `narrow the scope to concrete files, diffs or questions` on `SKILL.md:143`, drops `; a merge summary is not a reason` on `SKILL.md:151`, and replaces `lower-risk work that can continue` with `what can go on` on `SKILL.md:164` (alongside smaller trims on `SKILL.md:9,11,41,81,121,123,145`); if any historical ledger row anchors on one of those edited substrings, `check-ccl-skills.sh` will fail with `register_firing_path_unresolved` (not confirmed because middle sections of `source-register.md` were not exhaustively scanned and `register-firing-path-resolution.rb` could not be executed in this read-only review)."
+    },
+    {
+      "severity": "P3",
+      "title": "Remove the out-of-scope temporary folder fallback from fresh-review.md",
+      "file": "skills/multi-agent-delegation/references/fresh-review.md",
+      "line": 12,
+      "body": "Line 12 tells the fresh reviewer to write its scripts, output, and report `into the scratch folder your brief names or, if it names none, into a new temporary one outside the checkout`. If a brief omits `Yours` (which `SKILL.md:47` marks as undecided) or a reviewer uses that fallback on a host without strict filesystem confinement, creating and writing files in an unnamed directory outside its assigned scope conflicts with `SKILL.md:85` (`Deny by default: ... changing files or Git outside its scope`)."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "e2777d6e8aba4edfb6816815c06e01a518c3dab8",
+  "head": "39c7ff63fa3795c4911175f0a3324d30c8e2fd61",
+  "candidate_digest": "67835e4c77a55de4afddb3ebec545e41de63351fb9368524728c212a6a1f8028",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "1f973ff74c369acb71c6ad97bdd8ace975f4061c8fdf40bf1918d5a03be0e387",
+  "elapsed_seconds": 589.5,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 588.9,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T03:32:11+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T033211Z-review-2925971.txt"
+}

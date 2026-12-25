@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Reconcile Part 4's 0.002 single-mark cutoff with 6-vs-6 test power and reported p = 0.046",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 546,
+      "body": "This change adds the single-mark cutoff `0.05 / 25 = 0.002` to Part 4 (line 546) and cites it at lines 611 and 630 to clear the lowest of the 25 short-situation marks (`4 of 6` vs `none of 6`, `p = 0.046`). With two runs per situation and model across three models (line 537), if the single-situation test permutes runs within each model (as in round two's second reading), there are only `(4 choose 2)^3 = 216` deals, so even a total `6 of 6` vs `0 of 6` regression has minimum exact p-value `1/216 = 0.00463 > 0.002` and can never fail the check; conversely, if the test pools all 12 runs without stratification under the exact one-sided rank test stated at line 548, `4 of 6` vs `0 of 6` yields exact `p = 15/495 = 0.0303` rather than `0.046` (and `5 of 6` vs `0 of 6`, `p = 0.0076`, still clears `0.002`). A maintainer deciding from Part 4 is therefore either relying on a single-situation guard that cannot fail when a regression is present or on a `p = 0.046` value that does not follow from the listed `4 of 6` vs `none of 6` runs under the stated exact test. Because the replay and scoring scripts are private and `(not committed)` (line 765), it could not be confirmed which test formula produced `p = 0.046` or that the `0.002` limit stood in the program before the first counted run."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "b367e0bb48becd7207258e198248bb521c4b107d",
+  "head": "224a8008531098a6499799a741a07f944b4bf149",
+  "candidate_digest": "e3a9218f0772d40da0f24cb5d4827f69640b184066a4b6538cfb9c33a7513910",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "933e90a19b33ffe750a529937997e6b092ab6f5ce1095a9077d7bafc4c9fdb25",
+  "elapsed_seconds": 455.2,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 454.9,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T13:53:01+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T135301Z-review-2885373.txt"
+}

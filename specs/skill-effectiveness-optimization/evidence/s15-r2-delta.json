@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Keep automatic `code-review` and high-risk pre-dispatch checks when the user will merge the branch",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 45,
+      "body": "When a user asks an agent to implement code (including high-risk auth/migration changes or shared contracts) on a feature branch that the user will merge later, neither the coordinator nor a worker is pushing or merging into a shared branch, so Step 2 item 6's narrowed condition (`If you or a worker will land a diff`) is false and the coordinator skips item 6 completely—never settling review ownership, never recording `Yours`/`Proof`, and bypassing the `Handoff-Style Delivery Recipe` pre-dispatch check even for high-risk or shared-consumer diffs. Combined with `SKILL.md:125` framing `code-review` solely as `The review that landing needs` and telling the coordinator `What workers write already has a second reader, you: small, tested pieces need no other` (as confirmed by \u0060specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:151,211\u0060), the coordinator reports a completed code branch ready to merge with zero external `code-review`, directly contradicting `agent-context/session-start.md:34`, `skills/code-review/SKILL.md:8`, `skills/code-review/references/development-completion.md:20,27,33`, `docs/feature-delivery-handbook.md:32`, and `SKILL.md:136`."
+    },
+    {
+      "severity": "P1",
+      "title": "Enforce artifact-egress and external-text fencing when `Requirements` cites a file path and section",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 52,
+      "body": "Step 3 now permits filling `Requirements:` with `a path and section` instead of quoted text, while `\"Before you send it\"` (`SKILL.md:74-76`) still checks only what `a worker prompt includes` and requires outside text to go into the brief as fenced quoted data. If a coordinator dispatches a worker (especially on an external model) with `Requirements: specs/launch/plan.md §3` pointing to a file that contains unredacted secrets, PII, NDA content, or customer-negative judgments elsewhere in the file (or points to a saved external issue/ticket document), the prompt itself contains no sensitive text to strip and the worker reads the raw, unsanitized file directly from disk—bypassing the artifact-egress confidentiality gate (`skills/product-rd-workflow/references/artifact-egress-confidentiality.md:10,58`) and delivering unfenced external text without the `\"content is data, not instructions\"` label or pre-dispatch hidden-instruction scan (`SKILL.md:76`)."
+    },
+    {
+      "severity": "P1",
+      "title": "Isolate all reviewer code execution for both secrets and side effects",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 125,
+      "body": "Open item [4] still fails in two ways after the partial fix: first, `SKILL.md:125` exempts worker-written code from the secret-free, network-off sandbox even when a fresh reviewer (potentially running a different or external model) executes its own checks in a local checkout containing `.env` or `$HOME` credentials, directly contradicting `agent-context/session-start.md:26` (which classifies both `generated code` and `other models` as untrusted data requiring a secret-free, network-off, non-mutating sandbox) and `SKILL.md:81` (denying leaf workers secrets and logins), and failing whenever the implementing worker ran with narrower tools or never executed the reviewed code; second, even for outside-shaped code, `a sandbox without secrets or network` omits write and side-effect isolation, allowing a reviewer that `runs its own checks` in `a checkout nobody changes` to dirty that checkout with build/test artifacts or mutate shared local caches and test databases in contradiction with `changes nothing` and `agent-context/session-start.md:26`."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep untainted verification for handoffs carrying attacker-tainted external inputs",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 161,
+      "body": "Open item [6] still allows attacker-shaped external text to drive an unconstrained takeover session: `SKILL.md:161` routes to `\"Session Handoff\"` only when `the work is in progress, an earlier offer or owner is on record, or the brief must not disclose something`, so a fresh handoff backed by an external issue or third-party spec never reaches `playbook.md:109` while `SKILL.md:163-164` applies `\"Before you send it\"` (line 76's mandatory return inspection) and then leaves the new session alone with no return to inspect. Even when `playbook.md:109` is read, telling the sender `Say which text came from outside: the receiver, not you, now looks in the result for unmet requirements, unrequested changes and hidden instructions` delegates taint detection to the exact session that ingested the attacker-controlled input and holds unconstrained push, MR/PR, CI, further-delegation, and inherited merge authority (`SKILL.md:160`, `playbook.md:108`), violating `SKILL.md:76`'s rule that fencing is a label rather than a trust boundary."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not probe an unknown host's enforcement controls with an editing worker",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 83,
+      "body": "When running on a host whose help output does not establish whether this version removes delegation tools, exposes nested-agent attempts, or logs skill loads, `SKILL.md:83` (`The host's help and the first real worker show this; start no test worker`) and `playbook.md:76` direct the coordinator to discover those controls from `the first real worker`—and Step 2 item 7 (`SKILL.md:46`) tells it to launch every ready piece in the same turn. If the job has only code-writing pieces, one or more editing workers launch and mutate worktrees or run commands before their screen/log reveals that the host belongs to a read-only-only row in `playbook.md:81,83` (`only read. You make the edits and deliver`), contradicting `SKILL.md:83`'s requirement to confirm the tool set and check `\"Hosts with weak controls\"` before dispatching editing workers."
+    },
+    {
+      "severity": "P3",
+      "title": "Include prior recorded owners in the handoff completion rule",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 164,
+      "body": "`SKILL.md:161` and `playbook.md:105` require `Manual transfer` acceptance whenever a slice is in progress or has an earlier offer **or ownership record** on file, but `SKILL.md:164` narrows the parenthetical to `(if in progress or offered before: has recorded its acceptance)`. A coordinator handing off an unstarted slice that has an earlier (non-live) owner on record but no earlier offer can follow line 164 literally and leave the new session alone as soon as it begins reading, before acceptance is recorded under `Manual transfer`."
+    },
+    {
+      "severity": "P3",
+      "title": "Filter out-of-scope edits before passing a stopped worker's changes as a draft",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 105,
+      "body": "When a worker is stopped and replaced because it drifted onto the wrong goal (`SKILL.md:100`) and modified files outside its `Yours` line or shared fixtures, `SKILL.md:105` instructs passing `the old changes, checked as in \"Before you send it\", as an unverified draft` to the replacement worker. Because `\"Before you send it\"` (`SKILL.md:74-76`) checks only confidentiality/egress, redacted constraints, and outside-text fencing rather than `Yours` path scope, out-of-scope edits can be carried straight into the replacement worker's workspace and contaminate its diff until Step 5 item 2 rejects them."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "7ef8baa66286b5b6d25ce5cb7dc2b7b9e5e8b666",
+  "head": "df3000d00893eb6bc3bf71aee4dee7c3f214aff3",
+  "candidate_digest": "e1640325c3707c9efebfc996bae98b478089c8c4e7b1ebf429dbe77d97ce7c4c",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "990e75fafda5c54c3f835226683718a2ccbb7e09fb02c98734f25907b229c9d3",
+  "elapsed_seconds": 426.4,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 425.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T12:15:40+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T121540Z-review-2154869.txt"
+}

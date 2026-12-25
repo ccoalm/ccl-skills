@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Do not wait for a piece review before sending findings when none exists or other work waits",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 124,
+      "body": "In a multi-agent job where a piece has ten or more lines of specification (so its brief sets `fresh reviewer: no`) and the coordinator's own Step 5 check finds a missing requirement or failing test, no per-piece review exists because the only review is `code-review` on the whole joined change. Following \"Send a piece's findings together, once its review is in\" literally stalls sending the coordinator's own findings back to the worker, either deadlocking (the piece cannot pass Step 5 to be joined, and `code-review` runs only after joining) or forcing the coordinator to join broken code. Even when a piece has `fresh reviewer: yes`, if the coordinator's check fails while another piece is waiting on it (or if the fresh reviewer fails twice or is omitted because redacted text cannot be isolated), holding back coordinator findings until the review arrives delays fixing, joining, and starting waiting pieces, contradicting Step 5's opening (\"never waiting for a review or the whole group\") and `### Reviews` (\"Only landing and 'finished' wait for it\")."
+    },
+    {
+      "severity": "P1",
+      "title": "Check diff contents and clean committed secrets before committing or launching a fresh reviewer",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 102,
+      "body": "If a worker writes a secret, personal data, or raw log dump inside an expected file in `Yours` (such as a config or test fixture), checking only the file list before \"commit if needed, start its fresh reviewer now ... then read it\" does not detect it; the coordinator commits the uninspected changes and immediately hands the checkout and commits to the fresh reviewer before reading the diff, violating `Before you send it` (\"Files a brief points to count as part of it\"; \"Strip secrets, personal data, raw logs and customer data\"; \"What you strip or reword must not stay reachable by path, checkout or Git history\"). In addition, when the worker already committed a secret or stray file, line 102 neither specifies how to remove it before dispatch nor requires a cleaned copy without Git (line 131) so the secret is not reachable in history, and Step 5's opening at line 114 (\"Once a piece is committed, start any reviewer its brief promises, then check it\") omits even the file-list check for already-committed work."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "027a3cfe5034b0282f72c475b1b1297aac640325",
+  "head": "364b2a150838470d2f71745fa81d9ea3e70bccb9",
+  "candidate_digest": "47154805bfd659b7f560b5fc79455195328313dc72e56d7f2c55448f7c2d4ee7",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "65442d11179a92beb6427f21611591fe9974b1ba82f8de2a99d08b65fc640f1d",
+  "elapsed_seconds": 328.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 328.3,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T05:32:06+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T053206Z-review-1308668.txt"
+}

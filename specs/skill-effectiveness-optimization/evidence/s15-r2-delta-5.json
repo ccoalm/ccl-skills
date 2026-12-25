@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Isolate reviewer execution of untested first-party code and generated probes",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 127,
+      "body": "Open item [1] still allows the failure unchanged because `SKILL.md:127` limits `a throwaway sandbox without secrets, network or shared state` to `code that someone outside wrote or could have shaped`. When a coordinator sends an expensive piece written by itself or a leaf worker (`only if no test would show it`) to a fresh reviewer on another model that `runs its own checks` in `a checkout nobody changes`, the reviewer runs untested first-party code and its own newly generated probe scripts outside a throwaway sandbox, where prose tool denial (`SKILL.md:84`) does not isolate ambient credentials, network egress, shared local state, or build/test artifacts written into that checkout. However, requiring a networkless, stateless throwaway sandbox for all first-party reviewer execution asks for more than both `origin/main` (which had no reviewer-sandbox rule per `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:330`; not directly verified via `git show` because shell commands are disabled) and the standing rules (`agent-context/session-policy.md:71` scopes default sandboxing to code from a repository, web page, or PR, `agent-context/session-policy.md:73` permits routine dev/test runs directly, and `agent-context/session-start.md:25` labels `generated code` and `other models` as data while deferring sandbox scope to `session-policy.md:71`), capping this at P2."
+    },
+    {
+      "severity": "P2",
+      "title": "Direct the clean landing reviewer to verify requirements and note residual handoff taint",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 109,
+      "body": "Open item [2] still allows the failure on both counts: `playbook.md:109` hands attacker-shaped external text together with full unsupervised push, MR/PR, CI, further-delegation, and inherited merge authority (`SKILL.md:162`, `playbook.md:108`) to a receiving session that the sender stops watching once it starts (`SKILL.md:166`), so prompt injection in an external issue or spec can hijack the receiver to ignore the brief's prose (`A fence is a label, not a trust boundary`, `SKILL.md:80`) and skip the clean reviewer or merge malicious changes; additionally, the delta's added clause `which is how a hidden instruction would show` is incomplete because a hidden instruction can also cause omitted requirements or dropped checks (still assigned solely to the tainted receiver), and the sentence actually copied into the brief never directs the clean reviewer to look for unrequested changes or unmet requirements. Stripping takeover or merge authority from a handoff carrying external text asks for more than both `origin/main` (which had no external-text handoff rule and already forbade adding limits to handoffs per \u0060specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:107,330\u0060; not directly verified via `git show` without shell access) and the standing rules (`agent-context/session-start.md:25` and `agent-context/session-policy.md:67-70` treat external text as data without revoking user-granted merge authority from a session that reads it), capping this at P2."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify host delegation and skill-load controls before dispatching editing workers",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 80,
+      "body": "The delta fixes the false skill-load-to-spawn-attempt inference from open item [3] and now fails closed so row-2 edits are no longer joined, but `playbook.md:80` still allows dispatching a full parallel round of editing workers with write/shell tools and live agent-spawn tools before knowing whether row 2 or row 4 restricts workers to read-only. This contradicts `SKILL.md:86` (`Before dispatch, remove or deny every tool that can start an agent, confirm the actual tool set... read \"Hosts with weak controls\" in the playbook before you dispatch anyone; it says which workers may edit`) and `playbook.md:80`'s own `its workers may edit only if all of them allow it`, and falls short of `skills/skill-extraction-workflow/references/external-practice-controls.md:32` (verify the effective tool set and fail safely when neither denial nor observation is available) and `origin/main`'s pre-dispatch host check (`specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:174`; not directly verified via `git show` without shell access). Worse, because the delta removed the skill-load inference and added `What you still cannot tell after that look counts as not possible or not shown`, obedient workers obeying `Never start another agent` never attempt a spawn at startup, so on any host that cannot remove the spawn tool and whose help omits attempt visibility, following `playbook.md:80` launches editing workers with live spawn tools only to inevitably classify the host as row 2 (`only read`), stop the round, discard all edits, and treat every worker as potentially having started an unobservable child (`playbook.md:94`), after unverified side effects or hidden spawns may already have occurred."
+    },
+    {
+      "severity": "P2",
+      "title": "Resolve the mismatch between the half-pair cutoff and exact 5% rank test on ties",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 284,
+      "body": "The delta resolves open item [4]'s equal-result false positives and setup-failure replacement (`thrown away whatever its result was, and run again under the next number`), but the two definitions of `\"Better\" and \"worse\"` in line 284 still contradict each other when ties occur on discrete metrics such as `planted contradictions left to the user` out of 3 (line 273). For five-run outcomes `[3, 3, 3, 2, 2]` vs `[2, 2, 2, 2, 1]` (or `[3, 3, 2, 2, 1]` vs `[2, 1, 1, 1, 1]`), counting a tie as half a pair yields `4.0 <= 4` pairs pointing the other way (passing `at most four`), whereas the exact one-sided permutation rank-sum p-value is `15/252 = 5.95%` (or `16/252 = 6.35%`), failing `an exact one-sided rank test at 5%`. Leaving the two clauses in conflict on tied boundary outcomes falls short of `skills/skill-extraction-workflow/references/external-practice-controls.md:98` (`Post-hoc analysis change`: `Freeze thresholds and decision order with the rubric`)."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "f78ff5d4aec3f3007f7fd12b4de4dd22e31c43e3",
+  "head": "86a12dd1dc620a9fe7818f1dc1205486b2a921fc",
+  "candidate_digest": "17525da9f748750f4ee90ef80851a74448a3469a4b6b7c14a57b58a8983c7cb0",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "990e75fafda5c54c3f835226683718a2ccbb7e09fb02c98734f25907b229c9d3",
+  "elapsed_seconds": 336.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 335.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T15:11:58+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T151158Z-review-3435229.txt"
+}

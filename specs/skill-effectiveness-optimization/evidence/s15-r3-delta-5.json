@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Scan untracked files alongside the diff before committing for fresh review",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 102,
+      "body": "When a worker returns uncommitted changes (\"or returned\" followed by \"commit if needed\"), any newly created file in its worktree—such as a stray scratch file, a `.env` or credential file, or a new source file containing an embedded secret—is untracked in Git and omitted completely by `git diff` (and `git diff HEAD` or `git diff <base>..HEAD`). A coordinator following line 102 literally (\"Scan its diff for secrets or stray files, commit if needed, start its fresh reviewer now\") sees nothing for untracked files, stages and commits them into the shared Git object store, and immediately hands that commit to the fresh reviewer, weakening the safeguard that checking the file list (`git status`) previously provided for untracked files (the same diff-only claim is repeated in `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:453`)."
+    },
+    {
+      "severity": "P3",
+      "title": "Disambiguate \"the review\" after narrowing the earlier reference to \"its fresh review\"",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 124,
+      "body": "Narrowing \"once its review is in\" to \"after its fresh review if any\" makes `its fresh review` the sole antecedent of `the review` later in the same sentence (\"then rerun the piece's earlier checks, and the review only if `code-review` asks\"). Following the sentence literally after fixing findings from a fresh review, a coordinator can either consult `code-review`'s post-fix rerun rule and launch a second fresh reviewer on a fix—violating lines 102 and 129 (\"later fixes get none\") and `skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md:58` (\"a fix does not\")—or miss that `code-review` itself is the review that reruns when `code-review` asks."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "364b2a150838470d2f71745fa81d9ea3e70bccb9",
+  "head": "7b259de52eecbb2c257a1b12b933dc16bcaf240d",
+  "candidate_digest": "2d1c75e14a086bba6cd06f84ee93dd5f36729bdf8f50c705a3ccf6a1a9b1636e",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "65442d11179a92beb6427f21611591fe9974b1ba82f8de2a99d08b65fc640f1d",
+  "elapsed_seconds": 258.2,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 257.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T05:40:47+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T054047Z-review-1655806.txt"
+}

@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Verify host delegation and logging controls before dispatching editing workers",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 80,
+      "body": "Open item [4] still allows the failure (`SKILL.md` and `playbook.md` did not change in this delta): when host help omits logging guarantees, `playbook.md:80` still directs launching a full parallel round of editing workers with live write, shell, and spawn tools before knowing whether row 2 (`only read`, `playbook.md:85`) or row 4 (`only read`, `playbook.md:87`) forbids editing, contradicting `SKILL.md:86` (`Before dispatch, remove or deny every tool that can start an agent... read \"Hosts with weak controls\" in the playbook before you dispatch anyone; it says which workers may edit`), `playbook.md:80`'s own `its workers may edit only if all of them allow it`, and `skills/skill-extraction-workflow/references/external-practice-controls.md:32`. Because obedient workers obeying `Never start another agent` never attempt a spawn at startup, a host that logs file or skill reads while hiding subagent, MCP, or shell sub-CLI spawns looks identical to a complete tool-call log at the first look, causing a literal coordinator either to misclassify a row-2 host as row 1 and join disallowed edits or to abort and discard the round only after unverified editing workers have already run and could have caused local side effects or spawned an unstoppable child (`playbook.md:92`)."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate first-party reviewer check execution",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 127,
+      "body": "Open item [5] still allows the isolation failure for first-party code (`SKILL.md` did not change in this delta): `SKILL.md:127` restricts `a throwaway sandbox without secrets, network or shared state` solely to `code that someone outside wrote or could have shaped`. When a coordinator sends an expensive untested piece written by itself or a leaf worker (`only if no test would show it`) to a fresh reviewer that `runs its own checks` in `a checkout nobody changes`, the reviewer executes untested first-party code and newly generated probe scripts outside a disposable isolated environment, where prose tool denial (`SKILL.md:84`) does not strip ambient host credentials, network egress, or shared state, nor prevent build or test artifacts from dirtying that checkout (`changes nothing`). Because externally shaped code is strictly sandboxed and `agent-context/session-policy.md:71` and `:73` scope default networkless/stateless sandboxing to externally sourced code, this remains a localized residual (baseline `origin/main` behavior could not be directly verified without shell access)."
+    },
+    {
+      "severity": "P2",
+      "title": "Contain residual prompt-injection taint in unsupervised session handoffs",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 109,
+      "body": "Open item [6] still allows the trust-boundary failure (`playbook.md` did not change in this delta): `playbook.md:109` hands attacker-shaped external text together with full unsupervised takeover authority—push, MR/PR, CI, further delegation, and inherited merge authority (`SKILL.md:162`, `playbook.md:108`)—to a receiving session that the sender stops watching once it starts (`SKILL.md:166`, `playbook.md:109`), so prompt injection in an external issue or third-party spec can hijack the sole active session to ignore the copied prose rule (`A fence is a label, not a trust boundary`, `SKILL.md:80`) and skip the clean landing review or merge malicious changes. Because `agent-context/session-policy.md:67-70` does not strip user-granted merge authority from a single session reading external text and `origin/main` already treated handoffs as complete takeovers forbidding extra limits (not directly verified without shell access), this remains a documented architectural residual rather than a regression introduced by this delta."
+    },
+    {
+      "severity": "P3",
+      "title": "Scope the 12-run count in the times-as-text brief audit to runs with a skill",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 397,
+      "body": "Line 394 reports that comparing times as text appeared in `7 of 12 runs with the new text, 5 of 12 with the old one, and 2 of 4 without a skill` (14 runs total), but line 397 immediately states `In 11 of the 12 runs with the mistake about times, the brief said that times can be compared as text or that all of them are in UTC. In the other one it left the point open` without scoping `the 12 runs` to the runs with either skill text (`7 + 5 = 12`). A reader checking the figures across the two consecutive paragraphs sees 14 affected runs drop to 12 with no explanation of whether the 2 no-skill runs were excluded from the brief audit or had no coordinator brief; because the briefs and transcripts are `(not committed)`, what happened in those 2 no-skill runs could not be confirmed from the repository."
+    },
+    {
+      "severity": "P3",
+      "title": "Align the S5 entry-status summary with unverified and failed-mark outcomes",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 5,
+      "body": "While `plan.md:3` and `plan.md:488` now state that `multi-agent-delegation` did not meet its pre-set mark and is not recommended for merge, `plan.md:5` asserts `The entries of code-review, testing-strategy, product-rd-workflow, tighten-doc, defect-diagnosis and multi-agent-delegation have been improved`, which overstates the measured outcome against both `plan.md:484-492` (where `testing-strategy` and `tighten-doc` have unverified overall effect, `defect-diagnosis` did not clearly meet its two-model bar, and `multi-agent-delegation` missed its mark) and `s15-multi-agent-delegation-purpose.md:5` (which withholds a merge recommendation). A reader scanning the opening status paragraphs sees the work summarized as having improved all six entries rather than having rewritten and measured them."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "da60693e9935cf91875310e4a83b7550c88a98d7",
+  "head": "b05e230e77eac90f3c4930b1d3c6fbc9c0b59748",
+  "candidate_digest": "5dfedc8da332aff9d98b7b3eb1b5e46cde48e7652fb20c067aba6953ab6f5c36",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "c21be0204c187aa18bc1dcbc3aef45e791eaeb1213f9dc21179015c87379b157",
+  "elapsed_seconds": 311.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 310.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T20:18:22+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T201822Z-review-569245.txt"
+}

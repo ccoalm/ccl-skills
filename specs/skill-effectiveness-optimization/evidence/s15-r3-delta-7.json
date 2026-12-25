@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restore per-piece scoping when holding back costly-guess conflicts",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 37,
+      "body": "Replacing `start every piece but those where a wrong guess would be costly to change` with `start every piece unless a wrong guess would be costly to change` drops the per-piece filter (`but those where`) and attaches `unless` to `start every piece` as a whole. On a multi-slice job where one slice has a conflict whose wrong guess would be costly to undo (such as deleting live data) while the other slices have no conflict or only cheap-to-change guesses, a coordinator following `SKILL.md` literally holds back every piece until the user answers instead of dispatching the unaffected slices, conflicting with Step 2 item 7 and Step 6 item 2; shortening `Take those conflicts` to `Take those` also leaves `those` with no plural antecedent after `Never silently change what a user-approved plan requires`."
+    },
+    {
+      "severity": "P2",
+      "title": "Clarify what counts as an unexplained difference during plan-scan",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 35,
+      "body": "The added sentence `A difference only you can explain is a conflict.` literally describes a discrepancy nobody else can explain rather than one the documents themselves do not reconcile. When two documents give conflicting numbers (such as a 14-day vs. 30-day refund window), a coordinator that invents a domain rationale can still drop the conflict because it treats that reading as standard rather than unique to itself, violating requirement (6); conversely, when the codebase settles an open detail or stale path in the plan, the coordinator's code-backed explanation can be misread as a conflict to escalate to the user, clashing with the next bullet (`Settle from the repository a detail the plan left open`). Because `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:459` reports only pre-change misses from drafts 102–111 and no post-change runs, it could not be confirmed from the repository whether drafts 114–115 tested this wording or whether it reduced misses without raising false alarms."
+    },
+    {
+      "severity": "P3",
+      "title": "Update the stale conflict-wording claim and record post-change results in s15",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 197,
+      "body": "Line 197 still states that the extra number-comparison rule was taken out and that `The wording now in the entry adds one thing to the one tested: it also names the existing code and says to open it.` Because this change adds `(look up shared numbers everywhere)` and `A difference only you can explain is a conflict.` (and drops `existing`) at `skills/multi-agent-delegation/SKILL.md:35` and logs them at line 459, line 197 now directly contradicts both the entry and line 459; in addition, line 439 bumps the trial range to draft 115 while line 459 omits any post-change trial outcome for the new wording (it could not be confirmed from the repository what drafts 114–115 measured)."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "21f8f0bb7bb4564cccb5bb2e39729b14f004e65d",
+  "head": "6ecd1cfa07831cfe0d402ef40d607ea0527ec0ed",
+  "candidate_digest": "354049033cf43cd3bd168591c825eedbb0b59d1c892bc909df0e7aa499ea878d",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "f0208107e3b6fbe53a35208120bd87777d6af6999e8b7d748e44ef6235f26fa9",
+  "elapsed_seconds": 306.4,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 306.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T06:12:45+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T061245Z-review-2268080.txt"
+}

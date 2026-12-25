@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Re-review repaired commits instead of exempting rework of an unaccepted return",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 102,
+      "body": "A worker commits Commit 1 while still running its `Proof` tests, or returns Commit 1 without having loaded a `required_skills` entry or with a bug that fails Step 5 focused verification. Following Step 4 literally, the coordinator starts the fresh reviewer on Commit 1 immediately before Step 5 items 2–3 finish; when those checks (or the worker's own tests) fail and the worker repairs the piece in Commit 2, line 102 exempts Commit 2 under \"unless its brief says no or it only fixes a reviewed change\" and line 144 leaves \"every later change\" to the coordinator's own check. Once the fresh reviewer finishes on the obsolete, rejected Commit 1 (which may have crashed before reaching the misread branch), `multi-agent-delegation-playbook.md:54` treats the fresh-review gate as satisfied while the actual delivered Commit 2—written under the coordinator's misread brief—lands with no fresh review (or, if a second reviewer is started anyway, nothing stops the stale reviewer on Commit 1)."
+    },
+    {
+      "severity": "P1",
+      "title": "Reconcile fresh-reviewer skill-loading rule between SKILL.md and weak-host playbook",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 87,
+      "body": "On a host that neither preloads skills nor shows skill-loading events, `SKILL.md:67` and `SKILL.md:131` require a fresh reviewer brief to list `required_skills` for what it judges, and `SKILL.md:121` unconditionally rejects any worker return whose `required_skills` load cannot be proved (sending it back once and forbidding the coordinator from accepting it or taking over a review). Line 87 of the playbook directly contradicts `SKILL.md:121` (and `docs/multi-agent-delegation-handbook.md:63`) by saying \"A fresh reviewer may still report here: you confirm each finding yourself, and if it finds nothing, that counts\", causing a literal agent reading both files either to deadlock/reject a review the playbook counts as valid or to accept \"no findings\" from a reviewer that never proved it loaded domain skills or `fresh-review.md`."
+    },
+    {
+      "severity": "P1",
+      "title": "Add skip-and-report rules in SKILL.md when NDA or redaction blocks a fresh reviewer",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 131,
+      "body": "For a multi-agent job on a local feature branch (not landing yet, low-risk), `SKILL.md:42` does not require opening the playbook, so the coordinator follows `SKILL.md` alone. If one <10-line piece relies on an NDA-bound spec (so the coordinator writes that piece locally per `SKILL.md:77-78` while workers handle the other pieces), `SKILL.md:129` mandates a fresh reviewer for \"any like it that you write\" and line 131 blocks \"finished\" until it reports, while `SKILL.md:77` forbids putting NDA content in a brief; unlike `multi-agent-delegation-playbook.md:54` and `docs/multi-agent-delegation-handbook.md:64`, `SKILL.md` omits the exception to proceed without a fresh reviewer when it may not receive the text it needs and never states that \"if it could still reach the original, start none\" unblocks \"finished\" and must be reported, leaving a literal agent to deadlock, leak the NDA text into `Request:`, or silently drop the unreviewed piece from the report."
+    },
+    {
+      "severity": "P1",
+      "title": "Constrain fresh-reviewer execution to scratch targets and sandbox untrusted code",
+      "file": "skills/multi-agent-delegation/references/fresh-review.md",
+      "line": 9,
+      "body": "The fresh reviewer sees only its brief and `fresh-review.md` (`SKILL.md:45`), and `SKILL.md:131` omits `Not yours` and forbids adding extra prose beyond the template plus `Yours`, `Also allowed`, and `required_skills` onward. On a host without per-directory/network/secret tool controls, a fresh reviewer granted shell execution to \"run your inputs\" and \"run whatever else they may overlook\" against a piece that deletes data, runs a migration, or calls an external service sees only line 12's ban on changing checkouts or pushing—with no ban on live/shared/irreversible targets or un-sandboxed execution of outside-shaped code—allowing it to mutate external or shared state while following `fresh-review.md` literally."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude agent-authored plans from the user-written line count and fresh-review Request",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "In the standard `product-rd-workflow` flow (`SKILL.md:9`), the user gives a 2–3 line prompt and the coordinating agent drafts a 40-line `plan.md` or `spec.md` (encoding any misreading) that the user approves. Because neither line 63 nor line 135 (\"paths of the user's plan, spec, schema or design\") excludes an agent-drafted approved plan, a literal or weaker coordinator counts ≥10 lines per part in its own `plan.md` and sets `fresh reviewer: no` (skipping fresh review on the exact misreading case), or sets `yes` and passes its own `plan.md` under `Request:`, causing `fresh-review.md:7` (\"The request alone is the requirement\") to treat the coordinator's misreading as ground truth and report \"no findings\"."
+    },
+    {
+      "severity": "P2",
+      "title": "Replace stale \"free-form\" wording so fresh reviewers cannot omit verdict_scope or cannot_verify",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 143,
+      "body": "Every other reference to \"free-form\" in `SKILL.md`, the playbook, and the handbook was replaced with \"fresh reviewer\" / \"Such a review\", leaving \"or a free-form one missing `verdict_scope` or `cannot_verify`\" at line 143 as the sole undefined mention. When a fresh reviewer following the structured `fresh-review.md` template returns a truncated \"no findings\" reply missing `verdict_scope` or `cannot_verify`, a literal weaker model reading `SKILL.md:143` can treat the guard as inapplicable to its structured fresh reviewer and accept an incomplete review as approval, contradicting `docs/multi-agent-delegation-handbook.md:65`."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the ledger row's Evidence target with the cited fresh-reviewer measurements",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1322,
+      "body": "The added ledger row cites specific fresh-reviewer baselines (`14 of 14`, `3 of 3`, `39 right pieces`, `0 of 12`, `2 of 11`, `7 of 18`, `2 to 17 minutes`, `16 of 44`, `14 of 14`) and points `Evidence:` to `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md`. That file was not updated in this change, contains none of those measurements, and still states at line 486 that broadening the fresh reviewer \"has not been tried\", so the ledger row points to an evidence file that contradicts it."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "e2777d6e8aba4edfb6816815c06e01a518c3dab8",
+  "head": "10d00647ca6cd5cd27cc9eed8dd723aaf638eccc",
+  "candidate_digest": "1eba39b9a745779ec393d2cd38c6f4ae45045d1169d99a0efdbe5407318a5e31",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "1f973ff74c369acb71c6ad97bdd8ace975f4061c8fdf40bf1918d5a03be0e387",
+  "elapsed_seconds": 608.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 608.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T03:45:55+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T034555Z-challenge-3261644.txt"
+}

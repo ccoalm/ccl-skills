@@ -1,0 +1,82 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Read and vet a worker's return before committing and starting its fresh reviewer",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 102,
+      "body": "Moving \"then read it\" after \"Commit it if needed, start its fresh reviewer now\" (and opening step 5 at `SKILL.md:114` with starting the reviewer before checking, plus dropping \"and the agent has read it\" in `docs/multi-agent-delegation-handbook.md:64`) weakens the pre-send confidentiality, security, and discard safeguards. If a worker leaves uncommitted files or commits containing secrets, raw logs with customer data, edits outside `Yours`, code shaped by untrusted external text, or output from an unauthorized child-agent attempt (`SKILL.md:104`, `playbook.md:91`), a literal coordinator commits the uninspected tree into Git history (violating `SKILL.md:79`) and dispatches the fresh reviewer on `Result` before running the artifact-egress check on files the brief points to (`SKILL.md:77`, `SKILL.md:131`) or putting outside-shaped code in a throwaway sandbox (`SKILL.md:131`), allowing `fresh-review.md:9` to execute unvetted code immediately."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep `model_tier` capability floors on fresh reviewers instead of allowing any model",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "Replacing `even of your model` in `SKILL.md:73` with `of any model` in the brief template (`yes, I start one, of any model, once it is committed`) weakens the `model_tier` safeguard (`SKILL.md:71`: high-risk security, authority, tenant-isolation, data-loss, architecture, and design work requires the most capable model and a high-risk review never silently inherits a cheap default) and contradicts `skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md:41` (\"For a fresh reviewer: the larger or riskier the diff, the stronger the reviewer\"). On a short-spec high-risk piece, a literal coordinator can dispatch the cheapest model tier as its fresh reviewer based on \"of any model\"."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the handbook summary table with the piece-level and list-item fresh-review rule",
+      "file": "docs/multi-agent-delegation-handbook.md",
+      "line": 15,
+      "body": "The \"When to use it\" table still states the old per-part trigger (\"for each piece in which you gave some part fewer than ten lines\"), disagreeing with `SKILL.md:63` and `docs/multi-agent-delegation-handbook.md:64`. Under line 15, a piece backed by a 40-line spec document whose individual functions are 5 lines each is told to get a fresh reviewer even though `SKILL.md:63` starts none, while a piece that is a longer list of one-line items (or specified in attached documents rather than the prompt message) is not covered by line 15."
+    },
+    {
+      "severity": "P2",
+      "title": "Require `Proof` to pass before starting dependent pieces, not only before joining",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 114,
+      "body": "Rewriting the step 5 opener from \"nobody builds on them unchecked. Join it when your check passes and start whatever waited for it\" to \"Only when your check passes, start what waited for it; join it once its `Proof` passes too\" splits the gate so downstream work can start before the upstream piece's `Proof` passes. When piece A passes the coordinator's focused check while its required pre-join `Proof` (such as a slow branch check or full slice suite) has not finished or later fails, a literal coordinator launches dependent piece B on an unproved, unjoined version of A, causing B to build on broken code."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep per-command timeouts in `effort_budget` for fresh reviewers and non-`Proof` commands",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 61,
+      "body": "Deleting `run long commands under a timeout` from `effort_budget` and adding `each under a timeout` only inside `Proof` (`SKILL.md:56`) removes per-command timeouts from every worker brief that omits `Proof` or runs long non-`Proof` commands. Per `SKILL.md:131`, a fresh reviewer brief omits `Proof` and copies only from `required_skills` onward (including `effort_budget`); if a test or input it runs (`fresh-review.md:9`) hangs, no per-command timeout applies, so the command can burn the worker's whole wall-clock budget and end the review as inconclusive without saving results."
+    },
+    {
+      "severity": "P3",
+      "title": "Record hand-followed destructive or external paths under `cannot_verify` in fresh reviews",
+      "file": "skills/multi-agent-delegation/references/fresh-review.md",
+      "line": 12,
+      "body": "Line 12 adds \"Whatever would really delete, send, pay or migrate something, follow through the code by hand\" without the \"and say so under `cannot_verify`\" requirement that line 9 attaches only to \"Where you may not run anything\". A fresh reviewer that can run commands in general but hand-traces a `send`, `pay`, `delete`, or `migrate` path can omit that path from `cannot_verify`, leaving the coordinator unaware that it was never executed and failing to trigger `SKILL.md:144` (\"What it could not verify is yours to check\") for paths such as `send` not covered by `SKILL.md:122`."
+    },
+    {
+      "severity": "P3",
+      "title": "Update stale round-three wording and status claims in the evidence record and plan",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 549,
+      "body": "Line 549 still states the replaced rule (\"only where the user wrote fewer than ten lines about a part\"), omitting attached documents, whole-piece counting, and the one-line-per-item list case; line 446 still claims the paragraph under the template (`SKILL.md:73`) states `another agent, even of the same model`, which this diff deleted from `SKILL.md:73`; and changing line 5 to state that round three is unfinished and its counted runs have not started now contradicts `specs/skill-effectiveness-optimization/plan.md:3`, which still reports S5 as done and says the evidence page leaves the merge decision to the maintainer."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "10d00647ca6cd5cd27cc9eed8dd723aaf638eccc",
+  "head": "027a3cfe5034b0282f72c475b1b1297aac640325",
+  "candidate_digest": "9931149e2ed5b8c91cf89ca5e5f91084307041fa379e00770a57ed23da6eaa2c",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "65442d11179a92beb6427f21611591fe9974b1ba82f8de2a99d08b65fc640f1d",
+  "elapsed_seconds": 404.5,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 403.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T05:17:26+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T051726Z-review-860981.txt"
+}

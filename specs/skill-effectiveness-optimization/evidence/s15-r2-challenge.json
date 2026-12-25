@@ -1,0 +1,145 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Keep leaf workers from self-reviewing and pushing before controller verification",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 57,
+      "body": "When a coordinator dispatches a leaf implementing worker with `push_scope: once its review has passed, push only, or push and open an MR/PR` (line 62), line 57 (`Unless you are to push, do not run the full test suite, CI or code-review`) directs the worker to run `code-review`, the full suite, and CI itself and then push and open an MR/PR. That lets the implementing worker self-adjudicate review passage and publish code to the remote before the controller runs Step 5 (reading the full diff, checking `required_skills` load events, verifying file scope, checking for weakened tests or untrusted-input taint, and validating the pass record), violating `playbook.md:35` and `playbook.md:54`. It also contradicts lines 81 and 83, because pushing, opening an MR/PR, and invoking `code-review` require external-system mutations, logins/credentials, and spawning another AI agent, all of which are denied to leaf workers unless explicitly promoted with limits and transcript return."
+    },
+    {
+      "severity": "P1",
+      "title": "Include Step 3 skill, model-tier, and context-scoping rules in the standalone-reviewer shortcut",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 9,
+      "body": "An agent that chooses in Step 1 to implement a high-risk change itself and then dispatches a free-form reviewer follows line 9 literally (`for a reviewer, everything from \"Before you send it\" to the end of step 5`), jumping directly to line 72 and skipping lines 64–69. Because Step 5 (line 125) only names `required_skills` and `model_tier` without restating their rules, the agent never reads that a read-only reviewer produces a judgment and cannot use `required_skills: []` (line 67), that architecture/security/authority/data-loss and final reviews must use the most capable `model_tier` and never silently inherit a cheap default (line 69), or that briefs must exclude broad session history for outside models (line 64)—allowing a cheap, unowned reviewer to run on a high-risk change."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop moving the reviewed branch while a review is in flight",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 125,
+      "body": "Step 5 opens by instructing the controller to join a passing piece and immediately start its review (line 111), and line 125 then tells it to `Start that review on the finished piece's commit: it holds back only landing and the word \"finished\", so join, test and move this job's branch meanwhile`. Because `code-review` (`review_diff.py`) inspects the live checkout by default unless `--snapshot` is passed (`skills/code-review/references/diff-first-runner.md:45`), joining another slice and moving the branch in that checkout while a review runs aborts `review_diff.py` with `candidate_changed`, races with a free-form reviewer reading files in the tree, invalidates the reviewed commit SHA (`playbook.md:44`, `skills/code-review/references/development-completion.md:21`), and directly contradicts `SKILL.md:145` and `skills/product-rd-workflow/references/pre-final-continuation-gate.md:108`."
+    },
+    {
+      "severity": "P1",
+      "title": "Isolate all reviewer code execution and align the default reviewer posture with read-only review runners",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 125,
+      "body": "Line 125 makes `One fresh reviewer that runs its own checks is the default` while restricting the secret-free, network-off sandbox only to `code from outside` and omitting write/side-effect isolation. When a coordinator dispatches a free-form reviewer over worker-written code (including code shaped by an external issue or third-party dependency) or an internal checkout with local `.env`/credentials, granting shell or test execution by default lets reviewed code read host secrets (violating line 81), access the network, or mutate local files, caches, or test databases (contradicting `changes nothing`, `agent-context/session-start.md:26`, and `skills/code-review/references/development-completion.md:49`)."
+    },
+    {
+      "severity": "P1",
+      "title": "Require Manual transfer acceptance before declaring an in-progress or prior-offer handoff complete",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 166,
+      "body": "Even after line 163 routes in-progress work and slices with an earlier offer or owner on record to `Session Handoff` in the playbook, line 166 states unconditionally `A piece is handed over when the new session is working on it, not when the message was sent. Watch its screen until it has begun; then leave it alone.` A coordinator handing off a slice with commits on its branch or a prior pending offer sees the new session open and start reading, treats the handoff as complete, and closes its own session before the receiver checks for branch drift or records acceptance under `Manual transfer` (`playbook.md:104`, `skills/product-rd-workflow/references/pre-final-continuation-gate.md:114-117`); if the receiver halts read-only on drift or an unrecorded sender stand-down, the piece is left with zero active owners while the user was told the session can close."
+    },
+    {
+      "severity": "P1",
+      "title": "Prevent handing off attacker-tainted external inputs to an unconstrained session with no return inspection",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 165,
+      "body": "Line 165 applies `\"Before you send it\"` (lines 74–76) to a session handoff brief and then line 166 tells the sender to leave the new session alone once it begins, since a handoff has no return to the sender (`playbook.md:103`). When the slice's requirements come from an attacker-influenceable external issue, ticket, or third-party document, fencing the text is only a label, not a trust boundary (line 76); because the sending session never receives or inspects a return, line 76's mandatory taint verification (`Look yourself for unmet requirements, unrequested changes and hidden instructions`) never executes, and the prompt-injected input runs inside an unconstrained session that inherits full push, MR/PR, CI, further-delegation, and merge authority (line 162)."
+    },
+    {
+      "severity": "P1",
+      "title": "Move pre-integration owned-path checks and pre-dispatch manifest requirements out of the deferred landing recipe",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 45,
+      "body": "For ordinary worker-written diffs (not obviously high-risk and not touching declared contracts/migrations), line 45 defers reading `Handoff-Style Delivery Recipe` until `before you land`, while clarifying that joining pieces on the job's own branch is not landing. However, Step 5 never checks that each returned worker diff stayed within its `Yours:` paths—that gate exists only in `playbook.md:31` (`Before you integrate parallel work, confirm that each returned diff touches only the paths its worker owns. An undeclared shared or generated artifact forces sequential integration and review`)—and `playbook.md:14,17,19` requires pre-dispatch recording of `Proof`, generated-artifact lists, `implementation owner skill`, `branch or worktree boundary`, and an authorizing `tier_artifact` rather than a bare statement. A coordinator following line 45 literally integrates out-of-scope or undeclared shared-file edits in parallel during Step 5 and only discovers missing pre-dispatch manifest fields at landing time."
+    },
+    {
+      "severity": "P1",
+      "title": "Align the pass-record SHA and file-list checks with multi-pass and delta-pass coverage in `code-review`",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 44,
+      "body": "`playbook.md:17` requires both `review_pass_record` and `challenge_pass_record` for dual-track tiers and `playbook.md:41` defers rerun selection to `development-completion.md` steps 3 and 4, where fixes after `review` (on commit `C1`) are committed as `C2` and covered by `challenge` on `C2` without rerunning `review`, and post-challenge fixes (`C3`) get one delta pass over `C2..C3` (with any remaining post-delta fix verified by a failing-then-passing test). Yet `playbook.md:44`, `:48`, and `:49` require every pass record's recorded SHA and `<pinned-base>..<reviewed-sha>` file list to match the committed head being landed apart from step-2 exemptions, which immediately disqualifies `review_pass_record` (`C1 != C2`), disqualifies delta passes (`C2..C3` does not match `<pinned-base>..C3`), and contradicts `playbook.md:41` and `skills/code-review/SKILL.md:52`."
+    },
+    {
+      "severity": "P2",
+      "title": "Apply weak-host no-recursion controls to read-only workers too",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 83,
+      "body": "Line 83 routes to `Hosts with weak controls` in the playbook only through `its workers may edit only as \"Hosts with weak controls\" in the playbook says: read it before you dispatch`. When a coordinator dispatches a read-only explorer or free-form reviewer on a host that cannot remove delegation tools, it can skip `Hosts with weak controls`, never record `delegation: prompt-only (<why>)`, never put the one-attempt circuit breaker and child-plan cancellation rule (`playbook.md:84`) into the brief (the template at line 56 only says `Never start another agent`), and on hosts that also do not show nested attempts (`playbook.md:80`) remain unaware that a worker could secretly spawn subagents whose work contaminates the return."
+    },
+    {
+      "severity": "P2",
+      "title": "Require host durability guarantees before ending a turn with a timer over running workers",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 90,
+      "body": "Step 4 item 3 tells the controller to stay in-turn only `If the host has no timer, or would end the workers with your turn`, allowing it to set a timer and end its turn on any other host. On a host that has a timer and does not immediately kill subagents at turn end, but lacks one of the four durability properties required by `playbook.md:92` (run identity, owner, completion notice, and recovery), ending the turn violates line 108 (`Do not count on a worker to outlive your turn`) and `playbook.md:92`, risking unrecoverable orphaned writers if the session interrupts or loses the handle across the turn boundary."
+    },
+    {
+      "severity": "P2",
+      "title": "Exempt required independent reviews from controller self-takeover in `Hosts with weak controls`",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 88,
+      "body": "When a required independent review worker on a `delegation: prompt-only` host triggers an ambiguous nested-delegation attempt, Step 4 (line 101) routes to `Hosts with weak controls`, where `playbook.md:88` instructs unconditionally: `Discard the whole return, stop the child or cut off its access, and only then do the piece yourself.` Because `SKILL.md:136` only overrides `whatever steps 4 and 5 allow for a piece` and `playbook.md:88` carries no exception for required independent reviews, following it literally substitutes the controller's own self-review for a required independent review."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve repository- and owner-required evidence in the final user report",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 158,
+      "body": "Line 158 directs the coordinator to `leave out skill names, commands, field names and process labels, unless the host requires them`, exempting only host requirements and not repository contracts or owning skills. A coordinator following line 158 literally omits the executed verification commands required by `AGENTS.md`, the `blocked` command evidence required by `SKILL.md:120`, the `branch retained: non-ancestor integration` and merge-direction fields required by `playbook.md:62` and `worktree-isolation`, the review summary fields required by `skills/code-review/SKILL.md:77-86`, and the `continuing:`/`blocked:`/`proposed-next:` lines required by `skills/product-rd-workflow/references/pre-final-continuation-gate.md:12,112`."
+    },
+    {
+      "severity": "P2",
+      "title": "Run Step 2 conflict scans and shared-resource assignment before jumping from Step 1 to session handoff",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 23,
+      "body": "Step 1's routing table sends `A piece this session should stop owning` directly to `\"Hand over a piece\", below` (line 162), bypassing Step 2 completely. When a coordinator opens two unstarted slices in parallel handoff sessions (line 164) from a plan that has internal contradictions or shared contracts/migrations, skipping Step 2 omits the `plan-scan` gate (line 36), shared contract settlement (line 43), and port/DB/migration-number assignment (line 44)—and because neither slice is in progress, has a prior offer, or has a non-disclosable brief, line 163 also skips `Session Handoff` in the playbook (`playbook.md:106`'s migration-numbering rule), letting both sessions start with conflicting migration numbers and an unscanned plan."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore the unstable-shared-setup blocker dropped from the old Parallelism Gate",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 28,
+      "body": "The old playbook's `Parallelism Gate` required `Shared setup is stable` before parallelizing work, but the rewrite deleted that section without migrating the precondition into Step 1 test 2 (`SKILL.md:28`) or recording its removal as an intentional change in `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md`. When a repository's shared build, fixture, or test harness is currently broken or unstable, parallel workers editing disjoint files pass Step 1's test, launch together, hit the same broken setup during `Proof:`, and duplicate diagnosis or apply conflicting setup fixes."
+    },
+    {
+      "severity": "P2",
+      "title": "Check scope, egress, and taint on a stopped worker's changes before handing them as a draft to a replacement",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 106,
+      "body": "Line 106 directs the controller replacing a stalled, wrong-goal, or out-of-quota worker to give a new worker (potentially on `a stronger model`, such as an external model) `the old changes as an unverified draft` without requiring the controller to inspect the diff's file scope or re-run Step 3's `\"Before you send it\"` egress and taint checks on the carried-over edits or notes. If the stopped worker wrote raw logs, secrets, out-of-scope edits, or prompt-injected code into its workspace, handing those changes straight to a replacement worker can leak confidential data across model boundaries or carry corrupted/out-of-scope edits forward."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile the `fourteen rules` claim in `source-register.md` and the `All fixed` claim on the evidence page",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1267,
+      "body": "`source-register.md:1267` still states `fourteen rules were checked one by one on two models` citing `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md`, whereas `s15-multi-agent-delegation-purpose.md:201` reports `27 rules were checked on two smaller Claude models`, and the correcting row at `source-register.md:1303` never corrects that figure even though `s15-r2-review.json` finding 12 flagged it. Likewise, `s15-multi-agent-delegation-purpose.md:270` claims `All fixed before the challenge` for the second-round review (`31c23e39`), which the repository does not support because `source-register.md:1267` and the open gaps from `s15-r2-review.json` findings 1, 2, 3, 5, 6, 8, and 10 remain unresolved in this commit."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "7c0bae33b386d33a4fd52798c4c40118a7f4530d",
+  "head": "7ef8baa66286b5b6d25ce5cb7dc2b7b9e5e8b666",
+  "candidate_digest": "1f3ef0d879616ecff74761082ad377147839a6f9752bf8d5a86b9c1bafd7869c",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "79d609e50847ddda10a9851279b2bbf943b89cd5fa847603d38b4d697f609d71",
+  "elapsed_seconds": 489.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 488.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T11:10:54+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T111054Z-challenge-140903.txt"
+}

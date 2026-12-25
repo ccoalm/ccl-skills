@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Re-arm fresh review after rejected rework and check scope before committing",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 101,
+      "body": "Step 4 triggers on \"Its whole change is committed or returned\" to \"Read the diff, commit it if needed, and start its fresh reviewer now (step 5), unless its brief says no or it has had one\", which runs before Step 5 verifies `required_skills` (line 120), `Yours` boundaries and quality (lines 116–119), or weak-host nested-agent violations. If a worker commits `C1` (including an intermediate commit while still running) and Step 5 then rejects `C1` for missing `required_skills` or failing focused tests so the worker rewrites the piece in `C2`, the \"or it has had one\" guard skips fresh review on `C2` and line 143 leaves \"every later change\" to the coordinator—the agent line 128 says cannot see its own brief misreading—while `multi-agent-delegation-playbook.md:54` only checks that started reviewers finished, letting unreviewed `C2` land as finished; additionally, committing uncommitted work from \"Read the diff\" before checking `git status` and `Yours` can omit untracked new files or commit secrets and out-of-scope edits into the reviewed snapshot."
+    },
+    {
+      "severity": "P1",
+      "title": "Resolve landing deadlock and self-review bypass when a fresh reviewer fails or is inconclusive",
+      "file": "skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md",
+      "line": 54,
+      "body": "Line 54 forbids pushing or merging \"until the required review has passed and every fresh reviewer (`SKILL.md`, step 5) is done, its findings settled; an inconclusive review leaves the ref unreviewed\", while `SKILL.md:142` tells the coordinator to narrow and rerun (with no rerun cap) or record a timed-out, empty, or malformed fresh review as inconclusive. When a fresh reviewer repeatedly times out, runs out of quota, or omits `verdict_scope`/`cannot_verify`, even a conclusively passing required `code-review` cannot land the branch—creating a permanent landing deadlock or endless reruns that contradicts line 36 (\"can advise you, but it is not conclusive evidence for landing\"). Conversely, because `SKILL.md:130` declares \"A reviewer is a worker (steps 3 and 4)\" and `SKILL.md:144` only bars self-review for a *required* review, a literal agent applying Step 4 item 6 (`SKILL.md:107`: \"If you are free, little is left or that fails too, do the piece yourself\") takes over the fresh review itself, silently defeating fresh-eyes independence while marking the review done."
+    },
+    {
+      "severity": "P1",
+      "title": "Require filesystem confinement or an egress-blocked fallback for fresh reviewers",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 130,
+      "body": "`SKILL.md:78` requires that stripped or reworded confidential material \"must not stay reachable by path, checkout or Git history\", and line 130 directs giving a fresh reviewer \"a cleaned copy without Git, and paths into it\" while restricting only \"Code that someone outside wrote or could have shaped\" to a throwaway sandbox. On standard local hosts where subagents share the host filesystem and get file/shell tools to run `fresh-review.md:9`, a cleaned copy in another directory leaves the original repository, unredacted specs, and `.git` history readable by path—leaking redacted secrets or confidential text; conversely, if the coordinator obeys line 78 or an NDA block and refuses to launch the fresh reviewer, line 79 only provides a local fallback for an *implementer's* brief, leaving `multi-agent-delegation-playbook.md:54` permanently blocking landing because the required fresh reviewer never finished."
+    },
+    {
+      "severity": "P1",
+      "title": "Update the cited evidence record or fix the broken evidence pointer in the ledger row",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1322,
+      "body": "The added ledger row cites `Evidence: specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md` for its RED-baseline measurements (`14 of 14`, `3 of 3`, `39 right pieces`, `not once in 12 tries`, `2 of 11`, `7 of 18 wrong modules and took 2 to 17 minutes`, and `four of six coordinators`). None of those trials or figures exist in `s15-multi-agent-delegation-purpose.md`, which still documents the old rule (\"A fresh reviewer reads a worker's piece only where a mistake would be expensive and no test would show it\") and explicitly states on line 487 that \"A later version could ask for it more often; that has not been tried.\""
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile `fresh-review.md` and step 5 with step 2 settled interfaces, repo overrides, and security gates",
+      "file": "skills/multi-agent-delegation/references/fresh-review.md",
+      "line": 7,
+      "body": "When a short user request (<10 lines per part) spans parallel pieces, Step 2 requires the coordinator to settle shared names, signatures, data shapes, errors, and config keys (`SKILL.md:39`), resolve stale paths from the repository (`SKILL.md:35`), and enforce standing security or authority gates over unsafe clauses in a plan (`SKILL.md:37`). Because `SKILL.md:130` forbids passing those Step 2 decisions to the fresh reviewer, `fresh-review.md:7,10` declares \"The request alone is the requirement\" and flags any discrepancy or open reading, and `SKILL.md:139` mandates \"fix every defect in the piece, however rare or low-rated\" and \"What the request leaves open is the user's choice (step 2)\", a literal coordinator either breaks the settled sibling interface or strips a standing repo/security guard to match the brief request, or escalates every cheaply reversible shared convention to the user in contradiction to Step 2 items 1, 2, and 4."
+    },
+    {
+      "severity": "P2",
+      "title": "Isolate runtime resources and preserve write/push fences for fresh reviewers",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 130,
+      "body": "Line 130 launches the fresh reviewer concurrently (\"beside long checks\") while narrowing its Step 3 `Yours` line to `(a scratch folder)`—dropping the `port` and `test database` isolation from `SKILL.md:45,54`—and removing \"changes nothing\" while omitting `Not yours` and `push_scope` from the reviewer's brief fields. When `fresh-review.md:9` executes the piece and its tests in parallel with the coordinator's focused/joined checks or another fresh reviewer, both processes contend on the same default port or test database and corrupt each other's results; on hosts without hard tool controls where write/shell tools are enabled for `fresh-review.md:9,11`, neither the brief nor `fresh-review.md` (which only says \"Change nothing in the checkout\" and allows creating a new temporary folder outside it) forbids pushing or touching sibling worktrees."
+    },
+    {
+      "severity": "P2",
+      "title": "Handle `required_skills` verification for fresh reviewers on hosts that neither preload nor log skill loads",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 130,
+      "body": "On a weak-control host that neither preloads skills nor shows skill-loading events (`multi-agent-delegation-playbook.md:102`), workers may only read and the coordinator writes the edits; when read-only explorers ran (so the job is not done alone) or the user asked for a fresh reviewer, `SKILL.md:128,130` requires launching a fresh reviewer with non-empty `required_skills` (reviews feed decisions per `SKILL.md:69`). Because skill loading can never be proven on that host, Step 5 item 3 (`SKILL.md:120`) rejects every fresh reviewer return, wastes a second run sending it back once (contradicting `multi-agent-delegation-playbook.md:101`: \"asking it to load one proves nothing here\"), and falls back to self-checking by the coordinator, while `multi-agent-delegation-playbook.md:102` only routes \"A required independent review\" to another reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the handbook's fresh-reviewer trigger and exclusions with `SKILL.md`",
+      "file": "docs/multi-agent-delegation-handbook.md",
+      "line": 15,
+      "body": "Lines 15 and 64 state the trigger as \"each piece that you described in fewer than ten lines\" and omit read-only workers from the exclusions, disagreeing with `SKILL.md:63` (\"No only if you change nothing or the user gave each part ten lines or more\"). When a single worker's piece bundles multiple short parts (for example, four 3-line modules totaling 12 lines, or a 20-line module plus a 2-line module totaling 22 lines), `SKILL.md:63` requires a fresh reviewer while the handbook says none runs; conversely, for a 2-line broad search split across read-only explorers, the handbook calls for a fresh reviewer where `SKILL.md:63` requires none."
+    },
+    {
+      "severity": "P3",
+      "title": "Allow explicit user limits to opt out of fresh reviewers in the brief template",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "The `fresh reviewer` brief field restricts `No` with a closed list (\"No only if you change nothing or the user gave each part ten lines or more (say where)\"), omitting explicit user limits or opt-outs (such as \"use at most two agents, skip extra reviewers\"). A literal model filling out Step 3 either overrides \"A limit the user set still wins\" (`SKILL.md:29`) and spawns disallowed reviewers, or violates the Step 3 template's \"only if\" rule."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "9439bee8f37e3b28a5862fe4134f6317198984d4",
+  "head": "77df6b4b60d59a3642402c70480c4a4fe5d4542e",
+  "candidate_digest": "ecae33eb0619333b687151ffcb72ace284af65d25b1d7aa69be5267ddf3186a6",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "1f973ff74c369acb71c6ad97bdd8ace975f4061c8fdf40bf1918d5a03be0e387",
+  "elapsed_seconds": 519.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 518.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T02:28:58+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T022858Z-challenge-1452973.txt"
+}
