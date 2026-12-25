@@ -30,7 +30,7 @@ Every version that knows `pythonpath` (7.0 and newer) adds its folders before it
 
 | Place | Change |
 | --- | --- |
-| `tc-marker-conventions.md`, set-up for Python | The new set-up. It also says what to do if `conftest.py` already loads plugins, why `-p tc` is wrong, and where to start pytest |
+| `tc-marker-conventions.md`, set-up for Python | The new set-up. It also says what to do if the project already has pytest settings in another file or already loads plugins, why `-p tc` is wrong, where to start pytest, and how to see that the set-up works |
 | Instructions at the top of `tc.py` | The same set-up |
 | `docs/auto-test-manual.md`, set-up and questions | The same set-up |
 | `docs/feishu-binding-handbook.md`, table of problems | Names the new setting |
@@ -57,6 +57,6 @@ Every version that knows `pythonpath` (7.0 and newer) adds its folders before it
 ## Acceptance
 
 - With the set-up on the page, pytest 7.0.1 to 9.2.0 start and link every test, for all tests, one file, one test, a subfolder, a full path, and tests in parallel.
-- A test sets up one project with `pyproject.toml` and one with `pytest.ini`, both from the page. With the old page, it fails under pytest 8.3.5.
+- A test sets up one project with `pyproject.toml` and one with `pytest.ini`, both from the page. With the old page, it fails in every version of pytest, also in the newest, which would accept the old set-up.
 
 **Review:** one independent review and one challenge, and another pass over every later change.
