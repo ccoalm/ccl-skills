@@ -1108,6 +1108,8 @@ type V2Context = {
 const V1_TOOL_NAMES: Record<string, string> = { shell: "bash", patch: "apply_patch", subagent: "task" }
 const MAX_TRACKED_SESSIONS = 1024
 const MAX_PENDING_NOTES = 64
+// For each prompt, so that the stop checks can never keep a session going.
+const MAX_STOP_REMINDERS = 4
 
 function plainObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -1160,10 +1162,11 @@ async function idleReply(session: V2Context["session"], sessionID: string) {
 }
 
 async function setup(context: V2Context) {
-  // A synthetic Stop continuation does not admit a new user prompt.
-  const resumed = new Map<string, boolean>()
-  // An ID for the last prompt of each top-level session. It is random, so that
-  // a restarted plugin does not repeat an ID that the check has already seen.
+  // The reminders that each session got since its last prompt. One reminder must
+  // not swallow another: most stop checks speak only once in a session.
+  const resumed = new Map<string, string[]>()
+  // An ID for the last prompt that the user wrote in a top-level session. It is
+  // random, so that a restarted plugin does not repeat an ID the check has seen.
   const turns = new Map<string, string>()
   const base = resolve(context.location?.directory ?? process.cwd())
   const hooks = await CclSkills({
@@ -1176,8 +1179,10 @@ async function setup(context: V2Context) {
         promptAsync: async (request: unknown) => {
           const { path, body } = request as { path?: { id?: string }; body?: { parts?: unknown } }
           const text = partsText(body?.parts)
-          if (!path?.id || !text || resumed.has(path.id)) return
-          setBoundedEntry(resumed, path.id, true, MAX_TRACKED_SESSIONS)
+          if (!path?.id || !text) return
+          const sent = resumed.get(path.id) ?? []
+          if (sent.includes(text) || sent.length >= MAX_STOP_REMINDERS) return
+          setBoundedEntry(resumed, path.id, [...sent, text], MAX_TRACKED_SESSIONS)
           await context.session.synthetic({ sessionID: path.id, text })
         },
       },
@@ -1243,7 +1248,7 @@ async function setup(context: V2Context) {
       const session = await lookup(input.sessionID)
       directory = session.directory
       trusted = !session.parentID && !Object.keys(plainObject(input.metadata)).length
-      if (!session.parentID) setBoundedEntry(turns, input.sessionID, randomUUID(), MAX_TRACKED_SESSIONS)
+      if (trusted) setBoundedEntry(turns, input.sessionID, randomUUID(), MAX_TRACKED_SESSIONS)
     } catch {
       // An unreadable session is untrusted.
     }
@@ -1359,11 +1364,17 @@ async function setup(context: V2Context) {
   // Runs before the session goes idle, not after an interrupt, a failure or
   // control-only work, like Claude Code's Stop hook.
   registrations.push(await context.session.hook("experimental.idle", async (input: { sessionID: string }) => {
+    const turnID = turns.get(input.sessionID)
     try {
       const { directory } = await lookup(input.sessionID)
+      const reply = await idleReply(context.session, input.sessionID)
+      // A new prompt came in meanwhile: its own stop is checked.
+      if (turns.get(input.sessionID) !== turnID) return
+      // The hook looks for the user's quoted words in the prompts, and the plugin
+      // does not keep those. Without an ID, the next-step check skips this stop.
+      const reserved = /blocked:\s*reserved\b/i.test(reply ?? "")
       await hooks.event({ event: { type: "session.idle", properties: {
-        sessionID: input.sessionID, directory, turnID: turns.get(input.sessionID),
-        idleReply: await idleReply(context.session, input.sessionID),
+        sessionID: input.sessionID, directory, idleReply: reply, turnID: reserved ? undefined : turnID,
       } } })
     } catch {
       // A stop backstop that cannot run must not keep the session from going idle.

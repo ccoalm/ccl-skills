@@ -51,7 +51,7 @@ If you only asked for the status, the agent may stop.
 **Other reminders.** The hook can also ask the agent to
 
 - load the skill `tighten-doc`, if it has changed a document for readers without it
-- clean up the worktree of a change that it has just merged
+- clean up the worktree of a change that it has just merged (in OpenCode, this reminder comes right after the merge)
 - look at the messages that you sent while it was working, if it went on without answering them (only in Claude Code)
 
 **How often this happens.** For each message from you, the agent gets at most one reminder. If there are several reasons, the hook puts them together. There are three exceptions:

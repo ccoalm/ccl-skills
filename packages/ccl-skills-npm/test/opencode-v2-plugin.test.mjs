@@ -524,43 +524,77 @@ test("the shipped next-step check reaches the agent once for each prompt", async
 	const home = join(root, "home"), project = join(root, "project"), runtimeTmp = join(root, "tmp");
 	mkdirSync(project, { recursive: true });
 	mkdirSync(runtimeTmp);
-	copyRuntime(home);
-	const previousTmp = process.env.TMPDIR;
-	process.env.TMPDIR = runtimeTmp;
+	const runtime = copyRuntime(home);
+	// Another stop check: it notes the ID of every stop, and objects when told to.
+	const ids = join(root, "ids"), objection = join(root, "objection");
+	writeFileSync(join(runtime, "hooks/owner-dispatch-stop.sh"),
+		`#!/bin/sh\njq -r '.turn_id // "none"' >> '${ids}'\n[ ! -e '${objection}' ] || cat '${objection}'\n`, { mode: 0o755 });
+	const env = { TMPDIR: runtimeTmp, HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
+	const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+	Object.assign(process.env, env);
 	const { hooks, context, synthetic, teardown } = await startV2(home, project, {
 		s1: session("s1", project), child: session("child", project, "s1"),
 	});
 	let reply = "";
 	context.session.context = async () => [{ type: "user" }, { type: "assistant", finish: "stop", content: [{ type: "text", text: reply }] }];
-	const prompt = (sessionID) => hooks.session.get("prompt")({ sessionID, prompt: { text: "Change the parser and run its tests." } });
-	const stop = (sessionID, text) => {
+	const prompt = (sessionID, metadata) =>
+		hooks.session.get("prompt")({ sessionID, prompt: { text: "Change the parser and run its tests." }, metadata });
+	// Returns the ID that the hooks got, and the reminders that reached the agent.
+	const stop = async (sessionID, text) => {
 		reply = text;
-		return hooks.session.get("experimental.idle")({ sessionID });
+		const before = synthetic.length;
+		await hooks.session.get("experimental.idle")({ sessionID });
+		return { id: readFileSync(ids, "utf8").trim().split("\n").at(-1), sent: synthetic.slice(before).map((item) => item.text) };
 	};
 	const unfinished = "I changed the parser.\n\nproposed-next: run the unit tests of the parser and fix what fails";
 	try {
-		await stop("s1", unfinished);
-		assert.equal(synthetic.length, 0, "a stop without a prompt that the plugin saw is not checked");
+		assert.deepEqual(await stop("s1", unfinished), { id: "none", sent: [] }, "no prompt seen, so no check");
+
 		await prompt("s1");
-		await stop("s1", unfinished);
-		assert.equal(synthetic.length, 1, "the agent is asked to go on");
-		assert.equal(synthetic[0].sessionID, "s1");
-		assert.match(synthetic[0].text, /proposed-next/);
-		await stop("s1", unfinished);
-		assert.equal(synthetic.length, 1, "the same prompt is asked about once");
+		const first = await stop("s1", unfinished);
+		assert.equal(first.sent.length, 1, "the agent is asked to go on");
+		assert.match(first.sent[0], /proposed-next/);
+		assert.deepEqual(await stop("s1", unfinished), { id: first.id, sent: [] }, "the same prompt is asked about once");
+
+		writeFileSync(objection, JSON.stringify({ decision: "block", reason: "another check objects" }));
+		const other = await stop("s1", unfinished);
+		assert.equal(other.sent.length, 1, "an earlier reminder does not swallow another check");
+		assert.match(other.sent[0], /another check objects/);
+		assert.deepEqual((await stop("s1", unfinished)).sent, [], "the same objection does not loop");
+		const all = synthetic.length;
+		for (let number = 0; number < 6; number++) {
+			writeFileSync(objection, JSON.stringify({ decision: "block", reason: `objection ${number}` }));
+			await stop("s1", unfinished);
+		}
+		assert.equal(synthetic.length - all, 2, "four reminders for one prompt at most");
+		rmSync(objection);
+
+		const reads = context.session.context;
+		context.session.context = async (input) => { context.session.context = reads; await prompt("s1"); return reads(input); };
 		await prompt("s1");
-		await stop("s1", unfinished);
-		assert.equal(synthetic.length, 2, "a new prompt is checked again");
+		assert.deepEqual((await stop("s1", unfinished)).sent, [], "a new prompt came in during this stop");
+		assert.equal((await stop("s1", unfinished)).sent.length, 1, "and its own stop is checked");
+
 		await prompt("s1");
-		await stop("s1", "I changed the parser and ran its tests.\n\nproposed-next: done — 12 tests passed");
-		assert.equal(synthetic.length, 2, "finished work is left alone");
+		const second = await stop("s1", unfinished);
+		assert.notEqual(second.id, first.id);
+		assert.equal(second.sent.length, 1, "a new prompt is checked again");
+
+		await prompt("s1");
+		assert.deepEqual((await stop("s1", "I changed the parser and ran its tests.\n\nproposed-next: done — 12 tests passed")).sent, []);
+		await prompt("s1");
+		assert.deepEqual(await stop("s1", "The plan is ready.\n\nproposed-next: blocked: reserved — 「show me the plan before you edit」"),
+			{ id: "none", sent: [] }, "the plugin keeps no prompts, so the hook could not find the quoted words");
 		await prompt("child");
-		await stop("child", unfinished);
-		assert.equal(synthetic.length, 2, "a subagent hands back to its parent");
+		assert.deepEqual(await stop("child", unfinished), { id: "none", sent: [] }, "a subagent hands back to its parent");
+		await prompt("s1", { automation: "a1" });
+		assert.deepEqual(await stop("s1", unfinished), { id: "none", sent: [] }, "nobody wrote the prompt of an automation");
 	} finally {
 		await teardown();
-		if (previousTmp === undefined) delete process.env.TMPDIR;
-		else process.env.TMPDIR = previousTmp;
+		for (const [key, value] of Object.entries(previous)) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
 		rmSync(root, { recursive: true, force: true });
 	}
 });
