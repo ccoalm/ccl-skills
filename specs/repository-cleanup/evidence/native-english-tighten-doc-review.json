@@ -1,0 +1,145 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Restore \u0060authority statement\u0060 and \u0060enumeration evidence\u0060 in the \u0060product-rd-workflow\u0060 hand-back contract",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 126,
+      "body": "Rewriting \u0060authority statement\u0060 to \u0060a statement of who has authority over it\u0060 and \u0060enumeration evidence\u0060 to \u0060evidence that its lists are complete\u0060 breaks the cross-skill contract defined in \u0060skills/product-rd-workflow/references/rd-standards-doc-family-checklist.md\u0060 (items 3, 4, 5, and 8), where an authority statement names the single authoritative document surface in the doc family and enumeration evidence documents the family's searched parent nodes and child docs. When \u0060product-rd-workflow\u0060 hands back a compliant standards or spec doc with \u0060owner-ready\u0060, a doc-family authority statement, and child-doc enumeration proof, an agent following line 126 looks for a person's name and proof that in-document lists are complete, causing it either to falsely block a valid hand-back as \u0060pre-owner blocked\u0060 or to pass an incomplete hand-back missing family authority and enumeration proof."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore the typo-only protection guard in WORKFLOW step 4",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 100,
+      "body": "Deleting \u0060If you are only fixing typos, do not touch anything else.\u0060 from WORKFLOW step 4 removes the explicit stop guard right between rewriting passages that confuse the target reader and enforcing \u0060dirty scan 0\u0060 (removing AI tone, bare URLs, and cross-section repetition). When a user asks only to fix typos, an agent executing WORKFLOW steps 1–5 now follows step 4 unconditionally and rewrites untouched sentences or runs a document-wide dirty-scan cleanup, violating the user's typo-only scope even though question 5 still mentions the restriction."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore the conditional \u0060if there is one\u0060 on internal gates for external baselines",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 90,
+      "body": "Dropping \u0060, if there is one,\u0060 changes \u0060and the internal gate, if there is one, still decides\u0060 into the unconditional statement \u0060An internal gate still decides.\u0060, which directly contradicts \u0060skills/tighten-doc/references/self-benchmark-baseline.md\u0060 (\"If the document is itself a standard or an evaluation report, or there is no internal gate, state the source, scope and authority clearly; do not invent an internal gate\") and \u0060skills/tighten-doc/references/closeout-reread.md\u0060. Because \u0060self-benchmark-baseline.md\u0060 explicitly states \"If the two conflict, \u0060SKILL.md\u0060 wins,\" an agent polishing a standalone standard or evaluation report with no internal gate is directed to assume or fabricate an internal gate rather than stating the external source's scope and authority."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep DELETE #9 applicable beyond headings",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 59,
+      "body": "Changing \u0060Editorial subtitles in brackets\u0060 to \u0060Editorial comments in parentheses after a heading\u0060 narrows DELETE #9 strictly to heading suffixes, excluding table column headers (\u0060skills/tighten-doc/references/writing-judgments.md\u0060 cites DELETE #9 for editorial parens in headers) and inline parenthetical review-provenance tags in body text (\u0060skills/tighten-doc/references/closeout-reread.md\u0060 cites DELETE #1/#9 for \u0060(per <reviewer/rule>)\u0060 tags). An agent applying DELETE #9 from \u0060SKILL.md\u0060 leaves editorial parentheses in table headers and inline review-provenance tags untouched because they do not follow a heading."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep DELETE #6 targeting aggregation sections instead of summaries",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 56,
+      "body": "Changing \u0060Aggregation / cross-cut / \"references\" sections are the prime filler suspect\u0060 to \u0060Summary, cross-cutting and \"references\" sections are the prime suspects\u0060 widens the target from redundant roll-up sections to legitimate summary sections. When tightening a proposal, report, or architecture doc that opens with a \u0060Summary\u0060 section aligned with BLUF and \u0060skills/tighten-doc/references/deliverable-doc-genre-skeletons.md\u0060, an agent can treat that executive summary as a prime repetition suspect and delete it or flatten it into a list of checks."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep co-review acceptance anchored to the full rubric rather than only \u0060SKILL.md\u0060",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 147,
+      "body": "Changing \u0060take only rubric hits\u0060 to \u0060accept only findings that the rules on this page support\u0060 narrows accepted co-review findings to rules stated on \u0060SKILL.md\u0060 alone, excluding rules that live in the skill's required reference files (\u0060skills/tighten-doc/references/writing-judgments.md\u0060, \u0060skills/tighten-doc/references/figure-and-table-craft.md\u0060, and \u0060skills/tighten-doc/references/cross-model-co-review.md\u0060). When a second model flags a valid reference-level defect such as a low-info section, a table cell that does not fit its column's semantic role, or a figure contrast defect, an agent following line 147 literally rejects the finding because the specific rule does not appear on \u0060SKILL.md\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep single-sentence probe answers anchored to the full rubric rather than only \u0060SKILL.md\u0060",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 105,
+      "body": "Changing \u0060answer per this rubric\u0060 to \u0060answer from the rules on this page\u0060 excludes the concrete sentence, repetition, and table-fit rules in \u0060skills/tighten-doc/references/writing-judgments.md\u0060 when a user probes a single sentence. If a user pastes a sentence with a wordy pattern, an actorless assignment, or a cell-column mismatch governed by \u0060writing-judgments.md\u0060 and asks whether it can be shortened, an agent restricted to the rules on \u0060SKILL.md\u0060 misses the governing reference rule and leaves the defect unfixed."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the non-override clause covering all delivery-surface readbacks",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 8,
+      "body": "Changing \u0060reading delivery surfaces back\u0060 to \u0060reading back what you published\u0060 narrows the non-overridable safety list so it no longer covers non-publish delivery-surface checks defined in line 144 and \u0060skills/tighten-doc/references/delivery-face-closeout.md\u0060, such as checking pre-placement container permissions, retiring earlier versions reversibly, and counting elements in exported static images. When an agent exports a static figure or retires an older wiki page without publishing a new remote page, it can treat those delivery-surface checks as outside the non-overridable clause and skip them."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the technical fact-check trigger scoped to the round rather than only to the current agent's edits",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 138,
+      "body": "Changing \u0060If this round added, rewrote or published\u0060 to \u0060If you added, rewrote or published ... in this round\u0060 narrows the trigger to claims authored or published by the current agent. In a handoff or multi-agent round where another author or agent added or rewrote technical claims earlier in the same round and this agent is invoked to polish the document without publishing it, the polishing agent did not add, rewrite, or publish those claims itself and can skip verifying them against the available workspace source code."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve the ban on stacked parentheticals in how-to and reference docs",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 32,
+      "body": "Changing \u0060no piled-up brackets\u0060 to \u0060no nested parentheses\u0060 narrows the rule from prohibiting multiple stacked parenthetical remarks to prohibiting only nested ones. A how-to or reference page with consecutive parentheticals in a heading or sentence such as \u0060Deploy (staging only) (needs VPN) (see ops)\u0060 now passes because none of the parentheses are nested."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep wiki action updates covering lifted restrictions, not only a next step",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 85,
+      "body": "Changing \u0060When what the reader has to do has changed, write what to do now.\u0060 to \u0060If the reader's next step has changed, state the new one.\u0060 narrows the rule to a single next step rather than ongoing instructions or restrictions covered in \u0060skills/tighten-doc/references/wiki-upkeep.md\u0060 (item 3, e.g., \u0060\"do not upgrade yet\"\u0060 or \u0060\"use the old entry for now\"\u0060). When a standing prohibition is lifted, an agent reading line 85 may merely delete the old warning instead of explicitly telling readers who saw the prior page what to do now."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep the multi-round closeout trigger at two or more rounds",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 136,
+      "body": "Changing \u0060After multi-round edits\u0060 (also quoted verbatim in \u0060skills/tighten-doc/references/closeout-reread.md\u0060) to \u0060After several rounds of edits\u0060 shifts the threshold from two or more rounds to \"several\" (ordinarily three or more). After two rounds of substantive edits that added or restructured prose, an agent can treat two rounds as fewer than \"several\" and skip the mandatory closeout Tighten pass before sharing or publishing."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep delivery-surface enumeration covering non-file artifacts",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 144,
+      "body": "Changing \u0060earlier artifacts with the same name\u0060 to \u0060earlier files with the same name\u0060 narrows the enumeration to files, whereas \u0060skills/tighten-doc/references/delivery-face-closeout.md\u0060 covers remote wiki pages, collaborative docs, and other earlier generations under the same name. When updating a Feishu or Confluence wiki page that supersedes an earlier page with the same title, an agent can omit the earlier wiki page from its delivery-surface enumeration and retirement check because it is not a file."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the wording-only claim in the evidence record",
+      "file": "specs/repository-cleanup/evidence/native-english-tighten-doc.md",
+      "line": 7,
+      "body": "The evidence record claims \u0060The page was compared with its old version rule by rule\u0060 and \u0060The change is one of wording: usual words instead of literal translations, and full sentences instead of chains of nouns.\u0060 The diff contradicts that claim by deleting the typo-only guard in WORKFLOW step 4 (\u0060skills/tighten-doc/SKILL.md:100\u0060), changing the \u0060owner-ready\u0060 hand-back terms (\u0060skills/tighten-doc/SKILL.md:126\u0060), removing \u0060if there is one\u0060 from the external-baseline rule (\u0060skills/tighten-doc/SKILL.md:90\u0060), and narrowing or widening multiple other rules; reviewers relying on this record would mistakenly treat the change as semantics-preserving."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the meaning-preservation claim in the source-register row",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1321,
+      "body": "The appended source-register row asserts \u0060the rules keep their meaning\u0060, which is contradicted by the deleted typo-only guard (\u0060skills/tighten-doc/SKILL.md:100\u0060), altered \u0060owner-ready\u0060 hand-back contract (\u0060skills/tighten-doc/SKILL.md:126\u0060), dropped conditional on internal gates (\u0060skills/tighten-doc/SKILL.md:90\u0060), and narrowed triggers and rubric scope across \u0060skills/tighten-doc/SKILL.md\u0060. Future audits reading the append-only register will rely on this false baseline claim that no rule semantics changed in this round."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep the ban on creative-writing techniques rather than narrowing it to literary effects",
+      "file": "skills/tighten-doc/SKILL.md",
+      "line": 80,
+      "body": "Changing \u0060bring in no creative-writing techniques\u0060 to \u0060do not add literary effects\u0060 narrows the prohibition that \u0060skills/tighten-doc/references/writing-judgments.md\u0060 defines as barring first person, humor, emotion, and digressions added for \"a human touch.\" An agent tightening a deliverable under line 80 can introduce casual first-person remarks, jokes, or conversational digressions because they are not \"literary effects.\""
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "fec6bb646c953151d011b715ce8e6b6c159de3d0",
+  "head": "cf52c222c87ddb6d3166ba8006fbf62967e5f6ae",
+  "candidate_digest": "833d64c77da49c7ac7abbb0887ad28c1ca0bb523563c2022fa85c08d62e71891",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "9280922cee3e4a4dfbfa1ba5fec2c4959e39534430e930f424e3e54d4f9a92d8",
+  "elapsed_seconds": 491.4,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 491.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T07:14:04+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T071404Z-review-4041015.txt"
+}
