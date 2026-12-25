@@ -20,7 +20,7 @@ This hook runs before the agent changes a source file for the first time, and be
 
 - You do not have to approve anything.
 - The second try goes through, and so does another edit that runs at the same time. So the hook cannot guarantee that the agent has loaded the right skill.
-- After your tool has compacted the conversation, a new context begins, and the hook can block one step again. If Claude Code puts a skill back into the new context in full, the skill still counts as loaded.
+- After your tool has compacted the conversation, a new context begins, and the hook can block one step again. If Claude Code puts a skill back into the new context in full, the skill still counts as loaded. Antigravity does not tell hooks about a compaction, so there the hook does not block a second time.
 
 Other hooks are stricter. Some [protect your branches](../README.md#what-the-full-install-changes). With [owner dispatch](installation.md#install-the-gates-into-your-own-repository), a project can name paths in which the agent has to record the skills that it has loaded before it edits a file.
 
