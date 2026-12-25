@@ -6,7 +6,9 @@ In short: **decide the layout first. Let the claim, the one thing that the figur
 
 ## Decide the layout before you draw
 
-Write the layout down once, in a file named `figure-contract.json`, and then keep to it for all figures. This is the layout contract. It lists the aspect ratios of the canvas, the font sizes, and the colors with their contrast. It also covers how much text fits into one box and which elements form a group. Put the file into the folder of the figure sources or into a folder above it. There is an example in §5 of `figure-and-table-craft.md`.
+Write the layout down once, in a file named `figure-contract.json`, and then keep to it for all figures. This is the layout contract. It must list the aspect ratios of the canvas, the font sizes and the colors. If one of them is missing, the checker rejects the contract. It also has to say how much contrast each color has with its background, how much text fits into one box, and which elements form a group. There are no fixed fields for these, so write them into the file under names of your own; the checker ignores names that it does not know.
+
+Put the file into the folder of the figure or into one of the five folders above it. The checker does not look further up. There is an example in §5 of `figure-and-table-craft.md`.
 
 Keep to the order below. **If you draw before the layout is decided, the next change of content means drawing the figure again**, even if you call it "adjusting the figure".
 
@@ -82,11 +84,11 @@ python3 skills/tighten-doc/scripts/doc-lint.py   <document.md>
 | | `figure-lint.py` | `doc-lint.py` |
 |---|---|---|
 | Checks | SVG figures | Tables and structure of Markdown documents |
-| Blocks on (ERROR) | A missing title, text that overflows, low contrast, boxes whose shape and text are not grouped, a connector with no direction or with two, scripts or HTML inside the figure, images, fonts or styles that it loads from elsewhere, a layout contract that is missing, invalid or not followed, invalid geometry, a file it cannot read | A table header that has only empty or placeholder cells, text that refers to a missing figure (only references written as `图 N`), a file it cannot read |
+| Blocks on (ERROR) | A missing title, text that overflows, low contrast, boxes whose shape and text are not grouped, a connector with no direction or with two, scripts inside the figure (also in attributes such as `onclick`), HTML inside the figure, anything that the figure loads from elsewhere (an image, symbol, font, style, filter and so on), a layout contract that is missing, invalid or not followed, invalid geometry, a file it cannot read | A table header that has only empty or placeholder cells, text that refers to a missing figure (only references written as `图 N`), a file it cannot read |
 | Only warns about (WARN), for example | A missing legend, connectors without a label, a background it cannot resolve | A column of numbers without a unit, a table that should be a figure, a document that puts too much into tables |
 | Does not check | Whether the type of figure is right, whether the caption states a claim, whether people understand the figure without the text | How well the text reads (that is the job of the skill `tighten-doc`) |
 
-The exit code is 1 if there is an ERROR and 2 if there are only WARNs. A script that stops at any exit code other than 0 therefore stops at a WARN too.
+The exit code is 1 if there is an ERROR and 2 if there are only WARNs. A script that stops at any exit code other than 0 therefore stops at a WARN too. **But 2 can also mean that nothing was checked**: no file was given, the folder has no SVG file, or `doc-lint.py` does not know an option. So never let a 2 pass without reading the output.
 
 **A missing legend and an unlabeled connector do not block**, although the C4 rule itself is `[外]`. The checker can only guess whether they are there: it **measures distances and counts blocks of color**, and that method is only `[工]`. In tests it was wrong in both directions: it rejected a valid legend with two entries, and it let a figure pass because a comment contained the word `legend`. A guess should not block someone's commit. To make these checks block again, **the SVG itself has to say what belongs together** (with a group declared in the contract, `aria-labelledby` or `textPath`). A better threshold is not enough.
 
@@ -102,7 +104,7 @@ Half of this depends on the caption: **write what the figure claims, not what is
 
 1. **A figure that passes on your machine can still be broken where it is published.** At least one platform changes which element lies on top when a figure is uploaded. If a shape and its text are not grouped, the shape can then cover the text. **Look at the published figure before you accept it.**
 2. **There can be more connectors without a label than the checker reports.** It looks for a label near the middle of each line. A section title that happens to be there hides a missing label.
-3. **The checker skips checks if it cannot work out a background or a position.** It then warns with `CONTRAST-UNSUPPORTED`, and does not check contrast, overflowing text, groups or the labels of connectors. **So "no errors" does not mean "no problems".**
+3. **The checker skips checks if it cannot work out a color or a position.** Reasons are, for example, `transform`, a gradient, a CSS variable, a color written as `rgb(…)` or by its name, or a filled shape that is not a rectangle. It then warns with `CONTRAST-UNSUPPORTED` and skips every check that needs colors or positions: contrast, overflowing text, groups, the labels of connectors, lines that cross, and the direction of the flow. Check all of these yourself. **"No errors" does not mean "no problems".**
 
 ## Example: adding figures to a design document
 
