@@ -124,7 +124,48 @@ ccl-skills update --yes  # updates the package, and then the files of all tools 
 With `--host`, this updates the files of one tool only. There are two ways to use the package that you already have instead of the newest one:
 
 - Set `CCL_SKILLS_SKIP_SELF_UPDATE=1` for the command.
-- Add `--allow-downgrade` to `--yes`. Then an older package may also replace the files of a newer one.
+- Add `--allow-downgrade` to `--yes`. Then an older package may also replace the files of a newer one. For Codex, read the next section first.
+
+#### Go back to an older version
+
+If you turned on [automatic updates](#update-automatically) for the tool, turn them off first. Otherwise the next run installs the latest version again.
+
+- **Claude Code, OpenCode and Antigravity:** run `npx @ccoalm/ccl-skills@<older version> update --host <host> --yes --allow-downgrade`.
+- **Codex:** remove the plugin with the version that you have now, and then install the older one:
+
+  ```bash
+  npx @ccoalm/ccl-skills@<current version> uninstall --host codex --yes
+  npx @ccoalm/ccl-skills@<older version> install --host codex
+  ```
+
+  Going back runs the code of the older version. In 0.29.0 and older versions, `update --allow-downgrade` can delete the files of the version that it goes back to, so do not use it for them, whichever version you have now.
+
+A global `ccl-skills` command keeps its own version.
+
+#### Repair Codex after going back
+
+If you went back with `update --allow-downgrade` in Codex, the files of the plugin may be gone. Then `codex plugin marketplace list` fails with "marketplace root does not contain a supported manifest", and `ccl-skills` 0.29.0 and older can no longer update or remove the plugin. A global `ccl-skills` of these versions cannot update itself either.
+
+- **With a version after 0.29.0,** install the plugin again:
+
+  ```bash
+  npx @ccoalm/ccl-skills@latest install --host codex
+  ```
+
+  To remove the plugin instead, use `uninstall --host codex --yes`.
+
+- **With 0.29.0 or older, or if the command above does not help,** close Codex and remove what is left by hand. If you use another Codex home, set `CODEX_HOME` to it first. The third command keeps a copy of the old folder, which you can delete later:
+
+  ```bash
+  codex plugin remove ccl-skills@ccl-skills-npm
+  codex plugin marketplace remove ccl-skills-npm
+  mv "${CODEX_HOME:-$HOME/.codex}/ccl-skills-npm" "${CODEX_HOME:-$HOME/.codex}/ccl-skills-npm.old"
+  npx @ccoalm/ccl-skills@<version> install --host codex
+  ```
+
+  If the last command reports `lock-contended`, an update was stopped halfway. Make sure that no other `ccl-skills` command is running, delete the file `ccl-skills-npm.lock` in the Codex home, and run it again.
+
+Then restart Codex, and approve the hooks again if it asks.
 
 ### Update from a Git checkout
 

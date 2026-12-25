@@ -15,6 +15,9 @@ rule="$*#$n"
 printf '%s' "$FAKE_COMMAND_FAILURES" | tr '|' '\n' | grep -Fx "$rule" >/dev/null && { echo "injected failure: $rule" >&2; exit 9; }
 if [ "$1" = --version ]; then echo "codex-cli ${options.version||"0.133.0"}"; exit 0; fi
 market=0; plugin=0; [ -f "$FAKE_STATE.market" ] && market=1; [ -f "$FAKE_STATE.plugin" ] && plugin=1
+# Like the real CLI, listing fails while a configured marketplace folder is missing.
+lost=""; [ $market = 1 ] && [ ! -d "$(cat "$FAKE_STATE.market")" ] && lost="$(cat "$FAKE_STATE.market")"
+case "$*" in "plugin marketplace list"|"plugin list -m ccl-skills-npm") [ -n "$lost" ] && { echo "Error: failed to load marketplace(s):" >&2; echo '- \`ccl-skills-npm\`'" at $lost: marketplace root does not contain a supported manifest" >&2; exit 1; };; esac
 if [ "$1 $2 $3" = "plugin marketplace list" ]; then echo "MARKETPLACE         ROOT"; [ $market = 1 ] && echo "ccl-skills-npm  $(cat "$FAKE_STATE.market")"; exit ${options.listFail?1:0}; fi
 if [ "$1 $2" = "plugin list" ]; then if [ $plugin = 1 ]; then echo 'Marketplace \`ccl-skills-npm\`'; echo "$(cat "$FAKE_STATE.market")/.agents/plugins/marketplace.json"; echo; fi; echo "PLUGIN STATUS VERSION PATH"; [ $plugin = 1 ] && echo "ccl-skills@ccl-skills-npm  installed, enabled  local  /tmp/plugin"; ${options.legacy?"echo 'ccl-skills@ccl-skills  installed, enabled  local  /tmp/legacy';":""} exit ${options.listFail?1:0}; fi
 if [ "$1 $2 $3" = "plugin marketplace add" ]; then ${options.marketAddFail?"exit 9":`${options.mutationSentinel?'touch "$FAKE_STATE.mutation-started"; ':''}printf '%s' "$4" > "$FAKE_STATE.market"; ${options.mutationSleep?`sleep ${options.mutationSleep}; `:''}${options.mutationSentinel?'touch "$FAKE_STATE.mutation-completed"; ':''}exit 0`}; fi

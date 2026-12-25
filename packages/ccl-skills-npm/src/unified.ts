@@ -3,7 +3,7 @@ import { checkHost } from "./codex-host.js";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { runClaude } from "./claude-adapter.js";
-import { run as runCodex } from "./operations.js";
+import { lostInstall, run as runCodex } from "./operations.js";
 import { runOpenCode } from "./opencode-adapter.js";
 import { antigravityOwned, runAntigravity } from "./antigravity-adapter.js";
 import { npmDshOwned, runDsh } from "./dsh-skills.mjs";
@@ -60,7 +60,7 @@ export function runHostSequence(hosts: Host[], invoke: (host: Host) => Result): 
 		status: failed.length ? "multi-host-partial" : "multi-host-complete",
 		message: results.map(({ host, result }) => {
 			const summary = host + ": " + result.status;
-			return host === "codex" && result.status === "installed-hooks-pending"
+			return host === "codex" && ["installed-hooks-pending", "active-snapshot-missing"].includes(result.status)
 				? summary + " (" + result.message + ")" : summary;
 		}).join("; "),
 		details: { hosts: Object.fromEntries(results.map(({ host, result }) => [host, result])) },
@@ -84,7 +84,7 @@ export function runUnified(command: string, options: Options = {}, codexContext:
 	return runHostSequence(hosts, (host) => {
 		if (host === "dsh") return dispatch(host, command, { ...options, host }, codexContext);
 		const probe = probes.find((entry) => entry.host === host)!.probe;
-		if (!probe.ok && probe.kind !== "missing" && !(host === "codex" && probe.kind !== "safety-refusal" && existsSync(paths(codexContext).journal))) return { code: probe.kind === "state-unknown" || probe.kind === "safety-refusal" ? 3 : 4, status: probe.kind === "safety-refusal" ? probe.kind : `host-${probe.kind}`, message: probe.message };
+		if (!probe.ok && probe.kind !== "missing" && !(host === "codex" && probe.kind !== "safety-refusal" && (existsSync(paths(codexContext).journal) || lostInstall(codexContext)))) return { code: probe.kind === "state-unknown" || probe.kind === "safety-refusal" ? 3 : 4, status: probe.kind === "safety-refusal" ? probe.kind : `host-${probe.kind}`, message: probe.message };
 		return dispatch(host, command, { ...options, host }, codexContext);
 	});
 }
