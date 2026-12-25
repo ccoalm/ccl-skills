@@ -1,38 +1,41 @@
 # Install, update and remove
 
-For the short version, see [Quick start](../README.md#quick-start).
+The [quick start](../README.md#quick-start) shows the shortest way to install. This page covers the other ways, updates and removal.
 
-## Supported tools
+## Choose how to install
 
-Use `npx` to run the package without installing it globally. If the registry still returns `E404`, use the checkout alternative.
+| Method | Choose it if | Tools |
+| --- | --- | --- |
+| [npm](#install-with-npm) | You just want to use the skills | Claude Code, Codex, OpenCode, Antigravity, dsh |
+| [Git checkout](#install-from-a-git-checkout) | You want to test a branch, or you work on the skills yourself | Same as npm |
+| [Your tool's own command](#install-with-your-tools-own-command) | You want neither npm nor a checkout | OpenCode 2.5, Antigravity, dsh |
+| [Orca plugin](#install-in-orca) | You use Claude Code only in the terminals of the Orca desktop app | Claude Code |
 
-| Tool | Install from this repository |
-| --- | --- |
-| Claude Code | `npx @ccoalm/ccl-skills@latest install --host claude` or `make install` |
-| Codex | `npx @ccoalm/ccl-skills@latest install --host codex` or `make install` |
-| OpenCode | `npx @ccoalm/ccl-skills@latest install --host opencode` or `make install`; [`scripts/install-opencode.sh --project`](../scripts/install-opencode.sh) installs only inside the checkout |
-| dsh (optional Skills) | `npx @ccoalm/ccl-skills@latest install --host dsh` or `make install-dsh` |
-| Antigravity (`agy` CLI, IDE, app) | `npx @ccoalm/ccl-skills@latest install --host antigravity` or `make install-antigravity` |
-| Claude Code terminals in the Orca desktop app | The [Orca plugin](#install-in-orca), if CCL Skills is not installed in Claude Code |
+Use only one method for each tool. If you want to change it, [remove](#remove) the old install first.
 
-On Antigravity, `agy plugin validate` reports warnings and no errors: the manifest has no `version` (it is needed only for marketplace listing), the root `AGENTS.md` and `hooks/hooks.json` serve other hosts, and some skill bodies exceed the 24,000-byte activation cap. Agents still read the whole `SKILL.md` with `read_file`; the skill-loading checkpoint counts a load only when those reads cover every line of the bundled file. Antigravity has no compaction or subagent-stop event, so those two backstops do not run there.
+npm and the checkout install for every tool that they find: Claude Code, Codex, OpenCode and Antigravity (its command line `agy`, its IDE and its app). The exception is dsh, the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It is included only if you ask for it, and it gets the skills without the hooks.
 
-## Install with npm
+Restart your tools after every install and every update.
+
+### Install with npm
+
+You need macOS or Linux, and Node.js 20 or later. The hooks also need `git`, `jq` and Python 3.
 
 ```bash
 npm install --global @ccoalm/ccl-skills
 ccl-skills install
+ccl-skills doctor   # checks the result
 ```
 
-The npm tarball includes the skills, agent context, plugin manifests, and runtime hooks. Claude Code and Codex consume the plugin hooks directly. OpenCode installs a native plugin plus the same bundled hook runtime, including edit isolation for `edit`, `write`, and `apply_patch`. Antigravity loads the repository as a native plugin (`.antigravity-plugin/plugin.json` plus the root `hooks.json`), whose hooks run the same scripts through `hooks/agy-bridge.py`. Installation does not need a Git checkout.
+For a single tool, add `--host claude`, `--host codex`, `--host opencode`, `--host antigravity` or `--host dsh`. If you do not want a global package, run `npx @ccoalm/ccl-skills@latest install` instead.
 
-Check the result with `ccl-skills doctor`.
+The package has everything that the tools need, so there is nothing to clone. [What lands where](../packages/ccl-skills-npm/README.md#what-lands-where) lists the files for each tool.
 
-With version 0.27.0 and earlier, run `umask 022` in the same terminal before these two commands if `umask` prints anything else. Under another value, `install` reports `safety-refusal` or `package-drift` for most tools, and OpenCode then stays at `safety-refusal`. `ccl-skills update --yes` cannot repair that, because it checks the install before it downloads anything. Once a later version is out, run `npm install --global @ccoalm/ccl-skills@latest` first and `ccl-skills update --yes` after it.
+**With version 0.27.0 and earlier, check `umask` first.** If it prints anything but `022` or `0022`, run `umask 022` in the same terminal before you install. Otherwise npm saves the files with permissions that the installer does not accept. For Claude Code, Codex and Antigravity, it then stops with `safety-refusal` or `package-drift` and installs nothing. For OpenCode, it reports success, but every later command ends with `safety-refusal`.
 
-## Install from Git
+If this has already happened, run `umask 022`, and then both install commands again. This does not repair OpenCode, and neither does `ccl-skills update --yes`, because it checks the install before it downloads anything. When a later version is out, run `npm install --global @ccoalm/ccl-skills@latest` first, and then `ccl-skills update --yes`.
 
-For a Git-managed installation, use a checkout:
+### Install from a Git checkout
 
 ```bash
 git clone https://github.com/ccoalm/ccl-skills.git
@@ -40,112 +43,153 @@ cd ccl-skills
 make install
 ```
 
-Both paths detect Claude Code, Codex, OpenCode and Antigravity (`agy`). To opt into dsh Skills, run `ccl-skills install --host dsh` or `make install-dsh` from a checkout. Restart the host to load changes. Use one installer per host.
+`make install` installs the latest release from the branch `stable`, not the files in your checkout. These commands install from the checkout itself:
 
-Confirm the install landed:
+| Command | Installs for |
+| --- | --- |
+| `make install-dsh` | dsh |
+| `make install-antigravity` | Antigravity |
+| `make install-opencode` | OpenCode, for all your projects. It also puts the skills into `~/.agents/skills`, where other tools find them. `make install-opencode-no-agent` leaves this folder alone |
+| `bash scripts/install-opencode.sh --project` | OpenCode, but only inside this checkout, in its folder `.opencode/` |
 
-```bash
-claude plugin list            # expect ccl-skills@ccl-skills, or ccl-skills@ccl-skills-npm for an npm install
-codex plugin list             # expect ccl-skills
-ls ~/.config/opencode/skills  # expect the skill directories
-test -f ~/.config/opencode/ccl-skills/runtime/hooks/hooks.json
-agy plugin list               # expect ccl-skills with source antigravity
-```
-
-To install for OpenCode only inside this checkout, in its own `.opencode/`, instead of globally:
+`make help` lists all commands. Check the result:
 
 ```bash
-bash scripts/install-opencode.sh --project
+claude plugin list            # shows ccl-skills@ccl-skills
+codex plugin list             # shows ccl-skills
+ls ~/.config/opencode/skills  # shows the folders of the skills
+test -f ~/.config/opencode/ccl-skills/runtime/hooks/hooks.json && echo "OpenCode has the hooks"
+agy plugin list               # shows ccl-skills with the source antigravity
 ```
 
-OpenCode 2.5 can also install the plugin directly from Git. Use a profile without another CCL installation. Once [the shared stable branch](npm-release.md#activate-git-channels-once) contains the root plugin entry, run
+After an install with npm, Claude Code shows `ccl-skills@ccl-skills-npm`.
+
+### Install with your tool's own command
+
+**OpenCode 2.5:**
 
 ```bash
 opencode plugin add 'git+https://github.com/ccoalm/ccl-skills.git#stable'
-opencode plugin list
+opencode plugin list  # shows ccl-skills after a few seconds
 ```
 
-For development, replace `#stable` with `#main` when the entry is available there. [OpenCode](https://opencode.ai/docs/plugins/) checks the branch at startup and every 24 hours. To update immediately, use `opencode plugin update` with the same URL and restart OpenCode. For one-off tests in a checkout-managed installation, see `make update BRANCH=main` under [Update](#update).
+[OpenCode](https://opencode.ai/docs/plugins/) looks for updates when it starts and every 24 hours. To update right away, run `opencode plugin update` with the same URL, and restart OpenCode. For the latest development version, use `#main` instead of `#stable`.
 
-Antigravity can install directly from GitHub without a Marketplace listing. In a profile without another CCL installation, run
+**Antigravity:**
 
 ```bash
-agy plugin install https://github.com/ccoalm/ccl-skills
+agy plugin install https://github.com/ccoalm/ccl-skills/tree/stable
 agy plugin list
 ```
 
-The repository URL selects the default branch. To choose a branch, append `/tree/main` or, after [channel activation](npm-release.md#activate-git-channels-once), `/tree/stable`. Repeating the install replaces the plugin directory. Keep personal edits elsewhere and restart agy. Direct installs use this command for updates. If you installed with npm or Make, keep using that installer.
+Without `/tree/stable`, you get the latest development version. To update, run the install command again. It replaces the whole folder of the plugin, so keep your own changes somewhere else.
 
-After the first release with plugin archives, check the [Antigravity catalogue](npm-release.md#antigravity-marketplace) directly on GitHub.
+You cannot install the plugin by its name yet, because it is not listed in [Google's marketplace](https://antigravity.google/docs/marketplace/). But you can check whether the published archive matches its checksum. This changes nothing in your installation:
 
 ```bash
 agy plugin validate --json https://github.com/ccoalm/ccl-skills/releases/latest/download/marketplace.json
 ```
 
-Validation checks the archive checksum and leaves your installation unchanged. In agy 1.5.30, `plugin install` treats a GitHub URL as a repository path. Installation by marketplace name requires a [Google listing](https://antigravity.google/docs/marketplace/).
+The command warns about skills that are longer than 24,000 bytes, because Antigravity loads only the first 24,000 bytes of a skill automatically. The agent still has to read the whole file `SKILL.md`: a hook counts the skill as loaded only when every line was read.
 
-dsh users can install the Skills from the [custom plugin index](../packages/ccl-skills-npm/README.md#dsh-plugin-index) once a package with the index is published. Select one installation method per profile.
+If you validate a checkout, there are more warnings, but no errors. The plugin has no `version`, which only the marketplace needs, and the files `AGENTS.md` and `hooks/hooks.json` are for other tools.
 
-Run `make help` for every install, update, and evaluation target. The unified npm package lives in `packages/ccl-skills-npm` and requires Node.js 20 or later.
+Antigravity does not tell a plugin when it compacts a conversation or when a subagent ends, so the two hooks for these moments do not run there.
 
-## Install in Orca
+**dsh:** open Plugins and add the [plugin index of the npm package](../packages/ccl-skills-npm/README.md#dsh-plugin-index).
 
-New releases are also published as an [Orca](https://orca.dev) plugin. In Orca, open **Settings → Plugins**, search for **CCL Skills** and check that the publisher is `ccoalm`. Or run:
+### Install in Orca
+
+New releases are also published as a plugin for [Orca](https://orca.dev), a desktop app that runs several agents. The plugin adds the skills and hooks to Claude Code terminals that Orca starts on the same computer, on macOS or Linux.
+
+It does not cover Orca's chats, sessions that Orca restores, other agents such as Codex, or agents on another machine. For those, install with npm or from a checkout. If CCL Skills is already installed in Claude Code, the plugin does nothing, even if CCL Skills is turned off there.
+
+First read [what to know before you install it](../packages/orca-plugin/README.md#before-you-install). For example, the hooks apply to every project that you open in these terminals, and your code may go to another AI provider for a review. Then open Orca's plugin directory under **Settings → Plugins**, search for **CCL Skills**, and check that the publisher is `ccoalm`. Or run this command, which installs the plugin from GitHub. Orca then [does not update it by itself](#differences-between-the-tools):
 
 ```bash
 orca plugin install ccoalm/ccl-skills
 ```
 
-Orca shows the access the plugin asks for and prints the command that approves it.
-
-The plugin covers Claude Code terminals that Orca starts on the same computer. It does not cover Orca chats, other agents or agents on another machine, and it does nothing if CCL Skills is already installed in Claude Code. Its [README](../packages/orca-plugin/README.md) has the details. For everything else, use the npm or Git install.
+Orca shows what the plugin may do, and asks you to approve it. After the command, it prints a second command for this.
 
 ## Update
 
-Publishing a release makes it available for download. To refresh installed
-files automatically, see [scheduled updates](../packages/ccl-skills-npm/README.md#automatic-ccl-updates).
-On macOS, enable a separate job for each npm-managed OpenCode, Antigravity
-or dsh installation, or for the Codex Git plugin. Linux users can schedule
-the update command themselves. These jobs stay off until you opt in.
-OpenCode Git packages and Antigravity Marketplace installs use their own
-update paths.
-
-npm installs use one command for all detected hosts:
+### Update with npm
 
 ```bash
-ccl-skills update       # preview; no network or global mutation
-ccl-skills update --yes # upgrade the package and refresh host assets
+ccl-skills update        # only lists the steps, not whether there is a newer version
+ccl-skills update --yes  # updates the package, and then the files of all tools it was installed for
 ```
 
-By default `update --yes` upgrades the global npm package to `@latest` first. Set `CCL_SKILLS_SKIP_SELF_UPDATE=1` for an assets-only refresh; `--allow-downgrade` always uses the currently invoked package instead of installing `@latest`.
+With `--host`, this updates the files of one tool only. There are two ways to use the package that you already have instead of the newest one:
 
-Git-checkout installs use `make update`. After [catalogue activation](npm-release.md#activate-git-channels-once), the updater resolves the official `stable` branch once and checks its release tag. Before activation it uses your checkout for local assets. It never pulls or switches your branch. Use `make update-local` for development. Claude Code and Codex still use their registered marketplaces in that mode.
+- Set `CCL_SKILLS_SKIP_SELF_UPDATE=1` for the command.
+- Add `--allow-downgrade` to `--yes`. Then an older package may also replace the files of a newer one.
 
-The Git updater requires an absolute, physical `HOME`. If your home is a symlink, check `(cd "$HOME" && pwd -P)` and use that physical path for the update. Keep plugin directories free of symlinks.
+### Update from a Git checkout
 
-To test a trusted branch in your **existing Git installation**, run `make update BRANCH=main` or substitute a branch such as `topic/test`. The updater fetches the official branch once and prints its commit. Branch installers and hooks can run unreleased code. Restart your hosts to test it. Run `make update` and restart again to return to the default channel. The override lasts one invocation, so scheduled updates can also replace it. Existing pins and npm-managed installs stay separate.
+```bash
+make update
+```
 
-| Host | Update and recovery |
+This installs the latest release from the branch `stable`, but only if the release tag points to the same commit. It never pulls or switches the branch of your checkout. It also leaves npm installs alone, and versions that you have pinned yourself.
+
+- **Test a branch:** `make update BRANCH=<branch>` installs another branch of the official repository, for example `main`, and prints its commit. The installers and hooks of a branch may never have been released, so do this only with a branch that you trust. Restart your tools to test it. To go back to the release, run `make update` and restart them again. A scheduled update goes back too, because `BRANCH` applies to one run only.
+- **Work on the skills:** `make update-local` installs the files from your checkout, except for Claude Code and Codex. These two still install from the plugin marketplace that you registered.
+
+`make install` and `make update` need a `HOME` without symbolic links. If yours has one, find the real path with `(cd "$HOME" && pwd -P)`, and set `HOME` to it for the command. The plugin folders cannot be symbolic links either.
+
+### Differences between the tools
+
+| Tool | Good to know |
 | --- | --- |
-| Claude Code | `make update` refreshes the Git catalogue and updates the plugin when needed. Refreshing catalogue metadata alone does not install new code. |
-| Codex | `make update` refreshes the catalogue and skips reinstalling a clean, current snapshot to preserve hook approvals. Back up local changes before resolving a conflict. On macOS opt into a daily Git update with `npx --yes @ccoalm/ccl-skills@latest auto-update enable`. Alternatively `make install-codex-cron` schedules the checkout helper. Retain its checkout path. Use only one scheduler. |
-| OpenCode | `make update` and `make update-opencode-no-agent` leave `~/.agents/skills` alone. `make update-opencode` also syncs that directory. For npm-managed assets on macOS see [automatic CCL updates](../packages/ccl-skills-npm/README.md#automatic-ccl-updates). Standalone Git plugin installs use the OpenCode plugin manager. |
-| Antigravity | `make update-antigravity` refreshes a checkout-managed plugin. npm users run `ccl-skills update --host antigravity --yes`. Each installer checks ownership before replacement. |
-| dsh | Skills only. dsh also reads `~/.agents/skills`. If OpenCode already syncs skills there, keep one copy and use `make update-opencode` to refresh it. Avoid installing the same skills again into dsh. `make update` includes an existing Git install. Preview its removal with `bash scripts/install-dsh.sh uninstall`, then add `--yes` to apply. Use `ccl-skills update --host dsh --yes` for npm installations. |
-| npm | `make update-npm` runs `ccl-skills update --yes`. This fetches `@latest` and refreshes managed assets. |
+| Claude Code | `make install` turns on Claude Code's own automatic updates for the plugin, unless you have set them yourself. If Claude Code has only refreshed its list of plugins, the new version is not installed yet. `make update` does both |
+| Codex | `make update` installs nothing if the plugin is current and unchanged, because Codex would ask you to approve the hooks again |
+| OpenCode | `make update` leaves the folder `~/.agents/skills` alone, which other tools read too. `make update-opencode` updates it as well, `make update-opencode-no-agent` updates OpenCode without it |
+| Antigravity | `make update-antigravity` updates only this tool |
+| dsh | dsh also reads `~/.agents/skills`. If the skills are already there, do not install them into dsh as well, and use `make update-opencode`. `make update` covers dsh if you installed it from a checkout |
+| Orca | If you installed the plugin from Orca's plugin directory, Orca updates it by itself, 12 hours or more after it has listed the new version. The plugin and the setting **Update plugins automatically** must be turned on. In all other cases, or if you do not want to wait, click **Update** on the page of the plugin, or run `orca plugin update ccoalm.ccl-skills`. If the new version asks for more access, it waits for your approval: the command then stops and prints a second one for this. After an update, restart the Claude Code terminals that are open |
 
-Check the result for each host. A failed update returns a nonzero status and independent hosts can still finish. Preserve modified files and pending backups, check which installer owns them, then retry. See the [latest release](https://github.com/ccoalm/ccl-skills/releases/latest) for version-specific changes.
+If the update of one tool fails, the others are still updated, and the command ends with an error. Check the result for each tool. Before you try again, find out which install method the conflicting files came from. Save your own changes, and any backup that an interrupted update left behind.
 
-Codex asks you to review the plugin hooks again after every update, separately in each Codex home (each `CODEX_HOME`, for example one per account in an orchestrator). If several homes share one plugin directory, you can opt in to approving once: `python3 hooks/codex-hook-trust-sync.py enable --yes` (from a checkout or the installed plugin directory; without `--yes` it only lists the homes it would cover, and `--home <dir>` picks them explicitly). After that, each session start copies an approval Codex reports as valid in one listed home into the other listed homes. Codex does the judging and the writing: the script asks `codex app-server` which hooks each home trusts, writes only the two trust fields of ccl-skills entries through Codex's own config writer, and reports whether Codex then trusts those hooks. It never approves a bundle nobody approved and never writes outside the listed homes; a home whose bundle nobody approved yet is reported as `needs-approval`. `status` shows each listed home's state as Codex reports it (a home it only discovered is not inspected unless you name it with `--home`); a manual `sync` exits 1 when it could not finish. `disable` withdraws consent and leaves existing approvals as they are. Requires Python 3.11 or newer and `codex` on `PATH`.
+The [latest release](https://github.com/ccoalm/ccl-skills/releases/latest) says what is new.
 
-For npm installs, Claude and Codex register package-owned local marketplaces and consume their plugin hooks. OpenCode installs its skills, native plugin, and hook runtime into host-visible shared paths after collision checks. npm uninstall retains those shared files and reports them for manual cleanup.
+### Update automatically
 
-### Separate Codex skills and hooks
+Nothing updates itself unless you turn it on, except for Claude Code after `make install`, OpenCode after `opencode plugin add`, and the plugin for Orca if you installed it from Orca's plugin directory.
 
-Build a local marketplace from a committed checkout to keep ordinary reference
-and tool updates out of the hook fingerprint. The hook bundle includes the
-runtime scripts, routing text, and canonical `SKILL.md` files used to verify
-skill reads. Changes to any of those files can still require approval.
+- **macOS:** there is a daily job for each tool. It works for OpenCode, Antigravity and dsh if you installed with npm, and for Codex if you installed from Git. See [Automatic CCL updates](../packages/ccl-skills-npm/README.md#automatic-ccl-updates).
+- **Codex from a checkout, also on Linux:** `make install-codex-cron` adds a daily cron job. It needs the checkout, so leave the folder where it is. Do not use it together with the macOS job.
+- **Everything else on Linux:** run the update command from [your own scheduler](../packages/ccl-skills-npm/README.md#using-an-existing-linux-scheduler).
+
+### Share one approval of the Codex hooks between several homes
+
+After every update, Codex asks you to approve the plugin's hooks again, once in each Codex home. A Codex home is a folder that is used as `CODEX_HOME`, for example one for each account.
+
+If several homes share one plugin folder, an approval in one of them can be copied to the others. To turn this on, run these commands in a checkout or in the folder of the installed plugin. They need Python 3.11 or newer and `codex` on your `PATH`:
+
+```bash
+python3 hooks/codex-hook-trust-sync.py enable        # lists the homes that it would cover
+python3 hooks/codex-hook-trust-sync.py enable --yes  # turns it on for them
+```
+
+To name the homes yourself, add `--home <dir>` for each one. From then on, a hook copies approvals whenever a session starts in one of these homes.
+
+- Codex itself decides and writes. The script asks Codex which hooks each home trusts, has Codex save the approval in the other homes, and then asks whether they trust the hooks now.
+- The script never approves hooks that you have not approved in any home. It reports such a home as `needs-approval`.
+- It never writes to a home that is not on the list.
+
+The script has three more commands:
+
+- `status` shows for each home on the list whether Codex trusts the hooks. It also names other homes that it finds, but checks them only if you add `--home`.
+- `sync` copies approvals right away. If it cannot finish, it exits with code 1.
+- `disable` turns the copying off. Approvals that were copied stay valid.
+
+### Install the Codex hooks as a separate plugin
+
+Codex asks for approval after every update of the plugin, even if only a reference page or a script of a skill has changed. To avoid that, install the skills and the hooks as two plugins. The one for the hooks contains everything that the hooks use: their scripts, the texts that route a task to a skill, and a copy of every `SKILL.md`, to check what the agent has read. Codex then asks only when one of these files changes.
+
+Run this in a checkout, on the commit that you want to install:
 
 ```bash
 market="$HOME/.local/share/ccl-skills/codex-$(git rev-parse --short HEAD)"
@@ -156,54 +200,72 @@ mkdir -p "$(dirname "$market")" &&
   codex plugin add ccl-hooks@ccl-skills-split
 ```
 
-Build into a new directory and keep it while the marketplace is registered.
-For migration, stop the legacy Codex auto-updater if enabled. After the split
-install succeeds, remove the old Codex plugin by its listed ID
-(`ccl-skills@ccl-skills` or `ccl-skills@ccl-skills-npm`) to avoid duplicate
-hooks. Reopen Codex and approve the new hook plugin in `/hooks` in each
-Codex home. The legacy approval sync covers the two legacy IDs.
+- **If you have the normal plugin:** first turn off its automatic updates. When the two new plugins are installed, remove the old one, `ccl-skills@ccl-skills` or `ccl-skills@ccl-skills-npm`. Otherwise every hook runs twice. Open Codex again, and approve the new hooks under `/hooks` in each Codex home. The script above does not copy approvals for this plugin.
+- **Update:** build the new commit into a new folder. Run `codex plugin marketplace remove ccl-skills-split`, add the new folder, and run both `codex plugin add` commands again. Codex loads the plugins from this folder, so do not delete it. Keep the previous folder until you know that the update works.
+- **Go back:** do the same with the previous folder.
 
-To update, build the new commit into its own directory first. Run
-`codex plugin marketplace remove ccl-skills-split`, register the new directory,
-then run both plugin add commands again. Keep the previous directory until
-the update is verified. To roll back, repeat the marketplace remove, add, and
-both plugin add commands using the previous directory.
+### Clear old versions from Claude Code
 
-Claude keeps one cache directory per installed version and they accumulate. `make prune-cache` removes the stale ones and keeps the active version; it refuses to delete anything when it cannot determine which version is active.
+Claude Code keeps a folder for every version that it has installed. `make prune-cache` deletes all but the current one. If it cannot tell which one is current, it deletes nothing.
 
 ## Remove
 
-For an npm install, preview with `ccl-skills uninstall`, then run:
+If you turned on automatic updates, turn them off first. On macOS, run `ccl-skills auto-update disable`, and add `--host` for a tool other than Codex. If you added a cron job, delete its line with `crontab -e`.
+
+### Remove an install with npm
 
 ```bash
+ccl-skills uninstall        # lists the steps
 ccl-skills uninstall --yes
 npm uninstall --global @ccoalm/ccl-skills
 ```
 
-In version 0.27.0 and earlier, `ccl-skills uninstall --yes` run from your home directory leaves the Claude Code marketplace registered and ends with `partial: Claude registration remains after uninstall`. If you use Claude Code with one of those versions, run `claude plugin marketplace remove ccl-skills-npm` first. It also helps after the error: run it, then repeat the uninstall.
+**With version 0.27.0 and earlier,** and if you use Claude Code, run `claude plugin marketplace remove ccl-skills-npm` first. Without this, `ccl-skills uninstall --yes` ends with `partial: Claude registration remains after uninstall` if you run it in your home directory. If you already have this error, run the command now and repeat the uninstall.
 
-These files stay on disk. Delete them yourself if nothing else uses them:
+These files stay on your disk. Delete them yourself if nothing else uses them:
 
 | Tool | What stays |
 | --- | --- |
 | Claude Code | `~/.claude/plugins/cache/ccl-skills-npm` |
-| OpenCode | under `~/.config/opencode`: `ccl-skills/`, `plugins/ccl-skills.ts`, and the CCL entries in `skills/` and `commands/` |
+| OpenCode | In `~/.config/opencode`: `ccl-skills/`, `plugins/ccl-skills.ts`, and the CCL entries in `skills/` and `commands/` |
 
-If you added the plugin to Claude Code from Git:
+### Remove an install from a Git checkout
 
-```bash
-claude plugin uninstall ccl-skills@ccl-skills
-claude plugin marketplace remove ccl-skills
-```
+| Tool | What to do |
+| --- | --- |
+| Claude Code | Run `claude plugin uninstall ccl-skills@ccl-skills`, and then `claude plugin marketplace remove ccl-skills` |
+| Codex | Run `codex plugin remove ccl-skills@ccl-skills`, and then `codex plugin marketplace remove ccl-skills` |
+| OpenCode | Delete the files that the table above lists. If you have used `make install-opencode` or `make update-opencode`, the same skills are in `~/.agents/skills` too |
+| Antigravity | Run `agy plugin uninstall ccl-skills` |
+| dsh | Run `bash scripts/install-dsh.sh uninstall` to see what it would remove. Add `--yes` to remove it |
 
-To switch the plugin off without removing it, find its ID with `claude plugin list`, then run `claude plugin disable <id>`. `claude plugin enable <id>` turns it back on.
+### Remove an install with your tool's own command
+
+Run `opencode plugin remove` with the URL that you used to add it, or `agy plugin uninstall ccl-skills`. In dsh, remove the plugin under Plugins. In Orca, uninstall it under **Settings → Plugins**. New terminals then start without it.
+
+### Turn the plugin off temporarily
+
+In Claude Code, find the ID of the plugin with `claude plugin list` and run `claude plugin disable <id>`. `claude plugin enable <id>` turns it on again.
 
 ## Install the gates into your own repository
 
-The repository checks are also distributable. This adds the agent-contract, owner-dispatch, and control-plane gates to a product repository:
+A gate is a check that can stop a change. You can use three of ours in a repository of your own:
+
+| Gate | What it checks | Where it runs |
+| --- | --- | --- |
+| `AGENTS.md` coverage | Every folder with source code has an `AGENTS.md` | In CI |
+| Owner dispatch | Before the agent edits a file in the paths that you name, it records which skills it has loaded for this. When it stops, the record must match what it really loaded | In hooks, while the agent works |
+| Control plane | Whether a change touches CI, hooks, build files or anything else that decides how changes are checked | In CI |
 
 ```bash
 make install-gates TARGET=/path/to/repo
 ```
 
-The install is additive and starts **warn-only** because the installer cannot infer a target repository's owner mappings, baseline cleanliness, false-positive history, or risk tolerance. Enforcement is a deliberate repository decision: verify the specific gate is deterministic and ready, then set `enabled: true`, pass `--enforce` in CI, and remove `allow_failure`. This is an installation default, not a universal warn-to-block maturity sequence for every signal.
+The installer only adds files, and nothing blocks yet: owner dispatch is turned off, and the two jobs in CI only warn. The jobs are written for GitLab, in `ci/agent-gates.gitlab-ci.yml`, and start to run when your `.gitlab-ci.yml` includes this file. At the end, the installer prints what is left for you to do.
+
+It cannot know which of your files need which checks, whether your repository passes a check today, how many false alarms there would be, or how much risk you accept. So you decide for each gate whether it should block. First make sure that it gives the same result every time and that your repository passes it. Then turn it on:
+
+- **Owner dispatch:** in `.owner-dispatch.json`, enter the paths of your source code under `product_globs`, set `"enabled": true`, and commit the file. The hooks ignore it as long as Git does not track it.
+- **A job in CI:** give its command the option `--enforce` (in the `AGENTS.md` job, in place of `--check`), and remove `allow_failure`.
+
+If you already know that a gate is ready, you can let it block from the start.

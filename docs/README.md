@@ -9,7 +9,7 @@ Start with the guide that matches the work you are doing. Agent-executable rules
 - [Contributing](CONTRIBUTING.md)
 - [Install, update and remove](installation.md)
 - [What the full install does in a session](session-behavior.md)
-- [Continue a long checklist](long-sessions.md)
+- [Work through a long checklist](long-sessions.md)
 - [What we measured, in real work and in small tests](demo.md)
 - [Skill theory foundations](skills-theory-foundations.md)
 - [Skill extraction](skill-extraction-handbook.md)
@@ -43,7 +43,7 @@ Start with the guide that matches the work you are doing. Agent-executable rules
 - [Figures and tables](figure-and-table-handbook.md)
 - [Feishu integration](feishu-binding-handbook.md)
 - [Skill effectiveness harness](f4-skill-effectiveness-harness.md)
-- [npm and plugin release runbook](npm-release.md)
+- [Publish a release](npm-release.md)
 
 ## Maintenance rule
 

@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Base version selection on the highest of npm, release tags, and main",
+      "file": "docs/npm-release.md",
+      "line": 40,
+      "body": "Starting step 1 solely from the latest version on npm fails whenever a higher release tag already exists without being published to npm—for example, after the `Default branch workflow files differ from the release` failure documented under recovery, where `ccl-skills-v0.28.0` is tagged and declared in `package.json` on `main` while npm `latest` is still `0.27.0`. Following steps 1–3 literally raises `0.27.0` to `0.27.1` (neither on npm nor tagged) and skips step 3 because `0.28.0` is already tagged, telling the maintainer to downgrade `package.json` and `package-lock.json` from `0.28.0` to `0.27.1`, which `scripts/check-release-version.py` rejects as below the `tag ccl-skills-v0.28.0` and `origin/main` floor; step 2 also leaves ambiguous whether raising minor then hitting an existing tag increments the patch or minor digit."
+    },
+    {
+      "severity": "P2",
+      "title": "Include make install-opencode in the ~/.agents/skills removal note",
+      "file": "docs/installation.md",
+      "line": 222,
+      "body": "A user who installed OpenCode from a Git checkout with `make install-opencode` (which `scripts/install-opencode.sh` syncs into both `~/.config/opencode/skills` and `~/.agents/skills`, as documented in the checkout table) and never ran `make update-opencode` follows this row when uninstalling or switching installers and deletes only `~/.config/opencode/...`. The 33 skills remain in `~/.agents/skills`, so OpenCode keeps loading stale skills from that directory and a subsequent `ccl-skills install --host dsh` fails with `dsh skill name conflict` against `~/.agents/skills` in `packages/ccl-skills-npm/src/dsh-skills.mjs`."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep subshell parentheses around cd \"$HOME\" && pwd -P",
+      "file": "docs/installation.md",
+      "line": 125,
+      "body": "Because the rewrite removed the subshell parentheses from `(cd \"$HOME\" && pwd -P)`, a user in their `ccl-skills` checkout who runs `cd \"$HOME\" && pwd -P` verbatim moves their shell out of the repository into `$HOME`. Running `HOME=<path> make install` or `HOME=<path> make update` next in that terminal fails because `$HOME` is not the checkout (or runs an unrelated `Makefile` in `$HOME`)."
+    },
+    {
+      "severity": "P3",
+      "title": "Match host-input.py for document closeout blocks and Codex format checks",
+      "file": "docs/session-behavior.md",
+      "line": 51,
+      "body": "This paragraph contradicts `hooks/host-input.py` in two ways: first, `doc_closeout_note` does not only ride along on a continuation or decision reminder—if an agent edits a reader-facing doc without loading `tighten-doc` and stops cleanly, `proposed_next()` still blocks the stop with `Document closeout:` and consumes the turn's single `delivery-recheck` claim, suppressing a later continuation/decision reminder in that turn. Second, on Codex, `sections_reminder()` returns `None` once `restop_state` is `capped` because `restop_with_sections()` attaches missing-section guidance to the re-stop block itself, so the format check does not follow as an additional block after a Codex re-stop check."
+    },
+    {
+      "severity": "P3",
+      "title": "Retain the privacy warning for status --show-session and caution on claude --resume",
+      "file": "docs/long-sessions.md",
+      "line": 75,
+      "body": "Unlike the old page (`Use status plan.md --show-session privately`) and the Codex section (`Keep the output of status to yourself`), the rewritten Claude Code recovery step drops the warning to keep `status plan.md --show-session` output private even though it prints the full plan, saved answers, `unverified_answer`, and the private session ID (`uncertain_session`). It also adds `claude --resume <ID>` without warning not to send a prompt in that resumed interactive session, which runs with tools enabled rather than `--restricted --safe-mode --tools \"\"` and would alter the session history that `long_session.py resume` reuses or dirty the worktree and invalidate the snapshot."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "6a312a60d286773e13ded5669a34007949b84aa3",
+  "head": "0312050f24e87a5629d72c55be77895ec182ae2e",
+  "candidate_digest": "28afe3f50d402230d744b118aa51bd4217de465045688a4aaab7e2dbd464fbcf",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "404e105ff42ca467e6f5602df1b36a5a767ecffbdbbb8f70d6117b919b5f417b",
+  "elapsed_seconds": 510.4,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 510.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T23:17:12+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T231712Z-review-554006.txt"
+}
