@@ -382,13 +382,13 @@ done
 # update this list in the same MR.
 for required_phrase in \
   "Implementation entry / re-entry gate" \
-  "context summaries, compacted memory, and previous-response residue are not establishment" \
+  "a context summary, compacted memory or the remains of an earlier answer do not establish the plan/spec" \
   "Reaching the first implementation edit without this boundary record is a process defect" \
   "High-risk resilience gating: when a feature touches money" \
   "Diagnostic spec-match baseline gate" \
-  "do NOT treat the user's single-utterance description as the authoritative spec" \
+  "do NOT treat the description in the user's message as the authoritative spec" \
   "Owner-dispatch firing gate" \
-  "START of design-substance production, not only design completion" \
+  "the START of work on the substance of the design, not only its completion" \
   "this workflow classifies the artifact before implementation" \
   "### Pre-Final Continuation Gate" \
   "Run this gate before finalizing a product R&D turn after any delivery slice lands" \
@@ -396,7 +396,7 @@ for required_phrase in \
   'Deferred-evidence continuation check (`DFE-CONT`)' \
   "Report deferred real evidence as" \
   "Stop only for an explicit stop/pause instruction" \
-  "Do not send a completion-only, solved, fixed, or fully-closed final response" \
+  "while a required review/challenge is pending or inconclusive, do not send a final answer that only reports completion or calls the work solved, fixed or fully closed" \
   "### Feature Deprecation" \
   'A deprecation slice is `complete` only when steps'; do
   if [[ "$product_rd_entry_text" == *"$required_phrase"* ]]; then
