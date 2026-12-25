@@ -2386,6 +2386,9 @@ def reserved_wait(final, values, payload):
             contracts = [_normalize_quote(text) for text in _instruction_texts(cwd)]
         if any(quote in text for text in contracts):
             continue
+        # A host that keeps no prompts (OpenCode) says so: a quote nobody can look up is not a wrong one.
+        if payload.get('user_prompts') == 'unavailable':
+            continue
         # A reservation made early in a long design conversation can sit before the tail.
         if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):
             return RESERVED_MISSING
