@@ -1,46 +1,31 @@
 #!/usr/bin/env python3
 """
-gen_report.py — run tests, sync results to Bitable, generate Feishu report.
+gen_report.py — run the tests, and write one HTML page that says whether the version can be released.
 
-Usage:
-  # First-time setup: parse base_token + table_id from Bitable URL, write config
-  python gen_report.py --config .report-config.json \
-    --init --bitable-url "https://xxx.feishu.cn/base/BASxxx?table=tblxxx"
+Usage, in the folder of the unit:
+  python test/scripts/gen_report.py --run-tests   # run the tests of the config, then write the report
+  python test/scripts/gen_report.py               # write the report from the results that are there
+  python test/scripts/gen_report.py --next-id     # the next free case ID of each module
+  python test/scripts/gen_report.py --validate-matrix test/cases/test-matrix.md   # compare it with the cases
 
-  # Run tests + update Bitable + generate report — local, zero extra args:
-  python gen_report.py --run-tests
+The report is test/results/report.html. It is one file, and it opens without a network. The script
+also prints a short summary, and its exit code says whether the tests passed (--fail-on).
+Look at the report before you share it: it shows the output of failed tests.
 
-  # CI — only --as bot needed (source/author/version auto-detected):
-  python gen_report.py --run-tests --as bot
-
-  # Skip running tests; read existing result files → Bitable → report:
-  python gen_report.py
-
-  # Preview report Markdown without writing to Feishu:
-  python gen_report.py --dry-run
-
-  # Override any default explicitly:
-  python gen_report.py --run-tests --author "Alex" --version "v1.2.3"
-
-Config file (.report-config.json, committed to repo; no secrets):
+Config, test/.report-config.json:
   {
-    "base_token": "",         ← auto-populated by --init
-    "table_id": "",           ← auto-populated by --init
-    "folder_token": "",       ← optional: Feishu folder for first doc creation
-    "report_doc_url": "",     ← auto-populated after first report run; commit this
+    "cases_file": "test/cases/all.md",     (optional; this is the default)
     "test_suites": [
       {
         "name": "API tests",
-        "command": "pytest tests/api/ --junit-xml=results/api.xml -q",
-        "results_file": "results/api.xml"
-      },
-      {
-        "name": "Go service",
-        "command": "go test -count=1 ./... -v 2>&1 | go-junit-report -set-exit-code > results/go.xml",
-        "results_file": "results/go.xml"
+        "command": "pytest tests/api/ --junit-xml=test/results/api.xml -q",
+        "results_file": "test/results/api.xml"
       }
     ]
   }
+
+The case file is a Markdown table with the test cases. People edit it, and this script only reads it.
+See references/report-config-schema.md for both files.
 
 TC ID linking: a small helper for each stack writes the TC IDs of a test to
 test/results/tc-map.jsonl, one JSON line for each link:
@@ -48,42 +33,50 @@ test/results/tc-map.jsonl, one JSON line for each link:
   Go:     tc.Mark(t, "TC-SY-001")       first line of func TestLogin(t *testing.T)
   JS/TS:  tcTest('TC-SY-001', 'login', () => { ... })
   Dart:   tcTest(['TC-SY-001'], 'login', () { ... });
-gen_report.py finds the test of each link in the JUnit XML by its file and its name.
+This script finds the test of each link in the JUnit XML by its file and its name.
 A link without a test is listed in the report, and with TC_SIDECAR_STRICT=1 the run fails.
 See references/tc-marker-conventions.md.
 
-Tests without a link are excluded from Bitable sync — by design.
-Unit/boundary/internal tests don't need TC IDs; only TC-linked tests participate
-in status aggregation and the Feishu report.
+A test does not need a case. The report lists every test, and a failed one counts with or without a case.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
+import html
 import json
 import os
 import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from collections import defaultdict
-from datetime import datetime
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+
+RESULTS = Path("test/results")
+REPORT_PAGE = RESULTS / "report.html"
+LAST_RUN = RESULTS / "last-run.json"
+DEFAULT_CASES_FILE = "test/cases/all.md"
+
+# The worst one first. If a case has several results, the worst one counts.
+STATUSES = ("failed", "blocked", "skipped", "passed")
+PROBLEMS = {"failed", "blocked"}
+NOT_TESTED = "not tested"
+ORDER = ("failed", "blocked", "skipped", NOT_TESTED, "passed")  # in which the report shows them
 
 
-DATE_TODAY = datetime.now().strftime("%Y-%m-%d")
+class ReportError(Exception):
+    """Something that people have to correct before the script can go on. The text says what."""
 
-_CI_ENV_VARS = ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "JENKINS_URL",
-                "BUILDKITE", "TF_BUILD", "CODEBUILD_BUILD_ID")
 
-# Per CI system: a variable that only this system sets, and the one that names the current run.
-# The name stays the same when a job is tried again within the run. BUILD_TAG proves nothing by
-# itself, because projects use it for their own purposes too.
-_CI_RUN_VARS = (("GITHUB_ACTIONS", "GITHUB_RUN_ID"),
-                ("GITLAB_CI", "CI_PIPELINE_ID"),
-                ("JENKINS_HOME", "BUILD_TAG"))
+def worst(statuses) -> str:
+    found = set(statuses)
+    return next((status for status in STATUSES if status in found), NOT_TESTED)
+
 
 def _git_clean_env() -> dict[str, str]:
     clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -96,10 +89,6 @@ def _default_config() -> str:
     if Path("test/.report-config.json").exists():
         return "test/.report-config.json"
     return ".report-config.json"
-
-
-def _default_source() -> str:
-    return "CI" if any(os.environ.get(v) for v in _CI_ENV_VARS) else "本地"
 
 
 def _default_author() -> str:
@@ -121,11 +110,11 @@ def _default_version() -> str:
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def _default_identity() -> str:
-    return "bot" if any(os.environ.get(v) for v in _CI_ENV_VARS) else "user"
-
-
 # ── Test runner ────────────────────────────────────────────────────────────────
+
+def _suite_name(suite: dict) -> str:
+    return str(suite.get("name") or suite.get("results_file") or suite.get("command") or "<unnamed>")
+
 
 def run_suite(suite: dict) -> bool:
     """Run one test suite command. Returns True if exit code == 0."""
@@ -249,7 +238,7 @@ def _is_clear(links: list[dict], results: list[dict]) -> bool:
     tests a result belongs to. So all of them need the same cases, and each folder needs a result.
     """
     # Each run writes suites of its own: one, or one for each test file or Go package.
-    suites = len({result["suite"] for result in results})
+    suites = len({result["run"] for result in results})
     # pytest writes several results for one test if its body and its clean-up both fail, or if a
     # plugin runs it again. But it writes one suite for the whole run, and runs each test in it once.
     file, _ = _file_and_name(links[0])
@@ -267,111 +256,87 @@ def _is_clear(links: list[dict], results: list[dict]) -> bool:
             and all(ids == set(written) for ids in cases.values()))
 
 
-def _junit_status(tc_el: ET.Element) -> str:
-    """Map JUnit testcase element to Bitable status string."""
-    skipped = tc_el.find("skipped")
-    if skipped is not None:
-        # Pytest @skip with environment reason → 阻塞 (env not ready, restorable).
-        # Otherwise (e.g. @skip("deprecated"), manual exclude) → 跳过.
-        msg = (skipped.get("message", "") + " " + (skipped.text or "")).lower()
-        env_markers = ("environment", "platform", "windows", "linux", "darwin",
-                       "ci only", "requires ", "needs ", "no driver", "no device",
-                       "service unavailable", "credential", "fixture not ready")
-        if any(m in msg for m in env_markers):
-            return "阻塞"
-        return "跳过"
-    if tc_el.find("failure") is not None or tc_el.find("error") is not None:
-        return "失败"
-    return "通过"
-
-
-def _read_junit(results_file: str) -> tuple[list[dict], str | None]:
-    """
-    The tests in a JUnit XML file, and what is wrong with the file if it cannot be read:
-      [{"suite", "classname", "name", "status", "tc_ids"}, ...]
-    `tc_ids` has the TC IDs that the test tool itself wrote, as `<property name="tc" value="...">`.
-    """
-    p = Path(results_file)
-    if not p.exists():
-        print(f"  ⚠ Results file not found: {results_file} — skipping", file=sys.stderr)
-        return [], "missing"
-
-    try:
-        tree = ET.parse(p)
-    except (ET.ParseError, OSError, LookupError, ValueError) as exc:
-        print(f"  ⚠ Invalid JUnit XML {results_file}: {exc} — skipping", file=sys.stderr)
-        return [], str(exc)
-    root = tree.getroot()
-    if any("{" in el.tag or any("{" in k for k in el.attrib) for el in root.iter()):
-        print(f"  ⚠ Namespaced XML unsupported in {results_file} — skipping", file=sys.stderr)
-        return [], "namespaced XML unsupported"
-    if root.tag not in ("testsuite", "testsuites"):
-        print(f"  ⚠ Non-JUnit XML root <{root.tag}> in {results_file} — skipping", file=sys.stderr)
-        return [], f"unexpected root <{root.tag}>"
-    return [{
-        "suite": (results_file, number),
-        "classname": tc_el.get("classname", ""),
-        "name": tc_el.get("name", ""),
-        "status": _junit_status(tc_el),
-        "tc_ids": [_normalize_tc_id(prop.get("value")) for prop in tc_el.iterfind("properties/property")
-                   if prop.get("name") == "tc" and prop.get("value", "").strip()],
-    } for number, suite in enumerate(root.iter()) for tc_el in suite.findall("testcase")], None
-
-
-def _by_tc(tests: list[dict]) -> dict:
-    """
-    Sort the tests of a result file by TC:
-      {
-        "linked":    {tc_id: status, ...},      # tests that are linked to a TC
-        "untracked": [{"name", "classname", "status"}, ...]  # the other tests
-      }
-    A TC appearing in multiple linked tests merges pessimistically:
-      失败 > 阻塞 > 跳过 > 通过.
-    """
-    tc_results: dict[str, list[str]] = defaultdict(list)
-    untracked: list[dict] = []
-    for test in tests:
-        for tc_id in test["tc_ids"]:
-            tc_results[tc_id].append(test["status"])
-        if not test["tc_ids"]:
-            untracked.append({k: test[k] for k in ("name", "classname", "status")})
-
-    _rank = {"失败": 4, "阻塞": 3, "跳过": 2, "通过": 1}
-    linked: dict[str, str] = {}
-    for tc_id, statuses in tc_results.items():
-        linked[tc_id] = max(statuses, key=lambda s: _rank.get(s, 0))
-    return {"linked": linked, "untracked": untracked}
-
-
-def parse_junit(results_file: str, links: list[dict]) -> dict:
-    """Parse a JUnit XML file and sort its tests by TC, see _by_tc."""
-    tests, _ = _read_junit(results_file)
-    _link_tests(links, tests)
-    return _by_tc(tests)
-
-
 def _sidecar_path() -> Path:
     """Default sidecar location; override via TC_SIDECAR env."""
     return Path(os.environ.get("TC_SIDECAR") or "test/results/tc-map.jsonl")
 
 
-def _last_run_path() -> Path:
-    """Where the previous run's results snapshot lives (for vs-last-run diff)."""
-    return Path(os.environ.get("TC_LAST_RUN", "test/results/last-run.json"))
+# ── Results of the tests (JUnit XML) ──────────────────────────────────────────
+
+def _junit_status(tc_el: ET.Element) -> str:
+    """The status of a JUnit testcase element, see STATUSES."""
+    skipped = tc_el.find("skipped")
+    if skipped is not None:
+        # A test that was skipped because of its environment is blocked: it can run somewhere else.
+        # Any other reason, such as skip("deprecated"), means that somebody left it out on purpose.
+        msg = (skipped.get("message", "") + " " + (skipped.text or "")).lower()
+        env_markers = ("environment", "platform", "windows", "linux", "darwin",
+                       "ci only", "requires ", "needs ", "no driver", "no device",
+                       "service unavailable", "credential", "fixture not ready")
+        if any(m in msg for m in env_markers):
+            return "blocked"
+        return "skipped"
+    if tc_el.find("failure") is not None or tc_el.find("error") is not None:
+        return "failed"
+    return "passed"
 
 
-# ── vs-last-run diff (regression delta) ───────────────────────────────────────
+def _junit_message(tc_el: ET.Element) -> str:
+    """Why a test failed or was skipped. The first line says what happened, if the tool wrote it down.
 
-def _run_names(suites: list[dict]) -> list[str]:
-    """Name the run that the current results belong to: by its ID in CI, and by its result files.
-
-    The report and the PR comment are two commands of one run. Both must be compared with the
-    run before it, so the second one has to recognize the snapshot that the first one saved.
-    One common name is enough. The ID stays the same when a job is tried again and writes new
-    results. The files also work without a CI system, or when only one command sees the ID.
+    pytest, Vitest and Dart write the reason into the attribute `message` and the details into the
+    element. Jest and Go write only text, and go-junit-report calls every failure "Failed".
     """
-    names = [f"{run_id}={os.environ[run_id]}" for system, run_id in _CI_RUN_VARS
-             if os.environ.get(system) and os.environ.get(run_id)]
+    parts = []
+    for element in tc_el:
+        if element.tag not in ("skipped", "failure", "error"):
+            continue
+        reason, details = element.get("message", "").strip(), (element.text or "").strip()
+        if details and reason == "Failed" or details.startswith(reason):
+            reason = ""
+        parts += [part for part in (reason, details) if part]
+    return "\n\n".join(parts)
+
+
+def _read_junit(results_file: str) -> tuple[list[dict], str | None]:
+    """
+    The tests in a JUnit XML file, and what is wrong with the file if it cannot be read:
+      [{"run", "classname", "name", "status", "message", "file", "tc_ids"}, ...]
+    `run` tells the suites of the file apart, see _is_clear. `tc_ids` has the TC IDs that the test
+    tool itself wrote, as `<property name="tc" value="...">`.
+    """
+    p = Path(results_file)
+    if not p.exists():
+        return [], "the file does not exist"
+    try:
+        tree = ET.parse(p)
+    except (ET.ParseError, OSError, LookupError, ValueError) as exc:
+        return [], str(exc)
+    root = tree.getroot()
+    if any("{" in el.tag or any("{" in k for k in el.attrib) for el in root.iter()):
+        return [], "XML with namespaces is not supported"
+    if root.tag not in ("testsuite", "testsuites"):
+        return [], f"this is not JUnit XML: the first element is <{root.tag}>"
+    return [{
+        "run": (results_file, number),
+        "classname": tc_el.get("classname", ""),
+        "name": tc_el.get("name", ""),
+        "status": _junit_status(tc_el),
+        "message": _junit_message(tc_el),
+        "file": results_file,
+        "tc_ids": [_normalize_tc_id(prop.get("value")) for prop in tc_el.iterfind("properties/property")
+                   if prop.get("name") == "tc" and prop.get("value", "").strip()],
+    } for number, suite in enumerate(root.iter()) for tc_el in suite.findall("testcase")], None
+
+
+# ── Comparison with the last run ──────────────────────────────────────────────
+
+LAST_RUN_SCHEMA_VERSION = 3
+
+
+def _run_id(suites: list[dict]) -> str:
+    """Tells the results of one run from those of another, so that a second report on the same
+    results is compared with the run before, too. Empty if there are no results."""
     written = b""
     for suite in suites:
         file = Path(suite.get("results_file") or "")
@@ -380,103 +345,70 @@ def _run_names(suites: list[dict]) -> list[str]:
             written += f"{file.stat().st_mtime_ns} ".encode() + file.read_bytes()
         except OSError:
             continue  # collect_results reports a suite without results
-    if written:
-        names.append(hashlib.sha256(written).hexdigest())
-    return names
+    return hashlib.sha256(written).hexdigest() if written else ""
 
 
-def load_last_run(path: Path, run: list[str] | None = None) -> dict:
-    """Load previous run's snapshot. Returns {} on first run or read error.
+def _statuses_by_test(tests: list[dict]) -> dict[tuple, str]:
+    """The status of each test: {(suite, class name, name): status}. If several tests share all
+    three, the worst status counts."""
+    found: dict[tuple, list[str]] = defaultdict(list)
+    for test in tests:
+        found[test["suite"], test["classname"], test["name"]].append(test["status"])
+    return {test: worst(statuses) for test, statuses in found.items()}
 
-    `run` has the names of the current run. If this run already saved the snapshot, its own
-    results are not the previous ones: return what it was compared with instead, and in `names`
-    the names under which it was saved.
 
-    Reads `schema_version` if present; treats older bare-key snapshots as
-    cold-start (returns {}). This avoids a false `no_longer_seen` storm
-    after the snapshot key format changed (e.g. minimal-mode namespacing
-    introduced in v2).
+def load_last_run(run_id: str = "") -> dict:
+    """The run to compare with: {"timestamp", "tests": {(suite, class name, name): status}}.
+    Empty if there is none, or if another version of this script wrote it.
+
+    If the file is about the run `run_id` itself, this is the run before it.
     """
-    if not path.exists():
-        return {}
     try:
-        snap = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+        saved = json.loads(LAST_RUN.read_text(encoding="utf-8"))
+        if saved["schema_version"] != LAST_RUN_SCHEMA_VERSION:
+            return {}
+        if run_id and saved["run"] == run_id:
+            saved = saved["previous"]
+        return {"timestamp": str(saved["timestamp"]),
+                "tests": {(suite, classname, name): status for suite, classname, name, status in saved["tests"]}}
+    except (OSError, ValueError, LookupError, TypeError):
         return {}
-    if snap.get("schema_version") != LAST_RUN_SCHEMA_VERSION:
-        # Old schema → don't diff against it (would noise-flood the report).
-        # Treat as cold start; the next save will write the new schema.
-        return {}
-    if set(run or []) & set(snap.get("run", [])):
-        return {"linked": snap.get("previous", {}), "names": snap["run"]}
-    return snap
 
 
-LAST_RUN_SCHEMA_VERSION = 2
+def save_last_run(run_id: str, timestamp: str, tests: dict[tuple, str]) -> None:
+    """Keep the results of this run for the next one, and those that it was compared with."""
+    def for_json(when: str, results: dict[tuple, str]) -> dict:
+        return {"timestamp": when, "tests": [[*test, status] for test, status in results.items()]}
 
-
-def save_last_run(path: Path, linked: dict[str, str], run: list[str] | None = None) -> None:
-    """Persist this run's linked results for next time's diff, together with the results that
-    this run is compared with, for later commands of the same run."""
-    last = load_last_run(path, run)
+    last = load_last_run(run_id)
+    snapshot = {
+        "schema_version": LAST_RUN_SCHEMA_VERSION,
+        "run": run_id,
+        **for_json(timestamp, tests),
+        "previous": for_json(last["timestamp"], last["tests"]) if last else {},
+    }
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        snapshot = {
-            "schema_version": LAST_RUN_SCHEMA_VERSION,
-            "timestamp": datetime.now().isoformat(timespec="seconds"),
-            # An earlier command or attempt of this run may know a name that this one does not.
-            "run": sorted({*(run or []), *last.get("names", [])}),
-            "linked": linked,
-            "previous": last.get("linked", {}),
-        }
-        path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
+        LAST_RUN.parent.mkdir(parents=True, exist_ok=True)
+        LAST_RUN.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8", errors="replace")
     except OSError as exc:
-        print(f"  ⚠ Could not save {path}: {exc} — the next run cannot be compared with this one",
+        print(f"  ⚠ Could not save {LAST_RUN}: {exc} — the next run cannot be compared with this one",
               file=sys.stderr)
 
 
-def diff_vs_last_run(current: dict[str, str], previous: dict) -> dict:
-    """Compare current vs previous {tc_id: status}. Returns:
-      {
-        "new_failures":  [tc_id, ...],       # was 通过/跳过/missing, now 失败/阻塞
-        "fixed":         [tc_id, ...],       # was 失败/阻塞, now 通过
-        "flips":         [{tc_id, from, to}],# other status changes
-        "newly_seen":    [tc_id, ...],       # not in previous run at all
-        "no_longer_seen":[tc_id, ...],       # in previous run, missing now
-        "had_previous":  bool                # False on the very first run
-      }
-    """
-    prev_linked = previous.get("linked", {}) if previous else {}
-    if not prev_linked:
-        return {"had_previous": False, "new_failures": [], "fixed": [],
-                "flips": [], "newly_seen": sorted(current.keys()), "no_longer_seen": []}
-
-    failing = {"失败", "阻塞"}
-    passing = {"通过"}
-
-    new_failures: list[str] = []
-    fixed: list[str] = []
-    flips: list[dict] = []
-    newly_seen: list[str] = []
-    for tc_id, cur in sorted(current.items()):
-        prev = prev_linked.get(tc_id)
-        if prev is None:
-            newly_seen.append(tc_id)
-            if cur in failing:
-                new_failures.append(tc_id)
-            continue
-        if prev == cur:
-            continue
-        if cur in failing and prev not in failing:
-            new_failures.append(tc_id)
-        elif prev in failing and cur in passing:
-            fixed.append(tc_id)
-        else:
-            flips.append({"tc_id": tc_id, "from": prev, "to": cur})
-
-    no_longer_seen = sorted(set(prev_linked) - set(current))
-    return {"had_previous": True, "new_failures": new_failures, "fixed": fixed,
-            "flips": flips, "newly_seen": newly_seen, "no_longer_seen": no_longer_seen}
+def compare(now: dict[tuple, str], before: dict[tuple, str]) -> dict[str, list[tuple]]:
+    """What has changed since the last run. Each entry is (test, status before, status now).
+    A test without a status before is new, and one without a status now has no result any more."""
+    changes: dict[str, list[tuple]] = {"new_failures": [], "fixed": [], "other": [], "gone": []}
+    for test, status in now.items():
+        old = before.get(test)
+        if status in PROBLEMS and old not in PROBLEMS:
+            changes["new_failures"].append((test, old, status))
+        elif old in PROBLEMS and status == "passed":
+            changes["fixed"].append((test, old, status))
+        elif old is not None and old != status:
+            changes["other"].append((test, old, status))
+    changes["gone"] = [(test, old, None) for test, old in before.items() if test not in now]
+    return changes
 
 
 # ── Code coverage (cobertura.xml) ─────────────────────────────────────────────
@@ -535,6 +467,8 @@ def collect_coverage(suites: list[dict]) -> dict | None:
         return {"rate": sum(rates) / len(rates)}
     return None
 
+
+# ── Old results, and the backups of the blocking matrix check ─────────────────
 
 def _matrix_gate_enabled(suite: dict) -> bool:
     value = suite.get("matrix_gate", True)
@@ -673,60 +607,55 @@ def _restore_missing_suite_results(backups: dict[str, Path]) -> list[str]:
     return restored
 
 
-def _run_suites_and_restore_backups(suites: list[dict], backups: dict[str, Path]) -> tuple[bool, list[str]]:
-    suite_failed = False
+def _run_suites_and_restore_backups(suites: list[dict], backups: dict[str, Path]) -> tuple[list[dict], list[str]]:
+    """Returns the suites whose command failed, and the results files that no suite has written."""
+    failed: list[dict] = []
     restored: list[str] = []
     try:
         for suite in suites:
             if not run_suite(suite):
-                suite_failed = True
+                failed.append(suite)
     finally:
         if backups:
             restored = _restore_missing_suite_results(backups)
-    return suite_failed, restored
+    return failed, restored
 
+
+# ── The results of all suites ─────────────────────────────────────────────────
 
 def collect_results(suites: list[dict], *, parse_excluded: bool = True,
-                    stale_result_files: set[str] | None = None) -> dict:
+                    stale_result_files: set[str] | None = None,
+                    failed_commands: list[dict] | None = None) -> dict:
     """
-    Merge results from all suites.
+    Read the results of all suites, and find the tests of the links.
     Returns:
       {
-        "linked":    {tc_id: status, ...},       # pessimistic merge across suites
-        "linked_test_types": {tc_id: test_type, ...},  # optional suite-declared test type
-        "tc_layers": {layer: [tc_id, ...]},       # optional suite layer evidence
-        "by_test_type": {test_type: {status counts}},  # minimal-report execution-form grouping
-        "configured_layers": [layer, ...],        # layers declared in config
-        "unlayered_tcs": [tc_id, ...],            # linked TCs from unlabeled suites
-        "untracked": [{"name", "classname", "status", "suite"}, ...],
-        "missing_files": [path, ...],            # suites configured but no JUnit XML
-        "excluded_missing_files": [path, ...],   # matrix_gate:false suites missing XML
-        "missing_layered_files": [path, ...],    # layered suites with no JUnit XML
-        "missing_layered_layers": [layer, ...],  # gate-participating missing layers
-        "excluded_layered_layers": [layer, ...], # matrix_gate:false layer evidence
+        "tests":     [{"suite", "classname", "name", "status", "message", "file", "tc_ids"}, ...],
+        "suites":    [{"name", "layer", "type", "file", "in_gate", "problem", "tests", "command_failed"}, ...],
+                     # `problem` says why a suite has no results
+        "linked":    {tc_id: status, ...},       # the worst status of the tests of a case
+        "untracked": [test, ...],                # the tests without a case
+        "tc_layers": {layer: [tc_id, ...]},      # cases that passed in a suite of this layer
+        "configured_layers": [layer, ...],       # layers of the suites in the gate
+        "unlayered_tcs": [tc_id, ...],           # cases that passed in a suite without a layer
+        "missing_files": [path, ...],            # suites in the gate without readable results
+        "excluded_missing_files": [path, ...],   # the same outside of the gate (matrix_gate: false)
+        "missing_layered_files": [path, ...],    # those of missing_files that have a layer
+        "missing_layered_layers": [layer, ...],
+        "excluded_layered_layers": [layer, ...], # layers of suites outside of the gate
         "invalid_layer_suites": [{"suite", "layer"}, ...],
-        "parsed_suites": int,                    # suites that produced parseable XML
+        "parsed_suites": int,                    # suites with readable results
         "lost_links": [{"test", "tc_ids", "found"}, ...],  # links that were not used, see _link_tests
       }
-    missing_files lets the gate distinguish:
-      - "infra hard-fail" (suites configured, JUnit XML missing) → exit non-zero
-      - "no TC linked" (JUnit XML parsed but no sidecar hits) → exit 0 if no fails
+    `stale_result_files` belong to an older run. `failed_commands` has the suites whose command failed.
     """
-    _rank = {"失败": 4, "阻塞": 3, "跳过": 2, "通过": 1}
-
     links = load_sidecar(_sidecar_path())
     if links:
-        print(f"  Sidecar: {len(links)} test → TC mappings loaded from {_sidecar_path()}",
-              file=sys.stderr)
+        print(f"  {len(links)} links from tests to cases in {_sidecar_path()}", file=sys.stderr)
 
-    linked: dict[str, str] = {}
-    linked_test_types: dict[str, str] = {}
-    test_type_conflicts: set[str] = set()
     tc_layers: dict[str, set[str]] = defaultdict(set)
-    by_test_type: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     configured_layers: set[str] = set()
     unlayered_tcs: set[str] = set()
-    untracked: list[dict] = []
     missing_files: list[str] = []
     excluded_missing_files: list[str] = []
     missing_layered_files: list[str] = []
@@ -736,127 +665,88 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
     parsed_suites = 0
     stale_result_files = stale_result_files or set()
     files: dict[str, tuple[list[dict], str | None]] = {}  # two suites can name the same file
-    read: list[tuple] = []
+    found: list[dict] = []
     for suite in suites:
-        has_layer_key = "layer" in suite
-        raw_layer = str(suite.get("layer", "")).strip()
-        if not raw_layer:
-            has_layer_key = False
-        suite_layer = _normalize_layer(raw_layer)
-        suite_test_type = _str(suite.get("test_type", "")).strip()
-        participates_in_matrix_gate = _matrix_gate_enabled(suite)
-        rf = suite.get("results_file", "")
-        if has_layer_key and suite_layer not in _MATRIX_ENFORCED_LAYERS:
-            invalid_layer_suites.append({
-                "suite": suite.get("name", rf),
-                "layer": raw_layer,
-            })
-        if participates_in_matrix_gate and suite_layer in _MATRIX_ENFORCED_LAYERS:
-            configured_layers.add(suite_layer)
+        rf = suite.get("results_file") or ""
+        name = _suite_name(suite)
+        raw_layer = str(suite.get("layer") or "").strip()
+        layer = _normalize_layer(raw_layer)
+        enforced = layer in _MATRIX_ENFORCED_LAYERS
+        in_gate = _matrix_gate_enabled(suite)
+        entry = {"name": name, "layer": raw_layer, "type": str(suite.get("test_type") or "").strip(),
+                 "file": rf, "in_gate": in_gate, "problem": "", "tests": [],
+                 "command_failed": any(suite is failed for failed in failed_commands or [])}
+        found.append(entry)
+        if raw_layer and not enforced:
+            invalid_layer_suites.append({"suite": name, "layer": raw_layer})
+        if in_gate and enforced:
+            configured_layers.add(layer)
         if not rf:
-            if has_layer_key and participates_in_matrix_gate:
-                missing_label = f"{suite.get('name', '<unnamed>')}: results_file missing"
-                if suite_layer in _MATRIX_ENFORCED_LAYERS:
+            entry["problem"] = "the config names no results_file"
+            if raw_layer and in_gate:
+                missing_label = f"{name}: results_file missing"
+                if enforced:
                     missing_files.append(missing_label)
                     missing_layered_files.append(missing_label)
-                    missing_layered_layers.add(suite_layer)
-                print(f"  ⚠ {suite.get('name', '<unnamed>')}: layered suite has no results_file",
-                      file=sys.stderr)
+                    missing_layered_layers.add(layer)
+                print(f"  ⚠ {name}: layered suite has no results_file", file=sys.stderr)
             continue
-        if not participates_in_matrix_gate and not parse_excluded:
-            if suite_layer in _MATRIX_ENFORCED_LAYERS:
-                excluded_layered_layers.add(suite_layer)
+        if not in_gate and not parse_excluded:
+            if enforced:
+                excluded_layered_layers.add(layer)
             if not Path(rf).exists():
                 excluded_missing_files.append(rf)
-                print(f"  ⚠ {suite.get('name', rf)}: results file missing outside matrix gate: {rf}",
-                      file=sys.stderr)
+                print(f"  ⚠ {name}: results file missing outside matrix gate: {rf}", file=sys.stderr)
             else:
-                print(f"  {suite.get('name', rf)}: skipped outside matrix gate", file=sys.stderr)
+                print(f"  {name}: skipped outside matrix gate", file=sys.stderr)
             continue
-        if rf in stale_result_files or not Path(rf).exists():
-            if participates_in_matrix_gate:
+        if rf in stale_result_files:
+            problem = "its command did not write the file again"
+        else:
+            if rf not in files:
+                files[rf] = _read_junit(rf)
+            problem = files[rf][1]
+        if problem is not None:
+            entry["problem"] = problem
+            if in_gate:
                 missing_files.append(rf)
+                if enforced:
+                    missing_layered_files.append(rf)
+                    missing_layered_layers.add(layer)
+                print(f"  ⚠ {name}: no readable results in {rf} ({problem}) → suite presumed failed", file=sys.stderr)
             else:
                 excluded_missing_files.append(rf)
-            if participates_in_matrix_gate and suite_layer in _MATRIX_ENFORCED_LAYERS:
-                missing_layered_files.append(rf)
-                missing_layered_layers.add(suite_layer)
-            if participates_in_matrix_gate:
-                reason = "stale pre-gate XML restored" if rf in stale_result_files else "results file missing"
-                print(f"  ⚠ {suite.get('name', rf)}: {reason} → suite presumed failed: {rf}",
-                      file=sys.stderr)
-            else:
-                print(f"  ⚠ {suite.get('name', rf)}: results file missing outside matrix gate: {rf}",
-                      file=sys.stderr)
-            continue
-        if rf not in files:
-            files[rf] = _read_junit(rf)
-        tests, parse_err = files[rf]
-        if parse_err is not None:
-            if participates_in_matrix_gate:
-                missing_files.append(rf)
-            else:
-                excluded_missing_files.append(rf)
-            if participates_in_matrix_gate and suite_layer in _MATRIX_ENFORCED_LAYERS:
-                missing_layered_files.append(rf)
-                missing_layered_layers.add(suite_layer)
-            if participates_in_matrix_gate:
-                print(f"  ⚠ {suite.get('name', rf)}: corrupt/unreadable JUnit XML ({parse_err}) → suite presumed failed: {rf}",
-                      file=sys.stderr)
-            else:
-                print(f"  ⚠ {suite.get('name', rf)}: corrupt/unreadable JUnit XML outside matrix gate: {rf}",
-                      file=sys.stderr)
+                print(f"  ⚠ {name}: no readable results in {rf} ({problem}), outside matrix gate", file=sys.stderr)
             continue
         parsed_suites += 1
-        read.append((suite.get("name", rf), suite_test_type, suite_layer, has_layer_key,
-                     participates_in_matrix_gate, tests))
+        entry["tests"] = files[rf][0]
+        for test in entry["tests"]:
+            test.setdefault("suite", name)
 
     # Only the results of the whole run show whether a link has a test, and only one.
-    lost_links = _link_tests(links, [test for tests, _ in files.values() for test in tests])
+    tests = [test for in_file, _ in files.values() for test in in_file]
+    lost_links = _link_tests(links, tests)
     if not parse_excluded:
         lost_links = []  # some suites were left out, so a link without a test is no surprise
     if lost_links:
-        print(f"  ⚠ {len(lost_links)} TC link(s) not used, for example {lost_links[0]['test']}. "
-              "The report lists them.", file=sys.stderr)
-    for suite_name, suite_test_type, suite_layer, has_layer_key, participates_in_matrix_gate, tests in read:
-        parsed = _by_tc(tests)
-        print(f"  {suite_name}: {len(parsed['linked'])} linked, "
-              f"{len(parsed['untracked'])} untracked", file=sys.stderr)
-        for tc_id, status in parsed["linked"].items():
-            if tc_id not in linked or _rank.get(status, 0) > _rank.get(linked[tc_id], 0):
-                linked[tc_id] = status
-            if suite_test_type:
-                existing_type = linked_test_types.get(tc_id, "")
-                if not existing_type:
-                    linked_test_types[tc_id] = suite_test_type
-                elif existing_type != suite_test_type:
-                    linked_test_types[tc_id] = "（多种测试类型）"
-                    test_type_conflicts.add(tc_id)
-            if participates_in_matrix_gate and suite_layer in _MATRIX_ENFORCED_LAYERS:
-                if status == "通过":
-                    tc_layers[suite_layer].add(tc_id)
-            elif not participates_in_matrix_gate and suite_layer in _MATRIX_ENFORCED_LAYERS:
-                if status == "通过":
-                    excluded_layered_layers.add(suite_layer)
-            elif participates_in_matrix_gate and not has_layer_key:
-                if status == "通过":
-                    unlayered_tcs.add(tc_id)
-        for u in parsed["untracked"]:
-            u["suite"] = suite_name
-            if suite_test_type:
-                u["test_type"] = suite_test_type
-            untracked.append(u)
-    for tc_id, status in linked.items():
-        test_type = linked_test_types.get(tc_id, "")
-        if not test_type or test_type == "（多种测试类型）":
-            continue
-        by_test_type[test_type][status] += 1
-        by_test_type[test_type]["_total"] = by_test_type[test_type].get("_total", 0) + 1
-    return {"linked": linked, "untracked": untracked,
-            "linked_test_types": linked_test_types,
-            "test_type_conflicts": sorted(test_type_conflicts),
+        print(f"  ⚠ {len(lost_links)} links from tests to cases were not used, for example {lost_links[0]['test']}",
+              file=sys.stderr)
+    for entry in found:
+        layer = _normalize_layer(entry["layer"])
+        for tc_id, status in _by_case(entry["tests"]).items():
+            if status != "passed":
+                continue
+            if not entry["in_gate"]:
+                if layer in _MATRIX_ENFORCED_LAYERS:
+                    excluded_layered_layers.add(layer)
+            elif layer in _MATRIX_ENFORCED_LAYERS:
+                tc_layers[layer].add(tc_id)
+            elif not layer:
+                unlayered_tcs.add(tc_id)
+    return {"tests": tests, "suites": found,
+            "linked": _by_case(tests),
+            "untracked": [test for test in tests if not test["tc_ids"]],
             "tc_layers": {layer: sorted(tcs) for layer, tcs in sorted(tc_layers.items())},
-            "by_test_type": {name: dict(v) for name, v in sorted(by_test_type.items())},
             "configured_layers": sorted(configured_layers),
             "unlayered_tcs": sorted(unlayered_tcs),
             "missing_files": missing_files,
@@ -869,239 +759,207 @@ def collect_results(suites: list[dict], *, parse_excluded: bool = True,
             "lost_links": lost_links}
 
 
-# ── Bitable helpers ────────────────────────────────────────────────────────────
-
-def record_list(base_token: str, table_id: str, identity: str) -> list[dict]:
-    """Return all records as ``[{"record_id": str, "fields": {name: value}}]``.
-
-    Parses lark-cli's columnar +record-list response: ``data.data`` is a list of
-    rows (each a list of cell values), ``data.fields`` gives the column-name
-    order, and ``data.record_id_list`` gives the parallel record ids. Paginates
-    via ``has_more``. Raises on CLI failure.
-    """
-    records: list[dict] = []
-    offset = 0
-    limit = 200
-    while True:
-        result = subprocess.run(
-            ["lark-cli", "base", "+record-list",
-             "--base-token", base_token,
-             "--table-id", table_id,
-             "--as", identity,
-             "--limit", str(limit),
-             "--offset", str(offset),
-             "--format", "json"],
-            capture_output=True, text=True
-        )
-        if result.returncode != 0:
-            raise RuntimeError(f"+record-list failed: {result.stderr.strip()}")
-        inner = json.loads(result.stdout).get("data", {})
-        cols = inner.get("fields", [])
-        rows = inner.get("data", [])
-        rids = inner.get("record_id_list", [])
-        page = []
-        for i, row in enumerate(rows):
-            fields = {cols[j]: row[j] for j in range(min(len(cols), len(row)))}
-            page.append({
-                "record_id": rids[i] if i < len(rids) else "",
-                "fields": fields,
-            })
-        records.extend(page)
-        if not page or not inner.get("has_more"):
-            break
-        offset += len(page)
-    return records
+def _by_case(tests: list[dict]) -> dict[str, str]:
+    """The worst status of the tests of each case: {tc_id: status}."""
+    found: dict[str, list[str]] = defaultdict(list)
+    for test in tests:
+        for tc_id in test["tc_ids"]:
+            found[tc_id].append(test["status"])
+    return {tc_id: worst(statuses) for tc_id, statuses in found.items()}
 
 
-def _md_cell(s: str) -> str:
-    """Escape a string for safe embedding in a Markdown table cell.
-    - `|` → `\\|` so the column separator is preserved (parse_md_table reverses this)
-    - all line breaks (`\\r\\n`, `\\n`, lone `\\r` from classic-Mac files) → `<br>`
-    """
-    if not s:
-        return ""
-    return (
-        s.replace("|", "\\|")
-        .replace("\r\n", "<br>")
-        .replace("\n", "<br>")
-        .replace("\r", "<br>")
-    )
+# ── The case file ─────────────────────────────────────────────────────────────
+
+_TC_ID_RE = re.compile(r"TC-[A-Z][A-Z0-9]*-\d+")
+_REQUIRED_COLUMNS = ("ID", "Module", "Feature", "Priority")
+_COLUMNS = (*_REQUIRED_COLUMNS, "Layer", "Type", "Preconditions", "Steps", "Expected result", "Status")
+# Older versions of this script wrote these names.
+_OLD_COLUMNS = dict(zip(("用例ID", "模块", "功能点", "优先级", "测试层级", "测试类型", "前置条件", "操作步骤",
+                         "预期结果", "状态"), _COLUMNS))
+_OLD_STATUSES = {"通过": "passed", "失败": "failed", "阻塞": "blocked", "跳过": "skipped", "废弃": "retired", "未测试": ""}
+_OLD_RETIRED_MARK = "[废弃]"
 
 
-def _str(val) -> str:
-    """Coerce a Bitable field value to a string.
-
-    Bitable text/rich-text fields are returned as a list of segments. Each
-    segment is either a plain string or a dict like ``{"type": "text", "text": "..."}``.
-    Single-select fields come back as plain strings; user/link fields come
-    back as lists of objects with non-text identifiers.
-    """
-    if val is None or val == "":
-        return ""
-    if isinstance(val, list):
-        parts: list[str] = []
-        for seg in val:
-            if isinstance(seg, dict):
-                # Text segment: prefer "text" key (rich-text segments)
-                t = seg.get("text")
-                if isinstance(t, str):
-                    parts.append(t)
-                    continue
-                # Single-select option: {"name": "P0"} / {"text": ...} / {"value": ...}
-                for k in ("name", "value"):
-                    if isinstance(seg.get(k), str):
-                        parts.append(seg[k])
-                        break
-            elif isinstance(seg, str):
-                parts.append(seg)
-        return "".join(parts)
-    if isinstance(val, dict):
-        for k in ("text", "name", "value"):
-            if isinstance(val.get(k), str):
-                return val[k]
-        return ""
-    return str(val)
+@dataclass
+class Case:
+    id: str
+    module: str
+    feature: str
+    priority: str
+    layer: str = ""
+    type: str = ""
+    preconditions: str = ""
+    steps: str = ""
+    expected: str = ""
+    retired: bool = False
+    by_hand: str = ""  # the result that a person wrote into the file, see STATUSES
+    note: str = ""     # what stands in parentheses after the status
+    tested_on: date | None = None
 
 
-def _info_keep_count() -> int:
-    """How many 信息流转 entries to retain when writing (ring buffer; oldest
-    entries dropped). Default 100. Set TC_INFO_KEEP=0 for unbounded (caps at
-    Bitable's per-cell limit of about 100,000 characters — your problem to manage)."""
-    raw = os.environ.get("TC_INFO_KEEP", "100")
+def load_cases(path: Path) -> list[Case]:
+    """Read the test cases. Raises ReportError with every line that is wrong, because a case that is
+    dropped without a word would make the report look better than it is."""
     try:
-        n = int(raw)
-        return n if n >= 0 else 100
-    except ValueError:
-        return 100
-
-
-def _truncate_info(info: str) -> str:
-    """Keep only the last N entries (one per non-empty line). 0 = unbounded."""
-    n = _info_keep_count()
-    if n == 0:
-        return info.strip()
-    lines = [ln for ln in info.split("\n") if ln.strip()]
-    if len(lines) <= n:
-        return info.strip()
-    return "\n".join(lines[-n:])
-
-
-def build_index(records: list[dict]) -> dict[str, tuple[str, str]]:
-    """Return {tc_id: (record_id, current_status)}. Raises on duplicate tc_id."""
-    index: dict[str, tuple[str, str]] = {}
-    for rec in records:
-        tc_id = _str(rec["fields"].get("用例ID", ""))
-        if not tc_id:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        raise ReportError(f"The case file {path} does not exist.") from None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ReportError(f"Cannot read the case file {path}: {exc}") from None
+    cases: list[Case] = []
+    first_line: dict[str, int] = {}
+    tables, errors = _markdown_tables(lines)
+    for number, names, rows in tables:
+        columns = [_OLD_COLUMNS.get(name, name.capitalize() if name.upper() != "ID" else "ID") for name in names]
+        if "ID" not in columns:
+            errors += [f"line {row_number}: {cells[0]} is in a table without the column ID"
+                       for row_number, cells in rows if any(_TC_ID_RE.fullmatch(cell) for cell in cells)][:1]
             continue
-        if tc_id in index:
-            raise ValueError(f"Duplicate 用例ID '{tc_id}' in Bitable — fix before syncing")
-        status = _str(rec["fields"].get("状态", "未测试")) or "未测试"
-        index[tc_id] = (rec["record_id"], status)
-    return index
+        missing = [name for name in _REQUIRED_COLUMNS if name not in columns]
+        twice = [name for name, count in Counter(columns).items() if count > 1 and name in _COLUMNS]
+        if missing or twice:
+            errors += [f"line {number}: the column {name} is missing" for name in missing]
+            errors += [f"line {number}: the column {name} appears twice" for name in twice]
+            continue
+        for row_number, cells in rows:
+            if len(cells) != len(columns):
+                errors.append(f"line {row_number}: the row has {len(cells)} cells, but the table has {len(columns)} "
+                              "columns. Write \\| for a | in a cell")
+                continue
+            try:
+                case = _case_of_row(dict(zip(columns, cells)))
+            except ValueError as exc:
+                errors.append(f"line {row_number}: {exc}")
+                continue
+            if case.id in first_line:
+                errors.append(f"line {row_number}: {case.id} is already in line {first_line[case.id]}")
+                continue
+            first_line[case.id] = row_number
+            cases.append(case)
+    if not cases and not errors:
+        errors = ["it has no test case"]
+    if errors:
+        errors.sort(key=lambda error: int(re.findall(r"\d+", error)[0]) if error.startswith("line") else 0)
+        raise ReportError(f"The case file {path} has to be corrected:\n" + "\n".join(f"  {error}" for error in errors))
+    return cases
 
 
-def sync_results_with_append(base_token: str, table_id: str, identity: str,
-                              records: list[dict],
-                              results: dict[str, str], author: str) -> int:
+def _case_of_row(row: dict[str, str]) -> Case:
+    """Raises ValueError if a cell is wrong."""
+    if not _TC_ID_RE.fullmatch(row["ID"]):
+        raise ValueError(f"the ID {row['ID']!r} does not have the form TC-<module>-<number>, such as TC-WEB-001")
+    if not re.fullmatch(r"P\d", row["Priority"]):
+        raise ValueError(f"the priority {row['Priority']!r} is not P and one digit")
+    feature = row["Feature"]
+    status_cell = row.get("Status", "")
+    word, _, note = re.sub(r"\s*[（(](.*)[)）]$", r"\n\1", status_cell).partition("\n")
+    status = _OLD_STATUSES.get(word, word.lower())
+    if status not in ("", "retired", *STATUSES):
+        raise ValueError(f"the status {status_cell!r} is not empty, passed, failed, blocked, skipped or retired")
+    retired = status == "retired" or feature.startswith(_OLD_RETIRED_MARK)
+    tested_on = None
+    if status in STATUSES and not retired:
+        found = re.search(r"\d{4}-\d\d-\d\d", note)
+        try:
+            tested_on = date.fromisoformat(found[0]) if found else None
+        except ValueError:
+            pass
+        if tested_on is None:
+            raise ValueError(f"the status {status_cell!r} needs the date of the test in parentheses, "
+                             "such as passed (Alex, 2026-12-20)")
+        if tested_on > date.today() + timedelta(days=1):  # somewhere it is tomorrow already
+            raise ValueError(f"the date {found[0]} is in the future")
+    return Case(
+        id=row["ID"], module=row["Module"] or "(no module)", feature=feature.removeprefix(_OLD_RETIRED_MARK).strip(),
+        priority=row["Priority"], layer=row.get("Layer", ""), type=row.get("Type", ""),
+        preconditions=row.get("Preconditions", ""), steps=row.get("Steps", ""), expected=row.get("Expected result", ""),
+        retired=retired, by_hand="" if retired else status, note=note, tested_on=tested_on)
+
+
+def _markdown_tables(lines: list[str]) -> tuple[list[tuple], list[str]]:
+    """Find the tables as GitHub does: a header, a line of dashes with the same number of cells, and
+    then every line up to an empty one, a heading or a block. Code blocks and comments do not count.
+
+    Returns the tables as (line of the header, names of the columns, [(line, cells), ...]), and what
+    is wrong with lines that look like cases but are not in a table.
     """
-    Update Bitable statuses and append to 信息流转 (read-then-append, never overwrite).
-    Returns count of records updated.
-    """
-    index = build_index(records)
-    # Build record_id → fields map from already-fetched records
-    rec_map: dict[str, dict] = {r["record_id"]: r["fields"] for r in records}
-
-    updated = 0
-    for tc_id, new_status in results.items():
-        if tc_id not in index:
-            print(f"  ⚠ {tc_id} not found in Bitable — skipping", file=sys.stderr)
+    tables: list[tuple] = []
+    errors: list[str] = []
+    rows: list[tuple] | None = None  # of the table that this line may belong to
+    block, block_line = "", 0        # what ends the code block or comment around this line
+    for number, line in enumerate(lines, 1):
+        text = line.strip()
+        if block:
+            if block in text:
+                block = ""
             continue
-        record_id, current_status = index[tc_id]
-        if current_status == "废弃":
-            continue  # deprecated TCs are frozen — automation must not change their status
-        if current_status == new_status:
+        opening = re.match(r"`{3,}|~{3,}|<!--", text)
+        if opening:
+            rows = None
+            block = "-->" if opening[0] == "<!--" else opening[0]
+            block_line = number
+            if block in text[len(opening[0]):]:
+                block = ""
             continue
+        if rows is not None and number == tables[-1][0] + 1:
+            continue  # the line of dashes
+        if not text or re.match(r"#{1,6}\s|>", text):
+            rows = None
+        elif rows is not None:
+            rows.append((number, _split_md_row(text)))
+        elif "|" in text:
+            cells = _split_md_row(text)
+            dashes = _split_md_row(lines[number]) if number < len(lines) else []
+            if len(dashes) == len(cells) and all(re.fullmatch(r":?-+:?", cell) for cell in dashes):
+                rows = []
+                tables.append((number, cells, rows))
+            else:
+                errors += [f"line {number}: {cell} is not in a table. A table starts with a header and a line of "
+                           "dashes, and an empty line ends it" for cell in cells if _TC_ID_RE.fullmatch(cell)][:1]
+    if block:
+        errors.append(f"line {block_line}: the code block or comment has no end")
+    return tables, errors
 
-        # Read 信息流转 from in-memory records (no extra API call); truncate to last N
-        current_info = _str(rec_map.get(record_id, {}).get("信息流转", ""))
-        entry = f"[{author} {DATE_TODAY}] 自动化测试：{new_status}"
-        new_info = _truncate_info((current_info + "\n" + entry).strip())
 
-        result = subprocess.run(
-            ["lark-cli", "base", "+record-upsert",
-             "--base-token", base_token,
-             "--table-id", table_id,
-             "--as", identity,
-             "--record-id", record_id,
-             "--json", json.dumps({"状态": new_status, "信息流转": new_info})],
-            capture_output=True, text=True
-        )
-        if result.returncode != 0:
-            print(f"  ✗ Failed to update {tc_id}: {result.stderr.strip()}", file=sys.stderr)
+def _split_md_row(line: str) -> list[str]:
+    """Split a markdown table row by `|`, honoring `\\|` escapes."""
+    # remove outer pipes
+    body = line.strip()
+    if body.startswith("|"): body = body[1:]
+    if body.endswith("|"):   body = body[:-1]
+    # split on un-escaped |
+    cells: list[str] = []
+    cur = ""
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body) and body[i + 1] == "|":
+            cur += "|"
+            i += 2
+            continue
+        if ch == "|":
+            cells.append(cur.strip())
+            cur = ""
         else:
-            updated += 1
-            # Update in-memory so aggregate uses fresh status
-            if record_id in rec_map:
-                rec_map[record_id]["状态"] = new_status
-                rec_map[record_id]["信息流转"] = new_info
-                # Propagate back to records list
-                for rec in records:
-                    if rec["record_id"] == record_id:
-                        rec["fields"]["状态"] = new_status
-                        rec["fields"]["信息流转"] = new_info
-                        break
-    return updated
+            cur += ch
+        i += 1
+    cells.append(cur.strip())
+    return cells
 
 
-# ── Unfreeze (废弃 → 未测试 recovery) ─────────────────────────────────────────
-
-def unfreeze_tc(base_token: str, table_id: str, identity: str,
-                records: list[dict], tc_ids: list[str], author: str,
-                reason: str = "") -> int:
-    """Recover one or more TCs from 废弃 back to 未测试.
-    Appends a 信息流转 entry recording the recovery. Returns count restored."""
-    rec_map: dict[str, dict] = {}
-    for r in records:
-        case_id = _str(r["fields"].get("用例ID", ""))
-        if case_id:
-            rec_map[case_id] = r
-
-    restored = 0
-    for tc_id in tc_ids:
-        if tc_id not in rec_map:
-            print(f"  ⚠ {tc_id} not found in Bitable — skipping", file=sys.stderr)
-            continue
-        rec = rec_map[tc_id]
-        current_status = _str(rec["fields"].get("状态", "")) or "未测试"
-        if current_status != "废弃":
-            print(f"  ⓘ {tc_id} is currently {current_status!r}, not 废弃 — skipping",
-                  file=sys.stderr)
-            continue
-        current_info = _str(rec["fields"].get("信息流转", ""))
-        msg = f"误标恢复（{reason}）" if reason else "误标恢复"
-        entry = f"[{author} {DATE_TODAY}] {msg}：废弃 → 未测试"
-        new_info = _truncate_info((current_info + "\n" + entry).strip())
-        result = subprocess.run(
-            ["lark-cli", "base", "+record-upsert",
-             "--base-token", base_token,
-             "--table-id", table_id,
-             "--as", identity,
-             "--record-id", rec["record_id"],
-             "--json", json.dumps({"状态": "未测试", "信息流转": new_info})],
-            capture_output=True, text=True
-        )
-        if result.returncode != 0:
-            print(f"  ✗ Failed to unfreeze {tc_id}: {result.stderr.strip()}", file=sys.stderr)
-        else:
-            restored += 1
-            rec["fields"]["状态"] = "未测试"
-            rec["fields"]["信息流转"] = new_info
-    return restored
+def print_next_ids(cases: list[Case]) -> None:
+    """Print the next free ID of each module, so that two people do not take the same one."""
+    highest: dict[str, int] = defaultdict(int)
+    for case in cases:
+        module, number = case.id.removeprefix("TC-").split("-")
+        highest[module] = max(highest[module], int(number))
+    print("Next free ID of each module:")
+    for module, number in sorted(highest.items()):
+        print(f"  TC-{module}-{number + 1:03d}  (the last one is TC-{module}-{number:03d})")
 
 
-# ── Matrix validation ─────────────────────────────────────────────────────────
+# ── The matrix of cases and layers ────────────────────────────────────────────
 
-_TC_ID_RE = re.compile(r"TC-[A-Z]+-\d+")
 _MATRIX_ENFORCED_LAYERS = {"unit", "contract", "integration", "e2e"}
 _ALL_MATRIX_LAYERS = _MATRIX_ENFORCED_LAYERS | {"manual", "blocked"}
 
@@ -1120,6 +978,14 @@ def _normalize_layer(layer: str) -> str:
         "smoke": "e2e",
     }
     return aliases.get(value, value)
+
+
+def _is_md_separator_row(line: str) -> bool:
+    stripped = line.strip()
+    if not (stripped.startswith("|") and stripped.endswith("|")):
+        return False
+    cells = _split_md_row(stripped)
+    return bool(cells) and all(set(c) <= {"-", ":", " "} for c in cells if c)
 
 
 def _is_matrix_header(cells: list[str]) -> bool:
@@ -1249,16 +1115,16 @@ def _matrix_row_shape_error(path: str) -> str:
     return ""
 
 
-def validate_matrix(matrix_path: str, records: list[dict],
+def validate_matrix(matrix_path: str, cases: list[Case],
                     actual_layers: dict[str, list[str]] | None = None,
                     configured_layers: list[str] | None = None,
                     unlayered_tcs: list[str] | None = None) -> dict:
-    """Compare matrix TC IDs vs Bitable active records.
+    """Compare the IDs in the matrix with the case file.
     Returns:
       {
-        "in_matrix_not_bitable": [tc_id, ...],  # matrix lists, Bitable doesn't have (or has 废弃)
-        "in_bitable_not_matrix": [tc_id, ...],  # active Bitable TCs absent from matrix
-        "deprecated_in_matrix":  [tc_id, ...],  # matrix lists, Bitable status is 废弃
+        "not_in_case_file": [tc_id, ...],  # in the matrix, but not in the case file
+        "not_in_matrix": [tc_id, ...],  # active cases that the matrix does not have
+        "retired_in_matrix":  [tc_id, ...],  # in the matrix, but retired
         "layer_mismatches":      [{"tc_id", "declared", "actual"}],
         "matrix_tcs_by_layer":   {layer: [tc_id]},
         "actual_tcs_by_layer":   {layer: [tc_id]},
@@ -1276,21 +1142,12 @@ def validate_matrix(matrix_path: str, records: list[dict],
         parse_error = _matrix_row_shape_error(matrix_path)
     all_in_matrix = parse_matrix_all_tcs(matrix_path)
 
-    active: set[str] = set()
-    deprecated: set[str] = set()
-    for rec in records:
-        tc_id = _str(rec["fields"].get("用例ID", ""))
-        if not tc_id:
-            continue
-        status = _str(rec["fields"].get("状态", ""))
-        if status == "废弃":
-            deprecated.add(tc_id)
-        else:
-            active.add(tc_id)
+    active = {case.id for case in cases if not case.retired}
+    retired = {case.id for case in cases if case.retired}
 
-    in_matrix_not_bitable = sorted(all_in_matrix - active - deprecated)
-    deprecated_in_matrix = sorted(all_in_matrix & deprecated)
-    in_bitable_not_matrix = [] if parse_error else sorted(active - all_in_matrix)
+    not_in_case_file = sorted(all_in_matrix - active - retired)
+    retired_in_matrix = sorted(all_in_matrix & retired)
+    not_in_matrix = [] if parse_error else sorted(active - all_in_matrix)
     normalized_actual: dict[str, set[str]] = defaultdict(set)
     for layer, tcs in (actual_layers or {}).items():
         normalized = _normalize_layer(layer)
@@ -1316,7 +1173,7 @@ def validate_matrix(matrix_path: str, records: list[dict],
             if layer not in configured_normalized:
                 continue
             for tc_id in sorted(set(tcs)):
-                if tc_id in deprecated or tc_id not in active:
+                if tc_id in retired or tc_id not in active:
                     continue
                 actual = actual_by_tc.get(tc_id, set())
                 if layer not in actual:
@@ -1330,9 +1187,9 @@ def validate_matrix(matrix_path: str, records: list[dict],
                     })
 
     return {
-        "in_matrix_not_bitable": in_matrix_not_bitable,
-        "in_bitable_not_matrix": in_bitable_not_matrix,
-        "deprecated_in_matrix": deprecated_in_matrix,
+        "not_in_case_file": not_in_case_file,
+        "not_in_matrix": not_in_matrix,
+        "retired_in_matrix": retired_in_matrix,
         "layer_mismatches": layer_mismatches,
         "matrix_tcs_by_layer": matrix,
         "actual_tcs_by_layer": {layer: sorted(tcs) for layer, tcs in sorted(normalized_actual.items())},
@@ -1343,9 +1200,9 @@ def validate_matrix(matrix_path: str, records: list[dict],
 
 
 def print_matrix_validation(report: dict, results: dict | None = None) -> None:
-    a = report["in_matrix_not_bitable"]
-    b = report["in_bitable_not_matrix"]
-    c = report["deprecated_in_matrix"]
+    a = report["not_in_case_file"]
+    b = report["not_in_matrix"]
+    c = report["retired_in_matrix"]
     d = report.get("layer_mismatches", [])
     parse_error = report.get("parse_error", "")
     missing_files = (results or {}).get("missing_files", [])
@@ -1388,30 +1245,29 @@ def print_matrix_validation(report: dict, results: dict | None = None) -> None:
         print(f"Excluded matrix-gate layers still claimed in matrix: {', '.join(excluded_layered_layers)}")
     if not (a or b or c or d or parse_error or blocking_unverified_layers or missing_files or missing_layered_files or invalid_layer_suites or excluded_layered_layers):
         if unverified_layers:
-            print("\n⚠ test-matrix.md and Bitable TC presence are in sync; layer coverage is unverified.")
+            print("\n⚠ The matrix and the case file have the same cases; layer coverage is unverified.")
             return
-        print("\n✅ test-matrix.md and Bitable are in sync.")
+        print("\n✅ The matrix and the case file have the same cases.")
         return
-    print(f"\nDrift: +{len(a)} matrix-only, -{len(b)} missing from matrix, ~{len(c)} 废弃-in-matrix, !{len(d)} layer-mismatch")
+    print(f"\nDrift: +{len(a)} matrix-only, -{len(b)} missing from matrix, ~{len(c)} retired-in-matrix, !{len(d)} layer-mismatch")
     if parse_error:
         print("\n⚠ Matrix could not be parsed:")
         print("  Use canonical headers: unit, contract, integration, e2e, manual, blocked.")
     if a:
-        print(f"\n⚠ In matrix but NOT in Bitable ({len(a)}):")
-        print("  These TC IDs are claimed in the matrix but don't exist in Bitable.")
-        print("  Either add to Bitable or remove from matrix.")
+        print(f"\n⚠ In the matrix but NOT in the case file ({len(a)}):")
+        print("  Add these cases to the case file, or remove them from the matrix.")
         for tc_id in a:
             print(f"    {tc_id}")
     if b:
-        print(f"\n⚠ Active in Bitable but NOT in matrix ({len(b)}):")
+        print(f"\n⚠ Active in the case file but NOT in the matrix ({len(b)}):")
         print("  Pick a layer for each and add to the matrix.")
         for tc_id in b[:30]:
             print(f"    {tc_id}")
         if len(b) > 30:
             print(f"    ... and {len(b) - 30} more")
     if c:
-        print(f"\n⚠ Listed in matrix but 废弃 in Bitable ({len(c)}):")
-        print("  Remove from matrix (the TC is permanently retired).")
+        print(f"\n⚠ In the matrix but retired in the case file ({len(c)}):")
+        print("  Remove them from the matrix.")
         for tc_id in c:
             print(f"    {tc_id}")
     if d:
@@ -1452,9 +1308,9 @@ def print_matrix_validation(report: dict, results: dict | None = None) -> None:
 
 def _matrix_validation_has_drift(report: dict) -> bool:
     return bool(
-        report.get("in_matrix_not_bitable")
-        or report.get("in_bitable_not_matrix")
-        or report.get("deprecated_in_matrix")
+        report.get("not_in_case_file")
+        or report.get("not_in_matrix")
+        or report.get("retired_in_matrix")
         or report.get("layer_mismatches")
         or report.get("parse_error")
     )
@@ -1478,1587 +1334,797 @@ def _matrix_gate_should_fail(report: dict, results: dict) -> bool:
     )
 
 
-# ── md ↔ Bitable diff ─────────────────────────────────────────────────────────
+# ── What the results mean ─────────────────────────────────────────────────────
 
-# Fields synced between local md mirror and Bitable (definition fields only).
-# 状态/跟进人/信息流转 are Bitable-only — never expected in md.
-_MD_DEFINITION_FIELDS = ["模块", "功能点", "优先级", "测试层级", "测试类型", "前置条件", "操作步骤", "预期结果"]
-
-
-class MdTable(dict):
-    """Parsed md mirror rows plus the definition columns declared by its header."""
-
-    def __init__(self, *args, definition_fields_present: set[str] | None = None, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.definition_fields_present = definition_fields_present
+@dataclass
+class Reason:
+    """Why the verdict is not "ready"."""
+    stops: bool        # not ready for release; otherwise somebody has to look at it before the release
+    text: str
+    names: list[str]   # the cases, tests or suites that it is about
+    section: str = ""  # the title of the section with the details
 
 
-def parse_md_table(path: str) -> dict[str, dict[str, str]]:
-    """Parse a Markdown table into {tc_id: {field: value}}.
+@dataclass
+class Summary:
+    """Everything that the page and the terminal show."""
+    has_case_file: bool
+    cases_file: str
+    active: list[Case]
+    retired: list[Case]
+    status: dict[str, str]                 # the result of each active case
+    tests_of: dict[str, list[dict]]        # the tests of each case
+    run: dict                              # see collect_results
+    without_case: list[dict]               # failed and blocked tests that belong to no active case
+    wrong_links: list[tuple[dict, str, str]]  # (test, case ID, what is wrong)
+    coverage: dict | None
+    changes: dict | None                   # see compare; None if there is nothing to compare with
+    last_time: str
+    title: str = ""
+    reasons: list[Reason] = field(default_factory=list)
 
-    Recognises the canonical header: | 用例ID | 模块 | 功能点 | 优先级 | 测试层级 | 测试类型 | 前置条件 | 操作步骤 | 预期结果 |
-    (extra columns allowed; only present definition fields are kept, so older
-    mirrors without 测试层级/测试类型 don't create false drift). Cells may contain
-    escaped pipes (`\\|`) — those are unescaped. Multi-line cells use `<br>` or `\\n`
-    inside the cell; line breaks across markdown table rows are not supported.
+    @property
+    def by_hand(self) -> list[Case]:
+        return [case for case in self.active if case.by_hand]
 
-    Returns empty dict and prints a warning when the file is missing or has no
-    recognisable table.
-    """
-    p = Path(path)
-    if not p.exists():
-        print(f"  ⚠ md file not found: {path}", file=sys.stderr)
-        return MdTable()
-    text = p.read_text(encoding="utf-8")
 
-    header_cols: list[str] | None = None
-    rows: dict[str, dict[str, str]] = {}
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line.startswith("|") or not line.endswith("|"):
+def summarize(run: dict, cases: list[Case] | None, cases_file: str = DEFAULT_CASES_FILE,
+              coverage: dict | None = None, last: dict | None = None) -> Summary:
+    tests_of: dict[str, list[dict]] = defaultdict(list)
+    for test in run["tests"]:
+        for tc_id in dict.fromkeys(test["tc_ids"]):
+            tests_of[tc_id].append(test)
+    active = [case for case in cases or [] if not case.retired]
+    retired = [case for case in cases or [] if case.retired]
+    status = {case.id: worst([test["status"] for test in tests_of[case.id]] + [case.by_hand] * bool(case.by_hand))
+              for case in active}
+    retired_ids = {case.id for case in retired}
+    summary = Summary(
+        has_case_file=cases is not None, cases_file=cases_file, active=active, retired=retired, status=status,
+        tests_of=tests_of, run=run,
+        without_case=[test for test in run["tests"]
+                      if test["status"] in PROBLEMS and not any(tc_id in status for tc_id in test["tc_ids"])],
+        wrong_links=[(test, tc_id, "there is no case file" if cases is None else
+                      "the case is retired" if tc_id in retired_ids else "the case file does not have this case")
+                     for test in run["tests"] for tc_id in dict.fromkeys(test["tc_ids"]) if tc_id not in status],
+        coverage=coverage,
+        changes=compare(_statuses_by_test(run["tests"]), last["tests"]) if last else None,
+        last_time=last["timestamp"] if last else "")
+    summary.reasons = _reasons(summary)
+    if any(reason.stops for reason in summary.reasons):
+        summary.title = "Not ready for release"
+    elif summary.reasons:
+        summary.title = "Check before release"
+    elif active:
+        summary.title = "Ready for release"
+    elif all(test["status"] == "passed" for test in run["tests"]):
+        summary.title = "All tests passed"  # without a case, nobody has said what has to be tested
+    else:
+        summary.title = "No test failed"
+    return summary
+
+
+def _reasons(summary: Summary) -> list[Reason]:
+    """Everything that speaks against a release. This table is the only place that decides about it."""
+    run, suites = summary.run, summary.run["suites"]
+    unreadable = [suite for suite in suites if suite["problem"]]
+    failed_alone = [suite for suite in suites if suite["command_failed"] and not suite["problem"]
+                    and not any(test["status"] == "failed" for test in suite["tests"])]
+    found: list[Reason] = []
+
+    def add(stops: bool, things: list, one: str, many: str, name, section: str) -> None:
+        if things:
+            text = one if len(things) == 1 else many.format(len(things))
+            found.append(Reason(stops, text, [name(thing) for thing in things], section))
+
+    def suite_name(suite: dict) -> str:
+        return suite["name"]
+
+    def case_name(case: Case) -> str:
+        return f"{case.id} {case.feature}".strip()
+
+    if not run["tests"] and not summary.by_hand:
+        found.append(Reason(True, "There is no result", [], SUITES))
+    add(True, [suite for suite in unreadable if suite["in_gate"]],
+        "1 suite has no readable results", "{} suites have no readable results", suite_name, SUITES)
+    add(True, failed_alone, "1 test command failed, but none of its tests",
+        "{} test commands failed, but none of their tests", suite_name, SUITES)
+    add(True, summary.without_case, "1 failed or blocked test belongs to no active case",
+        "{} failed or blocked tests belong to no active case", full_name, FAILED)
+    for stops, which in ((True, "P0 case"), (False, "case below P0")):
+        cases = [case for case in summary.active if (case.priority == "P0") == stops]
+        plural = which.replace("case", "cases")
+        for status, one, many, section in (
+                ("failed", "failed", "failed", FAILED), ("blocked", "is blocked", "are blocked", FAILED),
+                ("skipped", "was skipped", "were skipped", NOT_TESTED_YET),
+                (NOT_TESTED, "is not tested", "are not tested", NOT_TESTED_YET)):
+            add(stops, [case for case in cases if summary.status[case.id] == status],
+                f"1 {which} {one}", f"{{}} {plural} {many}", case_name, section)
+    add(False, [suite for suite in unreadable if not suite["in_gate"]],
+        "1 suite outside of the gate has no readable results", "{} suites outside of the gate have no readable results",
+        suite_name, SUITES)
+    add(False, [suite for suite in suites if not suite["problem"] and not suite["tests"]],
+        "The results of 1 suite contain no test", "The results of {} suites contain no test", suite_name, SUITES)
+    add(False, run["lost_links"], "1 link between a test and a case was not used",
+        "{} links between tests and cases were not used", lambda link: link["test"], LINKS)
+    if summary.has_case_file:
+        add(False, summary.wrong_links, "1 test names an unknown or retired case",
+            "Tests name unknown or retired cases {} times", lambda link: f"{link[1]} in {full_name(link[0])}", LINKS)
+    elif summary.wrong_links:
+        found.append(Reason(False, f"Tests name cases, but there is no case file {summary.cases_file}",
+                            list(dict.fromkeys(tc_id for _, tc_id, _ in summary.wrong_links)), LINKS))
+    return sorted(found, key=lambda reason: not reason.stops)
+
+
+def full_name(test: dict) -> str:
+    return f"{test['name']} ({test['classname']})" if test["classname"] else test["name"]
+
+
+def first_three(names: list[str]) -> str:
+    more = f", and {len(names) - 3} more" if len(names) > 3 else ""
+    return ", ".join(names[:3]) + more
+
+
+def counted(statuses) -> list[tuple[str, int]]:
+    """How often each status appears, the worst one first."""
+    counts = Counter(statuses)
+    return [(status, counts[status]) for status in ORDER if counts[status]]
+
+
+def in_words(statuses) -> str:
+    return ", ".join(f"{count} {status}" for status, count in counted(statuses))
+
+
+def _by_hand_in_words(summary: Summary) -> str:
+    """How many results come from people, and how old they are: the script cannot know if they still hold."""
+    cases = summary.by_hand
+    if not cases:
+        return ""
+    oldest = min(case.tested_on for case in cases)
+    days = max(0, (date.today() - oldest).days)
+    age = "today" if days == 0 else "1 day ago" if days == 1 else f"{days} days ago"
+    if len(cases) == 1:
+        return f"1 result was entered by hand, on {oldest} ({age})."
+    return f"{len(cases)} results were entered by hand. The oldest one is of {oldest} ({age})."
+
+
+# ── The page ──────────────────────────────────────────────────────────────────
+
+SUITES = "Suites without results"
+FAILED = "Failed and blocked"
+NOT_TESTED_YET = "Cases that are not tested yet"
+LINKS = "Links between tests and cases that do not work"
+
+SIGNS = {"failed": "✕", "blocked": "!", "skipped": "–", NOT_TESTED: "○", "passed": "✓"}
+MESSAGE_LIMIT = 4000      # characters of a message on the page
+WHOLE_MESSAGES = 200      # the other failed tests show only the first line, so that a browser can open the page
+
+STYLE = """
+:root{color-scheme:light dark;--page:#f3f3f1;--card:#fff;--text:#1a1a19;--quiet:#5a5955;--line:#d9d8d3;--link:#1b57b0;
+--passed:#0aac23;--failed:#b71c1c;--blocked:#fbb315;--skipped:#8a8a8a}
+@media (prefers-color-scheme:dark){:root{--page:#0b0b0b;--card:#191919;--text:#ececea;--quiet:#adaca6;--line:#3a3a38;
+--link:#8db8f5;--failed:#c43333}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text);font:1rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+main{max-width:64rem;margin:0 auto;padding:1rem}
+h1{font-size:1.25rem;margin:0}
+h2{font-size:1.15rem;margin:0 0 .6rem}
+h3{font-size:1rem;margin:0}
+p,ul,dl{margin:.4rem 0}
+ul{padding-left:1.2rem}
+a{color:var(--link)}
+section{background:var(--card);border:1px solid var(--line);border-radius:.5rem;padding:1rem;margin:1rem 0}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.quiet{color:var(--quiet);font-size:.9rem}
+.name{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+.verdict{border-left:.6rem solid var(--passed)}
+.verdict.stop{border-left-color:var(--failed)}
+.verdict.check{border-left-color:var(--blocked)}
+.verdict h2{font-size:1.6rem;line-height:1.25}
+.mark{display:inline-block;border:.36rem solid var(--skipped);margin-right:.4rem}
+.mark.passed{border-color:var(--passed)}
+.mark.failed{border-color:var(--failed)}
+.mark.blocked{border-color:var(--blocked)}
+.mark.open{border-width:1px;padding:.3rem}
+.status{white-space:nowrap}
+.new{border:1px solid;border-radius:.3rem;padding:0 .3rem;font-size:.85rem}
+.tiles{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;margin:.6rem 0}
+.tiles div{display:flex;flex-direction:column-reverse}
+.tiles dt{font-size:.9rem}
+.tiles dd{margin:0;font-size:1.7rem;line-height:1.2;font-weight:600}
+.bar{display:block;margin:.6rem 0}
+.bar rect{stroke:var(--card);stroke-width:2}
+.bar .passed{fill:var(--passed)}
+.bar .failed{fill:var(--failed)}
+.bar .blocked{fill:var(--blocked)}
+.bar .skipped{fill:var(--skipped)}
+.bar .open{fill:none;stroke:var(--skipped);stroke-width:1}
+.entry{border-top:1px solid var(--line);padding:.7rem 0}
+.entry p{margin:.15rem 0}
+details{margin:.3rem 0}
+summary{cursor:pointer;padding:.2rem 0}
+pre{white-space:pre-wrap;margin:.4rem 0;padding:.6rem;background:var(--page);border-radius:.3rem;font-size:.85rem;
+max-width:100%}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top;padding:.4rem .6rem .4rem 0;border-top:1px solid var(--line)}
+th{font-size:.9rem}
+@media print{body{background:none}section{break-inside:auto;border-color:#999}}
+"""
+
+POLICY = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
+          f"style-src 'sha256-{base64.b64encode(hashlib.sha256(STYLE.encode()).digest()).decode()}'")
+
+
+class Html(str):
+    """HTML that is safe to put into the page. Only `tag` makes it. Any other text is data."""
+
+
+def tag(name: str, /, *children, **attributes) -> Html:
+    """Build an element. Text and the values of attributes are escaped, so data cannot become HTML.
+    `class_` stands for class, and `_` for `-`. An attribute that is True has no value."""
+    written = [name]
+    for key, value in attributes.items():
+        if value is None or value is False:
             continue
-        # split cells; respect \| escape
-        cells = _split_md_row(line)
-        if header_cols is None:
-            if "用例ID" in cells or "ID" in cells:
-                header_cols = cells
-            continue
-        # separator row: |---|---|---|
-        if all(set(c) <= {"-", ":", " "} for c in cells if c):
-            continue
-        if len(cells) < 2:
-            continue
-        row = dict(zip(header_cols, cells))
-        tc_id = (row.get("用例ID") or row.get("ID") or "").strip()
-        if not tc_id:
-            continue
-        fields: dict[str, str] = {}
-        for field in _MD_DEFINITION_FIELDS:
-            if field not in header_cols:
-                continue
-            v = row.get(field, "").strip()
-            # normalise multi-line conventions: <br> / \n in cell → real \n
-            v = v.replace("<br>", "\n").replace("\\n", "\n")
-            fields[field] = v
-        rows[tc_id] = fields
-    if header_cols is None:
-        print(f"  ⚠ no markdown table header found in {path}", file=sys.stderr)
-        return MdTable(rows)
-    present = set(header_cols) & set(_MD_DEFINITION_FIELDS)
-    return MdTable(rows, definition_fields_present=present)
+        key = key.rstrip("_").replace("_", "-")
+        written.append(key if value is True else f'{key}="{html.escape(str(value))}"')
+    start = Html(f"<{' '.join(written)}>")
+    return start if name in ("meta", "br") else Html(f"{start}{_inner(children)}</{name}>")
 
 
-def _split_md_row(line: str) -> list[str]:
-    """Split a markdown table row by `|`, honoring `\\|` escapes."""
-    # remove outer pipes
-    body = line.strip()
-    if body.startswith("|"): body = body[1:]
-    if body.endswith("|"):   body = body[:-1]
-    # split on un-escaped |
-    cells: list[str] = []
-    cur = ""
-    i = 0
-    while i < len(body):
-        ch = body[i]
-        if ch == "\\" and i + 1 < len(body) and body[i + 1] == "|":
-            cur += "|"
-            i += 2
-            continue
-        if ch == "|":
-            cells.append(cur.strip())
-            cur = ""
+def _inner(children) -> str:
+    parts = []
+    for child in children:
+        if isinstance(child, (list, tuple)):
+            parts.append(_inner(child))
+        elif child is not None:
+            parts.append(child if isinstance(child, Html) else html.escape(str(child), quote=False))
+    return "".join(parts)
+
+
+def _with_breaks(text: str) -> list:
+    """A cell of the case file: `<br>` is the only way to write a line break in a Markdown table."""
+    lines: list = []
+    for line in re.split(r"<br\s*/?>", text, flags=re.I):
+        lines += [tag("br"), line]
+    return lines[1:]
+
+
+def _status(status: str, *more) -> Html:
+    return tag("span", _mark(status), tag("span", SIGNS[status], aria_hidden="true"), " ", status, *more, class_="status")
+
+
+def _mark(status: str) -> Html:
+    return tag("span", class_=f"mark {'open' if status == NOT_TESTED else status}")
+
+
+def _quiet(*children) -> Html:
+    return tag("p", *children, class_="quiet")
+
+
+def _name(text: str) -> Html:
+    return tag("span", text, class_="name")
+
+
+def _test(test: dict) -> list:
+    return [_name(test["name"]), tag("span", " ", test["classname"], class_="quiet") if test["classname"] else None]
+
+
+def _list(items: list, visible: int = 10) -> list:
+    """A list that shows the first items, and the others when somebody opens them."""
+    rest = items[visible:]
+    return [tag("ul", [tag("li", item) for item in items[:visible]]),
+            tag("details", tag("summary", f"{len(rest)} more"), tag("ul", [tag("li", item) for item in rest]))
+            if rest else None]
+
+
+def _table(head: list[str], rows: list[list]) -> Html:
+    return tag("table", tag("thead", tag("tr", [tag("th", cell, scope="col") for cell in head])),
+               tag("tbody", [tag("tr", [tag("td", cell) for cell in row]) for row in rows]))
+
+
+def _tiles(statuses: list[str], total: str) -> Html:
+    return tag("dl", tag("div", tag("dt", total), tag("dd", len(statuses))),
+               [tag("div", tag("dt", _status(status)), tag("dd", count)) for status, count in counted(statuses)],
+               class_="tiles")
+
+
+def _bar(statuses: list[str]) -> Html:
+    """The shares of the statuses. A share that is too small to see gets a little more width."""
+    counts = counted(statuses)
+    widths = [max(count / len(statuses), 0.015) for _, count in counts]
+    parts, left = [], 0.0
+    for (status, _), width in zip(counts, widths):
+        width = 100 * width / sum(widths)
+        parts.append(tag("rect", x=f"{left:.2f}%", y=1, width=f"{width:.2f}%", height=14,
+                         class_="open" if status == NOT_TESTED else status))
+        left += width
+    return tag("svg", parts, class_="bar", width="100%", height=16, role="img", aria_label=in_words(statuses))
+
+
+def build_page(summary: Summary, facts: list[str], project: str) -> str:
+    sections = [(title, content) for title, content in (
+        (SUITES, _suites_section(summary)),
+        ("Results", _counts_section(summary)),
+        (FAILED, _failed_section(summary)),
+        ("Since the last run", _changes_section(summary)),
+        (NOT_TESTED_YET, _not_tested_section(summary)),
+        (LINKS, _links_section(summary)),
+        ("All cases by module", _cases_section(summary)),
+        ("Cases by layer and type", _layers_section(summary)),
+        ("All tests by suite", _tests_section(summary))) if content]
+    ids = {title: f"s{number}" for number, (title, _) in enumerate(sections, 1)}
+    level = "stop" if any(reason.stops for reason in summary.reasons) else "check" if summary.reasons else ""
+    by_hand = _by_hand_in_words(summary)
+    page = tag(
+        "html",
+        tag("head", tag("meta", charset="utf-8"),
+            tag("meta", http_equiv="Content-Security-Policy", content=POLICY),
+            tag("meta", name="viewport", content="width=device-width, initial-scale=1"),
+            tag("title", f"{summary.title}: {project}"), tag("style", STYLE)),
+        tag("body", tag(
+            "main",
+            tag("header", tag("h1", "Test report: ", project), _quiet(" · ".join(facts))),
+            tag("section", tag("h2", summary.title),
+                tag("ul", [tag("li", tag("a", reason.text, href=f"#{ids[reason.section]}")
+                               if reason.section in ids else reason.text,
+                               ": " + first_three(reason.names) if reason.names else None)
+                           for reason in summary.reasons]) if summary.reasons else None,
+                tag("p", by_hand) if by_hand else None,
+                class_=f"verdict {level}".strip()),
+            [tag("section", tag("h2", title), content, id=ids[title]) for title, content in sections])),
+        lang="en")
+    return f"<!doctype html>\n{page}\n"
+
+
+def _suites_section(summary: Summary) -> list:
+    items = []
+    for suite in summary.run["suites"]:
+        failed_alone = suite["command_failed"] and not any(test["status"] == "failed" for test in suite["tests"])
+        if suite["problem"]:
+            what = f"no readable results in {suite['file']}: {suite['problem']}" if suite["file"] else suite["problem"]
+            what += ". Its command failed" if suite["command_failed"] else ""
+        elif failed_alone:
+            what = "its command failed, but none of its tests"
+            what += f". {suite['file']} contains no test" if not suite["tests"] else ""
+        elif not suite["tests"]:
+            what = f"{suite['file']} contains no test"
         else:
-            cur += ch
-        i += 1
-    cells.append(cur.strip())
-    return cells
-
-
-def _is_md_separator_row(line: str) -> bool:
-    stripped = line.strip()
-    if not (stripped.startswith("|") and stripped.endswith("|")):
-        return False
-    cells = _split_md_row(stripped)
-    return bool(cells) and all(set(c) <= {"-", ":", " "} for c in cells if c)
-
-
-def _record_to_definition(rec: dict) -> dict[str, str]:
-    """Extract Bitable record's definition fields (for diff)."""
-    f = rec.get("fields", {})
-    out: dict[str, str] = {}
-    for field in _MD_DEFINITION_FIELDS:
-        v = _str(f.get(field, ""))
-        # Bitable text fields sometimes return list-of-segment objects; _str flattens
-        out[field] = v.strip()
-    return out
-
-
-def diff_md_vs_bitable(md: dict[str, dict[str, str]],
-                       records: list[dict]) -> dict:
-    """Compute structural diff between local md mirror and Bitable definition fields.
-
-    Returns:
-      {
-        "added":   [{tc_id, fields}],          # in md, not in Bitable
-        "removed": [{tc_id, fields}],          # in Bitable, not in md (active records only)
-        "changed": [{tc_id, field, md, bitable}]
-      }
-    Deprecated (废弃) Bitable records are excluded from "removed" — they intentionally
-    stay in Bitable but may not be in md.
-    """
-    bitable: dict[str, dict[str, str]] = {}
-    deprecated_ids: set[str] = set()
-    for rec in records:
-        tc_id = _str(rec["fields"].get("用例ID", ""))
-        if not tc_id:
             continue
-        status = _str(rec["fields"].get("状态", ""))
-        if status == "废弃":
-            deprecated_ids.add(tc_id)
-        bitable[tc_id] = _record_to_definition(rec)
-
-    md_ids = set(md.keys())
-    bitable_ids = set(bitable.keys())
-
-    added = []
-    for tc_id in sorted(md_ids - bitable_ids):
-        added.append({"tc_id": tc_id, "fields": md[tc_id]})
-
-    removed = []
-    for tc_id in sorted(bitable_ids - md_ids - deprecated_ids):
-        removed.append({"tc_id": tc_id, "fields": bitable[tc_id]})
-
-    changed = []
-    md_fields_present = getattr(md, "definition_fields_present", None)
-    for tc_id in sorted(md_ids & bitable_ids):
-        if tc_id in deprecated_ids:
-            continue  # 废弃 records: md mirror may legitimately differ
-        for field in _MD_DEFINITION_FIELDS:
-            if field not in md[tc_id]:
-                if md_fields_present is not None and field not in md_fields_present:
-                    continue  # older md mirrors have not opted into this definition column yet
-            mv = md[tc_id].get(field, "")
-            bv = bitable[tc_id].get(field, "")
-            if _normalize_cell(mv) != _normalize_cell(bv):
-                changed.append({"tc_id": tc_id, "field": field, "md": mv, "bitable": bv})
-    return {"added": added, "removed": removed, "changed": changed}
+        items.append([tag("strong", suite["name"]), ": ", what, "" if suite["in_gate"] else ". It is outside of the gate"])
+    if not items:
+        return []
+    return [tag("p", "The numbers below do not contain the tests that are missing here."), _list(items)]
 
 
-def _normalize_cell(s: str) -> str:
-    """Normalize whitespace for diff comparison (ignore trailing/leading; collapse runs)."""
-    return " ".join(s.split())
+def _counts_section(summary: Summary) -> list:
+    tests = [test["status"] for test in summary.run["tests"]]
+    content: list = []
+    if summary.has_case_file:
+        statuses = [summary.status[case.id] for case in summary.active]
+        content += [_tiles(statuses, "cases"), _bar(statuses) if statuses else None]
+        urgent = [case for case in summary.active if case.priority == "P0"]
+        if urgent:
+            passed = sum(summary.status[case.id] == "passed" for case in urgent)
+            content.append(tag("p", f"{passed} of {len(urgent)} P0 cases passed."))
+    else:
+        content.append(tag("p", "There is no case file, so this report covers only the tests. "
+                           f"To see your test cases here, write them into {summary.cases_file}."))
+    if tests:
+        content.append(_tiles(tests, "tests"))
+    if summary.coverage:
+        content.append(tag("p", f"Line coverage: {coverage_in_words(summary.coverage)}"))
+    return content
 
 
-def print_diff_report(diff: dict) -> None:
-    a = diff["added"]; r = diff["removed"]; c = diff["changed"]
-    if not (a or r or c):
-        print("✅ md and Bitable are in sync (definition fields).")
-        return
-    print(f"md ↔ Bitable diff: +{len(a)} added, -{len(r)} removed, ~{len(c)} changed")
-    if a:
-        print(f"\n+ ADDED in md, missing in Bitable ({len(a)}):")
-        print("  Create these records via lark-cli base +record-upsert / batch-create.")
-        for item in a:
-            print(f"    {item['tc_id']}  ({item['fields'].get('模块', '')} / {item['fields'].get('功能点', '')})")
-    if r:
-        print(f"\n- REMOVED from md, still active in Bitable ({len(r)}):")
-        print("  Either re-add to md (md drifted), mark Bitable record 废弃, or delete.")
-        for item in r:
-            print(f"    {item['tc_id']}  ({item['fields'].get('模块', '')} / {item['fields'].get('功能点', '')})")
-    if c:
-        print(f"\n~ CHANGED field values ({len(c)}):")
-        for item in c:
-            md_short = _normalize_cell(item['md'])[:60]
-            bt_short = _normalize_cell(item['bitable'])[:60]
-            print(f"    {item['tc_id']}  [{item['field']}]")
-            print(f"      md      : {md_short}")
-            print(f"      Bitable : {bt_short}")
+def coverage_in_words(coverage: dict) -> str:
+    lines = f" ({coverage['covered']} of {coverage['valid']} lines)" if "covered" in coverage else ""
+    return f"{coverage['rate'] * 100:.1f} %{lines}"
 
 
-# ── Inventory dump (for iteration delta workflow) ─────────────────────────────
+def failures(summary: Summary) -> list[tuple[dict, list[Case]]]:
+    """The failed and blocked tests with their active cases: P0 first, then tests without a case."""
+    active = {case.id: case for case in summary.active}
+    found = [(test, [active[tc_id] for tc_id in dict.fromkeys(test["tc_ids"]) if tc_id in active])
+             for test in summary.run["tests"] if test["status"] in PROBLEMS]
+    return sorted(found, key=lambda entry: (min((case.priority for case in entry[1]), default="P0+"),
+                                            ORDER.index(entry[0]["status"])))
 
-def print_inventory(records: list[dict], as_md: bool = False) -> None:
-    """Print current Bitable TC inventory grouped by 模块.
 
-    Two formats:
-      - default: human-readable list (per module: 用例ID 功能点 [优先级])
-      - --inventory-md: full md table (compatible with --diff-md)
+def _failed_section(summary: Summary) -> list:
+    new = {test for test, _, _ in summary.changes["new_failures"]} if summary.changes else set()
+    entries = []
+    for number, (test, cases) in enumerate(failures(summary)):
+        first, _, rest = test["message"].partition("\n")
+        is_new = (test["suite"], test["classname"], test["name"]) in new
+        entries.append(tag(
+            "div", tag("h3", _name(test["name"])),
+            tag("p", _status(test["status"]), " ", tag("span", "new", class_="new") if is_new else None),
+            _quiet(" · ".join(part for part in (test["classname"], f"suite {test['suite']}") if part)),
+            [tag("p", f"{case.id} {case.feature} ({case.priority})") for case in cases]
+            or tag("p", "This test belongs to no active case."),
+            tag("p", first[:300] + ("…" if len(first) > 300 else "")) if first else
+            _quiet("The results contain no message."),
+            _whole_message(test, number) if rest or len(first) > 300 else None,
+            class_="entry"))
+    for case in summary.active:
+        if case.by_hand in PROBLEMS:
+            entries.append(tag("div", tag("h3", f"{case.id} {case.feature} ({case.priority})"),
+                               tag("p", _status(case.by_hand), " by hand: ", case.note), class_="entry"))
+    return entries
 
-    Deprecated records are listed in a separate section so iteration planning
-    can see what was retired without conflating with active TCs.
-    """
-    active: dict[str, list[dict]] = defaultdict(list)
-    deprecated: dict[str, list[dict]] = defaultdict(list)
-    for rec in records:
-        f = rec.get("fields", {})
-        case_id = _str(f.get("用例ID", ""))
-        if not case_id:
+
+def _whole_message(test: dict, number: int) -> Html:
+    message = test["message"]
+    if number >= WHOLE_MESSAGES:
+        return _quiet(f"The whole message is in {test['file']}.")
+    missing = len(message) - MESSAGE_LIMIT
+    return tag("details", tag("summary", "Whole message"), tag("pre", message[:MESSAGE_LIMIT]),
+               _quiet(f"{missing} more characters are in {test['file']}.") if missing > 0 else None)
+
+
+def _changes_section(summary: Summary) -> list:
+    if summary.changes is None:
+        return []
+    content: list = [_quiet(f"Compared with the run of {summary.last_time}.")]
+    for key, title in (("new_failures", "Newly failed or blocked"), ("fixed", "Fixed"), ("other", "Other changes"),
+                       ("gone", "Tests that have no result any more")):
+        changes = summary.changes[key]
+        if changes:
+            content += [tag("h3", f"{title} ({len(changes)})"),
+                        _list([[_name(name), tag("span", f" {classname} · suite {suite}: "
+                                                 f"{old or 'no result'} → {now or 'no result'}", class_="quiet")]
+                               for (suite, classname, name), old, now in changes])]
+    if len(content) == 1:
+        content.append(tag("p", "Nothing has changed."))
+    return content
+
+
+def _not_tested_section(summary: Summary) -> list:
+    cases = [case for case in summary.active if summary.status[case.id] in (NOT_TESTED, "skipped")]
+    items = []
+    for case in sorted(cases, key=lambda case: case.priority):
+        reasons = [test["message"].partition("\n")[0] for test in summary.tests_of[case.id] if test["message"]]
+        why = "; ".join(dict.fromkeys([*reasons, *([f"by hand: {case.note}"] if case.by_hand else [])]))
+        items.append([f"{case.id} {case.feature} ({case.priority}) ", _status(summary.status[case.id]),
+                      f": {why}" if why else None])
+    return _list(items) if items else []
+
+
+def why_not_used(link: dict) -> str:
+    if not link["tc_ids"]:  # see load_sidecar
+        return "this line cannot be read"
+    if link["found"]:
+        return "several tests have this name, and it is not clear which one is meant"
+    return "the results contain no such test"
+
+
+def _links_section(summary: Summary) -> list:
+    content: list = []
+    lost = summary.run["lost_links"]
+    if lost:
+        content += [
+            tag("h3", f"Links that were not used ({len(lost)})"),
+            _list([[_name(link["test"]), f" {', '.join(link['tc_ids'])}: {why_not_used(link)}"] for link in lost]),
+            tag("p", "Common causes:"),
+            tag("ul", [tag("li", cause) for cause in (
+                "The tests stopped early, or the command selects only a part of them.",
+                "The results file of the tests is not in test_suites in the config.",
+                'Jest runs without JEST_JUNIT_CLASSNAME="{filepath}".',
+                "tcTest stands in a plain describe or group. Use tcDescribe or tcGroup there.",
+                "The project has an old copy of the helper. Update it together with gen_report.py.")])]
+    if summary.wrong_links:
+        content += [tag("h3", f"Links to cases that do not count ({len(summary.wrong_links)})"),
+                    _list([[_test(test), f": {tc_id}, {why}"] for test, tc_id, why in summary.wrong_links])]
+    return content
+
+
+def _cases_section(summary: Summary) -> list:
+    modules: dict[str, list[Case]] = defaultdict(list)
+    for case in summary.active:
+        modules[case.module].append(case)
+    content: list = [
+        tag("details", tag("summary", f"{module}: {_cases_in_words(summary, cases)}"),
+            _table(["Case", "Status"], [[_case(summary, case), [
+                _status(summary.status[case.id]),
+                tag("div", "by hand: ", case.by_hand, " (", case.note, ")", class_="quiet") if case.by_hand else None]]
+                for case in cases]))
+        for module, cases in modules.items()]
+    if summary.retired:
+        content.append(tag("details", tag("summary", f"Retired cases, not counted: {len(summary.retired)}"),
+                           _list([f"{case.id} {case.feature}" + (f": {case.note}" if case.note else "")
+                                  for case in summary.retired], visible=len(summary.retired))))
+    return content
+
+
+def _cases_in_words(summary: Summary, cases: list[Case]) -> str:
+    return f"{len(cases)} {'case' if len(cases) == 1 else 'cases'} ({in_words(summary.status[case.id] for case in cases)})"
+
+
+def _case(summary: Summary, case: Case) -> list:
+    parts = [(title, value) for title, value in (
+        ("Preconditions", case.preconditions), ("Steps", case.steps), ("Expected result", case.expected)) if value]
+    tests = summary.tests_of[case.id]
+    return [tag("strong", case.id), " ", case.feature,
+            _quiet(" · ".join(part for part in (case.priority, case.layer, case.type) if part)),
+            tag("details", tag("summary", "Details"),
+                [tag("p", tag("strong", title), tag("br"), _with_breaks(value)) for title, value in parts],
+                [tag("p", tag("strong", "Tests")), tag("ul", [tag("li", _test(test), " ", _status(test["status"]))
+                                                              for test in tests])] if tests else None)
+            if parts or tests else None]
+
+
+def _layers_section(summary: Summary) -> list:
+    content: list = []
+    for title, value_of in (("Layer", lambda case: case.layer), ("Type", lambda case: case.type)):
+        groups: dict[str, list[Case]] = defaultdict(list)
+        for case in summary.active:
+            groups[value_of(case)].append(case)
+        if set(groups) - {""}:
+            content += [tag("h3", title), tag("ul", [
+                tag("li", f"{value or 'not given'}: {_cases_in_words(summary, cases)}")
+                for value, cases in sorted(groups.items())])]
+    return content
+
+
+def _tests_section(summary: Summary) -> list:
+    content = []
+    for suite in summary.run["suites"]:
+        tests = [test for test in suite["tests"] if test["suite"] == suite["name"]]
+        if not tests:
             continue
-        module = _str(f.get("模块", "（未分模块）")) or "（未分模块）"
-        status = _str(f.get("状态", ""))
-        bucket = deprecated if status == "废弃" else active
-        bucket[module].append(rec)
-
-    if as_md:
-        # md table format (matches parse_md_table expected schema)
-        print("| 用例ID | 模块 | 功能点 | 优先级 | 测试层级 | 测试类型 | 前置条件 | 操作步骤 | 预期结果 |")
-        print("|---|---|---|---|---|---|---|---|---|")
-        rows = []
-        for module in sorted(active):
-            for rec in active[module]:
-                f = rec["fields"]
-                row = [
-                    _md_cell(_str(f.get("用例ID", ""))),
-                    _md_cell(module),
-                    _md_cell(_str(f.get("功能点", ""))),
-                    _md_cell(_str(f.get("优先级", ""))),
-                    _md_cell(_str(f.get("测试层级", ""))),
-                    _md_cell(_str(f.get("测试类型", ""))),
-                    _md_cell(_str(f.get("前置条件", ""))),
-                    _md_cell(_str(f.get("操作步骤", ""))),
-                    _md_cell(_str(f.get("预期结果", ""))),
-                ]
-                rows.append("| " + " | ".join(row) + " |")
-        rows.sort()
-        for r in rows:
-            print(r)
-        return
-
-    total = sum(len(v) for v in active.values())
-    dep_total = sum(len(v) for v in deprecated.values())
-    print(f"# TC Inventory  (active: {total}, 废弃: {dep_total})")
-    print()
-    for module in sorted(active):
-        recs = sorted(active[module], key=lambda r: _str(r["fields"].get("用例ID", "")))
-        print(f"## {module}  ({len(recs)} cases)")
-        for rec in recs:
-            f = rec["fields"]
-            case_id = _str(f.get("用例ID", ""))
-            feature = _str(f.get("功能点", ""))
-            priority = _str(f.get("优先级", ""))
-            status = _str(f.get("状态", "")) or "未测试"
-            print(f"  {case_id}  [{priority}] [{status}]  {feature}")
-        print()
-    if deprecated:
-        print("## 废弃记录（不参与统计；新迭代规划时排除）")
-        for module in sorted(deprecated):
-            for rec in deprecated[module]:
-                f = rec["fields"]
-                print(f"  {_str(f.get('用例ID', ''))}  [{module}]  {_str(f.get('功能点', ''))}")
+        kind = "".join(f", {word} {value}" for word, value in (("layer", suite["layer"]), ("type", suite["type"])) if value)
+        content.append(tag(
+            "details", tag("summary", f"{suite['name']}{kind}: {len(tests)} {'test' if len(tests) == 1 else 'tests'} "
+                           f"({in_words(test['status'] for test in tests)})"),
+            _table(["Test", "Status"], [[
+                [_test(test), _quiet(", ".join(test["tc_ids"])) if test["tc_ids"] else None],
+                [_status(test["status"]), _quiet(test["message"].partition("\n")[0][:300])
+                 if test["status"] in ("skipped", "blocked") and test["message"] else None]]
+                for test in sorted(tests, key=lambda test: ORDER.index(test["status"]))])))
+    return content
 
 
-# ── Next-ID hint (collision avoidance) ───────────────────────────────────────
+# ── The terminal ──────────────────────────────────────────────────────────────
 
-def print_next_ids(records: list[dict]) -> None:
-    """Print next available TC sequence per module, so parallel devs avoid
-    picking the same TC-XX-NNN. Format: TC-{module_abbr}-{NNN}."""
-    pattern = re.compile(r"^TC-([A-Z]+)-(\d+)$")
-    max_seq: dict[str, int] = {}
-    bad: list[str] = []
-    for rec in records:
-        tc_id = _str(rec["fields"].get("用例ID", ""))
-        m = pattern.match(tc_id)
-        if not m:
-            if tc_id:
-                bad.append(tc_id)
-            continue
-        module, seq = m.group(1), int(m.group(2))
-        if seq > max_seq.get(module, 0):
-            max_seq[module] = seq
-    if not max_seq:
-        print("No TC IDs found matching TC-{MODULE}-{NNN} format.")
-        return
-    print("Next available TC ID per module (use these when creating new TCs):")
-    for module in sorted(max_seq):
-        next_seq = max_seq[module] + 1
-        print(f"  TC-{module}-{next_seq:03d}  (current max: TC-{module}-{max_seq[module]:03d})")
-    if bad:
-        print("\n⚠ TC IDs not matching the canonical TC-{MODULE}-{NNN} format:")
-        for tc_id in bad[:10]:
-            print(f"  {tc_id}")
-        if len(bad) > 10:
-            print(f"  ... and {len(bad) - 10} more")
+def _on_one_line(text: str) -> str:
+    """Text of a test or a case for the terminal. Control characters could change what the terminal shows."""
+    return "".join(char if char.isprintable() else " " for char in text)
 
 
-# ── Orphan detection ──────────────────────────────────────────────────────────
-
-def detect_orphans(records: list[dict], results: dict[str, str]) -> dict:
-    """
-    Compare TC IDs found in test results against Bitable records.
-    Returns:
-      deprecated_in_tests: TC IDs in test results that are marked 废弃 in Bitable
-      missing_in_bitable:  TC IDs in test results not registered in Bitable at all
-    Next step is human judgment:
-      - Only prompt for deletion when the underlying code/business is also removed.
-      - If the code is still active, take no action by default.
-    """
-    bitable_status: dict[str, str] = {}
-    for rec in records:
-        tc_id = _str(rec["fields"].get("用例ID", ""))
-        if tc_id:
-            bitable_status[tc_id] = _str(rec["fields"].get("状态", "未测试")) or "未测试"
-
-    deprecated = sorted(
-        tc_id for tc_id in results if bitable_status.get(tc_id) == "废弃"
-    )
-    missing = sorted(
-        tc_id for tc_id in results if tc_id not in bitable_status
-    )
-    return {"deprecated_in_tests": deprecated, "missing_in_bitable": missing}
-
-
-def print_orphan_report(orphans: dict) -> None:
-    deprecated = orphans["deprecated_in_tests"]
-    missing = orphans["missing_in_bitable"]
-    if not deprecated and not missing:
-        print("✅ No orphan TC IDs found in test results.")
-        return
-    if deprecated:
-        print(f"\n⚠ Tests with DEPRECATED TC IDs ({len(deprecated)}):")
-        print("  Check if underlying code is also removed.")
-        print("  If code is gone → delete the test in the same commit.")
-        print("  If code still exists → no action needed by default.")
-        for tc_id in deprecated:
-            print(f"    {tc_id}")
-    if missing:
-        print(f"\n⚠ Tests with TC IDs NOT in Bitable ({len(missing)}):")
-        print("  These TC IDs are in test code but not registered in Bitable.")
-        print("  Register the TC or remove the ID from the test function name.")
-        for tc_id in missing:
-            print(f"    {tc_id}")
-
-
-# ── Aggregation ────────────────────────────────────────────────────────────────
-
-RELEASE_BLOCKING = {"失败", "阻塞"}
-
-
-def aggregate(records: list[dict]) -> dict:
-    # 废弃 records are left out of the statistics: counted, but not in the denominator
-    deprecated_count = sum(
-        1 for r in records
-        if (_str(r.get("fields", {}).get("状态", "")) == "废弃")
-    )
-    active = [r for r in records if _str(r.get("fields", {}).get("状态", "")) != "废弃"]
-    total = len(active)
-    by_status: dict[str, int] = defaultdict(int)
-    by_module: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    by_layer: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    by_test_type: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    p0_total = 0
-    p0_pass = 0
-    failures: list[dict] = []
-    p0_blocking: list[dict] = []
-
-    for rec in active:
-        f = rec.get("fields", {})
-        status = _str(f.get("状态", "未测试")) or "未测试"
-        module = _str(f.get("模块", "（未分模块）")) or "（未分模块）"
-        layer = _str(f.get("测试层级", "")).strip()
-        test_type = _str(f.get("测试类型", "")).strip()
-        priority = _str(f.get("优先级", ""))
-        case_id = _str(f.get("用例ID", ""))
-        feature = _str(f.get("功能点", ""))
-        info = _str(f.get("信息流转", ""))
-        last_info = info.strip().split("\n")[-1] if info.strip() else ""
-
-        by_status[status] += 1
-        by_module[module][status] += 1
-        by_module[module]["_total"] = by_module[module].get("_total", 0) + 1
-        if layer:
-            by_layer[layer][status] += 1
-            by_layer[layer]["_total"] = by_layer[layer].get("_total", 0) + 1
-        if test_type:
-            by_test_type[test_type][status] += 1
-            by_test_type[test_type]["_total"] = by_test_type[test_type].get("_total", 0) + 1
-
-        if priority == "P0":
-            p0_total += 1
-            if status == "通过":
-                p0_pass += 1
-
-        if status in RELEASE_BLOCKING:
-            entry = {"id": case_id, "module": module, "feature": feature,
-                     "status": status, "last_info": last_info, "priority": priority}
-            failures.append(entry)
-            if priority == "P0":
-                p0_blocking.append(entry)
-
-    tested = sum(by_status[s] for s in ["通过", "失败", "阻塞"])
-    pass_rate = f"{by_status['通过'] / tested * 100:.1f}%" if tested else "N/A"
-    p0_pass_rate = f"{p0_pass / p0_total * 100:.1f}%" if p0_total else "N/A"
-
-    return {
-        "total": total,
-        "deprecated_count": deprecated_count,
-        "by_status": dict(by_status),
-        "by_module": {m: dict(v) for m, v in by_module.items()},
-        "by_layer": {m: dict(v) for m, v in by_layer.items()},
-        "by_test_type": {m: dict(v) for m, v in by_test_type.items()},
-        "pass_rate": pass_rate,
-        "p0_total": p0_total,
-        "p0_pass": p0_pass,
-        "p0_pass_rate": p0_pass_rate,
-        "failures": failures,
-        "p0_blocking": p0_blocking,
-    }
-
-
-# ── Markdown generation ────────────────────────────────────────────────────────
-
-def _untracked_section(untracked: list[dict]) -> list[str]:
-    """Build a Markdown section summarizing tests that ran but have no TC link.
-    Returns an empty list when there are no untracked tests."""
-    if not untracked:
-        return []
-    counts: dict[str, int] = defaultdict(int)
-    for u in untracked:
-        counts[u["status"]] += 1
-    total = len(untracked)
-    by_suite: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for u in untracked:
-        s = u.get("suite", "（未分套件）")
-        by_suite[s][u["status"]] += 1
-        by_suite[s]["_total"] += 1
-
-    lines = [
-        "## 未链接 TC 的测试",
-        "",
-        "说明：这些测试运行但未通过 `tc(\"TC-XX-NNN\")` 关联任何 TC，"
-        "常见于单元测试、边界检查、内部不变式 — 属于代码层面质量信号，不计入 Bitable 统计。",
-        "",
-        "| 指标 | 数量 |",
-        "|---|---|",
-        f"| 总数 | {total} |",
-        f"| 通过 | {counts.get('通过', 0)} |",
-        f"| 失败 | {counts.get('失败', 0)} |",
-        f"| 阻塞 | {counts.get('阻塞', 0)} |",
-        f"| 跳过 | {counts.get('跳过', 0)} |",
-        "",
-    ]
-    if any(counts.get(s, 0) for s in ("失败", "阻塞")):
-        lines += [
-            "### 未链接 TC 的失败 / 阻塞",
-            "",
-            "| 套件 | 测试 | 状态 |",
-            "|---|---|---|",
-        ]
-        for u in untracked:
-            if u["status"] in ("失败", "阻塞"):
-                test_id = (u.get("classname", "") + "::" if u.get("classname") else "") + u.get("name", "")
-                lines.append(f"| {_md_cell(u.get('suite', ''))} | {_md_cell(test_id)} | {u['status']} |")
-        lines.append("")
-    return lines
-
-
-def _lost_links_section(lost_links: list[dict]) -> list[str]:
-    """Build a Markdown section for the links that were not used, see _link_tests.
-    Returns an empty list when there are none."""
-    if not lost_links:
-        return []
-    lines = [
-        "## 未生效的 TC 关联",
-        "",
-        f"说明：有 {len(lost_links)} 个 TC 关联找不到对应的测试、分不清是哪个测试，或无法读取，"
-        "这些用例没有计入相应的测试结果。常见原因：",
-        "",
-        "- 测试中途停止，或测试命令只选了一部分测试",
-        "- 测试的结果文件没有写进 `test_suites`",
-        "- Jest 没有设置 `JEST_JUNIT_CLASSNAME=\"{filepath}\"`",
-        "- `tcTest` 写在普通的 `describe` / `group` 里，应改用 `tcDescribe` / `tcGroup`",
-        "- 项目里的 TC helper 是旧版本，需要和 `gen_report.py` 一起更新",
-        "",
-        "| 测试 | 用例ID | 原因 |",
-        "|---|---|---|",
-    ]
-    for link in lost_links[:20]:
-        reason = ("无法读取" if not link["tc_ids"] else  # see load_sidecar
-                  "有多个同名测试，分不清是哪一个" if link["found"] else "结果里没有这个测试")
-        lines.append(f"| {_md_cell(link['test'])} | {_md_cell(', '.join(link['tc_ids']))} | {reason} |")
-    if len(lost_links) > 20:
-        lines += ["", f"另外 {len(lost_links) - 20} 个未列出。"]
-    lines.append("")
-    return lines
-
-
-def build_pr_summary(results: dict, coverage: dict | None,
-                      last_run_diff: dict | None, *, tc_only: bool = False) -> str:
-    """Build a short Markdown summary suitable for a PR / MR comment.
-    Format: 1-line overview + vs-last-run delta. No Bitable fields needed.
-
-    `tc_only`: the delta covers only tests linked to a TC (Bitable mode)."""
-    linked = results.get("linked", {})
-    untracked = results.get("untracked", [])
-    missing_files = results.get("missing_files", [])
-    counts: dict[str, int] = defaultdict(int)
-    for s in linked.values():
-        counts[s] += 1
-    for u in untracked:
-        counts[u["status"]] += 1
-    total = sum(counts.values())
-    passed = counts.get("通过", 0)
-    failed = counts.get("失败", 0)
-    blocked = counts.get("阻塞", 0)
-    skipped = counts.get("跳过", 0)
-
-    lines = ["### 🧪 自动化测试结果", ""]
-
-    # Infra-failure banner FIRST — otherwise "总 0" misleads on red CI where
-    # JUnit XML never got written.
-    if missing_files:
-        lines += [
-            f"**🚨 基础设施失败**：{len(missing_files)} 个测试套件未产出 JUnit XML（编译失败 / runner 异常 / 路径错？）",
-            "",
-            "未产出 XML 的套件：",
-        ]
-        for path in missing_files[:5]:
-            lines.append(f"- `{path}`")
-        if len(missing_files) > 5:
-            lines.append(f"- ... 另外 {len(missing_files) - 5} 个")
-        lines += ["", "下方计数仅反映 *已产出* XML 的套件，不代表全量。", ""]
-
-    parts = [f"通过 **{passed}** / 总 **{total}**"]
-    if failed: parts.append(f"❌ 失败 **{failed}**")
-    if blocked: parts.append(f"⚠ 阻塞 **{blocked}**")
-    if skipped: parts.append(f"⏭ 跳过 {skipped}")
-    if coverage:
-        r = coverage.get("rate", 0) * 100
-        if "covered" in coverage:
-            parts.append(f"📊 覆盖率 {r:.1f}% ({coverage['covered']}/{coverage['valid']})")
-        else:
-            parts.append(f"📊 覆盖率 {r:.1f}%")
-    lines.append(" · ".join(parts))
-    lines.append("")
-    if results.get("lost_links"):
-        lines += [f"⚠ {len(results['lost_links'])} 个 TC 关联没有生效，相应的测试结果没有计入用例，详见测试报告。", ""]
-
-    if last_run_diff and last_run_diff.get("had_previous"):
-        nf = last_run_diff["new_failures"]
-        fx = last_run_diff["fixed"]
-        if nf:
-            lines += [f"**🔴 本次新增失败 / 阻塞（{len(nf)}）**：", ""]
-            for tc_id in nf[:20]:
-                lines.append(f"- `{tc_id}`")
-            if len(nf) > 20:
-                lines.append(f"- ... 另外 {len(nf) - 20} 个")
-            lines.append("")
-        if fx:
-            lines += [f"**🟢 本次修复（{len(fx)}）**：", ""]
-            for tc_id in fx[:10]:
-                lines.append(f"- `{tc_id}`")
-            if len(fx) > 10:
-                lines.append(f"- ... 另外 {len(fx) - 10} 个")
-            lines.append("")
-        not_compared = []
-        if missing_files:
-            not_compared.append(f"{len(missing_files)} 个未产出 XML 的套件")
-        if last_run_diff["no_longer_seen"]:
-            not_compared.append(f"{len(last_run_diff['no_longer_seen'])} 个上次有结果但本次没有结果的测试")
-        unlinked = [u for u in untracked if u["status"] in ("失败", "阻塞")]
-        if tc_only and unlinked:
-            not_compared.append(f"{len(unlinked)} 个未链接 TC 的失败 / 阻塞测试")
-        if not_compared:
-            lines += [f"⚠ 与上次运行的对比不完整，没有参与对比的有：{'、'.join(not_compared)}。", ""]
-        elif not (nf or fx):
-            lines.append("✅ 相比上次运行，无新增失败或修复。")
-            lines.append("")
-        outside_gate = results.get("excluded_missing_files")
-        if outside_gate:
-            lines += [f"另有 {len(outside_gate)} 个不计入门禁的套件未产出 XML，未参与对比。", ""]
-
-    return "\n".join(lines).rstrip() + "\n"
-
-
-def build_minimal_markdown(results: dict, author: str, source: str, version: str,
-                            coverage: dict | None = None,
-                            last_run_diff: dict | None = None) -> str:
-    """Minimal report for projects with no Bitable / no TC management.
-    Summarizes JUnit XML directly: per-suite counts, optional test-type counts,
-    and failure details."""
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    linked = results["linked"]
-    untracked = results["untracked"]
-    # Linked tests are treated as untracked here (no Bitable to look up modules).
-    all_tests = list(untracked)
-    for tc_id, status in linked.items():
-        all_tests.append({"name": tc_id, "classname": "(TC-linked)",
-                          "status": status, "suite": "（TC-linked）"})
-
-    counts: dict[str, int] = defaultdict(int)
-    by_suite: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for u in all_tests:
-        counts[u["status"]] += 1
-        s = u.get("suite", "（未分套件）")
-        by_suite[s][u["status"]] += 1
-        by_suite[s]["_total"] += 1
-
-    total = len(all_tests)
-    executed = counts.get("通过", 0) + counts.get("失败", 0) + counts.get("阻塞", 0)
-    pass_rate = f"{counts.get('通过', 0) / executed * 100:.1f}%" if executed else "N/A"
-
-    ver_str = f" | 版本: {version}" if version else ""
-    lines = [
-        "# 自动化测试报告",
-        "",
-        f"> 执行人: {author} | 来源: {source}{ver_str} | 时间: {now}",
-        "",
-        "## 总览",
-        "",
-        "| 指标 | 数量 |",
-        "|---|---|",
-        f"| 测试总数 | {total} |",
-        f"| 通过 | {counts.get('通过', 0)} |",
-        f"| 失败 | {counts.get('失败', 0)} |",
-        f"| 阻塞 | {counts.get('阻塞', 0)} |",
-        f"| 跳过 | {counts.get('跳过', 0)} |",
-        f"| **通过率（已执行）** | **{pass_rate}** |",
-    ]
-    lines += _coverage_row(coverage)
-    lines.append("")
-    lines += _last_run_section(last_run_diff)
-    lines += [
-        "## 按套件统计",
-        "",
-        "| 套件 | 总数 | 通过 | 失败 | 阻塞 | 跳过 | 通过率 |",
-        "|---|---|---|---|---|---|---|",
-    ]
-    for suite, c in sorted(by_suite.items()):
-        t = c.get("_total", 0)
-        passed = c.get("通过", 0)
-        failed = c.get("失败", 0)
-        blocked = c.get("阻塞", 0)
-        skipped = c.get("跳过", 0)
-        ex = passed + failed + blocked
-        rate = f"{passed / ex * 100:.0f}%" if ex else "—"
-        lines.append(f"| {_md_cell(suite)} | {t} | {passed} | {failed} | {blocked} | {skipped} | {rate} |")
-    lines.append("")
-
-    if results.get("by_test_type"):
-        lines += _dimension_section("## 按测试类型统计", "测试类型", results["by_test_type"])
-
-    failures = [u for u in all_tests if u["status"] in ("失败", "阻塞")]
-    if failures:
-        lines += [
-            "## 失败 / 阻塞明细",
-            "",
-            "| 套件 | 测试 | 状态 |",
-            "|---|---|---|",
-        ]
-        for u in failures:
-            test_id = (u.get("classname", "") + "::" if u.get("classname") else "") + u.get("name", "")
-            lines.append(f"| {_md_cell(u.get('suite', ''))} | {_md_cell(test_id)} | {u['status']} |")
-        lines.append("")
-
-    lines += _lost_links_section(results.get("lost_links", []))
-
-    missing_files = results.get("missing_files") or []
-    if missing_files:
-        lines += [
-            f"## 🚨 基础设施失败：{len(missing_files)} 个套件无有效 JUnit XML",
-            "",
-            "以下套件缺失或产出损坏的测试结果，上方统计仅覆盖已成功解析的套件：",
-            "",
-        ]
-        for path in missing_files[:10]:
-            lines.append(f"- `{path}`")
-        if len(missing_files) > 10:
-            lines.append(f"- ... 另外 {len(missing_files) - 10} 个")
-        lines.append("")
-
-    lines += ["## 发布建议", ""]
-    if missing_files:
-        lines.append(f"**❌ 基础设施失败** — {len(missing_files)} 个套件缺失或损坏 JUnit XML，需先修复后再发布。")
-    elif counts.get("失败", 0) or counts.get("阻塞", 0):
-        lines.append(f"**⚠️ {counts.get('失败', 0)} 失败 + {counts.get('阻塞', 0)} 阻塞** — 需先解决再发布。")
-    elif executed == 0:
-        lines.append("**未执行测试** — 无法判断。")
+def print_summary(summary: Summary) -> None:
+    lines = [summary.title]
+    lines += [f"  - {reason.text}" + (f": {first_three(reason.names)}" if reason.names else "")
+              for reason in summary.reasons]
+    if summary.by_hand:
+        lines.append(_by_hand_in_words(summary))
+    if summary.has_case_file:
+        cases = f"{len(summary.active)} ({in_words(summary.status.values())})" if summary.active else "0"
+        lines.append(f"Cases: {cases}, and {len(summary.retired)} retired, from {summary.cases_file}")
     else:
-        lines.append("**✅ 全部通过** — 可发布。")
-    lines.append("")
-    return "\n".join(lines)
+        lines.append(f"Cases: there is no case file {summary.cases_file}")
+    tests = summary.run["tests"]
+    lines.append(f"Tests: {len(tests)}" + (f" ({in_words(test['status'] for test in tests)})" if tests else ""))
+    if summary.coverage:
+        lines.append(f"Line coverage: {coverage_in_words(summary.coverage)}")
+    failed = failures(summary)
+    if failed:
+        lines.append(f"{FAILED}:")
+    for test, cases in failed[:20]:
+        names = "".join(f" [{case.id}]" for case in cases)
+        message = test["message"].partition("\n")[0][:200]
+        lines.append(f"  {test['status']}: {full_name(test)}{names}" + (f": {message}" if message else ""))
+    if len(failed) > 20:
+        lines.append(f"  and {len(failed) - 20} more")
+    print("\n".join(map(_on_one_line, lines)))
 
 
-def _residual_risk_section(agg: dict, untracked: list[dict] | None,
-                            results: dict | None) -> list[str]:
-    """Build the "📋 覆盖与残余风险" section.
+# ── Config, exit code and command line ────────────────────────────────────────
 
-    Surfaces what's NOT well-covered: modules with no passing TC, untested P0s,
-    blocked items + reasons, skipped items + reasons, infra-failed suites.
-    The "all green" report can still ship if this section lists important gaps.
-    """
-    lines = ["## 📋 覆盖与残余风险", ""]
-    risks: list[str] = []
-
-    # 1. Modules with active TCs that have ANY 失败/阻塞/未测试
-    weak_modules: list[tuple[str, dict]] = []
-    for module, counts in (agg.get("by_module") or {}).items():
-        bad = counts.get("失败", 0) + counts.get("阻塞", 0) + counts.get("未测试", 0)
-        if bad:
-            weak_modules.append((module, counts))
-    if weak_modules:
-        risks.append("### 模块未达「绿色」标准")
-        risks.append("")
-        risks.append("| 模块 | 总 | 失败 | 阻塞 | 未测试 |")
-        risks.append("|---|---|---|---|---|")
-        for m, c in sorted(weak_modules):
-            risks.append(f"| {_md_cell(m)} | {c.get('_total', 0)} | "
-                          f"{c.get('失败', 0)} | {c.get('阻塞', 0)} | {c.get('未测试', 0)} |")
-        risks.append("")
-
-    # 2. P0s that have not passed
-    if agg.get("p0_total", 0) and (agg.get("p0_pass", 0) < agg["p0_total"]):
-        not_passing_p0 = agg["p0_total"] - agg.get("p0_pass", 0)
-        risks.append("### P0 未通过 / 未测试")
-        risks.append("")
-        risks.append(f"P0 共 {agg['p0_total']} 条，已通过 {agg.get('p0_pass', 0)} 条，"
-                      f"**剩余 {not_passing_p0} 条未达通过状态**。详见上方 P0 明细。")
-        risks.append("")
-
-    # 3. Infra-failed suites (JUnit XML missing)
-    missing_files = (results or {}).get("missing_files") if isinstance(results, dict) else None
-    if missing_files:
-        risks.append(f"### 🚨 基础设施失败：{len(missing_files)} 个套件无 JUnit XML")
-        risks.append("")
-        risks.append("以下套件未产出测试结果（编译失败 / runner 异常 / 路径配置错？）。"
-                      "上方所有统计仅覆盖 *已产出* XML 的套件。")
-        risks.append("")
-        for path in missing_files[:10]:
-            risks.append(f"- `{path}`")
-        if len(missing_files) > 10:
-            risks.append(f"- ... 另外 {len(missing_files) - 10} 个")
-        risks.append("")
-
-    # 4. Untracked-test failures (tests that ran but have no TC link)
-    if untracked:
-        bad_untracked = [u for u in untracked if u.get("status") in ("失败", "阻塞")]
-        if bad_untracked:
-            risks.append(f"### 未链接 TC 但失败的测试（{len(bad_untracked)} 条）")
-            risks.append("")
-            risks.append("这些测试运行但没关联到任何 TC，所以不影响 Bitable 通过率 — "
-                          "但代码层面是真实失败，需修复或登记为 TC。")
-            risks.append("")
-            for u in bad_untracked[:10]:
-                test_id = (u.get("classname", "") + "::" if u.get("classname") else "") + u.get("name", "")
-                lines_status = u.get("status", "")
-                risks.append(f"- `{_md_cell(test_id)}` → {lines_status}")
-            if len(bad_untracked) > 10:
-                risks.append(f"- ... 另外 {len(bad_untracked) - 10} 条")
-            risks.append("")
-
-    if not risks:
-        lines.append("✅ 所有活跃模块均无失败/阻塞/未测试；P0 全部通过；无 infra 失败；无未链接 TC 的失败测试。")
-        lines.append("")
-    else:
-        lines.extend(risks)
-    return lines
-
-
-def _orphans_section(orphans: dict) -> list[str]:
-    """Build a Markdown section for orphan TC IDs (deprecated-in-tests + missing-in-Bitable).
-    Returns empty list when both are empty."""
-    deprecated = orphans.get("deprecated_in_tests", [])
-    missing = orphans.get("missing_in_bitable", [])
-    if not deprecated and not missing:
-        return []
-    lines = ["## 孤儿 TC ID", ""]
-    if deprecated:
-        lines += [
-            f"### 测试关联了 `废弃` TC（{len(deprecated)} 条）",
-            "",
-            "说明：测试代码里调了 `tc(\"<ID>\")` 但 Bitable 该 TC 已废弃。判断：业务代码已删 → 同 commit 删测试；业务代码仍有效 → 不动（可能 TC 提前标废弃）。",
-            "",
-        ]
-        for tc_id in deprecated:
-            lines.append(f"- {tc_id}")
-        lines.append("")
-    if missing:
-        lines += [
-            f"### 测试关联的 TC 不在 Bitable（{len(missing)} 条）",
-            "",
-            "说明：测试代码里调了 `tc(\"<ID>\")` 但 Bitable 没这条记录。要么补登 TC，要么从测试里删掉错误的 ID。",
-            "",
-        ]
-        for tc_id in missing:
-            lines.append(f"- {tc_id}")
-        lines.append("")
-    return lines
-
-
-def _last_run_section(diff: dict | None) -> list[str]:
-    """Markdown section for vs-last-run delta. Returns [] when nothing to show."""
-    if not diff or not diff.get("had_previous"):
-        return []
-    nf = diff["new_failures"]
-    fx = diff["fixed"]
-    fl = diff["flips"]
-    nls = diff["no_longer_seen"]
-    if not (nf or fx or fl or nls):
-        return ["## vs 上次跑", "", "状态与上次完全一致。", ""]
-    lines = ["## vs 上次跑", ""]
-    if nf:
-        lines += [f"### 🔴 新增失败 / 阻塞（{len(nf)}）", ""]
-        for tc_id in nf:
-            lines.append(f"- {tc_id}")
-        lines.append("")
-    if fx:
-        lines += [f"### 🟢 修复（{len(fx)}）", ""]
-        for tc_id in fx:
-            lines.append(f"- {tc_id}")
-        lines.append("")
-    if fl:
-        lines += [f"### 状态翻转（{len(fl)}）", "", "| 用例ID | 上次 | 本次 |", "|---|---|---|"]
-        for f in fl:
-            lines.append(f"| {_md_cell(f['tc_id'])} | {_md_cell(f['from'])} | {_md_cell(f['to'])} |")
-        lines.append("")
-    if nls:
-        lines += [f"### ⚠ 上次有结果但本次未跑（{len(nls)}）", "",
-                  "可能 TC 被删、测试被改名或 sidecar 未覆盖。", ""]
-        for tc_id in nls:
-            lines.append(f"- {tc_id}")
-        lines.append("")
-    return lines
-
-
-def _coverage_row(cov: dict | None) -> list[str]:
-    """Return markdown table rows for the coverage signal, or [] if absent."""
-    if not cov:
-        return []
-    if "covered" in cov:
-        pct = f"{cov['rate'] * 100:.1f}%"
-        return [f"| 代码覆盖率 | {pct}（{cov['covered']} / {cov['valid']} 行）|"]
-    return [f"| 代码覆盖率 | {cov['rate'] * 100:.1f}% |"]
-
-
-def _dimension_section(title: str, key_label: str, rows: dict[str, dict[str, int]]) -> list[str]:
-    lines = [title, "", f"| {key_label} | 总数 | 通过 | 失败 | 阻塞 | 跳过 | 未测试 | 通过率 |", "|---|---|---|---|---|---|---|---|"]
-    for name, counts in sorted(rows.items()):
-        total = counts.get("_total", 0)
-        passed = counts.get("通过", 0)
-        failed = counts.get("失败", 0)
-        blocked = counts.get("阻塞", 0)
-        skipped = counts.get("跳过", 0)
-        untested = counts.get("未测试", 0)
-        executed = passed + failed + blocked
-        rate = f"{passed / executed * 100:.0f}%" if executed else "—"
-        lines.append(f"| {_md_cell(name)} | {total} | {passed} | {failed} | {blocked} | {skipped} | {untested} | {rate} |")
-    lines.append("")
-    return lines
-
-
-def build_markdown(agg: dict, author: str, source: str, version: str,
-                   auto_count: int = 0, manual_note: str = "",
-                   untracked: list[dict] | None = None,
-                   orphans: dict | None = None,
-                   coverage: dict | None = None,
-                   last_run_diff: dict | None = None,
-                   results_for_risk: dict | None = None) -> str:
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    bs = agg["by_status"]
-    non_p0_failures = [r for r in agg["failures"] if r["priority"] != "P0"]
-    lines = []
-
-    ver_str = f" | 版本: {version}" if version else ""
-    lines += [
-        "# 自动化测试报告",
-        "",
-        f"> 执行人: {author} | 来源: {source}{ver_str} | 时间: {now}",
-        "",
-    ]
-
-    lines += [
-        "## 总览",
-        "",
-        "| 指标 | 数量 |",
-        "|---|---|",
-        f"| 活跃用例 | {agg['total']} |",
-        f"| 通过 | {bs.get('通过', 0)} |",
-        f"| 失败 | {bs.get('失败', 0)} |",
-        f"| 阻塞 | {bs.get('阻塞', 0)} |",
-        f"| 跳过 | {bs.get('跳过', 0)} |",
-        f"| 未测试 | {bs.get('未测试', 0)} |",
-        f"| 废弃（不计入统计）| {agg['deprecated_count']} |",
-        f"| **通过率（已执行）** | **{agg['pass_rate']}** |",
-        f"| **P0 通过率** | **{agg['p0_pass_rate']}** |",
-    ]
-    lines += _coverage_row(coverage)
-    if auto_count:
-        lines.append(f"| 本次自动化更新 | {auto_count} 条 |")
-    lines.append("")
-
-    lines += _last_run_section(last_run_diff)
-
-    lines += [
-        "## 按模块统计",
-        "",
-        "| 模块 | 总数 | 通过 | 失败 | 阻塞 | 跳过 | 未测试 | 通过率 |",
-        "|---|---|---|---|---|---|---|---|",
-    ]
-    for module, counts in sorted(agg["by_module"].items()):
-        t = counts.get("_total", 0)
-        passed = counts.get("通过", 0)
-        failed = counts.get("失败", 0)
-        blocked = counts.get("阻塞", 0)
-        skipped = counts.get("跳过", 0)
-        untested = counts.get("未测试", 0)
-        executed = passed + failed + blocked
-        rate = f"{passed / executed * 100:.0f}%" if executed else "—"
-        lines.append(f"| {_md_cell(module)} | {t} | {passed} | {failed} | {blocked} | {skipped} | {untested} | {rate} |")
-    lines.append("")
-
-    if agg.get("by_layer"):
-        lines += _dimension_section("## 按测试层级统计", "测试层级", agg["by_layer"])
-
-    if agg.get("by_test_type"):
-        lines += _dimension_section("## 按测试类型统计", "测试类型", agg["by_test_type"])
-
-    if agg["p0_blocking"]:
-        lines += [
-            "## P0 未通过明细",
-            "",
-            "| 用例ID | 模块 | 功能点 | 状态 | 最新信息流转 |",
-            "|---|---|---|---|---|",
-        ]
-        for r in agg["p0_blocking"]:
-            lines.append(
-                f"| {_md_cell(r['id'])} | {_md_cell(r['module'])} | {_md_cell(r['feature'])} | "
-                f"{_md_cell(r['status'])} | {_md_cell(r['last_info'])} |"
-            )
-        lines.append("")
-    else:
-        lines += ["## P0 未通过明细", "", "无。", ""]
-
-    if non_p0_failures:
-        lines += [
-            "## 失败 / 阻塞明细（P1/P2）",
-            "",
-            "| 用例ID | 模块 | 功能点 | 优先级 | 状态 | 最新信息流转 |",
-            "|---|---|---|---|---|---|",
-        ]
-        for r in non_p0_failures:
-            lines.append(
-                f"| {_md_cell(r['id'])} | {_md_cell(r['module'])} | {_md_cell(r['feature'])} | "
-                f"{_md_cell(r['priority'])} | {_md_cell(r['status'])} | {_md_cell(r['last_info'])} |"
-            )
-        lines.append("")
-
-    if manual_note:
-        lines += ["## 手动测试说明", "", manual_note, ""]
-
-    if untracked:
-        lines += _untracked_section(untracked)
-
-    lines += _lost_links_section((results_for_risk or {}).get("lost_links", []))
-
-    if orphans:
-        lines += _orphans_section(orphans)
-
-    # Residual-risk section: what's not green-covered, regardless of overall pass rate.
-    lines += _residual_risk_section(agg, untracked, results_for_risk)
-
-    # Untested P0s are NOT in p0_blocking (which only tracks 失败/阻塞),
-    # but they DO matter for release. A P0 marked 未测试 means we don't know
-    # if it works → cannot recommend release.
-    p0_untested = agg["p0_total"] - agg["p0_pass"] - len(agg["p0_blocking"])
-
-    missing_risk_files = (results_for_risk or {}).get("missing_files") if isinstance(results_for_risk, dict) else None
-    lines += ["## 发布建议", ""]
-    if missing_risk_files:
-        lines.append(
-            f"**❌ 不建议发布** — {len(missing_risk_files)} 个套件缺失或损坏 JUnit XML（基础设施失败），需先修复后再发布。"
-        )
-    elif agg["p0_blocking"]:
-        lines.append(
-            f"**❌ 不建议发布** — {len(agg['p0_blocking'])} 个 P0 用例未通过（失败/阻塞），需先解决后再发布。"
-        )
-    elif p0_untested > 0:
-        lines.append(
-            f"**❌ 不建议发布** — {p0_untested} 个 P0 用例尚未测试（状态 `未测试`/`跳过`），"
-            "无法判断这部分行为正确性。必须先执行后再考虑发布。"
-        )
-    else:
-        if non_p0_failures:
-            lines.append(
-                f"**⚠️ 可谨慎发布** — P0 全部通过，{len(non_p0_failures)} 个 P1/P2 用例未通过，需评估影响。"
-            )
-        else:
-            lines.append("**✅ 建议发布** — 所有已执行用例通过，无阻塞项。")
-    lines.append("")
-
-    return "\n".join(lines)
-
-
-# ── Feishu doc ─────────────────────────────────────────────────────────────────
-
-def create_doc(title: str, markdown: str, folder_token: str, identity: str) -> str:
-    cmd = ["lark-cli", "docs", "+create",
-           "--title", title,
-           "--as", identity,
-           "--markdown", markdown]
-    if folder_token:
-        cmd += ["--folder-token", folder_token]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(f"docs +create failed: {result.stderr.strip()}")
-    # Prefer JSON parse first; fall back to plain-URL line for human-readable output
-    raw = result.stdout.strip()
-    url = ""
-    try:
-        data = json.loads(raw)
-        url = data.get("url") or data.get("obj_url") or data.get("data", {}).get("url", "")
-    except (json.JSONDecodeError, AttributeError):
-        # Look for a line that IS a URL (not JSON containing a URL)
-        for line in raw.splitlines():
-            line = line.strip()
-            if line.startswith("http"):
-                url = line
-                break
-    if not url:
-        raise RuntimeError(f"docs +create succeeded but no URL found in output: {raw!r}")
-    return url
-
-
-def update_doc(doc_url: str, markdown: str, identity: str) -> None:
-    result = subprocess.run(
-        ["lark-cli", "docs", "+update",
-         "--doc", doc_url,
-         "--as", identity,
-         "--mode", "replace_all",
-         "--markdown", markdown],
-        capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"docs +update failed: {result.stderr.strip()}")
-
-
-# ── Config helpers ─────────────────────────────────────────────────────────────
-
-def parse_bitable_url(url: str) -> tuple[str, str]:
-    parsed = urlparse(url)
-    base_token = parsed.path.rstrip("/").split("/")[-1]
-    if not re.match(r"^[A-Za-z0-9]{10,}$", base_token):
-        raise ValueError(f"Could not parse base_token from URL: {url}")
-    qs = parse_qs(parsed.query)
-    table_id = (qs.get("table") or [""])[0]
-    return base_token, table_id
-
-
-def fetch_first_table_id(base_token: str, identity: str) -> str:
-    # lark-cli +table-list emits JSON by default (no --format flag) and returns
-    # data.tables = [{"id", "name"}, ...].
-    result = subprocess.run(
-        ["lark-cli", "base", "+table-list",
-         "--base-token", base_token, "--as", identity],
-        capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"+table-list failed: {result.stderr.strip()}")
-    tables = json.loads(result.stdout).get("data", {}).get("tables", [])
-    if not tables:
-        raise RuntimeError("No tables found in this Bitable app")
-    tid = tables[0].get("id", "")
-    if not tid:
-        raise RuntimeError("Could not read table id from +table-list output")
-    return tid
-
-
-def init_config(config_path: str, bitable_url: str, identity: str) -> None:
-    base_token, table_id = parse_bitable_url(bitable_url)
-    if not table_id:
-        print("table_id not in URL — fetching via +table-list...", file=sys.stderr)
-        table_id = fetch_first_table_id(base_token, identity)
-    p = Path(config_path)
-    cfg: dict = {}
-    if p.exists():
-        with open(p) as f:
-            cfg = json.load(f)
-    cfg["base_token"] = base_token
-    cfg["table_id"] = table_id
-    cfg.setdefault("folder_token", "")
-    cfg.setdefault("report_doc_url", "")
-    cfg.setdefault("test_suites", [])
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "w") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
-    print(f"Config written: {config_path}", file=sys.stderr)
-    print(f"  base_token: {base_token}", file=sys.stderr)
-    print(f"  table_id:   {table_id}", file=sys.stderr)
-    print("  Next: add test_suites entries, then run with --run-tests", file=sys.stderr)
+_FEISHU_KEYS = ("base_token", "table_id", "folder_token", "report_doc_url")
 
 
 def load_config(path: str) -> dict:
-    p = Path(path)
-    if not p.exists():
-        raise FileNotFoundError(
-            f"Config not found: {path}\n"
-            "Run: python gen_report.py --config <path> --init [--bitable-url <url>]"
-        )
-    with open(p) as f:
-        cfg = json.load(f)
-    # base_token + table_id MUST be both set (Bitable mode) or both empty
-    # (minimal mode). A half-populated config is almost always a typo or
-    # interrupted --init; failing loud is better than silently falling into
-    # minimal mode and skipping all Bitable sync.
-    base = bool(cfg.get("base_token"))
-    table = bool(cfg.get("table_id"))
-    if base != table:
-        raise ValueError(
-            f"Config {path}: base_token and table_id must both be set (Bitable mode) "
-            f"or both empty (minimal mode); got base_token={'set' if base else 'empty'}, "
-            f"table_id={'set' if table else 'empty'}. "
-            "Re-run --init or edit the config to fix."
-        )
-    return cfg
+    try:
+        config = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ReportError(f"The config {path} does not exist. references/report-config-schema.md of the skill "
+                          "test-artifact-management has an example.") from None
+    except (OSError, ValueError) as exc:
+        raise ReportError(f"Cannot read the config {path}: {exc}") from None
+    if not isinstance(config, dict) or not all(isinstance(suite, dict) for suite in config.get("test_suites") or []):
+        raise ReportError(f"The config {path} has to be a JSON object, and test_suites a list of objects.")
+    used = [key for key in _FEISHU_KEYS if config.get(key)]
+    if used:
+        raise ReportError(
+            f"The config {path} still has {', '.join(used)}. This version does not work with Feishu any more: "
+            f"it reads the test cases from {DEFAULT_CASES_FILE} and writes the report to {REPORT_PAGE}.\n"
+            "Without your cases, the report would leave out every P0 case that is not tested. So first export "
+            "them with the old version of this script: --inventory-md > cases-from-feishu.md\n"
+            f"Check that the file is not empty, add what is missing to {DEFAULT_CASES_FILE}, and then delete "
+            "these keys from the config.")
+    return config
 
 
-def init_minimal_config(config_path: str) -> None:
-    """Create a config skeleton without Bitable. test_suites must be filled in."""
-    p = Path(config_path)
-    cfg: dict = {}
-    if p.exists():
-        with open(p) as f:
-            cfg = json.load(f)
-    cfg.setdefault("base_token", "")
-    cfg.setdefault("table_id", "")
-    cfg.setdefault("folder_token", "")
-    cfg.setdefault("report_doc_url", "")
-    cfg.setdefault("test_suites", [])
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "w") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
-    print(f"Minimal config written: {config_path}", file=sys.stderr)
-    print("  No Bitable — JUnit-only mode.", file=sys.stderr)
-    print("  Add test_suites entries; run with --run-tests; report prints to stdout", file=sys.stderr)
-    print("  (or set report_doc_url to publish to a Feishu doc).", file=sys.stderr)
+def _load_project_cases(config: dict, *, required: bool) -> tuple[list[Case] | None, str]:
+    """The cases, and the path of the case file. None without a case file, if that is allowed."""
+    path = config.get("cases_file") or DEFAULT_CASES_FILE
+    if not required and not config.get("cases_file") and not Path(path).exists():
+        return None, path
+    cases = load_cases(Path(path))
+    print(f"  {len(cases)} cases in {path}", file=sys.stderr)
+    return cases, path
 
 
-def save_doc_url(config_path: str, url: str) -> None:
-    p = Path(config_path)
-    with open(p) as f:
-        cfg = json.load(f)
-    cfg["report_doc_url"] = url
-    with open(p, "w") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
-
-
-# ── CI exit gate ──────────────────────────────────────────────────────────────
-
-def _exit_with_gate(args: argparse.Namespace, suite_failed: bool,
-                    results: dict, current_snapshot: dict,
-                    *, needs_results: bool = True, save_snapshot: bool = True) -> None:
-    """Single exit point. Saves the last-run snapshot (non-dry-run only) and
-    exits per --fail-on policy.
-
-    `needs_results=False` is for utility modes (--inventory, --next-id, --diff-md,
-    --unfreeze) that don't act on test results — missing JUnit XML is just
-    "tests not run yet", NOT an infra failure. With this flag set, the gate
-    only fires on suite_failed (when --run-tests was used in the same command).
-
-    `save_snapshot=False` is for the matrix check. It leaves out suites with
-    `matrix_gate: false`, so its results are not those of a whole run.
-
-    Snapshot save policy (independent of `--run-tests`, because report-only
-    aggregation may parse existing XML without running suites in this process):
-      - dry-run → never save
-      - utility mode (needs_results=False) → never save
-      - matrix check (save_snapshot=False) → never save
-      - missing_files non-empty → INFRA HARD-FAIL:
-        preserve baseline (don't overwrite incomplete/missing suite runs on top of a good snapshot)
-      - no suite has results → preserve baseline. This happens without missing_files when all
-        suites have `matrix_gate: false`, for example after a failed setup
-      - nothing to compare, but the last snapshot has results → preserve baseline, because
-        the next diff takes an empty snapshot for a first run
-      - otherwise → save (even an empty `linked` from a project with no markers
-        yet is a valid baseline)
-    """
-    if not args.dry_run and needs_results:
-        missing = results.get("missing_files", []) if isinstance(results, dict) else []
-        if missing:
-            print("  ⚠ Configured test suite(s) failed to produce valid JUnit XML — "
-                  "treating as infra failure; preserving previous last-run.json",
-                  file=sys.stderr)
-        elif save_snapshot:
-            path = _last_run_path()
-            if results.get("parsed_suites") and (current_snapshot or not load_last_run(path).get("linked")):
-                save_last_run(path, current_snapshot, results.get("run"))
-            else:
-                print("  This run has no results to compare — preserving previous last-run.json",
-                      file=sys.stderr)
-    if needs_results:
-        rc = _compute_exit_code(args.fail_on, suite_failed, results)
-    else:
-        # Utility mode: only gate on suite execution failure (--run-tests path),
-        # NOT on test-result content (a clean checkout with no prior JUnit XML
-        # should still let `make inventory` / `--next-id` succeed).
-        rc = 1 if suite_failed and args.fail_on != "never" else 0
-    if rc:
-        print(f"⚠ Exiting non-zero (--fail-on={args.fail_on}): "
-              f"suite_failed={suite_failed}, tc-failures, missing results or unused TC links present.",
-              file=sys.stderr)
-    sys.exit(rc)
-
-
-def _compute_exit_code(fail_on: str, suite_failed: bool,
-                       results: dict | None) -> int:
-    """Return the process exit code per --fail-on policy.
-       any: suite_failed OR missing JUnit XML OR any failing/blocked TC/untracked
-       tc-failures: failing/blocked TC or untracked test only
-       suite-only: only suite_failed OR missing JUnit XML
+def _compute_exit_code(fail_on: str, suite_failed: bool, results: dict) -> int:
+    """The exit code of the process, by --fail-on:
+       any: a test command failed, a suite has no readable results, or a test failed or is blocked
+       tc-failures: only failed and blocked tests
+       suite-only: only a test command that failed, or a suite without readable results
        never: always 0
     With TC_SIDECAR_STRICT=1, a link that was not used fails the run too, except with `never`.
 
-    `missing_files` (suites configured but JUnit XML absent) counts as a
-    suite-level failure — this is how we catch infra hard-fail when tests run
-    outside gen_report.py (the Makefile chain).
+    A suite without readable results counts like a failed command, because the tests may have run
+    outside of this script, for example in the Makefile.
     """
     if fail_on == "never":
         return 0
-    infra_failed = False
-    tc_failed = False
-    if results and isinstance(results, dict):
-        if results.get("missing_files"):
-            infra_failed = True
-        linked = results.get("linked", {})
-        untracked = results.get("untracked", [])
-        bad = {"失败", "阻塞"}
-        if any(s in bad for s in linked.values()):
-            tc_failed = True
-        elif any(u.get("status") in bad for u in untracked):
-            tc_failed = True
-        lost = results.get("lost_links", [])
-        if results.get("excluded_missing_files"):
-            # A suite outside the gate that has no results must not fail the run. Its links have no test.
-            lost = [link for link in lost if link["found"] or not link["tc_ids"]]
-        if lost and os.environ.get("TC_SIDECAR_STRICT", "").lower() in ("1", "true", "yes"):
-            return 1
-    suite_or_infra = suite_failed or infra_failed
+    lost = results["lost_links"]
+    if results["excluded_missing_files"]:
+        # A suite outside the gate that has no results must not fail the run. Its links have no test.
+        lost = [link for link in lost if link["found"] or not link["tc_ids"]]
+    if lost and os.environ.get("TC_SIDECAR_STRICT", "").lower() in ("1", "true", "yes"):
+        return 1
+    suite_or_infra = suite_failed or bool(results["missing_files"])
+    tc_failed = any(status in PROBLEMS for status in results["linked"].values()) or \
+        any(test["status"] in PROBLEMS for test in results["untracked"])
     if fail_on == "suite-only":
-        return 1 if suite_or_infra else 0
+        return int(suite_or_infra)
     if fail_on == "tc-failures":
-        return 1 if tc_failed else 0
-    return 1 if (suite_or_infra or tc_failed) else 0
+        return int(tc_failed)
+    return int(suite_or_infra or tc_failed)
 
 
-# ── Main ───────────────────────────────────────────────────────────────────────
+def _exit_with_gate(fail_on: str, suite_failed: bool, results: dict) -> None:
+    rc = _compute_exit_code(fail_on, suite_failed, results)
+    if rc:
+        print(f"⚠ Exiting non-zero (--fail-on={fail_on}): a test failed or is blocked, a test command failed, "
+              "results are missing, or links were not used.", file=sys.stderr)
+    sys.exit(rc)
+
+
+def _keep_for_the_next_run(results: dict, run_id: str, timestamp: str) -> None:
+    """Save the results for the next comparison, except if this would replace good data with less:
+    a suite in the gate has no results, no suite has any, or there is not a single test."""
+    tests = _statuses_by_test(results["tests"])
+    if results["missing_files"]:
+        print(f"  ⚠ Some suites have no readable results. {LAST_RUN} still has the run before", file=sys.stderr)
+    elif not results["parsed_suites"] or not tests and load_last_run(run_id).get("tests"):
+        print(f"  This run has no results to compare. {LAST_RUN} still has the run before", file=sys.stderr)
+    else:
+        save_last_run(run_id, timestamp, tests)
+
+
+def _run_tests(suites: list[dict], *, gate: bool) -> tuple[list[dict], set[str]]:
+    """Run the commands of the suites. Returns the suites whose command failed, and the results files
+    that were not written again. For the blocking matrix check, the old files come back in that case."""
+    no_command = [_suite_name(suite) for suite in suites if not suite.get("command")]
+    if no_command:
+        raise ReportError(f"The config has no test command for {', '.join(no_command)}.")
+    backups: dict[str, Path] = {}
+    try:
+        if gate:
+            for path in _sweep_pre_gate_backups(suites):
+                print(f"⚠ Restored the results that an earlier check had moved away: {path}", file=sys.stderr)
+            backups = _clear_suite_result_files(suites)
+        else:
+            _delete_old_results(suites)
+    except OSError as exc:
+        raise ReportError(f"Could not delete the results of the last run: {exc}") from None
+    except RuntimeError as exc:
+        raise ReportError(str(exc)) from None
+    if not suites:
+        print("⚠ The config has no test_suites, so there is no test to run", file=sys.stderr)
+    try:
+        failed, restored = _run_suites_and_restore_backups(suites, backups)
+    except RuntimeError as exc:
+        raise ReportError(str(exc)) from None
+    for path in restored:
+        print(f"⚠ No suite wrote {path}. The old file is back, but it does not count", file=sys.stderr)
+    return failed, set(restored)
+
+
+def _check_matrix(args: argparse.Namespace, config: dict) -> None:
+    """Compare the matrix with the case file, and with --matrix-drift-gate=fail also with new results."""
+    suites = config.get("test_suites") or []
+    gate = args.matrix_drift_gate == "fail"
+    if not args.validate_matrix.strip():
+        if gate:
+            raise ReportError("--validate-matrix needs the path of the matrix.")
+        print("⚠ --validate-matrix has no path, so nothing is checked.", file=sys.stderr)
+        return
+    if gate and not args.run_tests:
+        raise ReportError("--matrix-drift-gate=fail needs --run-tests, because old results prove nothing.")
+    cases, _ = _load_project_cases(config, required=True)
+    to_run = [suite for suite in suites if _matrix_gate_enabled(suite)] if gate else suites
+    if gate and not to_run:
+        raise ReportError("--matrix-drift-gate=fail needs at least one suite without matrix_gate: false.")
+    failed, stale = _run_tests(to_run, gate=gate) if args.run_tests else ([], set())
+    results = collect_results(suites, parse_excluded=not gate, stale_result_files=stale, failed_commands=failed)
+    if not gate:
+        print("⚠ report-only: matrix drift is printed but does not affect exit code.", file=sys.stderr)
+    report = validate_matrix(args.validate_matrix, cases, results["tc_layers"], results["configured_layers"],
+                             results["unlayered_tcs"])
+    print_matrix_validation(report, results)
+    if gate:
+        if _matrix_gate_should_fail(report, results):
+            raise ReportError("The matrix does not fit the cases or the results.")
+        _exit_with_gate(args.fail_on, bool(failed or stale), results)
+    sys.exit(int(bool(failed) and args.fail_on != "never"))
+
+
+def _write_report(args: argparse.Namespace) -> None:
+    # First of all: if anything goes wrong from here on, no old page may look like the new one.
+    try:
+        REPORT_PAGE.unlink(missing_ok=True)
+    except OSError as exc:
+        raise ReportError(f"Could not delete the old report {REPORT_PAGE}: {exc}") from None
+    config = load_config(args.config)
+    suites = config.get("test_suites") or []
+    cases, cases_file = _load_project_cases(config, required=False)
+    failed, _ = _run_tests(suites, gate=False) if args.run_tests else ([], set())
+    results = collect_results(suites, failed_commands=failed)
+    run_id = _run_id(suites)
+    now = datetime.now().astimezone().isoformat(sep=" ", timespec="minutes")
+    summary = summarize(results, cases, cases_file, collect_coverage(suites), load_last_run(run_id))
+    facts = [now, args.version or _default_version(), args.author or _default_author()]
+    page = build_page(summary, [fact for fact in facts if fact], Path.cwd().name)
+    try:
+        REPORT_PAGE.parent.mkdir(parents=True, exist_ok=True)
+        REPORT_PAGE.write_text(page, encoding="utf-8", errors="replace")
+    except OSError as exc:
+        raise ReportError(f"Could not write the report {REPORT_PAGE}: {exc}") from None
+    _keep_for_the_next_run(results, run_id, now)
+    print_summary(summary)
+    print(f"Report: {REPORT_PAGE}")
+    _exit_with_gate(args.fail_on, bool(failed), results)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Run tests, sync results to Bitable, generate Feishu report",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=(
-            "Most arguments have smart defaults — minimal invocations:\n"
-            "  Local:  python gen_report.py --run-tests\n"
-            "  CI:     python gen_report.py --run-tests  (--as bot auto-detected)"
-        )
-    )
+        description=f"Run the tests, and write the report {REPORT_PAGE}. The exit code says whether they passed.")
     parser.add_argument("--config", default=_default_config(),
-                        help="Path to .report-config.json (default: .report-config.json)")
-    parser.add_argument("--init", action="store_true",
-                        help="First-time setup: parse Bitable URL → write config")
-    parser.add_argument("--bitable-url", default="",
-                        help="Feishu Bitable URL for --init (omit it for a report without a Bitable)")
+                        help="the config (default: test/.report-config.json, or .report-config.json if there is none)")
     parser.add_argument("--run-tests", action="store_true",
-                        help="Delete the old results, then run the test_suites commands before syncing results")
-    parser.add_argument("--as", dest="identity", default=None,
-                        choices=["user", "bot"],
-                        help="lark-cli identity (default: bot in CI env, user locally)")
-    parser.add_argument("--author", default=None,
-                        help="Author for report and 信息流转 (default: git config user.name)")
-    parser.add_argument("--source", default=None,
-                        help="CI or 本地 (default: auto-detected from env vars)")
-    parser.add_argument("--version", default=None,
-                        help="Build/version label (default: git describe --tags --always --dirty)")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="Print Markdown only, skip Bitable update and Feishu write")
-    parser.add_argument("--detect-orphans", action="store_true",
-                        help="Surface tests with deprecated/unregistered TC IDs; no auto-delete")
-    parser.add_argument("--unfreeze", default="",
-                        help="Comma-separated TC IDs to recover from 废弃 → 未测试 (mis-mark recovery)")
-    parser.add_argument("--unfreeze-reason", default="",
-                        help="Reason recorded in 信息流转; required with --unfreeze")
+                        help="delete the old results and run the commands of test_suites first")
+    parser.add_argument("--author", help="who ran the tests (default: user.name of Git)")
+    parser.add_argument("--version", help="the version that was tested (default: git describe)")
     parser.add_argument("--next-id", action="store_true",
-                        help="Print next available TC sequence number per module (collision prevention)")
-    parser.add_argument("--diff-md", default="",
-                        help="Compare a local md TC table against Bitable; print added/removed/changed")
-    parser.add_argument("--inventory", action="store_true",
-                        help="Print current Bitable TC inventory grouped by 模块 (use before iteration TC writing)")
-    parser.add_argument("--inventory-md", action="store_true",
-                        help="Same as --inventory but emits a md table (pipe to file then --diff-md it)")
-    parser.add_argument("--validate-matrix", default=None,
-                        help="Path to test/cases/test-matrix.md. Check that every TC ID in the "
-                             "matrix exists in Bitable (not 废弃) and every active Bitable TC appears "
-                             "in at least one matrix cell. Reports drift; does not modify either.")
+                        help="only print the next free case ID of each module")
+    parser.add_argument("--validate-matrix", metavar="MATRIX",
+                        help="only compare this matrix, such as test/cases/test-matrix.md, with the case file: "
+                             "every active case has to be in it, and no other")
     parser.add_argument("--matrix-drift-gate", choices=["warn", "fail"], default="warn",
-                        help="With --validate-matrix, fail process on matrix drift only when set to fail")
-    parser.add_argument("--pr-summary", action="store_true",
-                        help="Print a short PR-comment summary (overview + vs-last-run) to stdout; "
-                             "skip Bitable sync and Feishu publish. For CI 'gh pr comment' / GitLab MR notes.")
-    parser.add_argument("--fail-on", default="any",
-                        choices=["any", "tc-failures", "suite-only", "never"],
-                        help="CI gate: process exit code is non-zero when "
-                             "any (default: suite OR TC failure/block) / tc-failures (TC failure/block only) / "
-                             "suite-only (suite command non-zero) / never (always exit 0)")
+                        help="with --validate-matrix: only report differences (default), or fail. "
+                             "fail needs --run-tests")
+    parser.add_argument("--fail-on", default="any", choices=["any", "tc-failures", "suite-only", "never"],
+                        help="exit non-zero for any problem (default), only for failed or blocked tests, "
+                             "only for failed commands and missing results, or never")
     args = parser.parse_args()
-
-    # Apply smart defaults (evaluated lazily to avoid slow git calls when not needed)
-    if args.identity is None:
-        args.identity = _default_identity()
-    if args.author is None:
-        args.author = _default_author()
-    if args.source is None:
-        args.source = _default_source()
-    if args.version is None:
-        args.version = _default_version()
-
-    # ── Init mode ──────────────────────────────────────────────────────────────
-    if args.init:
-        if args.bitable_url:
-            init_config(args.config, args.bitable_url, args.identity)
+    if args.next_id and (args.run_tests or args.validate_matrix is not None):
+        parser.error("--next-id works alone")
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")  # a terminal may not know every character of a test name
+    try:
+        if args.next_id:
+            print_next_ids(_load_project_cases(load_config(args.config), required=True)[0])
+        elif args.validate_matrix is not None:
+            _check_matrix(args, load_config(args.config))
         else:
-            init_minimal_config(args.config)
-        return
-
-    cfg = load_config(args.config)
-    base_token = cfg.get("base_token", "")
-    table_id = cfg.get("table_id", "")
-    folder_token = cfg.get("folder_token", "")
-    doc_url = cfg.get("report_doc_url", "")
-    suites: list[dict] = cfg.get("test_suites", [])
-    has_bitable = bool(base_token and table_id)
-
-    if (args.validate_matrix is not None
-            and not args.validate_matrix.strip()
-            and args.matrix_drift_gate == "fail"):
-        print("⚠ Exiting non-zero: --validate-matrix requires a non-empty matrix path in fail mode.",
-              file=sys.stderr)
+            _write_report(args)
+    except ReportError as exc:
+        print(f"⚠ {exc}", file=sys.stderr)
         sys.exit(1)
-    if (args.validate_matrix is not None
-            and args.matrix_drift_gate == "fail"
-            and not has_bitable):
-        print("⚠ Exiting non-zero: fail-mode matrix validation requires Bitable config.",
-              file=sys.stderr)
-        sys.exit(1)
-
-    # ── Run tests ──────────────────────────────────────────────────────────────
-    suite_failed = False
-    stale_result_files: set[str] = set()
-    if args.run_tests:
-        suites_to_run = suites
-        result_backups: dict[str, Path] = {}
-        if args.validate_matrix is not None and args.matrix_drift_gate == "fail":
-            suites_to_run = [s for s in suites if _matrix_gate_enabled(s)]
-            if not suites_to_run:
-                print("⚠ Exiting non-zero: fail-mode matrix validation requires at least one fast-gate test suite.",
-                      file=sys.stderr)
-                sys.exit(1)
-            if not args.dry_run:
-                try:
-                    restored_orphans = _sweep_pre_gate_backups(suites_to_run)
-                    if restored_orphans:
-                        print("⚠ Restored orphaned pre-gate JUnit XML backup before running suites:",
-                              file=sys.stderr)
-                        for path in restored_orphans:
-                            print(f"  - {path}", file=sys.stderr)
-                    result_backups = _clear_suite_result_files(suites_to_run)
-                except RuntimeError as exc:
-                    print(f"⚠ Exiting non-zero: {exc}", file=sys.stderr)
-                    sys.exit(1)
-        else:
-            no_command = [s.get("name", s.get("results_file", "?")) for s in suites if not s.get("command")]
-            if no_command:
-                print(f"⚠ Exiting non-zero: no test command configured for {', '.join(no_command)}",
-                      file=sys.stderr)
-                sys.exit(1)
-            try:
-                _delete_old_results(suites)
-            except OSError as exc:
-                print(f"⚠ Exiting non-zero: could not delete the results of the last run: {exc}",
-                      file=sys.stderr)
-                sys.exit(1)
-        if not suites_to_run:
-            print("⚠ No test_suites defined in config — skipping test run", file=sys.stderr)
-        else:
-            print(f"Running {len(suites_to_run)} test suite(s)...", file=sys.stderr)
-            try:
-                run_failed, restored = _run_suites_and_restore_backups(suites_to_run, result_backups)
-                suite_failed = suite_failed or run_failed
-            except RuntimeError as exc:
-                print(f"⚠ Exiting non-zero: {exc}", file=sys.stderr)
-                sys.exit(1)
-            if restored:
-                suite_failed = True
-                stale_result_files.update(restored)
-                print("⚠ Restored pre-gate JUnit XML because suites did not regenerate configured results_file:",
-                      file=sys.stderr)
-                for path in restored:
-                    print(f"  - {path}", file=sys.stderr)
-
-    # ── Parse results ──────────────────────────────────────────────────────────
-    # Always call collect_results so the dict has the full schema (linked,
-    # untracked, missing_files, parsed_suites) — keeps downstream consumers
-    # from having to .get() with defaults.
-    parse_excluded_results = not (
-        args.validate_matrix is not None
-        and args.matrix_drift_gate == "fail"
-    )
-    results: dict = collect_results(
-        suites,
-        parse_excluded=parse_excluded_results,
-        stale_result_files=stale_result_files,
-    )
-    coverage: dict | None = collect_coverage(suites) if suites else None
-    if coverage:
-        r = coverage.get("rate", 0)
-        print(f"  Code coverage: {r * 100:.1f}%", file=sys.stderr)
-
-    # ── vs-last-run diff (also persists this run for next time) ─────────────
-    results["run"] = _run_names(suites)
-    previous = load_last_run(_last_run_path(), results["run"])
-    if has_bitable:
-        # Bitable mode: keys are TC IDs only (no namespace prefix needed)
-        current_snapshot = dict(results["linked"])
-    else:
-        # Minimal mode: combine linked + untracked but PREFIX each identity
-        # with its namespace so the diff doesn't mix TC IDs and test paths
-        # (e.g. starting/stopping use of sidecar mappings won't generate
-        # phantom newly_seen / no_longer_seen).
-        current_snapshot = {f"tc::{tc_id}": status
-                             for tc_id, status in results["linked"].items()}
-        for u in results["untracked"]:
-            ident = (u.get("classname", "") + "::" if u.get("classname") else "") + u.get("name", "")
-            if ident:
-                current_snapshot[f"test::{ident}"] = u["status"]
-    last_run_diff = diff_vs_last_run(current_snapshot, previous) if current_snapshot or previous else None
-
-    # ── PR-summary mode (CI integration) ────────────────────────────────────
-    if args.pr_summary:
-        print(build_pr_summary(results, coverage, last_run_diff, tc_only=has_bitable))
-        _exit_with_gate(args, suite_failed, results, current_snapshot)
-
-    # ── Minimal mode (no Bitable) ──────────────────────────────────────────────
-    if not has_bitable:
-        if args.detect_orphans:
-            print("--detect-orphans requires Bitable config (base_token + table_id).",
-                  file=sys.stderr)
-            _exit_with_gate(args, suite_failed, results, current_snapshot)
-        markdown = build_minimal_markdown(results, args.author, args.source, args.version,
-                                           coverage=coverage, last_run_diff=last_run_diff)
-        if args.dry_run or not doc_url:
-            print(markdown)
-        else:
-            print(f"Updating report doc: {doc_url}", file=sys.stderr)
-            update_doc(doc_url, markdown, args.identity)
-            print(f"Updated: {doc_url}")
-        _exit_with_gate(args, suite_failed, results, current_snapshot)
-
-    # ── Bitable mode ──────────────────────────────────────────────────────────
-    print("Reading Bitable records...", file=sys.stderr)
-    records = record_list(base_token, table_id, args.identity)
-    print(f"  {len(records)} records loaded", file=sys.stderr)
-
-    if args.next_id:
-        print_next_ids(records)
-        _exit_with_gate(args, suite_failed, results, current_snapshot, needs_results=False)
-
-    if args.inventory or args.inventory_md:
-        print_inventory(records, as_md=args.inventory_md)
-        _exit_with_gate(args, suite_failed, results, current_snapshot, needs_results=False)
-
-    if args.diff_md:
-        md = parse_md_table(args.diff_md)
-        if not md:
-            print("No TCs parsed from md; nothing to diff.", file=sys.stderr)
-            _exit_with_gate(args, suite_failed, results, current_snapshot, needs_results=False)
-        diff = diff_md_vs_bitable(md, records)
-        print_diff_report(diff)
-        _exit_with_gate(args, suite_failed, results, current_snapshot, needs_results=False)
-
-    if args.validate_matrix is not None:
-        if not args.validate_matrix.strip():
-            print("⚠ --validate-matrix is empty; skipping matrix validation.", file=sys.stderr)
-            _exit_with_gate(args, suite_failed, results, current_snapshot, needs_results=False)
-        if args.matrix_drift_gate == "warn":
-            print("⚠ report-only: matrix drift is printed but does not affect exit code.", file=sys.stderr)
-        elif not args.run_tests:
-            print("⚠ Exiting non-zero: fail-mode matrix validation requires --run-tests "
-                  "in the same gen_report.py invocation to prove JUnit freshness.",
-                  file=sys.stderr)
-            sys.exit(1)
-        report = validate_matrix(
-            args.validate_matrix,
-            records,
-            results.get("tc_layers", {}),
-            results.get("configured_layers", []),
-            results.get("unlayered_tcs", []),
-        )
-        print_matrix_validation(report, results)
-        if args.matrix_drift_gate == "fail" and _matrix_gate_should_fail(report, results):
-            print("⚠ Exiting non-zero: test-matrix drift detected.", file=sys.stderr)
-            sys.exit(1)
-        _exit_with_gate(
-            args,
-            suite_failed,
-            results,
-            current_snapshot,
-            needs_results=args.matrix_drift_gate == "fail",
-            save_snapshot=False,
-        )
-
-    if args.unfreeze:
-        if not args.unfreeze_reason.strip():
-            parser.error("--unfreeze requires --unfreeze-reason '<why this 废弃 is being reopened>'")
-        ids = [s.strip() for s in args.unfreeze.split(",") if s.strip()]
-        restored = unfreeze_tc(base_token, table_id, args.identity,
-                                records, ids, args.author, args.unfreeze_reason)
-        print(f"Unfroze {restored}/{len(ids)} TC(s).", file=sys.stderr)
-        _exit_with_gate(args, suite_failed, results, current_snapshot, needs_results=False)
-
-    if args.detect_orphans:
-        if not results["linked"]:
-            print("No linked test results — run tests first.", file=sys.stderr)
-        else:
-            orphans = detect_orphans(records, results["linked"])
-            print_orphan_report(orphans)
-        _exit_with_gate(args, suite_failed, results, current_snapshot)
-
-    auto_count = 0
-    if results["linked"] and not args.dry_run:
-        print(f"Syncing {len(results['linked'])} TC results to Bitable...", file=sys.stderr)
-        auto_count = sync_results_with_append(
-            base_token, table_id, args.identity,
-            records, results["linked"], args.author
-        )
-        print(f"  {auto_count} records updated", file=sys.stderr)
-    elif results["linked"] and args.dry_run:
-        print(f"  [dry-run] would update {len(results['linked'])} TC results", file=sys.stderr)
-
-    # Orphan detection always runs in Bitable mode; surfaces in report + stderr.
-    orphans = detect_orphans(records, results["linked"]) if results["linked"] else \
-              {"deprecated_in_tests": [], "missing_in_bitable": []}
-    if orphans["deprecated_in_tests"] or orphans["missing_in_bitable"]:
-        print_orphan_report(orphans)
-
-    agg = aggregate(records)
-    markdown = build_markdown(agg, args.author, args.source, args.version,
-                              auto_count=auto_count,
-                              untracked=results["untracked"],
-                              orphans=orphans,
-                              coverage=coverage,
-                              last_run_diff=last_run_diff,
-                              results_for_risk=results)
-    if args.dry_run:
-        print(markdown)
-    else:
-        doc_title = "自动化测试报告"
-        if doc_url:
-            print(f"Updating report doc: {doc_url}", file=sys.stderr)
-            update_doc(doc_url, markdown, args.identity)
-            print(f"Updated: {doc_url}")
-        else:
-            print("Creating report doc...", file=sys.stderr)
-            doc_url = create_doc(doc_title, markdown, folder_token, args.identity)
-            save_doc_url(args.config, doc_url)
-            print(f"Created: {doc_url}")
-    _exit_with_gate(args, suite_failed, results, current_snapshot)
 
 
 if __name__ == "__main__":

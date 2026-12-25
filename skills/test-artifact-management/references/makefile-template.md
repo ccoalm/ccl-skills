@@ -164,7 +164,7 @@ In the Makefile, give each stack a target of its own, with the command from the 
 .PHONY: test-py test-go test-ts
 
 clean-results:
-	rm -f "$(TC_SIDECAR)" test/results/py.xml test/results/go.xml test/results/ts.xml
+	rm -f "$(TC_SIDECAR)" $(REPORT_PAGE) test/results/py.xml test/results/go.xml test/results/ts.xml
 
 test: clean-results
 	mkdir -p test/results
@@ -189,12 +189,15 @@ SHELL := /bin/bash
 GEN_REPORT    ?= test/scripts/gen_report.py
 # Keep the config at this path: the test helpers look for it there to find the folder of the unit.
 REPORT_CONFIG ?= test/.report-config.json
+# The script always writes the report here.
+REPORT_PAGE   := test/results/report.html
 # The file in which the tests record their links. A relative path starts in the folder of
 # this unit. An empty value from the environment counts as none.
 TC_SIDECAR    := $(or $(TC_SIDECAR),test/results/tc-map.jsonl)
 export TC_SIDECAR
 
-.PHONY: help clean-results test ci report report-run report-init report-orphans
+.PHONY: help clean-results test ci report report-run \
+        report-validate-matrix report-validate-matrix-report report-validate-matrix-gate
 
 help: ## List the available targets
 	@awk 'BEGIN {FS = ":.*## "}; /^[a-zA-Z0-9_.-]+:.*## / {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -203,8 +206,8 @@ help: ## List the available targets
 
 # List every file that the test command writes. This stays the first prerequisite of `test`:
 # the old files must be gone even if the tests, or a build step before them, fail.
-clean-results: ## Delete the sidecar and the results of the last run
-	rm -f "$(TC_SIDECAR)" <result-files>
+clean-results: ## Delete the links, the results and the report of the last run
+	rm -f "$(TC_SIDECAR)" $(REPORT_PAGE) <result-files>
 
 test: clean-results ## Run the tests and write JUnit XML to test/results/
 	mkdir -p test/results
@@ -214,27 +217,16 @@ ci: test ## Run CI locally in one go (lint + test; add a lint target for your st
 
 # ── Report ────────────────────────────────────────────────────────────────────
 
-report: ## Read test/results/ and create or update the report (Bitable mode writes to Feishu; otherwise stdout)
+report: ## Write the report test/results/report.html from the results that are there
 	python $(GEN_REPORT) --config $(REPORT_CONFIG)
 
-report-run: clean-results ## Run the tests + create the report (gen_report.py decides the exit code, --fail-on)
-	# Run tests but DON'T abort make on failure — gen_report.py reads the JUnit
-	# XML and decides exit code via --fail-on. If we let `test` failures bubble
-	# up here, gen_report.py never runs and red CI would skip Bitable sync,
-	# Feishu update, last-run.json save, and the PR comment step.
+report-run: clean-results ## Run the tests and write the report
+	# The "-" lets make go on when a test fails, because the report is most useful then.
+	# The script reads the results, and its exit code says whether the tests passed (--fail-on).
 	-$(MAKE) test
 	python $(GEN_REPORT) --config $(REPORT_CONFIG)
 
-report-init: ## Initialize the report config (Bitable mode: make report-init BITABLE_URL="https://example.feishu.cn/base/BASxxxxxxxx?table=tblxxxxxxxx"; without a Bitable: make report-init)
-	python $(GEN_REPORT) --config $(REPORT_CONFIG) --init $(if $(BITABLE_URL),--bitable-url "$(BITABLE_URL)",)
-
-report-orphans: ## Find orphaned TC IDs (Bitable mode only)
-	python $(GEN_REPORT) --config $(REPORT_CONFIG) --detect-orphans
-
-report-diff-md: ## Check the local md against the Bitable for drift (usage: make report-diff-md MD=test/cases/all.md)
-	python $(GEN_REPORT) --config $(REPORT_CONFIG) --diff-md "$(MD)"
-
-report-validate-matrix: ## Report drift between test-matrix and the Bitable; never blocks
+report-validate-matrix: ## Report where the matrix and the case file differ; never blocks
 	@test -n "$(MATRIX)" || { echo "MATRIX is required, e.g. MATRIX=test/cases/test-matrix.md"; exit 1; }
 	@test -f "$(MATRIX)" || { echo "MATRIX file not found: $(MATRIX)"; exit 1; }
 	@echo "NOT A GATE: report-only MATRIX drift is printed but this target does not block"
@@ -242,20 +234,11 @@ report-validate-matrix: ## Report drift between test-matrix and the Bitable; nev
 
 report-validate-matrix-report: report-validate-matrix ## Non-blocking alias of report-validate-matrix
 
-report-validate-matrix-gate: ## Run the tests + blocking check of test-matrix against the Bitable and layer evidence
+report-validate-matrix-gate: ## Run the tests, and fail if the matrix does not fit the case file or the results
 	@test -n "$(MATRIX)" || { echo "MATRIX is required, e.g. MATRIX=test/cases/test-matrix.md"; exit 1; }
-	@echo "GATE NOTE: TC presence/Bitable sync is always gated; layer coverage is gated only after suite layer metadata is configured"
+	@echo "The cases in the matrix are always checked. A layer is checked once a suite in the config has this layer."
 	mkdir -p test/results
 	python $(GEN_REPORT) --config $(REPORT_CONFIG) --run-tests --validate-matrix "$(MATRIX)" --matrix-drift-gate fail
-
-inventory: ## Print the existing TC list, grouped by module (always read it before an iteration)
-	python $(GEN_REPORT) --config $(REPORT_CONFIG) --inventory
-
-inventory-md: ## Print the existing TCs as an md table (pipe it to a file to use with --diff-md)
-	python $(GEN_REPORT) --config $(REPORT_CONFIG) --inventory-md
-
-pr-summary: ## Print a short PR comment (for CI)
-	python $(GEN_REPORT) --config $(REPORT_CONFIG) --pr-summary
 ```
 
 **Why `clean-results` must run before the tests**:
