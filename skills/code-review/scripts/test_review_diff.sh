@@ -178,6 +178,9 @@ case "${FAKE_CODEX:-findings}" in
   bold) printf -- '- __[P1]__ Reject the empty key — src/app.py:2\n\nAn empty key reaches the store.\n' >"$out" ;;
   bullet) printf -- '- [P1] Reject the empty key — src/app.py:2\n\nAn empty key reaches the store.\n' >"$out" ;;
   spacepath) printf '[P1] Reject an invalid event — src/with spaces.py:12\n\nThe event is accepted.\n' >"$out" ;;
+  linerange) printf '[P1] Reject the empty key — src/app.py:2-4\n\nAn empty key reaches the store.\n[P3] Name the constant — src/app.py:7–9\n\nA magic number.\n' >"$out" ;;
+  notarange) printf '[P1] Reject the empty key — %s\n\nAn empty key reaches the store.\n' "$FAKE_PLACE" >"$out" ;;
+  notarangelast) printf '[P3] Name the constant — src/app.py:7\n\nA magic number.\n[P1] Reject the empty key — src/app.py:2-4,src/b.py:3-5\n\nAn empty key reaches the store.\n' >"$out" ;;
   leak) printf 'sk-leaked-token partial\n' >"$out"; sleep 30 ;;
   stderr) printf 'auth expired\n' >&2; exit 1 ;;
   quote) printf '[P1] Remove the hardcoded credential — src/app.py:2\n\nIt sets %s = "%s" and ships %s.\n' "pass""word" "hunt""er2hunter2" "ghp_""abcdefghijklmnopqrstuvwxyz0123456789" >"$out" ;;
@@ -1745,6 +1748,28 @@ expect_eq headerstop-status "$(field "$out" status)" inconclusive
 expect_eq headerstop-reason "$(field "$out" reason_code)" unparseable_answer
 [ ! -e "$FAKE_LOG.claude" ] || note_fail headerstop-next "a later reviewer replaced a malformed finding"
 if grep -q 'trying claude' "$work/stderr-headerstop"; then note_fail headerstop-progress "announced a fallback that does not run"; fi
+# A range of lines is not a malformed header: the finding counts, at its first line.
+repo="$(new_repo linerange)"
+FAKE_CODEX=linerange run_runner linerange "$repo" --implementer-family kimi --client-order codex,claude
+expect_eq linerange-status "$(field "$out" status)" findings
+linerange="$(python3 -c 'import json,sys
+print([(f["file"], f["line"]) for f in json.load(open(sys.argv[1]))["findings"]])' "$out" 2>&1 || true)"
+expect_eq linerange-findings "$linerange" "[('src/app.py', 2), ('src/app.py', 7)]"
+# Half a range, or more than one place, is still unreadable.
+number=0
+for place in 'src/app.py:2-' 'src/app.py:2, 4' 'src/app.py:2-4 and src/b.py:3' 'src/app.py:2-4,src/b.py:3-5' \
+  'src/app.py:2:10-20' 'src/app.py,src/b.py:3-5' 'src/app.py:L2-L4,src/b.py:3-5' 'src/app.py::10-20'; do
+  number=$((number + 1))
+  repo="$(new_repo "notarange$number")"
+  FAKE_CODEX=notarange FAKE_PLACE="$place" run_runner "notarange$number" "$repo" --implementer-family kimi --client-order codex,claude
+  expect_eq "notarange-reason $place" "$(field "$out" reason_code)" unparseable_answer
+  expect_eq "notarange-findings $place" "$(field "$out" findings)" "[]"
+done
+# Nor does it hide in the text of the finding before it.
+repo="$(new_repo notarangelast)"
+FAKE_CODEX=notarangelast run_runner notarangelast "$repo" --implementer-family kimi --client-order codex,claude
+expect_eq notarangelast-reason "$(field "$out" reason_code)" unparseable_answer
+# The path with a space.
 repo="$(new_repo spacepath)"
 FAKE_CODEX=spacepath run_runner spacepath "$repo" --implementer-family kimi --client-order codex,claude
 expect_eq spacepath-status "$(field "$out" status)" inconclusive

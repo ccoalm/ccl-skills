@@ -1,0 +1,89 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Exercise `@pytest.mark.tc` and assert `conftest.py` exists in the page-setup test",
+      "file": "skills/test-artifact-management/references/test_gen_report.py",
+      "line": 3714,
+      "body": "`_PYTHON_TEST` only calls in-body `from tc import tc; tc(A)`, which relies on `pythonpath` and `PYTEST_CURRENT_TEST` without ever loading `tc` as a pytest plugin, and `test_python_project_set_up_as_on_the_page_links_its_test` asserts `(project.unit / config).exists()` but never `(project.unit / \"conftest.py\").exists()`. If `tc-marker-conventions.md` drops the `conftest.py` block, misspells `pytest_plugins` (for example `pytest_plugin = [\"tc\"]`), or changes the surrounding prose so `_PythonProject`'s regex skips `conftest.py`, this test still passes for both `pyproject.toml` and `pytest.ini`, and no other test in the file exercises `config=\"pytest.ini\"`."
+    },
+    {
+      "severity": "P2",
+      "title": "Guard against `-p tc` returning to `addopts` in the page-setup test",
+      "file": "skills/test-artifact-management/references/test_gen_report.py",
+      "line": 3579,
+      "body": "Under pytest 8.4 and newer (which CI installs, as \u0060specs/pytest-setup/evidence/validation.md` notes), both `addopts = [\"-p\", \"tc\"]` alone and `addopts = [\"-p\", \"tc\"]` alongside `conftest.py` pass, even though both break all 9 tested ways on pytest 8.3 and older. Because `_PythonProject` and `test_python_project_set_up_as_on_the_page_links_its_test` never assert that the extracted `pyproject.toml` or `pytest.ini` omits `-p tc` (or verify under `--noconftest` that `addopts` does not load `tc`), reverting `tc-marker-conventions.md` to `-p tc` in `addopts` still passes the entire test suite in CI."
+    },
+    {
+      "severity": "P2",
+      "title": "Clear inherited `PYTHONPATH` and `PYTEST_ADDOPTS` in `_PythonProject`",
+      "file": "skills/test-artifact-management/references/test_gen_report.py",
+      "line": 3582,
+      "body": "Removing `PYTHONPATH=...` from `self.env.update(...)` leaves `_PythonProject` inheriting `PYTHONPATH` and `PYTEST_ADDOPTS` from the parent environment (unlike `_GoProject`, which clears `GOFLAGS=\"\"` and `GOWORK=\"\"`). If the caller environment has `PYTHONPATH` pointing to `tc_helpers` or `PYTEST_ADDOPTS=\"-p tc\"`, a broken `pythonpath` or `conftest.py` snippet on `tc-marker-conventions.md` still passes; conversely, an ambient `PYTEST_ADDOPTS=\"--noconftest\"` causes valid runs to fail."
+    },
+    {
+      "severity": "P2",
+      "title": "Document flags and layouts where top-level `conftest.py` is never loaded",
+      "file": "skills/test-artifact-management/references/tc-marker-conventions.md",
+      "line": 134,
+      "body": "Moving plugin loading from `addopts = -p tc` to `<project>/conftest.py` introduces ways to start pytest that silently drop links or fail under `--strict-markers` without any note on the page: passing `--noconftest` or `--confcutdir=<subdir>` (on the CLI or in `addopts`), keeping the pytest config in a subfolder (`pytest -c config/pytest.ini tests/` with `config/conftest.py` \"next to it\"), running tests outside the unit folder (`pytest -c pyproject.toml ../shared/tests`, which \"Overriding the sidecar path\" otherwise supports), or running `pytest --pyargs <pkg>` against a virtualenv outside `<project>`. In each case pytest never loads that `conftest.py`, so `@pytest.mark.tc` either fails collection under `--strict-markers` or writes zero links to `tc-map.jsonl`, which even `TC_SIDECAR_STRICT=1` does not catch because no sidecar lines are produced."
+    },
+    {
+      "severity": "P2",
+      "title": "Disambiguate `api` and correct the non-top-level `conftest.py` rule",
+      "file": "skills/test-artifact-management/references/tc-marker-conventions.md",
+      "line": 135,
+      "body": "Step 1 names the project `<project>` and never introduces `api`: line 134 uses `cd api && pytest` after \"in this folder or below it\" (making `api` read like a subfolder below the unit), whereas line 136 says \"`pytest api` runs there, but writes the links into the folder above\", where `api` must be the unit folder itself; a reader with tests under `<project>/api/` can misread this as forbidding `pytest api` from `<project>/`. In addition, the claim that plain `pytest` in a folder above stops \"because only the top `conftest.py` may set `pytest_plugins`\" is wrong when the unit folder's name starts with `test` (such as `test-api/`) or is listed in the parent's `testpaths`: pytest loads immediate `test*` subdirs as initial conftests (as `plan.md` notes), so plain `pytest` does not hit the non-top-level conftest error and instead fails with `No module named 'tc'`—or runs and writes links into the folder above if `tc` happens to be importable there."
+    },
+    {
+      "severity": "P2",
+      "title": "Warn not to overwrite `pytest_plugins`, keep `-p tc`, or edit an ignored `pyproject.toml`",
+      "file": "docs/auto-test-manual.md",
+      "line": 129,
+      "body": "Unlike `tc-marker-conventions.md`, neither `docs/auto-test-manual.md` §1.3 nor `skills/test-artifact-management/references/tc_helpers/tc.py:38` warns readers to merge `\"tc\"` into an existing `pytest_plugins` (which may also be a string or tuple, not only a list), to remove any existing `-p tc` from `addopts` (keeping both still fails on pytest 8.3 and older, and `tc-marker-conventions.md:132` saying \"instead\" can also be misread as allowing both), or to put `pythonpath = test` in `pytest.ini` when one already exists (the diff removed the `pytest.ini` example from `tc.py`). A developer with an existing `pytest_plugins` in root `conftest.py` who appends `pytest_plugins = [\"tc\"]` silently drops their other plugins, and a developer whose repo already has `pytest.ini` alongside `pyproject.toml` adds `pythonpath` to the ignored `pyproject.toml` while `conftest.py` still executes `pytest_plugins = [\"tc\"]`, crashing the entire suite with `ModuleNotFoundError: No module named 'tc'`."
+    },
+    {
+      "severity": "P2",
+      "title": "Specify that `conftest.py` sits next to the pytest config and match underscore TC IDs in grep",
+      "file": "skills/python-service-dev/references/testing-and-quality-patterns.md",
+      "line": 20,
+      "body": "Both this line and `docs/feishu-binding-handbook.md:296` say \"the top `conftest.py`\" without specifying that it must be next to `pyproject.toml` or `pytest.ini`. In a repository whose tests live in `api/` or `checks/` with an existing `api/conftest.py` and no root `conftest.py`, a reader can treat `api/conftest.py` as \"the top `conftest.py`\", causing plain `pytest` from the project root to abort with `Defining 'pytest_plugins' in a non-top-level conftest is no longer supported`. In the same line, the new `grep -rn 'TC-[A-Z]' --include='*.py' tests/` misses underscore-form IDs like `TC_SY_001` that `tc.py` and `gen_report.py` accept and normalize."
+    },
+    {
+      "severity": "P3",
+      "title": "Update `record_results.py` from the old `addopts = -p tc` and `PYTHONPATH=test` setup",
+      "file": "specs/test-names/evidence/record_results.py",
+      "line": 142,
+      "body": "`skills/test-artifact-management/references/tc_helpers/AGENTS.md` instructs maintainers to run \u0060specs/test-names/evidence/record_results.py` after editing a helper, yet line 142 still configures `pytest.ini` with `addopts = -p tc` alongside `PYTHONPATH=test` on line 164. Running it therefore records pytest results using the old `-p tc` setup rather than the new `pythonpath` + `conftest.py` setup (could not confirm from the surrounding files whether this script is meant to stay frozen under the \u0060specs/` evidence rule despite being actively referenced by `tc_helpers/AGENTS.md`)."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "af1e5d8733c354cecd4697a2c0c05e9797aa00f4",
+  "head": "7c35b6ee893eb5dbf5bd2d05fafbddba2feb9735",
+  "candidate_digest": "466b9205a36225559d5ad4aa87530c4a989bb96a090f778d08de9009468c6c48",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "8c5076dff2406b18be75988926786599da7184ff41a68d4f5b64a3a86bd9275c",
+  "elapsed_seconds": 610.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 610.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T23:55:32+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T235532Z-review-1425616.txt"
+}

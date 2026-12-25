@@ -1,83 +1,90 @@
 # Launching an algorithm service
 
-This page covers the steps for launching an algorithm service, where the material is, and what the review looks at. The authoritative gates and templates are in `product-rd-workflow/references/`.
+This page shows the steps for launching an algorithm service, where to find each document, and what the launch review looks at. The gates and templates in `product-rd-workflow/references/` are authoritative.
 
-## Which document first
+## Which document to read
 
 | What you want to do | Read |
 |---|---|
-| Integrate an LLM: RAG, prompts, evaluation, streaming | [Connecting an LLM or algorithm, and launching it](llm-algorithm-handbook.md) |
+| Integrate an LLM: RAG, prompts, evaluation, streaming | [Integrating and launching an LLM or algorithm](llm-algorithm-handbook.md) |
 | Decide whether an algorithm capability can go into development or launch | [Launch gate SOP for algorithm capabilities](../skills/product-rd-workflow/references/algorithm-launch-sop.md) |
 | Write an evaluation report | [Evaluation report template](../skills/product-rd-workflow/references/algorithm-launch-evaluation-report-template.md) |
-| Go through every item before the launch review | [Launch checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) |
-| Plan the details of gradual rollout, rollback, combined chains and evaluation sets | [Execution standard](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
-| Have OpenCode/Codex/Claude generate or check material for you | [Using CCL Skills for an algorithm launch](algorithm-service-launch-with-skills.md) |
+| Check every item before the launch review | [Launch checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) |
+| Work out the details of a gradual rollout, a rollback, the evaluation sets, or a combined chain (several algorithms or strategies that make up one capability) | [Launch execution spec](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
+| Have OpenCode, Codex or Claude prepare or check the launch documents | [Using CCL Skills for an algorithm launch](algorithm-service-launch-with-skills.md) |
 
-## The launch flow at a glance
-
-Project start → solution review (freeze the thresholds) → development (several versions + monitoring + rollback) → evaluation and acceptance → launch review (one of four conclusions) → gradual rollout and observation → full traffic → retrospective.
+## The steps
 
 | Stage | What it produces | What stops you from moving on |
 |---|---|---|
-| Project start | The three questions of the product definition + a draft business baseline | The product definition is unclear: no solution review yet |
-| Solution review | Frozen business/algorithm/engineering/cost thresholds | Someone changes a threshold on the spot at the review |
-| Development | Service + interface contract + versions that can be told apart + monitoring + rollback + logs | Versions cannot be told apart / no rollback / no fallback |
-| Evaluation and acceptance | Evaluation report + business and engineering metrics + three-layer acceptance of the combined chain | The evaluation report or dataset description is missing |
-| Launch review | Every item of the checklist confirmed, and one of four conclusions | The review says "basically fine" or "launch first and see" instead of giving a conclusion |
-| Gradual rollout and observation | Observed business/algorithm/engineering metrics | A threshold is hit: pause or roll back at once |
-| Full traffic | — | — |
-| Retrospective | Benefits / failure cases / datasets / later improvements | — |
+| Project start | Answers to the [three questions](#three-questions-to-answer-before-launch) of the product definition, and a draft of the business baseline | The product definition is unclear. Without a clear one, there is no solution review |
+| Solution review | Frozen thresholds for the business, the algorithm, engineering and cost | The thresholds are not frozen. Nobody may change them on the spot in the launch review |
+| Development | The service and its interface contract, versions that can be told apart, monitoring, rollback and logs | You cannot tell the versions apart, or there is no rollback or no fallback |
+| Evaluation and acceptance | The evaluation report, the business and engineering metrics, and acceptance of a combined chain at module, chain and product level | The evaluation report or the description of the dataset is missing |
+| Launch review | Every item of the checklist confirmed, and one of the [four conclusions](../skills/product-rd-workflow/references/algorithm-launch-sop.md#16-launch-review-conclusions): full launch allowed, experiment or gradual rollout allowed, launch postponed, or launch forbidden | The review says "basically fine" or "launch first and see" instead of giving a conclusion |
+| Experiment or gradual rollout | The business, algorithm and engineering metrics you observe | A metric no longer meets its threshold. Pause or roll back at once |
+| Full launch | — | — |
+| Retrospective | The benefits, the failure cases, the datasets and later improvements | — |
 
-The [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and the [checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) are authoritative for the full gates; the veto items are in [SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-veto-items).
+For all the gates, the [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) and the [checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) are authoritative. [SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-veto-items) lists the veto items. In principle, any one of them stops the launch.
 
-## By role
+## Who does what
 
 | Role | Mainly responsible for | Read first |
 |---|---|---|
-| Product owner | The three questions of the product definition, business baseline, acceptance criteria, launch conclusion | "What must be clear before launch" on this page + the [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) |
-| Algorithm owner | Algorithm solution, core metrics, evaluation dataset, evaluation report, risk samples, management of evaluation sets | [Evaluation report template](../skills/product-rd-workflow/references/algorithm-launch-evaluation-report-template.md) + [launch execution spec, §5 on managing evaluation sets](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
-| Engineering owner | Interface contract, gradual rollout of several versions, monitoring, rollback, stability, cost | [Execution standard](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
-| Test owner | Functional/regression/error acceptance, three-layer acceptance of combined chains, regression set of failure cases | [Checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) + `testing-strategy` |
-| Data/analytics owner | How online metrics are defined and counted, analysis of the gradual rollout, business conclusion | [Execution standard](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
-| Project owner | Organizes the review, checks that the gate material is complete, drives risks to closure | [Checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) + [veto items, SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-veto-items) |
+| Product owner | The three questions of the product definition, the business baseline, the acceptance criteria and the launch conclusion | [Three questions](#three-questions-to-answer-before-launch) on this page, then the [SOP](../skills/product-rd-workflow/references/algorithm-launch-sop.md) |
+| Algorithm owner | The algorithm solution, core metrics, evaluation dataset, evaluation report and risk samples (examples of harmful errors), and how the evaluation sets are managed | [Evaluation report template](../skills/product-rd-workflow/references/algorithm-launch-evaluation-report-template.md), and [§5 of the launch execution spec](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md#5-evaluation-set-governance) |
+| Engineering owner | The interface contract, the experiment with several versions (such as an A/B test) or the gradual rollout, monitoring, rollback, stability and cost | [Launch execution spec](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
+| Test owner | Acceptance of normal behavior, regressions and error cases, acceptance of a combined chain at module, chain and product level, and the regression set of failure cases | [Checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) and `testing-strategy` |
+| Data/analytics owner | How the live metrics are defined and calculated, the analysis of the gradual rollout, and the business conclusion | [Launch execution spec](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md) |
+| Project owner | Organizing the reviews, checking that the documents and evidence for the gates are complete, and tracking each risk until it is closed | [Checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md) and the [veto items in SOP §17](../skills/product-rd-workflow/references/algorithm-launch-sop.md#17-veto-items) |
 
-## What must be clear before launch
+## Three questions to answer before launch
 
-| Question | Output |
+| Question | Your answer covers |
 |---|---|
-| Who is it for, and which task gets better? | Users, scenario, entry point, target chain, launch scope |
-| Which business result improves, and what must not get worse? | Business baseline, guardrail metrics, observation period, data source, owner |
-| Why build, buy or iterate now? | For building it and for using a third party: ROI, effect, cost, delivery, risk and exit plan |
+| Who is it for, and which task gets better? | Users, scenario, entry point, target flow and launch scope |
+| Which business result must improve, and what must not get worse? | The business baseline, guardrail metrics, observation period, data source and owner |
+| Why build, buy or iterate now? | A comparison of building it and using a third party: ROI, quality, cost, delivery, risk and exit plan |
 
-## New capabilities and iterations differ
+## What you have to prove
 
-| Type | What to prove |
-|---|---|
-| New algorithm capability | First show that the business launch baseline holds. Then show that building or buying is a reasonable choice. Last, show that the algorithm effect, the engineering metrics and the comparison with the industry or a third party meet the standard |
-| Iteration of an algorithm | First show the old version's baseline and how the new version differs. Then show that a local change to the algorithm does not make the whole business chain worse |
-| Combined chain of several algorithms | First find out what the real chain is. Then run acceptance on the changed module, the upstream and downstream contracts, the end-to-end result, version attribution and the rollback path |
+It depends on the kind of change. Work through the list for a new capability or for an iteration in order. If the change is part of a combined chain, the third list comes on top.
 
-## The review in brief
+**A new algorithm capability:**
 
-A launch review looks at three kinds of evidence:
+1. The business launch baseline is met, that is, the lowest business result that is acceptable.
+2. Building it, or buying it, is a reasonable choice.
+3. The algorithm quality and the engineering metrics meet the standard, also in comparison with the industry or a third party.
 
-- Product evidence: product goal, business baseline, capability boundary and risk boundary.
-- Evaluation evidence: evaluation report, dataset description, comparison of old and new or with a third party, failed samples.
-- Launch evidence: experiment with several versions or gradual rollout, version attribution, monitoring and alerts, authority to roll back, and the risk owner.
+**An iteration of an algorithm:**
+
+1. What the baseline of the old version is, and how the new version differs from it.
+2. A local change to the algorithm does not make the business chain as a whole worse.
+
+**A combined chain of several algorithms:**
+
+1. What the chain really looks like in the product and in the code.
+2. The module you changed, the contracts upstream and downstream, the end-to-end result, version attribution (logs, event tracking, the evaluation report and the dashboards show which version produced a result) and the rollback path all pass acceptance.
+
+## What the launch review looks at
+
+- **Product evidence:** the product goal, the business baseline, and the boundaries of the capability and its risks.
+- **Evaluation evidence:** the evaluation report, the description of the dataset, the comparison of old and new or with a third party, and the samples that failed.
+- **Launch evidence:** an experiment with several versions or a gradual rollout, version attribution, monitoring and alerts, who may roll back, and who owns the risk.
 
 At the review, confirm every item on the [launch checklist](../skills/product-rd-workflow/references/algorithm-launch-checklist.md).
 
 ## Common questions
 
-- **The algorithm metric went up. Can we launch?** Not necessarily. A better local metric is necessary but not enough. The launch is vetoed if a core business metric is below the minimum launch standard, or if a long chain reports only local metrics and nobody assessed the whole business.
-- **Can a small iteration skip the description of the evaluation set?** No. The launch is vetoed if the evaluation dataset is not described. It is also vetoed if the description leaves out the version of the evaluation set, the labeling rules, the fixed benchmark set or the regression set of failure cases.
-- **Can we loosen a threshold a little at the review?** No. If anyone changes a baseline, threshold, metric definition or stop rule on the spot at the review, the launch is vetoed. Make the change in the solution review and freeze it there. Record the reason, the affected scope and who approved it.
-- **We use a third-party large model / customer files / financial data / private user data?** You must have a security and compliance confirmation. Without one, the launch is vetoed.
-- **Which set can be the fixed benchmark?** A held-out set. Nobody has used it for training, fine-tuning, prompt tuning or threshold tuning, and nobody has kept making changes while looking at its results. Once a set has been touched, store it separately as a dev or training set and do not use it as the benchmark. See the [launch execution spec, §5 on managing evaluation sets](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md).
-- **What if people cannot review 100% of the high-risk cases?** Reduce the launch scope, or have product or compliance approve the residual risk and take responsibility for it. Never silently drop the review rate for high-risk cases to 0. The review rates come from [model and prompt evaluation](../skills/llm-inference-integration/references/model-prompt-evaluation.md).
+- **The algorithm metric went up. Can we launch?** Not for that reason alone. A better local metric is necessary, but it is not enough. The launch is vetoed if a core business metric is below the minimum launch standard. It is also vetoed if you give only local metrics for a long chain and nobody assessed the business as a whole.
+- **Can a small iteration skip the description of the evaluation set?** No. Without a description of the evaluation dataset, the launch is vetoed. The same goes for a description that leaves out the version of the evaluation set, the labeling rules, the fixed benchmark set or the regression set of failure cases.
+- **Can we relax a threshold a little at the review?** No. If a baseline, a threshold, a metric definition or a stop rule (when an experiment has to end) is changed on the spot in the launch review, the launch is vetoed. Make the change in the solution review and freeze it there. Record the reason, what it affects and who approved it.
+- **What if we use customer files, private user data, sensitive industry data such as financial data, or a third-party AI service such as a large model?** You must have a security and compliance confirmation. Without one, the launch is vetoed.
+- **Which set can be the fixed benchmark?** Only a held-out set. That means nobody has used it for training, for fine-tuning, for tuning prompts or thresholds, or for writing manual rules, and nobody has kept looking at its results while making changes. Once a set has been used in any of these ways, store it separately as a development or training set and do not use it as the benchmark. See [§5 of the launch execution spec](../skills/product-rd-workflow/references/algorithm-launch-execution-spec.md#5-evaluation-set-governance).
+- **What if people cannot review 100% of the high-risk cases?** Reduce the launch scope, or have product or compliance approve the risk that remains and take responsibility for it. Never silently let the review rate for high-risk cases drop to 0. The review rates are in [Model and prompt evaluation](../skills/llm-inference-integration/references/model-prompt-evaluation.md).
 
-## Keeping documents in sync
+## Where to keep the documents
 
-- Sync the project's main document, evaluation report, launch checklist and launch execution spec to Feishu.
-- Link the child documents from the main document.
-- `docs/` and `references/` in this repository hold reusable templates and handbooks. They do not hold project evidence, real customer information, internal IDs or one-off review records.
+- Sync the project's main document, evaluation report, launch checklist and launch execution spec to Feishu, and link the others from the main document.
+- `docs/` and `references/` in this repository are for templates and handbooks that anyone can reuse. Keep project evidence, real customer information, internal IDs and one-off review records out of them.
