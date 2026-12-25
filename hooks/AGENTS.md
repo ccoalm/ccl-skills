@@ -55,6 +55,11 @@ Rules:
   `host_input_prose.py`, and `host_input_records.py` by file path. Install the
   four files together. Missing or unusable siblings are runtime failures,
   not valid empty parse results.
+- `remind-review-covers-head.sh` judges the worktree in which the pull-request command
+  starts. It asks `host-input.py command-directory`, which follows the folder through the
+  text of the command and evaluates nothing. Without an answer, or if that folder does not
+  exist, the folder of the call counts. The hook passes its own pattern, so that only one
+  place says what a pull-request command is.
 - The current-context summary lists the skills that Claude Code put back after a
   compaction in `restored_skills`, with `False` for a text that the host cut. Keep them
   out of `completed_skills`: each reader decides what such a text proves. The

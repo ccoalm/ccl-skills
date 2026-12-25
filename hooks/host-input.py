@@ -47,6 +47,7 @@ try:
     absolute = _path_input.absolute
     bash_write_targets = _path_input.bash_write_targets
     candidate_paths = _path_input.candidate_paths
+    command_directory = _path_input.command_directory
     paths = _path_input.paths
 
     announces_steps = _prose.announces_steps
@@ -3012,6 +3013,12 @@ def main():
     if sys.argv[1] == 'paths':
         value = json.load(sys.stdin)
         print(json.dumps(paths(value if isinstance(value, dict) else {})))
+    elif sys.argv[1] == 'command-directory':
+        # The caller's pattern is a POSIX expression for grep and awk; Python spells its classes differently.
+        folder = command_directory(json.load(sys.stdin)['tool_input']['command'], sys.argv[3],
+                                   sys.argv[2].replace('[[:space:]]', r'\s'))
+        if folder:
+            print(folder)
     elif sys.argv[1] == 'transcript':
         path = sys.argv[2]
         if not os.path.isfile(path):
