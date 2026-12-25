@@ -518,6 +518,126 @@ test("V8 the idle hook runs the stop hooks and admits a block reason as a synthe
 	}
 });
 
+// Runs the shipped hook, not a stub: with a stub, nobody notices that the real one skips the check.
+test("the shipped next-step check reaches the agent once for each prompt", async () => {
+	const root = mkdtempSync(join(tmpdir(), "ccl-v2-next-step-"));
+	const home = join(root, "home"), project = join(root, "project"), runtimeTmp = join(root, "tmp");
+	mkdirSync(project, { recursive: true });
+	mkdirSync(runtimeTmp);
+	const runtime = copyRuntime(home);
+	// Another stop check: it notes the ID of every stop, and objects when told to.
+	const ids = join(root, "ids"), objection = join(root, "objection");
+	writeFileSync(join(runtime, "hooks/owner-dispatch-stop.sh"),
+		`#!/bin/sh\njq -r '.turn_id // "none"' >> '${ids}'\n[ ! -e '${objection}' ] || cat '${objection}'\n`, { mode: 0o755 });
+	const env = { TMPDIR: runtimeTmp, HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
+	const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+	const restore = () => {
+		for (const [key, value] of Object.entries(previous)) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+		rmSync(root, { recursive: true, force: true });
+	};
+	Object.assign(process.env, env);
+	const { hooks, context, synthetic, teardown, emit } = await startV2(home, project, {
+		s1: session("s1", project), child: session("child", project, "s1"),
+	}).catch((error) => { restore(); throw error; });
+	let reply = "";
+	context.session.context = async () => [{ type: "user" }, { type: "assistant", finish: "stop", content: [{ type: "text", text: reply }] }];
+	const prompt = (sessionID, metadata) =>
+		hooks.session.get("prompt")({ sessionID, prompt: { text: "Change the parser and run its tests." }, metadata });
+	// Returns the ID that the hooks got, and the reminders that reached the agent.
+	const stop = async (sessionID, text) => {
+		reply = text;
+		const before = synthetic.length;
+		await hooks.session.get("experimental.idle")({ sessionID });
+		return { id: readFileSync(ids, "utf8").trim().split("\n").at(-1), sent: synthetic.slice(before).map((item) => item.text) };
+	};
+	const unfinished = "I changed the parser.\n\nproposed-next: run the unit tests of the parser and fix what fails";
+	try {
+		assert.deepEqual(await stop("s1", unfinished), { id: "none", sent: [] }, "no prompt seen, so no check");
+
+		await prompt("s1");
+		const first = await stop("s1", unfinished);
+		assert.equal(first.sent.length, 1, "the agent is asked to go on");
+		assert.match(first.sent[0], /proposed-next/);
+		assert.deepEqual(await stop("s1", unfinished), { id: first.id, sent: [] }, "the same prompt is asked about once");
+
+		writeFileSync(objection, JSON.stringify({ decision: "block", reason: "another check objects" }));
+		const other = await stop("s1", unfinished);
+		assert.equal(other.sent.length, 1, "an earlier reminder does not swallow another check");
+		assert.match(other.sent[0], /another check objects/);
+		assert.doesNotMatch(other.sent[0], /proposed-next/, "the next-step check itself asks once for one ID");
+		assert.deepEqual((await stop("s1", unfinished)).sent, [], "the same objection does not loop");
+		const all = synthetic.length;
+		for (let number = 0; number < 6; number++) {
+			writeFileSync(objection, JSON.stringify({ decision: "block", reason: `objection ${number}` }));
+			await stop("s1", unfinished);
+		}
+		assert.equal(synthetic.length - all, 2, "four reminders for one prompt at most");
+		rmSync(objection);
+
+		const reads = context.session.context;
+		context.session.context = async (input) => { context.session.context = reads; await prompt("s1"); return reads(input); };
+		await prompt("s1");
+		assert.deepEqual((await stop("s1", unfinished)).sent, [], "a new prompt came in during this stop");
+		assert.equal((await stop("s1", unfinished)).sent.length, 1, "and its own stop is checked");
+
+		// The same, when neither prompt has an ID.
+		writeFileSync(objection, JSON.stringify({ decision: "block", reason: "an old stop" }));
+		context.session.context = async (input) => { context.session.context = reads; await prompt("s1", { automation: "a2" }); return reads(input); };
+		await prompt("s1", { automation: "a1" });
+		assert.deepEqual((await stop("s1", unfinished)).sent, [], "an automation started during the stop of another");
+		rmSync(objection);
+
+		// A prompt that is read slowly does not give its ID to a later one, or to a deleted session.
+		const get = context.session.get;
+		for (const later of [() => prompt("s1", { automation: "a3" }), () => emit({ type: "session.deleted", data: { sessionID: "s1" } })]) {
+			let release;
+			const wait = new Promise((resolve) => { release = resolve; });
+			context.session.get = async (input) => { context.session.get = get; await wait; return get(input); };
+			const slow = prompt("s1");
+			await later();
+			release();
+			await slow;
+			assert.deepEqual(await stop("s1", unfinished), { id: "none", sent: [] }, "the ID belongs to the slow prompt only");
+		}
+
+		await prompt("s1");
+		const second = await stop("s1", unfinished);
+		assert.notEqual(second.id, first.id);
+		assert.equal(second.sent.length, 1, "a new prompt is checked again");
+
+		await prompt("s1");
+		assert.deepEqual((await stop("s1", "I changed the parser and ran its tests.\n\nproposed-next: done — 12 tests passed")).sent, []);
+		// The plugin keeps no prompts, so the hook cannot look up the user's words and does not object.
+		await prompt("s1");
+		const wait = "proposed-next: blocked: reserved — 「Let me choose the schema before you implement」";
+		assert.deepEqual((await stop("s1", `The plan is ready.\n\n${wait}`)).sent, []);
+		for (const mention of ["This is not a case of `blocked: reserved`.", `> ${wait}`, `\`\`\`\n${wait}\n\`\`\``, "Example: blocked: reserved", "Summary:\nblocked: reserved is not used"]) {
+			await prompt("s1");
+			assert.equal((await stop("s1", `${mention}\n\n${unfinished}`)).sent.length, 1, `the step after this text is still checked: ${mention}`);
+		}
+		await prompt("s1");
+		assert.equal((await stop("s1", "The plan is ready.\n\nproposed-next: blocked: reserved — I wait")).sent.length, 1, "a wait without a quote is still corrected");
+
+		// No prompt was seen since the restart, and the session is deleted while the plugin reads its reply.
+		await emit({ type: "session.deleted", data: { sessionID: "s1" } });
+		const stops = () => readFileSync(ids, "utf8").trim().split("\n").length;
+		const seen = stops();
+		context.session.context = async (input) => { context.session.context = reads; await emit({ type: "session.deleted", data: { sessionID: "s1" } }); return reads(input); };
+		await stop("s1", unfinished);
+		assert.equal(stops(), seen, "no hook runs for a deleted session");
+		await prompt("child");
+		assert.deepEqual(await stop("child", unfinished), { id: "none", sent: [] }, "a subagent hands back to its parent");
+		await prompt("s1", { automation: "a1" });
+		assert.deepEqual(await stop("s1", unfinished), { id: "none", sent: [] }, "nobody wrote the prompt of an automation");
+	} finally {
+		await teardown();
+		restore();
+	}
+});
+
 test("V9 the post-merge reminder waits until a shell command is final", async () => {
 	const root = mkdtempSync(join(tmpdir(), "ccl-v2-cleanup-"));
 	const home = join(root, "home"), project = join(root, "project"), runtimeTmp = join(root, "tmp");
