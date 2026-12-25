@@ -81,11 +81,12 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
     An interrupt that arrives while an attempt is being torn down (its pane,
     scratch copy or Orca worker) takes effect once that teardown is done.
 - The runner works out each client's model family from the user's configuration:
-  - **OpenCode:** only the model part of `provider/model` in the user's
-    OpenCode config (the `ccl-review` agent's model under `agent` or `agents`
-    when one is set, else `model`). `openai/deepseek-chat` is DeepSeek, and
-    `openai/house-model` is unknown, because a provider name says nothing
-    about the model it serves.
+  - **OpenCode:** two sources, which must not name different families: the
+    model part of `provider/model` in the user's OpenCode config (the
+    `ccl-review` agent's model under `agent` or `agents` when one is set, else
+    `model`), and the upstream ids the provider's `models` table maps it to.
+    Without a mapping `openai/deepseek-chat` is DeepSeek and
+    `openai/house-model` is unknown: a provider name says nothing about it.
   - **Kimi:** the model id that its `default_model` alias selects in the
     parsed `models` table (header, inline or dotted form). When a provider of
     type `kimi` on Moonshot's own endpoint (`moonshot.cn`, `moonshot.ai`,
@@ -101,7 +102,7 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
     `ANTHROPIC_SMALL_FAST_MODEL` override that is set names a Claude model
     too; otherwise it is unknown.
   - **dsh:** the model of `agent-default-model` in the composed config that
-    `dsh --profile headless --dump-config` prints with the runner's patch; a
+    `dsh --profile headless --dump-config` prints without the runner's patch; a
     computed (`!!js`) model or provider is skipped as `model_unresolved`.
   - Codex and Claude with no model set each count as the family of their own
     default model. Any other unknown model is skipped, and so is a client whose
@@ -299,7 +300,8 @@ was written.
   So one page of a long diff, a `stat` or an error message is not a read,
   and neither is a line the tool cut (Claude Code and OpenCode cut at 2000
   characters): a diff with a longer line needs a client that shows it
-  whole, and for a diff with a line over 32 KiB there is none. A line that occurs twice counts once. The prompt tells the reviewer
+  whole. Codex output over 32 KiB never counts, so Codex cannot cover a
+  longer line. A line that occurs twice counts once. The prompt tells the reviewer
   that only a read of the whole diff counts, gives the diff's size in bytes
   and lines, and asks for pages of at most 16,000 bytes (a longer line is a page of its
   own), saying that a read of several lines over 32 KiB does not count: a reviewer that pages by line count overshoots
