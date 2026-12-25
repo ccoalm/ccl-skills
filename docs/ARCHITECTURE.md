@@ -76,7 +76,7 @@ Before an action, a hook can do this:
 
 **It stops until the agent has recorded who owns the change**
 
-This is called owner dispatch, and runs only if a project has set it up. The project says which files are product code. Before the first edit of such a file, the agent has to load the skills that own the change, and record their names. Without the record, Claude Code and Antigravity ask you, and Codex only reminds the agent. OpenCode blocks the edit, because its plugin cannot ask you. In strict mode, every tool blocks it. At the end of the turn, the hook also checks that these skills were really loaded.
+This is called owner dispatch, and runs only if a project has set it up. The project says which files are product code. Before the first edit of such a file, the agent has to load the skills that own the change, and record their names. Without the record, Claude Code and Antigravity ask you, and Codex only reminds the agent. OpenCode blocks the edit, because its plugin cannot ask you. In strict mode, the edit is refused in every tool. A command that writes to such a file is not stopped, only noted. At the end of the turn, the hook checks both that there is a record and that these skills were really loaded.
 
 **It only reminds the agent**
 
@@ -98,7 +98,7 @@ The loaded-skill check only blocks once: a second try goes through, and so does 
 | Antigravity | The `hooks.json` in the root calls [`agy-bridge.py`](../hooks/agy-bridge.py), which translates in both directions | It has no event for a compaction or for the end of a subagent, and questions to the user are not checked |
 | dsh, the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | Not at all | It gets only the skills |
 
-**If `jq` is missing,** the scripts that check edits and merges let the action through. Claude Code and Codex show a warning. Antigravity shows it only for commands, and OpenCode not at all. But OpenCode still protects the main checkout, because its plugin checks that without `jq`.
+**If `jq` is missing,** the scripts that check edits and merges let the action through. Claude Code and Codex show a warning. Antigravity shows it only for commands, and OpenCode not at all. In OpenCode, the plugin still protects the main checkout from edits without `jq` if the project has a `.worktree-only` file or more than one worktree.
 
 **If a script breaks off or gives no readable answer,** the action goes through in Claude Code and Codex. OpenCode and Antigravity block an edit or a delegation in that case. If the check for owner dispatch or for merges cannot run, they block every command, even `git status`. A reminder that cannot run is left out.
 

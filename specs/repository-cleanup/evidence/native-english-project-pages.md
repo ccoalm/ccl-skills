@@ -17,7 +17,7 @@ Each page was compared with its old version rule by rule, twice, and with the sc
 | --- | --- | --- |
 | `scripts/verify-sandbox/` | It said that `make install-gates` installs it into other repositories | It is not installed there, on purpose: a change in that repository could otherwise weaken the check |
 | What a hook does to an action | One table row listed every check | Lists for what a hook blocks, what it blocks only once, where it waits for a record of the owner, and where it only reminds. The exceptions are named |
-| A hook that cannot run | Described for Antigravity and OpenCode only | Without `jq`, the checks only warn, in every tool. If a script breaks off, Claude Code and Codex let the action through. OpenCode and Antigravity block it |
+| A hook that cannot run | Described for Antigravity and OpenCode only | Without `jq`, the checks let the action through. How the user hears about it differs between the tools, and OpenCode still protects the main checkout from edits in some projects. If a script breaks off, Claude Code and Codex let the action through. OpenCode and Antigravity block it |
 | OpenCode and the check for a next step | It said that OpenCode 2 passes the last message on, so the check works | The check has no effect in OpenCode 2 either. It skips the message, because it cannot tell which message of the user it belongs to |
 | A release | Nothing about Orca until main added it | The last step of the release tags a commit that contains only the plugin, for Orca |
 | Antigravity | A paragraph about the inside of the bridge | What a user notices. The inside is described in `hooks/AGENTS.md` |
@@ -58,3 +58,14 @@ For each page, a reader (Gemini) saw only the new page. It answered questions ab
 
 After these changes, each changed sentence was compared with the old one, so that no condition got lost.
 
+## Reviews
+
+Another model (Gemini) read the pages three times. Each finding was compared with the code before a page changed.
+
+| Pass | Findings | What happened |
+| --- | --- | --- |
+| Review | 8 | All corrected |
+| Challenge | 8 | 7 corrected. One declined: it asked for the complete command of the rule questions in the skills catalog, and the catalog links to `eval-routing.md`, which has it |
+| A last pass over the corrections | 3 | Two corrected: when OpenCode protects the main checkout without `jq`, and which changes the script for review results looks at. Of the third, one half is corrected: in strict mode, a command that writes to product code is not stopped. The other half is declined, see below |
+
+The declined half says that Codex does not run the check for patches, and does not enforce a refusal. Sessions of Codex on the development machine show the opposite. In 25 days, a hook refused a patch 67 times, and Codex reported "Command blocked by PreToolUse hook". These hooks have the same matcher as owner dispatch, `Edit|Write|…`, without the name `apply_patch`.

@@ -115,7 +115,7 @@ You start the reviews yourself. A change to a skill, a hook, or anything else th
 
 Only if a script can show that nothing but typing errors, punctuation or formatting has changed, the first review is enough. A description at the top of a `SKILL.md` always needs both.
 
-If you change something after the second pass, have that part checked once more. [The rules for reviews](../skills/skill-extraction-workflow/references/dual-track-review-gate.md) have the details and the commands. Each larger change has a folder of its own under `specs/`. Commit the results of the reviews there, to `<your change>/evidence/`, and check that nothing is missing:
+If you change something after the second pass, have that part checked once more. [The rules for reviews](../skills/skill-extraction-workflow/references/dual-track-review-gate.md) have the details and the commands. Each larger change has a folder of its own under `specs/`. Commit the results of the reviews there, to `<your change>/evidence/`. For changes in `skills/` or `hooks/`, a script checks that the result of a review is there:
 
 ```bash
 git fetch origin
