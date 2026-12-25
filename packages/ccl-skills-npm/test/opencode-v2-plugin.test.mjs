@@ -610,11 +610,24 @@ test("the shipped next-step check reaches the agent once for each prompt", async
 
 		await prompt("s1");
 		assert.deepEqual((await stop("s1", "I changed the parser and ran its tests.\n\nproposed-next: done — 12 tests passed")).sent, []);
+		// The plugin keeps no prompts, so the hook cannot look up the user's words and does not object.
 		await prompt("s1");
-		assert.deepEqual(await stop("s1", "The plan is ready.\n\nproposed-next: blocked: reserved — 「show me the plan before you edit」"),
-			{ id: "none", sent: [] }, "the plugin keeps no prompts, so the hook could not find the quoted words");
+		const wait = "proposed-next: blocked: reserved — 「Let me choose the schema before you implement」";
+		assert.deepEqual((await stop("s1", `The plan is ready.\n\n${wait}`)).sent, []);
+		for (const mention of ["This is not a case of `blocked: reserved`.", `> ${wait}`, `\`\`\`\n${wait}\n\`\`\``, "Example: blocked: reserved", "Summary:\nblocked: reserved is not used"]) {
+			await prompt("s1");
+			assert.equal((await stop("s1", `${mention}\n\n${unfinished}`)).sent.length, 1, `the step after this text is still checked: ${mention}`);
+		}
 		await prompt("s1");
-		assert.equal((await stop("s1", `This is not a case of \`blocked: reserved\`.\n\n${unfinished}`)).sent.length, 1, "only a final line that starts so counts");
+		assert.equal((await stop("s1", "The plan is ready.\n\nproposed-next: blocked: reserved — I wait")).sent.length, 1, "a wait without a quote is still corrected");
+
+		// No prompt was seen since the restart, and the session is deleted while the plugin reads its reply.
+		await emit({ type: "session.deleted", data: { sessionID: "s1" } });
+		const stops = () => readFileSync(ids, "utf8").trim().split("\n").length;
+		const seen = stops();
+		context.session.context = async (input) => { context.session.context = reads; await emit({ type: "session.deleted", data: { sessionID: "s1" } }); return reads(input); };
+		await stop("s1", unfinished);
+		assert.equal(stops(), seen, "no hook runs for a deleted session");
 		await prompt("child");
 		assert.deepEqual(await stop("child", unfinished), { id: "none", sent: [] }, "a subagent hands back to its parent");
 		await prompt("s1", { automation: "a1" });

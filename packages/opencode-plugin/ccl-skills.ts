@@ -1046,6 +1046,8 @@ export const CclSkills = async (context: {
           hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: final,
           // The next-step check asks at most once for each prompt, so it skips a stop without this ID.
           ...(typeof properties.turnID === "string" ? { turn_id: properties.turnID } : {}),
+          // The bridge transcript holds no prompts, so the hook cannot look up what the user said.
+          user_prompts: "unavailable",
         }, cwd)
         if (!final && "idleReply" in properties) {
           appendTranscript(sessionID, { type: "handoff_unverified", reason: "final_reply_unavailable" })
@@ -1371,13 +1373,9 @@ async function setup(context: V2Context) {
       const { directory } = await lookup(input.sessionID)
       const reply = await idleReply(context.session, input.sessionID)
       // Meanwhile a new prompt came in, whose own stop is checked, or the session is gone.
-      if (turns.get(input.sessionID) !== turn) return
-      // The hook looks for the user's quoted words in the prompts, and the plugin
-      // does not keep those. Without an ID, the next-step check skips this stop.
-      // The line starts with `proposed-next:` or the label that the user prefers.
-      const reserved = /^ {0,3}(?:[-*] )?(?:\*\*)?`?[^\s:：`][^:：`\n]{0,23}[:：](?:\*\*)?\s*blocked:\s*reserved\b/im.test(reply ?? "")
+      if (turns.get(input.sessionID) !== turn || !sessions.has(input.sessionID)) return
       await hooks.event({ event: { type: "session.idle", properties: {
-        sessionID: input.sessionID, directory, idleReply: reply, turnID: reserved ? undefined : turn?.id,
+        sessionID: input.sessionID, directory, idleReply: reply, turnID: turn?.id,
       } } })
     } catch {
       // A stop backstop that cannot run must not keep the session from going idle.
