@@ -5,98 +5,107 @@ description: "Add logs, metrics, tracing, dashboards and alerts. Triggers: oncal
 
 # Platform Observability
 
-Owns logs/metrics/traces, correlation, dashboards, alerts, on-call routing, SLI/SLO/error-budget design and framework wiring for new services.
+Use this skill for logs, metrics and traces and how to correlate them, for dashboards, alerts and on-call routing, for SLIs, SLOs and error budgets, and for the framework wiring that gives a new service all of this. Also use it to review whether a service is observable, to track down a missing signal, or to judge whether a release has enough observability evidence to be promoted.
 
 - Code/test changes require self-checks; invoke `code-review` automatically before completion.
 
-You do not own:
-- Traffic routing, retries, timeouts, mTLS, or service mesh policy — go to `platform-service-connectivity`.
-- Deploy pipeline, env matrix, promotion/rollback gates, secret distribution — go to `platform-release-engineering`.
-- Service-internal architecture (HTTP handler shape, DB layout, queue topology) must route to `software-architecture`.
-- LLM/RAG/agent inference observability beyond standard trace/metrics — coordinate with `llm-inference-integration`; you still own log_id/trace_id propagation rules.
+## Which other skills to load
 
-## Skill Routing
+- Own on-call SOP design end to end: the on-call rotation and duty SOP, the single entry point for alerts, severity routing, and the P0/P1 interruption policy MUST be designed here. On-call duty during a release and rollback decisions go to `platform-release-engineering`.
+- **Traffic policy, mesh, mTLS, routing, retries, timeouts, service-to-service identity** belong to `platform-service-connectivity`, not here.
+- **The deploy pipeline, environments, secrets, promotion and rollback gates** belong to `platform-release-engineering`, not here. Use it first for "can this change be promoted?" or "did the rollback work?". It uses your SLIs as evidence.
+- **Service internals** (HTTP handler shape, DB layout, queue topology) must route to `software-architecture`.
+- **LLM, RAG and agent inference**, beyond standard traces and metrics → coordinate with `llm-inference-integration`. log_id and trace_id propagation still belongs here.
+- **A specific failure** → `defect-diagnosis` first. Come back here only if a missing signal let the bug escape.
+- **Which test layer proves the behavior?** → `testing-strategy`. Come back here for production evidence.
 
-- Use this skill for: instrumenting a new service, reviewing whether a service is observable, designing a dashboard, drafting an alert, sizing an SLO, hunting a missing signal, deciding what log fields propagate, deciding sampling rates, deciding metric label cardinality, judging whether a release has enough observability evidence to be promoted.
-- Own on-call SOP design end to end — the duty and rotation SOP, the single entry point and severity routing for alerts, and the P0/P1 interruption policy MUST be designed here; hand release-period duty and rollback decisions to `platform-release-engineering`.
-- Use `platform-service-connectivity` first when the question is about traffic policy, mesh, routing, retries, or service-to-service identity.
-- Use `platform-release-engineering` first when the question is "can this change be promoted?" or "did rollback work?" — those skills consume your SLIs as evidence.
-- Use `defect-diagnosis` first when the user reports a specific failure; come back here only to land the missing-signal lesson if observability gaps allowed the bug to escape.
-- Use `testing-strategy` when the main question is which test layer should prove the behavior; come back here for the production-evidence layer.
+## The chain
 
-## Core Mental Model
+Five mandatory links turn one user action into evidence that you can search and alert on across services:
 
-Observability is the chain that turns one user action into searchable, joinable, alert-ready evidence across every service that touched it. The chain has five mandatory links:
+1. **Identity.** Every request carries a stable `log-id` (a correlation ID, created at the edge if it is missing) and a `trace-id` and `span-id` as OTel specifies. They are in HTTP headers, RPC headers, queue message attributes and the context object (`context.Context` in Go, or its equivalent in Python). If one hop loses them, search across services breaks.
+2. **Instrumentation.** Every service emits structured logs, metrics and spans through the **framework defaults**, not through its own code. A service without `ctx_inject + metrics + recovery + tracing` in its middleware chain is unobservable by design.
+3. **Transport.** Logs go from stdout through a file collector (DaemonSet) and the log pipeline to the search index. Metrics and traces go from the SDK through an OTLP collector to their stores, or metrics are scraped (R4). Both paths must survive collector restarts and backpressure.
+4. **Storage and visualization.** Logs are in an index searchable by log ID and trace ID. Metrics are in a long-term store (R5). Traces can be found by trace ID. One dashboard tool brings all three together.
+5. **Consumption.** SLIs query the stored data, actionable alerts reach the on-call engineer, and the on-call engineer can open the runbooks in a wiki in under a minute.
 
-1. **Identity** — every request carries a stable `log-id` (correlation id, generated at the edge if absent) and a `trace-id`/`span-id` pair (OTel-spec). These must be in HTTP headers, RPC headers, queue message attributes, and Go/Python `context.Context`. Lose any link and cross-service search dies.
-2. **Instrumentation** — every service emits structured logs, metrics, and spans through the **framework default**, not ad-hoc code. A service whose middleware chain does not include `ctx_inject + metrics + recovery + tracing` is unobservable by design.
-3. **Transport** — logs go stdout → file collector (DaemonSet) → log pipeline → search index; metrics + traces go SDK → OTLP collector → metric store + trace store. Both transports must survive collector restarts and back-pressure.
-4. **Storage + display** — logs in a searchable index keyed by log-id and trace-id; metrics in a long-term store separate from scraper; traces queryable by trace-id; one dashboard tool joins all three.
-5. **Evidence consumption** — SLIs query (3) + (4); actionable alerts route to on-call; runbooks live in a wiki that on-call can reach in under one minute.
+A new service must have all five before it is allowed in production. A release must produce evidence for all five before it is promoted.
 
-A new service must satisfy all five before it is allowed in production. A release must produce evidence at all five before it is promoted.
+## Hard rules
 
-## Non-Negotiable Rules
+### R1: Logs, traces and metrics can be correlated
 
-### R1 — Log/Trace/Metrics correlation is mandatory
+- **Fields:** every log line of a service MUST carry `log-id`, `trace-id`, `span-id`, `trace-flags`, `level`, `msg`, `ts`, `service`, `env/lane`, `idc/region` (data center or region) and `pod`.
+- **Origin:** the edge (the gateway, or the first service that sees the request) creates the `log-id`. Every HTTP, RPC and queue hop passes it on unchanged. `trace-id` and `span-id` use standard OTel propagation (`traceparent`, `tracestate`).
+- **Carrier:** where the instrumentation supports it, OTel **Baggage** (W3C `baggage`, with a composite propagator that includes `TraceContext`) may carry **non-authoritative correlation and telemetry context**, such as `log-id`. Transport metadata is still allowed where Baggage does not reach. Keep **one source of truth in the context**, which does not have to be one header on the wire, and do not carry the same value twice over the same hop.
+- **Trust:** the edge does NOT trust routing or correlation headers from outside.
+  - Baggage is not a trust carrier, because it can be tampered with or leaked across boundaries. Never accept it unvalidated from outside, and never trust `lane` or another routing key from inbound Baggage.
+  - The gateway or mesh derives the `lane` and other routing keys from the authenticated identity and puts them into a controlled internal context, with an allowlist and validation at the trust boundary. Otherwise a caller could forge its way into a canary.
+  - Validate the format of an incoming `log-id`, and create a new one if it is missing or malformed.
+- **Logger:** it MUST read the trace context from `context.Context` and attach `_trace_id`, `_span_id` and `_trace_flags` automatically. If developers have to pass trace fields by hand, the framework is broken.
+- **Work that outlives the request** (audit, reporting, ledger side paths) keeps the correlation fields, and nothing else.
+  - Before the handoff, capture the trace, span and log ID, and carry them into the detached context together with a durable work-item identity.
+  - Never use a bare `context.Background()`, which loses the link. Never copy the whole request context either: `context.WithoutCancel` keeps every value, so authentication, session, secrets and PII would end up in work that runs after the request, perhaps with stale or revoked authority.
+  - Allow only the correlation fields and drop the rest. The worker re-authorizes or runs under its own service identity. The development skills own the lifecycle and loss policy of such work.
+- **Verify it.** Wiring in the shared logging component is NOT evidence that correlation works. In a test, send one request through the real RPC or HTTP server. Assert that the handler's ctx has a non-empty trace ID and log ID, and that the business and access log lines contain them. Then try it live, starting from a user action in production (step 2 of "Verify before you call it done").
+- For queries and dashboards, `references/metrics-conventions.md` covers the limits of the evidence, how to avoid disturbing what you observe, checking for existing dashboards before you create one, and identifying the environment.
 
-- Every service log line MUST carry: `log-id`, `trace-id`, `span-id`, `trace-flags`, `level`, `msg`, `ts`, `service`, `env/lane`, `idc/region`, `pod`.
-- `log-id` is generated at the edge (gateway or first service to see the request) and propagated unchanged through every downstream HTTP/RPC/queue hop.
-- `trace-id`/`span-id` follow OTel propagation (`traceparent`/`tracestate`).
-- **Propagation mechanism**: OTel **Baggage** (W3C `baggage`, composite propagator with `TraceContext`) may carry **non-authoritative correlation/telemetry context** like `log-id` where instrumentation supports it; transport-specific metadata stays allowed where Baggage doesn't reach. Baggage is NOT a trust carrier (it can be tampered/leaked across boundaries) — so `lane`/routing keys are derived by the gateway/mesh from authenticated identity into controlled internal context (allowlisted, boundary-validated), never trusted from inbound Baggage. Keep **one source of truth in context** (not necessarily one wire header); don't maintain redundant parallel carriers of the same value across the same hop.
-- **Trust boundary**: the edge does NOT trust externally-supplied routing/correlation headers. A gateway derives `lane`/routing keys from authenticated identity (an external caller could otherwise forge a lane header to route into a canary subset); validate inbound `log-id` shape and regenerate it when absent or malformed. Baggage is an internal-trust carrier — never accept it unvalidated across the external boundary.
-- Logger MUST extract trace context from `context.Context` and attach `_trace_id`/`_span_id`/`_trace_flags` to the log record automatically. If a log call requires the developer to manually pass trace fields, the framework is broken.
-- Async work that detaches from the request lifecycle (audit, reporting, ledger side-paths) keeps correlation — but only correlation: capture trace/span/log-id fields before the handoff and carry them (plus durable work-item identity) into the detached context; never a bare `context.Background()` that drops linkage, and never a wholesale request-context copy — `context.WithoutCancel` preserves every request value, so a naive derive smuggles request auth/session/secrets/PII into work that outlives the request and can run under stale, revoked authority. Whitelist correlation fields, strip the rest; the worker re-authorizes or runs under service identity (lifecycle/loss-policy detail owned by the stack dev skills' async side-path rules — this bullet owns only the correlation contract).
-- Verification: correlation is an acceptance item, not a default — wiring the unified logging component is NOT evidence it works. Assert over the real transport: drive one request through the actual RPC/HTTP server in a test, assert the handler ctx carries a non-empty trace-id/log-id, and that business + access log lines actually contain those fields. Then live: pick any production user action → find one log line → click trace-id → see the full multi-hop trace → all spans share the same log-id.
-- Query/dashboard discipline (evidence-boundary, non-intrusion, discover-before-create, env-resolution): `references/metrics-conventions.md`.
+### R2: The framework makes services observable by default
 
-### R2 — Framework default observability, not opt-in
+- The platform's HTTP and RPC framework MUST attach four middleware to every service:
+  1. **Context injection** reads the log ID, lane and service identity (PSM or equivalent) from the headers, creates a log ID if it is missing, and writes it to the response header.
+  2. **Metrics:** a request counter, a latency histogram and an error counter, with the baseline labels and the endpoint.
+  3. **OTel tracing:** a span for every incoming and outgoing request.
+  4. **Panic recovery** logs the stack, increments a panic counter and returns a 500 with an error code.
+- If developers of a new service have to write custom observability code, fix the framework, not the service.
+- To verify, `grep` the default options in the framework source. All four MUST be unconditional, without any `if env == "prod"`.
 
-- The platform HTTP/RPC framework MUST attach this middleware chain by default to every service: **(a)** context injection (extract log-id, lane, psm-equivalent service identity from headers; generate log-id if absent; write back to response header), **(b)** metrics (request QPS counter + latency histogram + error counter, labels = baseline + endpoint), **(c)** OTel tracing instrumentation (span per incoming + outgoing request), **(d)** panic recovery (log stack, increment panic counter, return 500 with code).
-- A developer adding a new service writes zero observability boilerplate. If they have to, route the gap to the framework, not the service.
-- Verification: `grep` the framework default-options source; all four middleware MUST be unconditional. New services start with `NewServer()` (or equivalent) and inherit them.
+### R3: Every metric carries the same low-cardinality baseline labels
 
-### R3 — Baseline label set (cardinality-controlled)
-
-Every metric carries a fixed baseline label set, attached automatically by the framework metrics client:
+The framework's metrics client attaches them automatically:
 
 | Label | Source | Cardinality |
 |---|---|---|
-| `service` (a.k.a. PSM/service.name) | env var injected by orchestrator | hundreds |
-| `env`/`lane` | env var (`prod`/`test`/`pre`/named lane) | <20 |
-| `idc`/`region` | env var | <10 |
-| `cluster` | env var | <20 |
-| `pod_name` / `pod_ip` / `node_ip` / `instance` | env var | **HIGH — NOT a default metric label** (see below) |
+| `service` (also called PSM or service.name) | Environment variable set by the orchestrator | Hundreds |
+| `env`/`lane` | Environment variable (`prod`, `test`, `pre` or a named lane) | <20 |
+| `idc`/`region` | Environment variable | <10 |
+| `cluster` | Environment variable | <20 |
+| `pod_name`, `pod_ip`, `node_ip`, `instance` | Environment variable | **High: NOT a default metric label** |
 
-Per-metric labels are added only for **stable, low-cardinality** dimensions: API path (templated, not raw URL), endpoint name, error code class. Never label by user-id, request-id, log-id, free-text, raw URL, or any field with unbounded value space. A label that grows unbounded is a metric kill switch on the storage tier.
+- **More labels** are allowed only for stable, low-cardinality dimensions: the API path as a template (not the raw URL), the endpoint name, the error-code class. Never use a user ID, request ID, log ID, free text, a raw URL or any other unbounded field. Unbounded labels break the metrics store.
+- **Pods and instances** are not a default label, because autoscaling and rollouts keep replacing pods. Each label combination is a separate time series in Prometheus and costs memory, CPU and disk, so the number of series would grow without bound over the retention window. Put the instance into **logs and OTel resource attributes**. To drill down to one instance, use **exemplars**, or a rarely changing `*_info` target metric that you join at query time.
+- **One table for status codes.** A status that crosses surfaces (HTTP, RPC or gRPC transport status, platform error code, the metric label `error_code_class`, the log field) is defined ONCE, as a typed table or enum. All code imports it. Dashboards, alert configuration and the log pipeline are generated from it or tested against it. Never repeat `if code == X` on each surface: one would call a failure 5xx, another 4xx, and labels and alerts would no longer match reality. The table also bounds cardinality.
+- **Instruments**
+  - Values that only increase MUST be monotonic Counters. Use an UpDownCounter only for values that go both ways: queue depth, connections, pool size.
+  - The platform MUST declare histogram bucket boundaries and align them with the SLI thresholds, with an OTel View or the instrument's advisory `ExplicitBucketBoundaries`. Use the SDK's defaults only after a review.
+  - New instruments SHOULD have a UCUM-compatible unit where that makes sense (`1` or dimensionless for counts and ratios). Prefer base units (seconds, bytes) for new metrics. Keep old units through an alias during a migration (R6).
+  - Counters and histograms alone are not enough. The metrics facade must also offer UpDownCounter and (Observable)Gauge, so that services can record pool statistics and saturation.
 
-- Encode a status that crosses surfaces — transport status (HTTP/RPC/gRPC) ↔ platform error code ↔ metric `error_code_class` ↔ log field — ONCE as a typed table/enum that every code surface imports and every non-code surface (dashboard, alert config, log pipeline) is generated from or conformance-tested against, never hand-restated `if code == X` per surface. Per-surface literals drift (one surface classes a failure 5xx, another 4xx, a dashboard hard-codes a third), silently mismatching label/alert to reality; the shared table is the single source of the allowed bounded class values, so the cardinality guarantee above holds by construction.
+### R4: Each signal has its own transport and must survive failures
 
-**Instance identity (`pod_name`/`pod_ip`/`node_ip`/`instance`) is NOT a default metric label.** Pods churn under autoscaling and rollouts, so as a metric label they create unbounded series over the retention window (Prometheus: each labelset is a separate time series with RAM/CPU/disk cost — keep cardinality low). Put instance identity in **logs and OTel resource attributes**, and use **exemplars** (or a low-churn `*_info` target-metadata metric joined at query time) for per-instance drill-down. Default metric labels = the baseline set above (`service`/`env`/`lane`/`idc`/`region`/`cluster`) only.
-
-**Instrument discipline**: counters that only accumulate MUST be monotonic Counters (Prometheus: counters only go up / reset) — use UpDownCounter only for genuinely bidirectional values (queue depth, connections, pool size). Histogram bucket boundaries MUST be platform-declared and SLI-threshold-aware (via an OTel View or the SDK's instrument advisory `ExplicitBucketBoundaries`); SDK-default buckets only after review. New instruments SHOULD set a UCUM-compatible unit where meaningful (`1`/dimensionless for counts and ratios); prefer base units (seconds, bytes) for new metrics and preserve legacy units through a migration alias (see R6 retrofit). Counter + Histogram alone are insufficient — the metrics facade must also expose UpDownCounter and (Observable)Gauge so pool stats / saturation can be recorded.
-
-### R4 — Three transports, three guarantees
-
-| Signal | Transport | Failure mode that MUST be tolerated |
+| Signal | Transport | Failures it MUST tolerate |
 |---|---|---|
-| Logs | stdout → host file (rotated) → file-collector DaemonSet → log pipeline → search index | collector crash, pipeline back-pressure, ES disk pressure |
-| Metrics | one canonical egress per platform (see Decision Points): Prom **scrape** endpoint → scraper → long-term store, OR SDK → **OTLP push** → collector → long-term store; the long-term store stays separate from the collect/scrape layer | collector/scraper restart, network blip |
-| Traces | SDK → OTLP gRPC → OTLP collector → trace store | collector restart, sampling-induced gap |
+| Logs | stdout → host file (rotated) → file collector (DaemonSet) → log pipeline → search index | Collector crash, pipeline backpressure, full Elasticsearch disks |
+| Metrics | One egress path per platform (see Decisions): Prometheus **scrapes** an endpoint, OR the SDK **pushes OTLP** to a collector. Both end in the separate long-term store (R5) | Collector or scraper restart, network blip |
+| Traces | SDK → OTLP gRPC → OTLP collector → trace store | Collector restart, sampling gaps |
 
-Size SDK queues/timeouts to tolerate a normal ~30s collector outage without expected drops under load test — but the in-memory queue still drops on restart / queue-full / backpressure / export timeout, so expose exporter dropped-count and backpressure metrics, and route audit/security/incident-critical events that cannot tolerate loss through a durable, non-sampled path (not the best-effort SDK queue).
+- **SDK queues:** size queues and timeouts so that a normal collector outage of about 30 s loses nothing in a load test. The in-memory queue still drops data on a restart, when it is full, under backpressure and on an export timeout. So expose drop and backpressure metrics. Events that must not be lost (audit, security, incident-critical) take a durable, unsampled path, not this best-effort queue.
+- **Tail sampling cannot undo head sampling.** Tail sampling runs in the collector, after spans arrive. A span that head sampling dropped in the SDK never gets there and is lost.
+  - Combine both only if your cost model accepts that loss. A service that uses only head sampling (1–10%) accepts it too.
+  - If you must keep ALL errors and slow requests, do NOT use low-rate head sampling. Export at a high or near-full rate to a **tail-sampling collector tier**. If it has several collectors, route all spans of a trace to the same one by trace ID. A node-level collector can only forward spans, or make sampling decisions for traces that stay on that node.
+- **Repeated log lines:** the logger MUST support rate limiting, for example the first N per second and then 1 in M, so that one noisy log line cannot flood the pipeline.
+  - Group them by stable, low-cardinality keys: `service`, `event/error_class`, `route_template` or dependency, `lane/env`, `severity`. Then a local failure is not hidden in one global group.
+  - Report how many lines were dropped, as a counter or a structured summary.
+  - Only repeated lines may be dropped, never the first occurrence, a state change, or an audit or security event.
+- Framework middleware MUST NOT write Info logs for the start and end of each request.
 
-**Head sampling cannot be undone by tail sampling.** Tail sampling runs at the Collector *after* spans arrive (OTel), so a span head-dropped at the SDK never reaches it and cannot be recovered. Head + tail can be combined, but only for a cost model that accepts permanent loss of the head-dropped candidates. If you must retain ALL errors/slow requests, do NOT low-rate head-sample before the tail sampler — export at high/near-full rate to a **tail-sampling collector tier**; if collectors are sharded, route all spans of one trace by trace-id to the same tail-decision point (a node-local collector can only forward or decide single-node traces). A pure head-sampling service (1–10%) accepts permanent loss of unsampled spans.
+### R5: The long-term metrics store is not the scraper
 
-**In-process log sampling/rate-limit**: the logger MUST support rate-limiting repeated lines (e.g. first N/sec then 1/M) so one hot line cannot flood the pipeline. Bucket by stable low-cardinality keys (`service`, `event/error_class`, `route_template`/dependency, `lane/env`, `severity`) so a localized failure isn't swallowed into one global bucket; expose the dropped count as a counter or structured summary. Never sample away the first occurrence, a state change, or an audit/security event — only repeated bodies. Framework middleware MUST NOT emit per-request lifecycle (start/end) Info logs — that is a built-in log flood.
+The scraper (such as Prometheus) is a relay, not the source of truth. It writes through `remote_write` to a horizontally scalable long-term store (VictoriaMetrics, Mimir, Cortex or a managed equivalent). Dashboards and SLIs query that store.
 
-### R5 — Long-term metrics store is separate from scraper
+### R6: The log schema is a contract
 
-The scrape layer (e.g. Prometheus) is a relay, not the source of truth. Long-term storage lives in a horizontally scalable store (VictoriaMetrics, Mimir, Cortex, or managed equivalent) reached via `remote_write`. Dashboards and SLI queries hit the long-term store. Never tell on-call "Prom is full, we lost last week's data."
-
-### R6 — Logs schema is contractual
-
-A platform-wide log schema MUST be defined and enforced at the collector parsing layer. Required fields are documented and any service emitting a malformed log line is detected. Reference fields:
+The platform MUST define one log schema and enforce it where the collector parses the logs. The required fields are documented, and services that emit malformed lines are flagged. Reference fields:
 
 ```
 _ts, _datetime, _level, _msg, _stack,
@@ -104,144 +113,127 @@ _logid, _trace_id, _span_id, _trace_flags,
 _service (a.k.a. _psm), _idc, _lane, _cluster, _pod
 ```
 
-Add domain fields with a prefix (e.g. `app_*`, `biz_*`) to avoid colliding with the platform schema. The collector parser maps these to typed fields in the index so kibana/equivalent has them as filters.
+- Prefix domain-specific fields, for example with `app_*` or `biz_*`, so that they do not collide with the platform's fields. The parser maps the fields to types in the index, so that Kibana or its equivalent can filter by them.
+- **For services that already exist,** log field names, metric labels and identity environment variables are a **migration contract**. A plain rename breaks every dashboard, alert and saved query that uses the old name. You MUST use an alias or write both names, move the consumers, and only then retire the old name. Never rename in place. Renaming is cheap only before adoption.
 
-**Retrofit / migration contract** (the rules above are otherwise greenfield-framed): when a schema is introduced over EXISTING services, field names, metric label names, and identity env-var names are a **migration contract** — a blind rename breaks every deployed dashboard, alert, and saved query that keys on the old name. Retrofitting MUST alias or dual-write old→new and migrate consumers before retiring the old name; never rename in place. The cheap time to fix a name is before services adopt it.
+### R7: Alerts are actionable and reach an owner
 
-### R7 — Alerts are actionable and route to an owner
+- Page on SLIs when an SLO is at risk. Actionable alerts about capacity or an impending failure may use internal measurements. See `references/alerting-and-on-call.md`.
+- **Severity:** P0 pages the on-call engineer immediately. P1 notifies a channel and is acknowledged within working hours. P2 goes into a digest.
+- **Channels are fixed:** P0 and P1 go to a real-time channel that the on-call engineer MUST see (a chat platform with notifications and escalation), P2 to the digest. Email-only alerts are forbidden for P0.
+- Every alert MUST link to a runbook entry. Without a runbook, an alert must not be P0.
+- **The metric behind an alert must cover every place that should feed it.** Check this whenever an alert rule, an SLO, an alert annotation on a dashboard or a metric used by an alert policy is new or changed. A written note such as "alert on any increase" also triggers this check, but the check applies without one. List every place in the code that should feed the metric and verify that each is actually instrumented. Generate the list from a static registry or lint rule if possible, and ship it with the alert. The easiest place to miss is often the riskiest, such as the panic counter in a stream reader that parses untrusted bytes.
+- Without the Prometheus AlertManager, the usual path is Grafana → webhook → chat platform. Tradeoffs: `references/alerting-and-on-call.md`.
 
-- Use SLIs for SLO paging; actionable capacity or impending-failure alerts may use internal measurements. See `references/alerting-and-on-call.md`.
-- Severity levels: P0 (page on-call now), P1 (notify channel, ack within work hours), P2 (digest).
-- Every alert MUST link to a runbook entry. If no runbook exists, the alert is not allowed to be P0.
-- An alert-backed metric is a coverage contract, and the trigger is mechanical, not prose: any new or changed alert rule, SLO, dashboard alert annotation, or metric referenced by an alert policy fires this check (a written "alert on any increase" note also counts, but its absence is not an exemption). Enumerate every site that should feed the metric and verify each is actually instrumented — derive the site list from a static registry or lint where possible; the easiest site to miss is often the riskiest (e.g. the panic counter in a stream reader parsing untrusted bytes). Ship the site checklist with the alert.
-- Alert delivery channels are fixed: P0/P1 → real-time channel that on-call MUST see (chat/IM platform with notification + escalation); P2 → digest. Email-only alerts are forbidden for P0.
-- The grafana → webhook → chat-platform pattern is the de-facto standalone case (no Prometheus AlertManager) — see `references/alerting-and-on-call.md` for the trade-offs.
+### R8: SLIs and SLOs measure what users experience
 
-### R8 — SLI/SLO discipline
+- Define SLIs from the **user's perspective**, such as a request type's success rate or the latency of a user-visible action, not from internal counters. Every user-visible journey gets at least one availability SLI and one latency SLI.
+- Prefer **good events / valid events**. Define valid first, then good, as Google's Art of SLOs does. (The SRE Workbook says good/total.)
+- A latency SLI is the **share of valid requests that are faster than a threshold** (`count(latency≤T)/valid`): the denominator is the availability SLI's valid set, never raw total. It is NOT a percentile. P95 and P99 help on dashboards. An error-log counter helps with diagnosis, but it is not an input to an availability SLI.
+- **What you cannot measure is a blind spot, not almost covered.** Register it: "cannot measure X because Y". Examples: a failure counter without an attempt count gives no error *rate*, and uncollected content hides changes in what users send. Then nobody on call relies on a signal that does not exist.
+- Set SLO targets, error budgets and burn-rate alerts. The SRE Workbook tiers for a 30-day budget are: page 14.4× 1h/5m, page 6× 6h/30m, ticket 1× 3d/6h. Recalculate them for any other window. Each tier MUST evaluate its long AND short window together, and fire only when both burn above the threshold. The short window (about 1/12 of the long one) makes paging stop soon after the burn stops.
+- An SLO whose error budget does not gate releases is decoration. See `references/sli-slo-design.md`.
 
-- Define SLIs from the **user's perspective** (success rate of a request type, latency of a user-visible action), not from internal counters.
-- Prefer expressing an SLI as **good events / valid events** — valid first, then good — per Google's Art of SLOs (the Workbook itself says good/total). A latency SLI is the **share of valid requests faster than a threshold** (`count(latency≤T)/valid` — the denominator is the availability SLI's valid set, never raw total), NOT a percentile — P95/P99 are dashboard aids, not the SLI. An error-log counter is a diagnostic signal, not an availability-SLI input.
-- Uncomputable signals are blind spots, not near-coverage: record each explicitly ("can't measure X because Y" — e.g. a failure counter with no attempt total yields no error *rate*; uncollected content means unmeasurable input-semantic drift) in a blind-spot register instead of pretending coverage, so on-call never leans on a nonexistent signal.
-- Each user-visible journey gets at least one availability SLI + one latency SLI.
-- Set SLO targets, error budgets, and burn-rate alerts (SRE Workbook multiwindow tiers, derived for a 30d budget window — recompute for other periods: page 14.4× 1h/5m, page 6× 6h/30m, ticket 1× 3d/6h). Each tier MUST evaluate its long AND short window together, firing only when both burn above threshold; the short (~1/12) window makes paging stop soon after the burn stops.
-- An SLO without an error-budget-driven release decision is decoration. See `references/sli-slo-design.md`.
+### R9: Local development shows the same signals
 
-### R9 — Local dev parity
+- The default middleware MUST work locally: logs go to stdout, and traces and metrics are optional. Signals that exist only in production are a trap when you debug.
+- Local development MAY do without the collector and rely on stdout. The transport rules apply only to staging and production.
 
-- The framework default middleware MUST work locally (logs to stdout, traces optional, metrics optional). A service that only emits signal in prod is a debugging trap.
-- Local dev MAY skip the collector and rely on stdout; the rules above apply only to staging/prod transports.
+### R10: Secrets are removed when a log line is written
 
-### R10 — Sanitization at log emission
+- The logger MUST remove or hash known secrets (tokens, passwords, full PII such as ID and phone numbers) when it emits the line, not at ingestion. Logs are persistent, and a leaked secret cannot be recalled.
+- Keep a list of header names that are masked in request logs. Headers that look like tokens are masked by default.
 
-- The logger MUST scrub or hash known secrets (tokens, passwords, full PII like ID numbers, phone numbers) at emit time, not at ingestion. Logs are durable; secrets escape forever once shipped.
-- Add a deny-list of header names that must be masked in request logs. Token-style headers default-deny.
+### R11: Client telemetry and remote configuration respect trust, privacy and their sinks
 
-### R11 — Client telemetry and remote config respect trust, privacy, and sink boundaries
+For CLIs, agents, desktop clients, SDKs and other long-lived client runtimes, telemetry and remote configuration are a control plane, not background noise.
 
-- For CLIs, agents, desktop clients, SDKs, or other long-lived client runtimes, treat telemetry and remote config as a control plane, not background noise. Before emit or fetch, evaluate privacy mode, workspace/session trust, account/auth freshness, provider path, and user or organization opt-out; nonessential traffic must not run when the local privacy level forbids it.
-- Separate general-access telemetry sinks from privileged sinks. PII-tagged fields must be explicitly typed or marked, stripped before fanout to general-access stores, and defensively stripped again before any free-form metadata blob is persisted. A per-sink kill switch must stop new sends and retry/backoff sends, not only future event construction.
-- Remote config and experiment caches need staleness semantics by risk class. Startup or hot-path non-critical decisions may read a stale disk cache with safe defaults; security, authorization, entitlement, safety, or policy gates must wait for an in-flight auth refresh or fail closed when no fresh-enough value exists. Never let a stale cached allow override a newer deny, revocation, privacy opt-out, or account switch.
-- When auth, account, organization, trust, or privacy state changes, destroy or reinitialize remote-config clients whose headers or targeting attributes are immutable, clear memoized values that were derived under the old principal, and notify long-lived subscribers that baked config values into runtime objects. Persistent telemetry queues and remote-config caches must be scoped by account, organization, workspace, provider path, and privacy state where those facts affect targeting or emission; purge or invalidate them on opt-out, logout, account or organization switch, revocation, or trust downgrade. Ignore late callbacks from replaced clients.
-- Remote-config payload processing must validate shape, reject empty or malformed payloads instead of overwriting a known-good cache with a blank answer, replace complete cache snapshots only after a successful full payload, drop removed keys on the next successful refresh, and de-duplicate experiment exposure logging per session.
-- Failed telemetry export is best-effort but bounded: queue append-only if needed, chunk sends, short-circuit remaining batches after endpoint failure, back off with a maximum attempt/drop policy, enforce hard max queued events/bytes, TTL, overflow drop policy, and startup compaction/drop behavior, flush on shutdown where possible, and keep failure context sanitized.
-- Browser authorization, token refresh, profile fetch, entitlement, and account-cache diagnostics are metadata-only unless an explicit consented support artifact exists. Default logs, metrics, traces, and telemetry may carry categorical state, grant class, storage backend class, retry/lock counters, bounded durations, sanitized error class, and low-cardinality cache outcome. They must not carry authorization codes, PKCE verifiers or challenges, access or refresh tokens, request or response headers, cookies, set-cookie values, device/user codes, full token-endpoint request bodies, raw profile or entitlement payloads, raw token/profile error bodies, account emails, stable user identifiers, organization identifiers, callback URLs containing codes, local callback ports when they identify a live listener, or provider-specific response bodies.
+- **Before you send or fetch,** check the privacy mode, workspace and session trust, account and authentication freshness, the provider path, and whether the user or organization has opted out. Nonessential traffic must not run when the local privacy level forbids it.
+- **Sinks:** keep broadly accessible telemetry separate from privileged sinks. Mark PII fields explicitly or by type. Remove them before data goes to general stores, and remove them again before any free-form metadata is saved. Each sink has a kill switch that stops new sends, retries and backoff, not only the creation of new events.
+- **Stale values:** how old a cached configuration or experiment may be depends on the risk. Non-critical decisions at startup or on a hot path may read a stale cache with safe defaults. Security, authorization, entitlement, safety and policy gates must wait for an in-flight authentication refresh, or fail closed if no fresh value exists. Never let a stale cached "allow" win over a newer denial, revocation, privacy opt-out or account switch.
+- **When authentication, account, organization, trust or privacy changes,**
+  - destroy or reinitialize remote-configuration clients whose headers or targeting cannot change
+  - clear memoized values derived for the old principal, and ignore late callbacks from replaced clients
+  - notify long-lived subscribers that baked configuration values into runtime objects
+  - purge or invalidate saved telemetry queues and configuration caches, also on opt-out, logout or revocation.
+- **Saved telemetry queues and configuration caches** must always be scoped by account, organization, workspace, provider path and privacy state, where these affect targeting or sending.
+- **Remote-configuration payloads:** validate the shape. Reject an empty or malformed payload instead of overwriting a good cache with nothing. Replace the cached snapshot only after a complete, successful payload, and drop removed keys at the next successful refresh. Log experiment exposure once per session.
+- **Failed exports** are best effort, but bounded: use an append-only queue if you need one, send in chunks, skip the remaining batches after an endpoint fails, back off with a retry limit and a drop policy. Set hard limits for queued events and bytes, a TTL, an overflow policy, and how the queue is compacted or dropped at startup. Flush on shutdown where possible, and keep failure context sanitized.
+- **Diagnostics about browser login, token refresh, profiles, entitlements and account caches contain metadata only,** unless there is an explicit, consented support artifact.
+  - Logs, metrics, traces and telemetry may carry by default: categorical state, grant and storage-backend class, retry and lock counters, bounded durations, a sanitized error class, and low-cardinality cache outcomes.
+  - They must not carry: authorization codes, PKCE verifiers or challenges, access or refresh tokens, request or response headers, cookies, set-cookie values, device or user codes, full token-endpoint request bodies, raw profile or entitlement payloads, raw token or profile error bodies, account emails, stable user IDs, organization IDs, callback URLs that contain codes, local callback ports that identify a live listener, or provider response bodies.
 
-### R12 — Speech input diagnostics are metadata-only
+### R12: Speech-input diagnostics contain metadata only
 
-- For microphone, speech-to-text, or prompt-adjacent voice input, raw audio bytes, raw transcripts, interim transcript text, private vocabulary, workspace names, branch names, file names, prompt-adjacent context hints, and context-hint values are not log fields, metric labels, trace attributes, or free-form telemetry metadata.
-- Allowed diagnostics are categorical state, bounded sizes and durations, redacted language/config ids, capture or stream attempt counters, consent/privacy-safe reason codes, and finality state names. Keep labels low-cardinality and scoped to the exact privacy/account/workspace context that allowed the feature.
-- If support or debugging requires inspecting raw audio or transcript content, use an explicit consented artifact path with short retention, access audit, redaction review, and no default log/metric fanout.
+This covers microphones, speech-to-text and voice input that is used in or near a prompt.
 
-### R13 — Local diagnostic, debug, and error sinks are support artifacts
+- Raw audio, raw or interim transcripts, private vocabulary, workspace, branch and file names, and prompt-adjacent context hints and their values are never log fields, metric labels, trace attributes or free-form telemetry.
+- Allowed are categorical state, bounded sizes and durations, redacted language and configuration IDs, capture and stream attempt counters, consent- and privacy-safe reason codes, and final-state names. Labels are low-cardinality and stay within the exact privacy, account and workspace context that allowed the feature.
+- If support or debugging needs the raw audio or transcript, use an explicit artifact with consent, short retention, access auditing and a redaction review. It never goes to logs or metrics by default.
 
-- For CLIs, agents, desktop clients, and SDKs, treat local diagnostic, debug, and error logs as privileged support artifacts, not ordinary telemetry. Default diagnostic APIs should accept only typed metadata such as event class, level, bounded duration, counts, size buckets, capability state, finality state, and redacted reason code. Raw prompts, tool inputs or outputs, connector payloads, server response bodies, stack traces, local paths, current working directories, repository or project names, account identifiers, session identifiers, credentials, environment names or values, and free-form errors require an explicit support-artifact policy with consent, retention, access audit, and sink separation.
-- Bind every local diagnostic sink to privacy state, principal/account scope where available, workspace scope, trust state, debug/support mode, sink identity, storage location policy, retention policy, redaction policy, queue generation, writer generation, and cleanup generation. A caller-provided log path, debug filter, category, event name, or connector label is untrusted input: validate containment or use an approved diagnostic directory, keep categories low-cardinality, escape multiline bodies, and never let filter syntax or category extraction become a privacy boundary.
-- Error events queued before a sink attaches must be bounded and rechecked against the current privacy/support policy before drain; idempotent sink attach must not replay or duplicate events. Buffered writers need explicit max-count or max-byte behavior, ordered overflow handling, flush-on-shutdown, dispose idempotency, and visible degraded diagnostics when pending writes cannot be proven durable. Debug filters should fail closed for uncategorized messages when filtering is active; invalid mixed include/exclude filters must not silently widen visibility without a visible warning in privileged support mode.
-- **Cap the size of any single logged value/field at emit time — per field, after redaction, on a UTF-8 boundary.** An unbounded logged value — a full request/response body, a large blob, a deeply-nested struct, an unbounded error chain — can OOM the process, exceed the pipeline's per-line limit (silently truncated/dropped *downstream*, where you can't tell it happened), or dominate log cost. Cap **each value/field before serialization** and record that it happened (a truncated-flag + the original byte length) so a reader knows the value was cut, not that it was short — emit that marker via a **canonical-schema field where one is defined**, otherwise an `app_*`-prefixed field; do NOT invent a raw `_`-prefixed name (the platform reserves the `_` namespace and its field-protection path may strip or rename an app-supplied `_` field, silently losing the evidence); **never truncate the finished JSON log line** — that corrupts the JSON and can drop the platform-reserved required fields (correlation and index keys per `references/log-schema-canonical.md`). Two ordering/encoding rules the naive version gets wrong: (a) **redact/scrub secrets & PII first, then cap** — capping before scrubbing can leave the redaction pattern unable to match, or truncate mid-secret and ship a partial token/PII prefix; the redactor itself must be **bounded/streaming** (scan incrementally, don't materialize a whole unbounded attacker-controlled value into a regex) so scrub-before-cap can't be turned into an OOM / CPU-DoS in the hot path; (b) truncate on a **valid UTF-8 codepoint boundary**, not a raw byte offset, or you emit invalid UTF-8 and break JSON/log ingestion. Do the cap **in the hot path** (low-allocation), not at downstream ingestion. Underlying all of the above: enforce the bounds (field count, nesting depth, per-field size, total size) at **ingress** — where the value enters the log event — so redaction, capping, and serialization each operate on already-bounded input, and enforce the total budget **incrementally during serialization** (stop/shed as bytes accrue), never by marshalling the whole event and then measuring. A bound enforced only at a late step (a regex redactor, `json.Marshal`) still lets an unbounded/deep value OOM or CPU-DoS every step before it. Per-field caps bound each value but not the whole event — an event with many bounded fields can still exceed the downstream per-line limit, so also enforce an **event-level serialized-size budget**: on overflow, shed or move non-required fields out-of-line (with a reference) while always preserving every platform-reserved required field **by its canonical name** (the `_`-prefixed required-fields list in `references/log-schema-canonical.md` — don't hardcode a spelling here that could drift from the schema), rather than letting the whole event get dropped or truncated downstream. Scope: applies to unbounded/large values; do **not** silently truncate audit / incident-critical content whose completeness is required — route that through the durable, non-truncated path (per the incident-critical durable-path rule above) or store it out-of-line with a reference.
+### R13: Local diagnostic, debug and error logs are support artifacts
+
+For CLIs, agents, desktop clients and SDKs, these logs are privileged, not telemetry.
+
+- **What may be in them:** default diagnostic APIs accept only typed metadata, such as event class, level, bounded duration, counts, size buckets, capability state, finality state and a redacted reason code. The following need an explicit support-artifact policy with consent, retention, access auditing and a separate sink: raw prompts, tool input or output, connector payloads, response bodies, stack traces, local paths, working directories, repository or project names, account and session IDs, credentials, environment names or values, and free-form errors.
+- **Bind every local diagnostic sink to** privacy state, principal or account where available, workspace, trust state, debug or support mode, sink identity, the storage-location, retention and redaction policies, and the generations of its queue, writer and cleanup.
+- **Untrusted input:** a log path, debug filter, category, event name or connector label from the caller is untrusted. Validate that the path stays inside its directory, or use an approved diagnostic directory. Keep categories low-cardinality and escape multi-line bodies. Filter syntax and category extraction must never become a privacy boundary.
+- **Queues and writers:** limit the events that are queued before a sink is attached, and check them against the current privacy and support policy before you drain them. Attaching a sink twice must not replay or duplicate events. Buffered writers need a maximum count or size, an overflow order, a flush on shutdown, an idempotent dispose, and a visible sign of degraded diagnostics when it is unclear whether pending writes were saved.
+- **Filters:** when a filter is active, messages without a category stay hidden. An invalid mix of includes and excludes must not silently show more, unless privileged support mode shows a visible warning.
+- **Cap the size of every logged value.** A whole request or response body, a large blob, a deeply nested struct or an unbounded error chain can exhaust process memory, exceed the pipeline's line limit so that the line is truncated or dropped *downstream* without a trace, or dominate log cost.
+  - **Where:** limit field count, nesting depth, field size and total size at **ingress**, where the value enters the log event, in the hot path and with few allocations. A limit that applies only late, such as in a regex redactor or `json.Marshal`, lets a huge value exhaust memory or CPU in every step before it.
+  - **Order:** first remove secrets and PII, then cap. If you cap first, the pattern may no longer match, or a part of a secret is shipped. The redactor must be bounded and streaming. It must not load an entire unbounded, attacker-controlled value into a regex.
+  - **How:** cap each field before serialization, at a boundary between UTF-8 code points, not at a byte offset. Never truncate the finished JSON line: that breaks the JSON and can lose required fields.
+  - **Say so:** record a flag that the value was truncated, and its original length in bytes. Use the canonical schema's field if there is one, and otherwise a field with an `app_*` prefix. Do NOT invent a name that starts with `_`. The platform reserves that namespace and may remove or rename such a field, and the evidence would be lost.
+  - **The whole event** needs a budget too, because many capped fields can still exceed the line limit. Enforce it **while you serialize**, as bytes accumulate, never by marshalling everything and measuring afterwards. On overflow, drop fields that are not required, or store them elsewhere with a reference. Always keep every required platform field **under its canonical name** from `references/log-schema-canonical.md`. Do not hardcode the names here.
+  - **Exception:** never silently truncate audit or incident-critical content that must be complete. Send it over the durable path without truncation (R4), or store it elsewhere with a reference.
 
 ## Workflow
 
-When you are asked to design, review, debug, or instrument observability, run this checklist:
+1. **Identity.** Confirm that the log ID is created at the edge and passed on at every hop, under one platform-wide header name, never a service's own. Confirm that OTel trace context propagates through HTTP, RPC and queues: look for `traceparent` in the framework's code, not in user code.
+2. **Framework.** Open the module with the server options. Confirm that the chain attaches ctx_inject, metrics, tracing and recovery, that `NewServer()` or its equivalent is the only documented entry point (discourage building servers by hand), and that `/ping`, `/healthz` and `/readyz` or their equivalents are registered automatically.
+3. **Transport.**
+   - The collector has several replicas. Its pods and those of the log file collector are explicitly NOT in the mesh, by annotation or namespace, so telemetry does not depend on what it observes.
+   - **With STRICT mTLS** in a namespace, applications in the mesh cannot reach a collector outside it. A policy on the collector's side does not help, because it has no sidecar. The decision belongs to the mesh side and to `platform-service-connectivity`: the caller's mTLS mode, the mesh egress configuration, or an exception that brings the collector into the mesh. That skill owns the mechanics (sidecar or ambient, PeerAuthentication, DestinationRule). Here, only require a declared exception with that owner.
+   - The log file collector is a DaemonSet with hostPath access to the applications' log directory.
+   - For processes that push OTLP, verify the size and timeout of the export queue and that drops are reported. Processes that are scraped have no such queue: verify the endpoint, target discovery, and `up` or scrape health.
+4. **Storage and visualization.** Metrics have their long-term store (R5). Traces can be found by trace ID, and each signal type has its own retention. Logs are indexed at least by log ID and trace ID, and service and environment are required filters. The dashboard shows a service overview, latency by endpoint, error-budget burn and the busiest endpoints.
+5. **SLIs, SLOs and alerts.** List the most important user journeys. For each, write one availability SLI and one latency SLI as concrete queries (PromQL or equivalent). Set targets and burn-rate alerts, each with a link to a runbook entry. Confirm that a P0 reaches a person on call in less than 1 minute.
+6. **Evidence.** The work is not done until you have at least
+   - an end-to-end trace, as a screenshot or equivalent: from the user request through all hops to the database and back, with log ID and trace ID visible
+   - a dashboard screenshot with the service's QPS, latency, error rate and saturation
+   - an alert dry run: trigger a fake threshold, and confirm that the chat message arrives and the runbook link works
 
-### Phase A — Identity chain
+## Decisions
 
-1. Confirm log-id is generated at the edge and propagated through every hop. Header name is a platform-wide constant; do not invent a new one per service.
-2. Confirm OTel trace context propagates through HTTP, RPC, and queue messages. Spot-check by grepping for `traceparent` handling in framework code, not in user code.
-3. Confirm logger extracts trace fields from `context.Context` automatically.
+- **An OTel collector, or a direct push to the backend?** A collector. A direct push loses batching, retries and central sampling control.
+- **A DaemonSet or a sidecar to collect logs?** A DaemonSet for logs in files. A sidecar only for a path that you cannot standardize, because sidecars multiply with every pod.
+- **Sample everything, or 1% at the head?** Low-rate head sampling (1–10%) saves cost. Keeping all errors and slow requests takes **tail** sampling (R4). Choose one model for each service and do not claim both. Per-route sampling is fine for known noisy paths.
+- **Scrape or push metrics?** Each platform chooses ONE way, and every process uses it. A Prometheus platform may default to **scraping**, which gives you `up`, target health and service discovery. An OTel-first platform, or one with workers, jobs and runtimes that cannot be scraped, may default to **OTLP push** to a collector. Do not replace a working pull setup just to push. A process sends a metric one way; during a migration it may write both, but only with separate pipelines, different metric names or a deduplication plan.
+- **A new metric label?** First state its cardinality. If its maximum value count × the number of series is over 1e6, refuse, and use an exemplar trace.
+- **Alert on the symptom or the cause?** Prefer user-visible symptoms. Warnings about capacity or an impending failure follow R7.
 
-### Phase B — Framework wiring
+## Verify before you call it done
 
-1. Open the platform server-options module. Confirm the middleware chain attaches: ctx_inject, metrics, tracing, recovery.
-2. Confirm `NewServer()` (or equivalent) is the only documented entrypoint; ad-hoc server construction is discouraged.
-3. Confirm `/ping`, `/healthz`, `/readyz` (or platform-equivalent) are registered automatically.
+1. **The framework:** its default options contain all four middleware, unconditionally (R2).
+2. **A live request:** send one synthetic request and take the log ID from the response header. A search for it in the logs shows all hops. The trace ID in one of those lines opens the whole trace, with more than one span and the same log ID on all of them, and the service dashboard shows the QPS increase.
+3. **An alert:** the dry run of workflow step 6 passes for a burn-rate threshold.
+4. **Labels:** list all metric labels, and confirm that none is unbounded.
+5. **Telemetry or remote configuration of a client or agent:** check every item of R11, above all trust before authentication, and the purge of caches and queues on opt-out, logout and account switch.
 
-### Phase C — Transport
+If a check fails, the work is interim, not done.
 
-1. Collector deployed multi-replica; pods explicitly NOT in mesh (annotation or namespace exclusion). Bypass mesh to avoid telemetry depending on the thing it observes. **mTLS caveat**: a STRICT-mTLS namespace blocks meshed apps from reaching a non-mesh collector. A non-mesh collector has no sidecar, so the fix is NOT a collector-side policy — it's a connectivity-owned decision on the meshed side (caller mTLS mode, mesh-egress config, or admitting the collector into the mesh as an exception). This skill only requires that such an exception is explicitly declared and owned by `platform-service-connectivity`; the policy mechanics (sidecar vs ambient, PeerAuthentication/DestinationRule) live there, not here.
-2. Log file collector deployed as DaemonSet with hostPath access to the app log directory; explicitly NOT in mesh.
-3. For OTLP-push processes: SDK buffers in memory — verify export queue size + timeout, and that drops are surfaced. For scrape processes: there is no SDK export queue — verify the scrape endpoint, target discovery, and `up`/scrape health instead.
+## When you edit this skill
 
-### Phase D — Storage + display
-
-1. Metrics: long-term store separate from scraper (e.g. `remote_write` to VictoriaMetrics or equivalent).
-2. Traces: queryable by trace-id; retention configured by signal type, not all-or-nothing.
-3. Logs: index by log-id and trace-id at minimum; service + env are required filters.
-4. One dashboard tool joins all three. Service overview, latency by endpoint, error budget burn, top-N hot endpoints.
-
-### Phase E — SLI / SLO / Alerts
-
-1. List the top user-visible journeys. For each, write one availability SLI + one latency SLI as concrete PromQL/equivalent queries.
-2. Set SLO targets and burn-rate alerts. Each alert links to a runbook entry.
-3. Confirm alert delivery reaches an on-call human in < 1 minute for P0.
-
-### Phase F — Evidence
-
-Before marking the work done, produce:
-- One end-to-end trace screenshot (or equivalent): user request → all hops → DB → return; log-id and trace-id visible.
-- One dashboard screenshot showing the service's QPS + latency + error rate + saturation.
-- One alert dry-run: trigger a fake threshold, confirm the chat-platform message arrives and the runbook link works.
-
-If any phase has missing evidence, the work is not done.
-
-## Decision Points
-
-- **"OTel collector vs direct push to backend"** → always go through a collector. SDK → backend skips batching, retry, and central sampling control.
-- **"DaemonSet vs sidecar for log collection"** → DaemonSet for file-based logs; sidecar only if a service writes to a custom path you can't standardize. Sidecar increases pod count linearly.
-- **"Sample everything vs head-sample 1%"** → head-sample low (1–10%) for cost; retaining errors/slow requests is **tail** sampling at the Collector and requires near-full SDK export to it (head-dropped spans never arrive) — pick one model per service, do not claim both. Sampling-by-route is acceptable for known noisy paths.
-- **"Metrics egress: scrape vs push"** → each platform picks ONE canonical egress and every process uses it. A Prometheus-native platform may default to **scrape** (pull, with `up`/target-health + service discovery); an OTel-first platform, or workers/jobs/runtimes that can't be scraped, may default to **OTLP push** to a collector. Neither is universally better — don't overturn a working pull setup just to push. One egress per process for a given metric; a migration window may dual-write only with isolated pipelines / distinct metric names / a dedup plan. Long-term store stays separate from the short-term scrape/collect layer (R5).
-- **"Add a new label to a metric"** → answer the cardinality question first. If max distinct values × series count > 1e6, refuse and use an exemplar trace instead.
-- **"Alert on this symptom or that cause"** → prefer user-visible symptoms; capacity or impending-failure warnings follow R7.
-
-## Sanitization and Provenance
-
-This skill is product-agnostic. It must not contain:
-- Repository names, service names, internal hostnames, internal IPs, internal namespaces.
-- Business-domain terms (e.g. tenant types, school/campus/bureau, course/exam).
-- Concrete env-propagation header names that leak business identity.
-- Specific image registry URLs, internal DNS names, or cloud-provider-specific artifact paths.
-
-Reference patterns (PSM-style service identity `<owner>.<class>.<env>`, OTel semconv, baseline label set, log schema field names with `_` prefix) are reused industry conventions and may appear.
+Keep it general: leave out repository and service names, internal hostnames, IPs, DNS names and namespaces, business terms, business-specific header names, registry URLs and cloud-provider artifact paths. Search this page and its references for them: any hit means the edit is not done. Common conventions are fine: PSM-style identity (`<owner>.<class>.<env>`), OTel semantic conventions, the baseline labels and `_`-prefixed log fields.
 
 ## References
 
-- `references/obs-stack-architecture.md` — collector + metrics-store + log-pipeline + dashboard topology, multi-replica + mesh-exclusion rules.
-- `references/log-correlation-recipe.md` — end-to-end log_id + trace_id + span_id propagation recipe across HTTP, RPC, queues.
-- `references/metrics-conventions.md` — baseline labels, cardinality discipline, naming, instrument selection.
-- `references/sli-slo-design.md` — SLI definition from user-visible journeys, SLO targets, error budgets, burn-rate alerts (industry baseline: Google SRE Workbook ch. 2–4).
-- `references/alerting-and-on-call.md` — grafana-driven alerting without Prometheus AlertManager, chat-platform webhook delivery, runbook-in-wiki pattern.
-- `references/framework-middleware-checklist.md` — the four mandatory middleware, order, and verification commands.
-- `references/log-schema-canonical.md` — concrete field set (with types), ILM policy, filebeat config shape, file vs stdout trade-off, DaemonSet vs sidecar collection, online/offline backend split.
-- `references/infra-component-deployment.md` — sizing/HA/retention/mesh-inject decisions for observability components; ExternalName + Endpoints binding for external observability services; log-cleaner sidecar pattern for verbose infra; snapshot-DR safety notes for stateful telemetry backends.
-
-## Verification before marking work done
-
-Run this acceptance:
-
-1. **Static**: grep the framework default-options module — all four middleware present, no `if env == "prod"` gating.
-2. **Live**: trigger one synthetic request; recover log-id from the response header; search log index by log-id → all hops appear; click trace-id → trace renders with > 1 span; service dashboard shows QPS bump.
-3. **Alert dry-run**: fire a fake burn-rate threshold; confirm chat-platform message + runbook link.
-4. **Cardinality scan**: list all metric labels and confirm no unbounded fields.
-5. **Sanitization audit**: grep this skill's SKILL.md and references — zero hits on real service names, internal hostnames, or business-domain terms.
-6. **Client control-plane audit**: for client/agent telemetry or remote config, verify privacy opt-out, trust-before-auth, auth/account refresh, principal-scoped persistent caches/queues, opt-out/logout/account-switch purge or invalidation, per-sink kill switch, stale-cache risk class, payload-shape validation, sink-specific PII stripping, bounded retry/drop with max queued events/bytes and TTL, and subscriber invalidation behavior.
-
-If any check fails, the work is interim, not done.
+- `references/obs-stack-architecture.md`: the topology of the components, replicas, and what stays out of the mesh.
+- `references/log-correlation-recipe.md`: passing the IDs through HTTP, RPC and queues.
+- `references/metrics-conventions.md`: baseline labels, cardinality limits, naming, and instrument choice.
+- `references/sli-slo-design.md`: SLIs from user journeys, SLO targets, error budgets and burn-rate alerts.
+- `references/alerting-and-on-call.md`: alerts without the Prometheus AlertManager, delivery to a chat platform, and runbooks.
+- `references/framework-middleware-checklist.md`: the order of the four middleware, and commands to verify them.
+- `references/log-schema-canonical.md`: the fields with their types, the index lifecycle (ILM) policy, the Filebeat configuration, files or stdout, DaemonSet or sidecar, and separate backends for online and offline use.
+- `references/infra-component-deployment.md`: sizing, high availability, retention and mesh injection for the observability components, binding external services, cleaning up verbose logs, and restoring telemetry stores from snapshots.
