@@ -15,7 +15,7 @@ It is a checklist for the mechanical part and does not replace [`product-rd-work
 
 | Phase | What you set up | Skills, in this order |
 |---|---|---|
-| 0 | The basics, once, for every stack | `worktree-isolation` → `agents-file-coverage-gate` → `product-rd-workflow` (charter and acceptance criteria) |
+| 0 | The basics, once, for every stack | `worktree-isolation` → `agents-file-coverage-gate` → `product-rd-workflow` (goal, scope and acceptance criteria) |
 | 1 | The skeleton for your stack | Python: `software-architecture` → `python-service-dev`<br>Node: the skill that [fits what you are building](#choose-the-skill-for-phase-1), and `typescript-dev` as well if you use TypeScript |
 | 2 | Testing | `testing-strategy` |
 | 3 | Test cases and the report | `test-artifact-management` |
@@ -25,15 +25,15 @@ To call a skill, name it in your prompt: "Use `<skill-name>` to …".
 
 ## Phase 0: setup for every stack
 
-After this phase, nobody edits main directly, the root and every directory with source code have an `AGENTS.md`, and every new requirement starts with a charter.
+After this phase, nobody edits main directly, the root and every directory with source code have an `AGENTS.md`, and every new requirement starts with a charter: a short note on its goal, its scope and how you will know that it is done. An `AGENTS.md` tells AI agents the rules for its directory.
 
 | Step | Skill | When | Needed | Prompt |
 |---|---|---|---|---|
-| 0.1 | [`worktree-isolation`](../skills/worktree-isolation/SKILL.md) | As soon as the repository exists and has a first commit, because a worktree needs a commit to start from | **Required** | "Use worktree-isolation to create a worktree with a feature branch for this repository" |
+| 0.1 | [`worktree-isolation`](../skills/worktree-isolation/SKILL.md) | As soon as the repository exists and has a first commit, because a worktree starts from a commit. `git commit --allow-empty -m "Start the repository"` is enough | **Required** | "Use worktree-isolation to create a worktree with a feature branch for this repository" |
 | 0.2 | [`agents-file-coverage-gate`](../skills/agents-file-coverage-gate/SKILL.md) | Once the worktree exists | **Required** | "Use agents-file-coverage-gate to set up AGENTS.md coverage in this repository" |
 | 0.3 | [`product-rd-workflow`](../skills/product-rd-workflow/SKILL.md) | When the first real requirement arrives | **Required** | "Use product-rd-workflow to plan this new project: write the charter and the acceptance criteria, and list the skill for each part" |
 
-You must finish 0.3 before you write the first line of business code. It decides the acceptance criteria, where each work product goes, and the risk tags, and every later skill uses them.
+You must finish 0.3 before you write the first line of application code. It decides the acceptance criteria, where each work product goes, and which parts are risky. Every later skill uses these decisions.
 
 ## Python (4 steps)
 
@@ -41,10 +41,10 @@ At the end you have a backend that runs, in FastAPI or a similar framework, with
 
 | Step | Skill | What to do | What you get | Needed |
 |---|---|---|---|---|
-| P1 | [`software-architecture`](../skills/software-architecture/SKILL.md) | Decide on service boundaries, layers, the database and the queue | An architecture document, or `docs/architecture.md` | Recommended |
+| P1 | [`software-architecture`](../skills/software-architecture/SKILL.md) | Decide on service boundaries, layers, the database and the queue | An architecture document, such as `docs/architecture.md` | Recommended |
 | P2 | [`python-service-dev`](../skills/python-service-dev/SKILL.md) | Build the skeleton: `pyproject.toml`, `uv` or `poetry`, the entry point, the first endpoint, the `pytest` configuration | Code in the repository | **Required** |
 | P3 | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | Decide on the test layers (unit, integration, e2e), the fixtures and the CI gate | A test plan | **Required** |
-| P4 | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | Write the first test cases, link the tests with `tc()`, and set up the report | `test/cases/`, the config and the report | **Required** if you manage test cases |
+| P4 | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | Write the first test cases, link each test to its case with the helper `tc()`, and set up the report | `test/cases/`, the config and the report | **Required** if you manage test cases |
 
 ### Prompts for Python
 
@@ -88,7 +88,7 @@ With TypeScript, also load [`typescript-dev`](../skills/typescript-dev/SKILL.md)
 | N1 | The skill for Phase 1 (table above) | Decide on routes, state, APIs and data, and the build | The architecture and an outline of the skeleton | Recommended |
 | N2 | The same skill | Build the skeleton: `package.json`, Vitest or Jest, `tsconfig` and so on | Code in the repository | **Required** |
 | N3 | [`testing-strategy`](../skills/testing-strategy/SKILL.md) | Decide on the test layers, and on automation in a browser or on a device | A test plan | **Required** |
-| N4 | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | Write the first test cases, link the tests with `tc()`, and set up the report | `test/cases/`, the config and the report | **Required** if you manage test cases |
+| N4 | [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) | Write the first test cases, link each test to its case with the helper `tc()`, and set up the report | `test/cases/`, the config and the report | **Required** if you manage test cases |
 
 ### Prompts for Node
 
@@ -108,7 +108,7 @@ Vite is a build tool for Node, not a stack of its own. Follow the Node steps and
 |---|---|---|
 | Test command | `node --test ...` or `jest` | `npx vitest run` |
 | JUnit output | With `node --test`: `--test-reporter=junit --test-reporter-destination=test/results/junit.xml`. With Jest, see [the page about the helpers](../skills/test-artifact-management/references/tc-marker-conventions.md) | `--reporter=junit --outputFile=test/results/junit.xml` |
-| Scripts in `package.json` | The test command that the repository really uses | `npx vitest run --reporter=junit --outputFile=...` |
+| Scripts in `package.json` | The test command that the repository actually uses | `npx vitest run --reporter=junit --outputFile=...` |
 | Installing dependencies | `npm ci` | `npm ci`, or `pnpm install --frozen-lockfile` |
 
 Two things to know about `node --test`:
@@ -116,23 +116,23 @@ Two things to know about `node --test`:
 - It does not create folders. Create `test/results` first, or the run stops with `ENOENT`.
 - The TypeScript helper with `tc()` works only with Vitest and Jest. If you manage test cases, use one of these two, so that the report can show which case each test belongs to.
 
-The Makefile template in `test-artifact-management` is general. Check its test command against the one that your repository really uses. Never copy an example command as it is.
+The Makefile template in `test-artifact-management` is general. Check its test command against the one that your repository actually uses. Never copy an example command as it is.
 
 ## Skills you do not need on day 1
 
 | Skill | Why not yet | When you will need it |
 |---|---|---|
-| [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md) | Without business code there is no bug to fix | At the first real bug |
+| [`defect-diagnosis`](../skills/defect-diagnosis/SKILL.md) | Without application code there is no bug to fix | At the first real bug |
 | [`feature-risk-router`](../skills/feature-risk-router/SKILL.md) | Without a concrete change there is no risk to tag | At the first feature that carries risk |
 | [`platform-release-engineering`](../skills/platform-release-engineering/SKILL.md) | There is nothing to release | At the first handoff to testing |
 | [`platform-observability`](../skills/platform-observability/SKILL.md) | Without traffic there are no metrics | Before launch, to add observability |
 | [`platform-service-connectivity`](../skills/platform-service-connectivity/SKILL.md) | A single service does not need it | At the first call to another service |
-| [`llm-inference-integration`](../skills/llm-inference-integration/SKILL.md) | It is not for repositories without an LLM or RAG | When you connect an LLM |
+| [`llm-inference-integration`](../skills/llm-inference-integration/SKILL.md) | It is only for repositories that use an LLM or RAG | When you connect an LLM |
 | [`tighten-doc`](../skills/tighten-doc/SKILL.md) | There is no document to edit | At the first formal document |
-| [`product-ui-ux-design`](../skills/product-ui-ux-design/SKILL.md) | There is no interface to design | At the first interface that users can see |
+| [`product-ui-ux-design`](../skills/product-ui-ux-design/SKILL.md) | There is no interface to design | At the first interface for users |
 | [`multi-agent-delegation`](../skills/multi-agent-delegation/SKILL.md) | It supports other work and loads when something triggers it | When agents work on several tasks at once |
 | [`code-review`](../skills/code-review/SKILL.md) | There is no code to review | At the first review |
-| [`skill-extraction-workflow`](../skills/skill-extraction-workflow/SKILL.md) | There are no lessons to keep yet | For a retrospective, or when there are lessons to keep |
+| [`skill-extraction-workflow`](../skills/skill-extraction-workflow/SKILL.md) | There are no reusable lessons yet | For a retrospective, or when you have learned something that other projects can use |
 
 ## Check that it works
 

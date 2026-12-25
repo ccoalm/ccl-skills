@@ -181,7 +181,7 @@ Reserve the **formal postmortem ceremony** (timeline / impact / action items wit
 - React web issue involving components, routing, browser state, frontend API integration, forms, build/deploy, accessibility, or browser performance -> `web-react-dev`.
 - Terminal, CLI, or TUI issue involving ANSI rendering, text layout, PTY behavior, keyboard/mouse/paste/focus input, selection/copy, scrollback, resize, color fallback, or terminal cleanup -> `terminal-cli-dev`.
 - Tests, CI, fixture, mock, E2E, device/browser, or verification-layer miss -> `testing-strategy`.
-- A regression test case has to be written into the test-case document after a bug is fixed -> `test-artifact-management`.
+- A regression test case must be written into the test-case document after a bug is fixed -> `test-artifact-management`.
 - Hands-on diagnosis method issue -> `defect-diagnosis`.
 - UI/product interaction issue -> `product-ui-ux-design` first when UX is unclear, then `app-cross-platform-dev`, `miniapp-product-dev`, `web-react-dev`, or `terminal-cli-dev` for implementation.
 - One-off business/domain issue -> do not convert to a generic skill rule.

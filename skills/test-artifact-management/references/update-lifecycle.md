@@ -34,11 +34,11 @@ A test that implements an old version of a case passes, and proves the wrong thi
 
 - **Pin the version.** When you start to write a test, note the commit of the case file that you read (`git log -1 --format=%H -- test/cases/all.md`), in the task or the pull request.
 - **Compare again before you hand over**, against the branch into which you will merge: `git fetch`, then `git diff <commit> origin/<target> -- test/cases/all.md`. If one of your rows changed, stop and settle the case first; do not finish the old version and repair the case afterwards.
-- **If a case contradicts itself or its source**, stop and correct the case first, then write the test.
+- **If a case contradicts itself or its source**, do not write its test yet. Correct the case first.
 
 ## Several people or agents at the same time
 
-- **Give out the cases before the work starts.** One person or one coordinating agent says who implements which IDs, in the place where the team plans its work. A mark in the case file does not protect anything: each branch has its own copy of the file, so two people can mark the same case and not see each other until the merge. If nobody can give out the cases, one worker does them all.
+- **Give out the cases before the work starts.** One person or one coordinating agent says who implements which IDs, in the place where the team plans its work. A mark in the case file cannot protect anything: each branch has its own copy of the file, so two people can mark the same case and not see each other until the merge. If nobody can give out the cases, one worker does them all.
 - **Never take over a case that someone else is working on.** Ask them, or take another one.
 - **New IDs can collide**, because `--next-id` sees only your branch. If two branches used the same one, the script stops after the merge and names both lines. Whoever merges later gives their case a new ID, in the case file, in the matrix and in the tests.
 - **Solve a merge conflict row by row.** Never take one side of the whole file.
@@ -47,5 +47,5 @@ A test that implements an old version of a case passes, and proves the wrong thi
 
 `gen_report.py` compares each run with the last one, `test/results/last-run.json`. Keep this behavior if you change the script:
 
-- **A suite counts as missing if its JUnit XML is damaged**: when `gen_report.py` meets XML that is truncated, has an illegal or unsupported multi-byte encoding, has an XML namespace on an element or attribute, or has a root node other than `testsuite`/`testsuites`. Then it keeps the existing `last-run.json`.
+- **A suite counts as missing if its JUnit XML is damaged**: when `gen_report.py` meets XML that is truncated, has an illegal or unsupported multi-byte encoding, has an XML namespace on an element or attribute, or has a root node other than `testsuite`/`testsuites`. The existing `last-run.json` must stay then.
 - **A suite outside the gate** (`matrix_gate: false`) without results is only listed as such. It must not count as a missing suite of the gate, or stop the other suites from updating `last-run.json`.

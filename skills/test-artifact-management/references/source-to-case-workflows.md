@@ -196,7 +196,7 @@ The mapping below is this scheme's own, not one of the established workflows in 
 
 | Shape | TC implications |
 |---|---|
-| Versioned paths (`/v1/x` and `/v2/x` coexist) | Treat as two distinct Module unless they share implementation. Cross-version contract TC: `/v1` consumer must still work after `/v2` ships (deprecation window). |
+| Versioned paths (`/v1/x` and `/v2/x` coexist) | Treat them as two modules, unless they share the implementation. Cross-version contract TC: `/v1` consumer must still work after `/v2` ships (deprecation window). |
 | `oneOf` / `anyOf` / discriminator | One success TC per discriminator branch + one failure TC for unknown/missing discriminator. Polymorphic response: assert the discriminator field is present and matches the body shape. |
 | Vendor extensions (`x-rate-limit`, `x-idempotency-key`, `x-tenant-scoped`, etc.) | Each `x-` extension implies a TC: rate-limit exceeded → 429; idempotency key replay → same result; tenant-scoped → cross-tenant 403. Don't ignore them just because OpenAPI doesn't standardise. |
 | gRPC server-streaming RPC | TC dimensions: first chunk arrival, mid-stream cancellation, server-side EOF, error mid-stream, slow consumer / backpressure. |

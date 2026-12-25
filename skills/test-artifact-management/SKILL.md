@@ -1,6 +1,6 @@
 ---
 name: test-artifact-management
-description: "Write and manage test-case documents, and turn test results into an HTML report. Triggers: TC, 写测试用例文档, 结构化测试用例, 根据需求或代码生成用例, 测试报告. Executable tests → testing-strategy."
+description: "Manage test-case documents and HTML test reports. Triggers: TC, 写测试用例文档, 结构化测试用例, 根据需求或代码生成用例, 测试报告. Executable tests → testing-strategy."
 ---
 
 # Test Artifact Management

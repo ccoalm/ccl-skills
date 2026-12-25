@@ -81,4 +81,5 @@ Directional, not 1:1:
 
 ## Handoff back to test-artifact-management
 
-Never write the result of an automated test into the case file: the test report shows it, and `Status` stays empty. Changes to a case (steps, expected result) and new regression cases that you find during implementation go through `test-artifact-management`, in the same pull request as the tests.
+- Never write the result of an automated test into the case file: the test report shows it, and `Status` stays empty.
+- Changes to a case (steps, expected result) and new regression cases that you find during implementation go through `test-artifact-management`, in the same pull request as the tests.

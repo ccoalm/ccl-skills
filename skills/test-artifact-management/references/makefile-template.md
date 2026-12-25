@@ -149,7 +149,7 @@ first stack that fails, and the results of the others are missing from the repor
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-# Defaults to the copy of the script committed in this project (docs/auto-test-manual.md §1.0 puts it there).
+# The copy of the script that is committed in this project.
 # Override with GEN_REPORT=... if you keep the script elsewhere.
 GEN_REPORT    ?= test/scripts/gen_report.py
 PYTHON        ?= python3

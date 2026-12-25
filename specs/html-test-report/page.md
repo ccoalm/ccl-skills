@@ -118,4 +118,31 @@ A section without content does not appear. The bar and the tiles for cases do no
 
 ## Result
 
-Not yet available. This part gets the bound commit, the results for each criterion, the pictures and the verdict.
+The pages were opened from disk in Chromium with a script that is not part of the repository. The commit that this result belongs to, and the verdict of the maintainer, are in the pull request.
+
+| Criterion | Result |
+| --- | --- |
+| C1 | Met, except for the run with very long names at 1280 × 900: there the third reason ends below the first screen. The verdict and the first reason are visible |
+| C2, C3, C4, C6, C7, C11, C12 | Met; tests in `test_gen_report.py` |
+| C5 | Met. The lowest contrast of text is 6.3 : 1 in the light mode and 7.7 : 1 in the dark one |
+| C8 | Met at 1280, 375 and 320 pixels and at a zoom of 200 %, in both modes, with all details unfolded |
+| C9 | Met. All 20 places that Tab reaches have a visible outline, and Enter and Space open the details |
+| C10 | Met. The file is the only request, and the console has no messages |
+| axe-core | No violations. It could not decide on the contrast of the signs `✕`, `○` and `✓`; the word next to each has the contrast of C5 |
+
+**The pictures showed three errors, which are corrected:**
+
+- The part for "not tested" in the bar was cut off.
+- Names in a language that is written from right to left moved the words around them.
+- Without a case file, the reason spoke of cases.
+
+**Size and time**, with 5,000 tests and 1,000 cases:
+
+| | Writing | Size | Opening in Chromium |
+| --- | --- | --- | --- |
+| 50 tests failed | 0.7 s | 2.9 MB | 0.3 s |
+| All tests failed | 1.7 s | 5.6 MB | 1.0 s |
+
+The limit of 2 seconds and 5 MB was meant for the first row. A run in which every one of 5,000 tests fails is larger, but still opens in a second.
+
+**Verdict of the design:** open. The maintainer decides whether the page is right.

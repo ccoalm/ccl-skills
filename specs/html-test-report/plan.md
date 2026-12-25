@@ -85,7 +85,7 @@ The page starts with a verdict and its reasons. Everything that applies is a rea
 | Tests name cases, but there is no case file. It may have been deleted or renamed by mistake | Check before release |
 | Nothing of the above | Ready for release |
 
-Without an active case, nobody has said what has to be tested. Then the last row says "All tests passed" and not "Ready for release".
+Without an active case, nobody has said what has to be tested. Then the last row says "All tests passed", or "No test failed" if some were skipped, and not "Ready for release".
 
 If the counts include results by hand, a line under the verdict says how many, and how old the oldest one is.
 

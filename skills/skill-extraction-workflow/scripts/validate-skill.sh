@@ -60,6 +60,10 @@ end
 puts "yaml_ok"
 $stdout.flush
 
+# Pages that were deleted on purpose. The register keeps its old rows as they were,
+# so only there may a path still name one of them.
+retired_pages = ["test-artifact-management/references/bitable-setup.md"]
+
 missing = []
 roots.each do |root|
   files = [File.join(root, "SKILL.md")] + Dir[File.join(root, "references", "*.md")]
@@ -76,6 +80,7 @@ roots.each do |root|
       # like `*` patterns: they name a set, not one file.
       cross = ref.match(/\A([a-z0-9][a-z0-9-]*)\/(references\/.+\.md)\z/)
       if cross && !ref.start_with?("references/") && !ref.include?("{")
+        next if File.basename(path) == "source-register.md" && retired_pages.include?(ref)
         pkg_root = File.expand_path(cross[1], File.expand_path("..", root))
         if File.directory?(pkg_root) && !File.exist?(File.join(pkg_root, cross[2]))
           missing << [File.basename(root), path.sub(root + "/", ""), ref]

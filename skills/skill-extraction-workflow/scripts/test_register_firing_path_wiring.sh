@@ -31,8 +31,8 @@ pass() { passed=$((passed + 1)); echo "PASS: $*"; }
 # guard silently stale again (the observed drift shape: a 16 guarding 13
 # executed cases, accumulated while this suite could not run).
 static_pass_calls="$(grep -c '^pass "' "$0")"
-[ "$static_pass_calls" = "21" ] \
-  || fail "pass-call inventory drifted: counted $static_pass_calls, guard expects 21"
+[ "$static_pass_calls" = "22" ] \
+  || fail "pass-call inventory drifted: counted $static_pass_calls, guard expects 22"
 pass "executed-count guard matches the script's own pass-call inventory"
 
 REPO="$TMP/repo"
@@ -532,6 +532,32 @@ pass "multi-row waiver: rewriting one citing row fails closed"
 multi_row_case duplicate
 pass "multi-row waiver: a further citing row fails closed"
 
+# A waiver also covers a page that was deleted on purpose, but only for the row it
+# was written for. The unchanged ledger, which the cases above start from, is green.
+git -C "$REPO" checkout -- . >/dev/null 2>&1 \
+  || fail "could not restore the clone before the deleted-page case"
+PAGE_LOCATOR='ci_templates/README.md#projects with different Feishu apps must not share a CI machine'
+[ ! -e "$REPO/skills/test-artifact-management/references/ci_templates/README.md" ] \
+  || fail "the deleted-page case needs a page that is gone"
+python3 - "$REGISTER" "$PAGE_LOCATOR" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+matches = [i for i, line in enumerate(lines) if sys.argv[2] in line]
+assert len(matches) == 1, f"expected one row about the deleted page, found {len(matches)}"
+lines[matches[0]] = lines[matches[0]].replace("| ", "| Fixture-rewritten claim: ", 1)
+path.write_text("".join(lines), encoding="utf-8")
+PY
+run_check
+[ "$rc" = "1" ] || { dump; fail "a rewritten row about a deleted page must be rc=1, got rc=$rc"; }
+case "$out" in
+  *"EXEMPT citing row does not match the waived row"*) : ;;
+  *) dump; fail "a rewritten row about a deleted page failed, but not via the digest" ;;
+esac
+pass "a waiver for a deleted page covers only its own row"
+
 # RED: adding an EXEMPT key without a row digest silently downgrades identity
 # binding unless the production gate rejects the incomplete waiver definition.
 # The checker resolves the gate beside itself, so mutate STUB_GATE — never the
@@ -601,5 +627,5 @@ case "$out" in
 esac
 pass "a failure inside the cleanup-trap window keeps its exit status"
 
-[ "$passed" -eq 21 ] || fail "expected 21 assertions, saw $passed"
+[ "$passed" -eq 22 ] || fail "expected 22 assertions, saw $passed"
 echo "register_firing_path_wiring_tests_ok ($passed assertions)"
