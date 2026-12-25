@@ -14,7 +14,7 @@ Route by deliverable and descriptions; load the owner before work. Naming is not
 - Reader-facing wording/structure → **tighten-doc**, after the substantive owner; also apply after deletions and at final readback. Specs, tests and retrospectives retain their owners.
 <!-- ccl:entry-routing:end -->
 
-**Transitions:** On re-entry or assessment->design->implementation->review, load the stage owner and [session-policy.md](session-policy.md). Apply product-rd `Implementation entry / re-entry gate` + `Owner-dispatch firing gate`; summaries/"continue" waive neither. Keep narrow work narrow. Load implementation skills before code. Load **multi-agent-delegation** before choosing parallel work or any dispatch; never auto-fanout. After compaction reload owner instructions. Clear owner-dispatch by loading the owner and recording the boundary; no destructive/merge authority follows.
+**Transitions:** On re-entry or assessment->design->implementation->review, load the stage owner and [session-policy.md](session-policy.md). Apply product-rd `Implementation entry / re-entry gate` + `Owner-dispatch firing gate`; summaries/"continue" waive neither. Keep narrow work narrow. Load implementation skills before code. Load **multi-agent-delegation** before choosing parallel work or any dispatch; it decides. After compaction reload owner instructions. Clear owner-dispatch by loading the owner and recording the boundary; no destructive/merge authority follows.
 
 **Isolation:** Before edits run worktree-isolation Step 0. Create a worktree unless git-dir ≠ common-dir on a named non-default branch. Cleanup (`worktree-isolation`) requires successful ignored scan, saving costly/uncertain outputs, no other user or external effect in it; self-schedule own tree.
 
