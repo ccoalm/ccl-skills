@@ -18,7 +18,7 @@ Each page was compared with its old version rule by rule, twice, and with the sc
 | `scripts/verify-sandbox/` | It said that `make install-gates` installs it into other repositories | It is not installed there, on purpose: a change in that repository could otherwise weaken the check |
 | What a hook does to an action | One table row listed every check | Lists for what a hook blocks, what it blocks only once, where it waits for a record of the owner, and where it only reminds. The exceptions are named |
 | A hook that cannot run | Described for Antigravity and OpenCode only | Without `jq`, the checks let the action through. How the user hears about it differs between the tools, and OpenCode still protects the main checkout from edits in some projects. If a script breaks off, Claude Code and Codex let the action through. OpenCode and Antigravity block it |
-| OpenCode and the check for a next step | It said that OpenCode 2 passes the last message on, so the check works | The check has no effect in OpenCode 2 either. It skips the message, because it cannot tell which message of the user it belongs to |
+| OpenCode and the check for a next step | It said that OpenCode 2 passes the last message on, so the check works | When the pages were compared, this was wrong: the check skipped the message in OpenCode 2. Since then, `main` has made it work there. The page says that it works in OpenCode 2, and not in OpenCode 1. No reviewer has read that sentence |
 | A release | Nothing about Orca until main added it | The last step of the release tags a commit that contains only the plugin, for Orca |
 | Antigravity | A paragraph about the inside of the bridge | What a user notices. The inside is described in `hooks/AGENTS.md` |
 
