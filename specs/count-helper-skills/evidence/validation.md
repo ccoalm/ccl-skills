@@ -103,6 +103,10 @@ One check for an edit inside a helper, with real records, median of 9 runs on a 
 
 The hook may take 10 seconds. If the main session has the skill, the second record is not read at all.
 
+## The repository's checks
+
+`CCL_SKILL_BASE_REF=origin/main make test-affected` on `e23794bd`: the static checks and all 15 test suites that it picks for this change pass. CI runs the full set.
+
 ## Reviews
 
 An independent reviewer (Gemini) made every pass.
