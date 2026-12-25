@@ -82,18 +82,27 @@ if [ -n "$fields_read" ]; then cwd=$hf_cwd; else
   cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
 fi
 [ -n "$cwd" ] && [ -d "$cwd" ] || cwd=$(pwd)
-# A leading `cd <dir> &&` names the worktree the command runs in. A quoted
-# directory is read from the original command, since masking replaced it; the
-# text is matched, never evaluated.
-lead_dir=$(printf '%s' "$cmd" | sed -nE \
-  -e 's/^[[:space:]]*cd[[:space:]]+"([^"$`\\]+)"[[:space:]]*&&.*/\1/p' \
-  -e "s/^[[:space:]]*cd[[:space:]]+'([^']+)'[[:space:]]*&&.*/\\1/p" | head -n 1)
-[ -n "$lead_dir" ] || lead_dir=$(printf '%s' "$masked" | sed -nE 's/^[[:space:]]*cd[[:space:]]+([^;&|[:space:]]+)[[:space:]]*&&.*/\1/p')
-if [ -n "$lead_dir" ]; then
-  case "$lead_dir" in
-    /*) [ -d "$lead_dir" ] && cwd="$lead_dir" ;;
-    *) [ -d "$cwd/$lead_dir" ] && cwd="$cwd/$lead_dir" ;;
-  esac
+# The review that counts is the one of the worktree in which the pull-request
+# command itself starts. The helper follows `cd`, groups and variables in the text
+# of the command and evaluates nothing.
+run_dir=$(printf '%s' "$input" |
+  python3 "$(dirname "$0")/host-input.py" command-directory "$pr_op" "$cwd" 2>/dev/null)
+if [ -n "$run_dir" ]; then
+  [ -d "$run_dir" ] && cwd=$run_dir
+else
+  # No answer: a folder it cannot follow, quotes it cannot read, or no Python.
+  # Then a leading `cd <dir> &&` counts, else the folder of the call. A quoted
+  # directory is read from the original command, since masking replaced it.
+  lead_dir=$(printf '%s' "$cmd" | sed -nE \
+    -e 's/^[[:space:]]*cd[[:space:]]+"([^"$`\\]+)"[[:space:]]*&&.*/\1/p' \
+    -e "s/^[[:space:]]*cd[[:space:]]+'([^']+)'[[:space:]]*&&.*/\\1/p" | head -n 1)
+  [ -n "$lead_dir" ] || lead_dir=$(printf '%s' "$masked" | sed -nE 's/^[[:space:]]*cd[[:space:]]+([^;&|[:space:]]+)[[:space:]]*&&.*/\1/p')
+  if [ -n "$lead_dir" ]; then
+    case "$lead_dir" in
+      /*) [ -d "$lead_dir" ] && cwd="$lead_dir" ;;
+      *) [ -d "$cwd/$lead_dir" ] && cwd="$cwd/$lead_dir" ;;
+    esac
+  fi
 fi
 
 # No repository-supplied executable (fsmonitor, pager) runs from this hook.
