@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require the ccl-skills: prefix when extracting restored skills",
+      "file": "hooks/host_input_records.py",
+      "line": 79,
+      "body": "`restored_skills()` accepts any non-empty `name` from Claude Code's `invoked_skills` attachment instead of requiring the `ccl-skills:` prefix that this plugin's skills always carry. If a Claude Code session invoked a project- or user-local skill whose bare name collides with a plugin skill (for example `.claude/skills/python-service-dev/SKILL.md` recorded as `\"name\": \"python-service-dev\"`, or bare `\"skill-extraction-workflow\"`), `hooks/skill-loading.py:559` adds that bare name to `loaded` and the OpenCode bare-name fallbacks in `owners_loaded`, `ccl_skill_loaded`, `extraction_owner_loaded`, and `extraction_overflow` accept it, letting the main session's first source edit, first shell write, or shared-surface edit pass (and silencing the overflow notice) even though no `ccl-skills` skill is in context."
+    },
+    {
+      "severity": "P2",
+      "title": "Restrict doc_closeout_note restored-skill matching to ccl-skills:tighten-doc",
+      "file": "hooks/host-input.py",
+      "line": 1406,
+      "body": "`doc_closeout_note()` checks `skill.split(':')[-1] == 'tighten-doc'` across `summary['restored_skills']`, stripping any plugin namespace prefix. In a session over 16 MiB (or 20,000 lines) that compacted after loading a different plugin's skill named `other-plugin:tighten-doc`, `stop_summary()` falls back to `context_transcript()`, `restored_skills` records `'other-plugin:tighten-doc'`, and editing `docs/plans/rollout.md` at Stop receives no document closeout reminder even though `ccl-skills:tighten-doc` was never loaded."
+    },
+    {
+      "severity": "P2",
+      "title": "Prevent uncaught hook crashes from passing RestoredSkillTests.assert_passes",
+      "file": "hooks/test_skill_loading.py",
+      "line": 1417,
+      "body": "`RestoredSkillTests.assert_passes()` checks only `self.decision(result) is None` and `'systemMessage' not in result`, assuming a failing hook emits `systemMessage`. However, `hooks/skill-loading.py:648` only catches `(OSError, ValueError, TypeError, AttributeError, ImportError)`; any other uncaught exception in the restored-skill path (such as `KeyError`, `RuntimeError`, `NameError`, or `re.error`) makes `skill-loading.py` exit non-zero, and both `owner-dispatch-guard.sh` and `guard-delegation-owner.sh` redirect stderr to `/dev/null` and exit 0 with empty stdout (`{}`), causing `test_a_skill_put_back_in_full_lets_a_shell_write_and_a_helper_through`, `test_names_are_compared_like_the_names_of_skill_calls`, and `test_only_the_last_line_marks_a_cut` to pass green on a crash."
+    },
+    {
+      "severity": "P2",
+      "title": "Assert overflow wording in Stop tests so normalizer crashes cannot pass",
+      "file": "hooks/test_host_input.py",
+      "line": 548,
+      "body": "In `test_long_history_without_positive_current_evidence_stays_unknown()` (including the new `'owner-put-back-by-the-host'` case) and the `quiet=False` branch of `test_large_session_shows_no_size_notice_when_the_host_put_the_workflow_back()` at line 568, the tests assert only that `'systemMessage'` is present and lacks `'recheck skipped'`. If `host-input.py` crashes with an uncaught exception while reading an `invoked_skills` record, `proposed-next-stop.sh` outputs `{\"systemMessage\": \"Delivery handoff reminder unavailable: input normalizer failed.\"}` and `skill-extraction-gate-stop.sh` outputs its fallback `systemMessage` with exit code 0 and empty stderr, satisfying every assertion despite the crash."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "6a312a60d286773e13ded5669a34007949b84aa3",
+  "head": "eab0114cecad652ff29fe91275b3fa4cc07626a8",
+  "candidate_digest": "538aa9ec8385487a504d5da6e55ffc95aa556b4d08ef32e0871506c45b3bc82c",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "1de155487eca0f3bc51bf2fd66d836005842fa461dd269d161d962d65c6c4b80",
+  "elapsed_seconds": 461.6,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 460.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T22:53:44+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T225344Z-challenge-4113594.txt"
+}

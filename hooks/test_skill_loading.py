@@ -1386,6 +1386,149 @@ class LoadedLanguageOwnerTests(HookFixture):
         self.assertEqual(self.decision(self.run_hook(self.edit('a.py'))), 'deny')
 
 
+class RestoredSkillTests(HookFixture):
+    """After a compaction Claude Code puts loaded skills back itself and records the text it put back."""
+
+    PYTHON, GO = 'ccl-skills:python-service-dev', 'ccl-skills:go-microservice-dev'
+    EXTRACTION, DELEGATION = 'ccl-skills:skill-extraction-workflow', 'ccl-skills:multi-agent-delegation'
+    COMPACTED = {'type': 'system', 'subtype': 'compact_boundary'}
+    CUT = '\n\n[... skill content truncated for compaction; use Read on the skill path if you need the full text]'
+
+    edit = LoadedLanguageOwnerTests.edit
+
+    def restored(self, *names, ending='', **fields):
+        return {'type': 'attachment', 'attachment': {'type': 'invoked_skills', 'skills': [
+            {'name': name, 'path': 'plugin:' + name, 'content': '# Rules\n\nKeep the contract.' + ending}
+            for name in names]}, **fields}
+
+    def shell(self, session='shell'):
+        (self.root / '.git').mkdir(exist_ok=True)
+        (self.root / '.git/HEAD').write_text('ref: refs/heads/feature\n')
+        return self.payload('Bash', tool_input={'command': 'printf x > a.py'}, session_id=session)
+
+    def dispatch(self):
+        return self.payload('Agent', tool_input={'prompt': 'x'}, session_id='dispatch')
+
+    def assert_stopped(self, payload, hook='owner-dispatch-guard.sh'):
+        result = self.run_hook(payload, hook)
+        self.assertEqual(self.decision(result), 'deny')
+        return result['hookSpecificOutput']['permissionDecisionReason']
+
+    def assert_passes(self, payload):
+        # Asks the check itself: when it crashes, the wrappers let the call through and drop the error.
+        result = subprocess.run(['python3', str(ROOT / 'hooks/skill-loading.py')], input=json.dumps(payload),
+                                text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10)
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        answer = json.loads(result.stdout) if result.stdout else {}
+        self.assertIsNone(self.decision(answer))
+        # A check that could not decide lets the call through as well, but says so.
+        self.assertNotIn('systemMessage', answer)
+
+    def test_a_skill_put_back_in_full_lets_the_first_edit_through(self):
+        for session in ('without-saved-position', 'synthetic'):
+            with self.subTest(session=session):
+                self.log.write_text('')
+                self.skill_loaded(self.PYTHON, 'before')
+                if session == 'synthetic':
+                    self.compact()
+                self.append(self.COMPACTED, self.restored(self.PYTHON))
+                self.assert_passes(self.edit('a.py', session=session))
+                # The one stop is not used up: a file whose skill is missing still meets it.
+                self.assert_stopped(self.edit('b.go', session=session))
+
+    def test_a_skill_put_back_in_full_lets_a_shell_write_and_a_helper_through(self):
+        self.append(self.COMPACTED, self.restored(self.GO, self.DELEGATION))
+        self.assert_passes(self.shell())
+        self.assert_passes(self.dispatch())
+        self.assertEqual(self.attempts(), 0)
+
+    def test_a_text_the_host_cut_does_not_count(self):
+        self.append(self.COMPACTED, self.restored(self.PYTHON, self.DELEGATION, ending=self.CUT))
+        self.assert_stopped(self.edit('a.py'))
+        self.assert_stopped(self.shell())
+        self.assert_stopped(self.dispatch(), 'guard-delegation-owner.sh')
+        self.append(self.COMPACTED, self.restored(self.PYTHON, ending=self.CUT + ' \n'))
+        self.assert_stopped(self.edit('a.py', session='line-end-after-the-mark'))
+
+    def test_a_name_counts_as_it_does_in_a_skill_call(self):
+        # A skill installed on its own has no prefix. A skill of another plugin has a different one.
+        # The check before the first helper agent takes only the name with our prefix.
+        for name, counts in ((self.PYTHON.upper(), True), ('python-service-dev', True),
+                             ('other:python-service-dev', False), ('multi-agent-delegation', False)):
+            for way in ('called', 'put-back'):
+                with self.subTest(name=name, way=way):
+                    self.log.write_text('')
+                    self.append(self.COMPACTED)
+                    if way == 'called':
+                        self.skill_loaded(name, 'load')
+                    else:
+                        self.append(self.restored(name))
+                    if name == 'multi-agent-delegation':
+                        self.assert_stopped(dict(self.dispatch(), session_id=way), 'guard-delegation-owner.sh')
+                    elif counts:
+                        self.assert_passes(self.edit('a.py', session=name + way))
+                    else:
+                        self.assert_stopped(self.edit('a.py', session=name + way))
+
+    def test_only_the_last_line_marks_a_cut(self):
+        # Arguments of the call follow the skill's text and may quote the host's words.
+        self.append(self.COMPACTED, self.restored(self.PYTHON, ending=self.CUT + '\n\nARGUMENTS: explain that line'))
+        self.assert_passes(self.edit('a.py'))
+
+    def test_a_skill_for_another_language_does_not_count_and_the_missing_one_is_named(self):
+        self.append(self.COMPACTED, self.restored(self.GO))
+        reason = self.assert_stopped(self.edit('a.py'))
+        self.assertIn(self.PYTHON, reason)
+        self.assertNotIn(self.GO, reason)
+
+    def test_a_shared_skill_file_needs_its_owner_put_back_as_well(self):
+        gate = str(self.ccl_checkout() / 'hooks/gate.py')
+        self.append(self.COMPACTED, self.restored(self.PYTHON))
+        self.assert_stopped(self.edit(gate, session='language-only'))
+        self.append(self.restored(self.EXTRACTION))
+        self.assert_passes(self.edit(gate, session='both'))
+
+    def test_a_later_compaction_ends_what_an_earlier_one_put_back(self):
+        self.append(self.COMPACTED, self.restored(self.PYTHON), self.COMPACTED)
+        self.assert_stopped(self.edit('a.py', session='marked'))
+        # The hook knows of a compaction that the transcript does not show yet.
+        self.compact()
+        self.append(self.restored(self.PYTHON))
+        self.assert_stopped(self.edit('a.py'))
+
+    def test_what_the_main_session_got_back_does_not_count_for_a_helper(self):
+        # The host names the main session's record in a helper's tool event too.
+        self.append(self.COMPACTED, self.restored(self.PYTHON))
+        self.assert_stopped(dict(self.edit('a.py'), agent_id='helper'))
+        self.assert_passes(self.edit('a.py'))
+
+    def test_only_the_hosts_own_record_counts(self):
+        record = self.restored(self.PYTHON)
+        quoted = json.dumps(record)
+        for index, other in enumerate((
+                {'type': 'user', 'message': {'content': quoted}},
+                {'type': 'user', 'message': {'content': [
+                    {'type': 'tool_result', 'tool_use_id': 'read', 'content': quoted}]}},
+                dict(record, type='user'),
+                {'type': 'attachment', 'attachment': dict(record['attachment'], type='other')},
+                dict(record, isSidechain=True))):
+            with self.subTest(other=other):
+                self.log.write_text('')
+                self.append(self.COMPACTED, other)
+                self.assert_stopped(self.edit('a.py', session=f'other-{index}'))
+
+    def test_a_malformed_record_proves_nothing_and_hides_nothing(self):
+        whole = self.restored(self.PYTHON)['attachment']['skills'][0]
+        broken = [None, 7, self.PYTHON, {}, {'name': self.PYTHON}, dict(whole, content=None),
+                  dict(whole, content=' \n'), dict(whole, name=None), dict(whole, name=[self.PYTHON])]
+        attachments = [None, [], 'invoked_skills', {'type': 'invoked_skills'}] + [
+            {'type': 'invoked_skills', 'skills': skills} for skills in (None, 'x', whole, broken)]
+        self.append(self.COMPACTED, *({'type': 'attachment', 'attachment': item} for item in attachments))
+        self.assert_stopped(self.edit('a.py', session='broken'))
+        self.append({'type': 'attachment', 'attachment': {'type': 'invoked_skills', 'skills': broken + [whole]}})
+        self.assert_passes(self.edit('a.py', session='one-whole'))
+
+
 class HazardHelperTests(unittest.TestCase):
     def setUp(self):
         self.cards = load_module('hazard_cards_test', ROOT / 'hooks/hazard_cards.py')
