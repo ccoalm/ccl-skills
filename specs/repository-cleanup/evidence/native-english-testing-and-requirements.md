@@ -4,7 +4,7 @@ The pages are the `SKILL.md` files of `testing-strategy`, `defect-diagnosis`, `r
 
 ## Rules
 
-These pages already read fairly well, so this change is one of single sentences. Nothing was moved, and no rule was meant to change. The first four pages have 2,202, 5,122, 1,733 and 2,158 words instead of 2,094, 5,121, 1,644 and 2,047. On `requirement-baseline`, only sentences that stand on the other two requirement pages as well were changed, in the same way.
+These pages already read fairly well, so this change is one of single sentences. Nothing was moved, and no rule was meant to change. The first four pages have 2,201, 5,122, 1,741 and 2,159 words instead of 2,094, 5,121, 1,644 and 2,047. On `requirement-baseline`, only sentences that stand on the other two requirement pages as well were changed, in the same way.
 
 Two new sentences on the testing page first said something else than the old ones, and were corrected against the references that they point to. A "near miss" is a valid case that resembles a forbidden one, not one that is close to a limit. "Triggered failure classes" is a fixed term of the reference about scenarios.
 
@@ -57,3 +57,5 @@ Gemini then tried to break the corrected pages in commit `b3c1713b` and had seve
 - **Records:** two more register rows pointed at sentences that this change does not touch, three rows gave the counts of a draft as if they were the result, and this record described the rows wrongly.
 
 A last review by Gemini of these corrections, commit `1c5b1655`, had no findings.
+
+Two other rewrites then landed on `main`. Commit `802ba8e9` merges `main` `0969b3f1` and keeps the changed register rows of both sides. A short review by Gemini of the result, commit `11bf0b5f`, had one P3 finding: the word counts in this record were from an earlier version. They are corrected here; nothing else changed after that review.
