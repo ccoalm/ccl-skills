@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Remove stale duplicate register row citing absent mark counts",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1357,
+      "body": "The diff adds two rows to the append-only source register for the same \u0060web-react-dev\u0060 reference rewrite (lines 1357 and 1362), sharing the exact same \u0060firing-path\u0060, \u0060Owner key\u0060, and \u0060Evidence:\u0060 path (\u0060specs/repository-cleanup/evidence/native-english-react-references.md\u0060). Line 1357 is inserted ahead of four pre-existing rows from \u0060main\u0060, violating the append-only and append-once register contract, and claims that a model marked 344 places and 306 marks in an earlier draft while citing \u0060native-english-react-references.md\u0060, which contains neither reading nor those counts (only the 80-passage blind comparison recorded on line 1362). Once pushed, anyone auditing the register sees contradictory claims unsupported by the cited evidence file, and the append-only rule blocks deleting the erroneous row."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep functional disablement requirement for existing owners",
+      "file": "skills/web-react-dev/references/complex-workspace-patterns.md",
+      "line": 22,
+      "body": "Changing \u0060disabled existing owners\u0060 to \u0060existing owners shown as disabled\u0060 weakens a behavioral requirement into a visual one. An implementer or reviewer following the new wording can render existing owners in a visually muted style without actually disabling selection or bulk-toggle interactions in the drawer, allowing duplicate owner assignment or unintended deselection."
+    },
+    {
+      "severity": "P3",
+      "title": "Include the top-level preference-mutation ban in the event-bus extension",
+      "file": "skills/web-react-dev/references/react-architecture.md",
+      "line": 92,
+      "body": "Replacing the closing sentence \u0060The same rule applies to any global-event-bus-driven UI override.\u0060 with \u0060The rules below apply to any UI override driven by a global event bus as well.\u0060 in the lead paragraph makes the pointer refer only to the two sub-bullets below it, excluding the parent \u0060MUST NOT mutate the user's durable global preference\u0060 prohibition above it. Because the first sub-bullet speaks only of \u0060The route\u0060 and the second sub-bullet does not repeat the top-level \u0060MUST NOT\u0060 prohibition, an agent implementing a non-route UI override triggered by a global event bus can treat the primary ban as scoped only to routes."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "f2bdf686f53e5dcbc36c1c4637e4290654e4ae89",
+  "head": "0107048662faa319c692fef6d61a79850f8e2007",
+  "candidate_digest": "0fca40653ccf613a239a892ebe19f13f688637408cd947208a8ee0c431d6b0b3",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "d968da7dcf39fa04208cd27d35124124c307a2d078754d731e86152bc801dc59",
+  "elapsed_seconds": 485.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 485.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T11:51:35+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T115135Z-review-2448075.txt"
+}
