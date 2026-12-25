@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Warn that `orca plugin update` fails with `approval_required` on access-growing releases",
+      "file": "docs/installation.md",
+      "line": 151,
+      "body": "This row tells users that in all cases where automatic updates do not run, or if they do not want to wait, they can run `orca plugin update ccoalm.ccl-skills` (and `packages/orca-plugin/README.md` gives the same bare command for manual updates). However, `orca plugin update --help` states that an update that grows access fails with `approval_required` and leaves the running version untouched. When a release adds a capability or hook (which `packages/orca-plugin/AGENTS.md` notes triggers re-approval), a user following this instruction gets `approval_required` and remains on the old version without being told—unlike `orca plugin install` earlier on the page—that the CLI update does not finish on its own or how to approve it. I could not confirm the exact approval command or whether clicking **Update** in Orca prompts for approval inline because Orca is unavailable in this review and that portion of `orca plugin update --help` is elided."
+    },
+    {
+      "severity": "P3",
+      "title": "State that the plugin must be enabled for Orca automatic updates",
+      "file": "packages/orca-plugin/README.md",
+      "line": 30,
+      "body": "This paragraph states that Orca automatically updates directory installs after 12 hours, and the next paragraph lists only turning automatic updates off or installing with `orca plugin install ccoalm/ccl-skills` as the cases where you must update manually, omitting both that the plugin itself must be enabled and the setting name **Update plugins automatically**. That disagrees with both Orca's documentation (automatic updates run only for enabled catalog plugins) and `docs/installation.md` (which states \"The plugin and the setting **Update plugins automatically** must be turned on\"). A user who temporarily disables the plugin under **Settings → Plugins** (as described two lines below) and later re-enables it expecting Orca to have kept it current is left on an outdated version without realizing disabled plugins do not auto-update."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "2c51620bf6deaa6229eb6ad0e4309b06c8451260",
+  "head": "59b55008b2d19d20d8911c25cc1fd2cc21b9fea7",
+  "candidate_digest": "0d5ab334a51cb3ed2ac16eb842cd2bc53ba29b721c3357fbc733dd770b56b954",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "42c9f42a147b807851d78d19120cb298601cf5c1027482963d276e2c735d2b8e",
+  "elapsed_seconds": 198.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 198.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-24T23:56:05+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-24T235605Z-review-1562055.txt"
+}
