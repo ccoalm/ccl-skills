@@ -1,6 +1,6 @@
 # Checks of the app and mini-program pages
 
-The pages are the `SKILL.md` files of `app-cross-platform-dev` and `miniapp-product-dev`, compared with commit `8b8f67b2`. They had not changed on `main` up to `8a4cb37a`, on which this change is based. The YAML blocks with the descriptions and trigger phrases are identical byte for byte.
+The pages are the `SKILL.md` files of `app-cross-platform-dev` and `miniapp-product-dev`, compared with commit `8b8f67b2`. They had not changed on `main` up to `2454aad7`, the newest `main` that is merged into this change. The YAML blocks with the descriptions and trigger phrases are identical byte for byte.
 
 ## Rules
 
@@ -16,15 +16,16 @@ The repository also keeps a list of 1,240 older obligations. For each one that i
 
 Eight of the 24 rows went from another status to `rehosted`, because the check compares the recorded headings and sentences above a quote with the old ones. The rules still stand in the same section.
 
-This does not close the gaps that the list already had. For five of the eight rows, the row itself says that no current page carries the whole old rule:
+This does not close the gaps that the list already had. For six of the eight rows, the row itself says that no current page carries the whole old rule:
 
 - 876: a failure that is shown only by a sound
 - 888: loading in the background, the choice of the progress indicator, and useful content during a long wait
 - 916: the role word, such as "button", does not belong in an accessible label
 - 917: whatever a gesture does must also be possible with a visible control
 - 920: every core flow works with the keyboard alone, and shortcuts of the system stay untouched
+- 933: orientation, text scale, user preferences and dark mode as one condition for passing a walkthrough
 
-Rows 917 and 920 also still quote one sentence each that shares only a word with the rule, because the check asks for the words "any" and "full". Row 933 now quotes sentences about orientation, text scale, user preferences and dark mode. No sentence makes all of these checks one condition for passing a walkthrough.
+Rows 917 and 920 also still quote one sentence each that shares only a word with the rule, because the check asks for the words "any" and "full". Row 933 now quotes one sentence on each of its checks, but no sentence makes all of them one condition.
 
 ## Situations
 
@@ -60,3 +61,5 @@ Gemini reviewed commit `933fcea6` and had 16 findings, 14 P2 and two P3. All wer
 Gemini then attacked commit `789b4f0e`, which has these corrections, and had nine findings, seven P2 and two P3. An explicit plan seemed to be needed only if a change alters a capability of the device or host, and not if it uses one; this is corrected. The other findings concerned the obligation list and this record. They are corrected where a better sentence exists, and the record now names every gap. The check of the source register also found five older rows that point at phrases of the two pages. These phrases stand there again.
 
 A last review by Gemini of these corrections, commit `f00a6a5e` on `main` `8a4cb37a`, had four findings, three P2 and one P3, all about records. Rows 916 and 917 still quoted unrelated rules only for the word "never", row 933 left out the dark mode and larger text, and this record said that the check left no choice. That was wrong: the check accepts another word of the same strength if the row says so. The three rows are corrected, and the audit of the list passes. The two pages did not change after this review.
+
+Another rewrite then landed on `main`. Commit `278b414d` merges `main` `2454aad7` and keeps the changed rows of both sides in the source register and the obligation list. A short review by Gemini of that commit had two P3 findings, both about this record: it named an older `main`, and it left row 933 out of the open gaps. Both are corrected here; nothing else changed after that review.
