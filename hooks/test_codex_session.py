@@ -110,6 +110,13 @@ class Development(unittest.TestCase):
         with self.assertRaises(relay.Stop):
             self.cli()
 
+    def test_prompt_shows_each_allowed_first_line_and_no_placeholder(self):
+        self.cli()
+        for n, (_, request) in enumerate(self.sent, 1):
+            for word in ("ready", "dependent", "finish", "unknown"):
+                self.assertIn(f"BOUNDARY {n} {word}", request)
+            self.assertNotIn("LABEL", request)
+
     def test_off_and_reopen(self):
         self.cli("run", "--one")
         _, key = relay.identify("plan.md")
