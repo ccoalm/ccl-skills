@@ -58,8 +58,8 @@ The word after each name says how the agent finds the skill:
 ## Tests
 
 - `testing-strategy` `entry` — Use for: how to test something: a test plan, which kinds of tests you need, writing tests, mocks, regression tests, checks in CI, and evidence that something works.
-  - Not for: a document with test cases, or a test report → `test-artifact-management`; a test that is already decided and only has to be written in one language → the skill for that language.
-- `test-artifact-management` `entry` — Use for: test cases and test reports: writing cases, deriving them from requirements or code, keeping them in one file of the project until they are retired, and an HTML report that shows which of them passed.
+  - Not for: a document with test cases, or a table of test cases in Feishu (Lark) → `test-artifact-management`; a test that is already decided and only has to be written in one language → the skill for that language.
+- `test-artifact-management` `entry` — Use for: documents with test cases: writing them, deriving them from requirements or code, keeping them in an online table in Feishu (Lark), and their status until they are retired.
   - Not for: tests that run, and their coverage → `testing-strategy`; the delivery of a whole feature → `product-rd-workflow`.
 - `defect-diagnosis` `entry` — Use for: bugs, errors, failing tests and problems in production: reproduce them, find the cause, and prove that the fix works.
   - Not for: a fix that changes a check that other work relies on, or contracts, states, versions or releases across several repositories → `product-rd-workflow`, which classifies it first; a kind of test that is missing → `testing-strategy`.
