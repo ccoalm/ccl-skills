@@ -33,12 +33,12 @@ Work in sequence unless, before dispatch, you have an ownership manifest with pa
 3. **Keep the review independent and bounded.**
    - The implementing worker's own report is not review evidence.
    - Run deterministic gates before any model review: clean diff and status, expected file scope, generated-artifact checks, tests, freshness against the current target and, once the branch has been pushed, whether it has a pipeline and what state that is in.
-   - Prefer a repeatable review script or wrapper to a broad repository review, so that you can rerun the same review after fixes. If no bounded wrapper is available, the review is inconclusive. Free-form output can advise you, but it is not conclusive evidence for landing.
+   - Prefer a repeatable review script or wrapper to a broad repository review, so that you can rerun the same review after fixes. If no bounded wrapper is available, the review is inconclusive. What a fresh reviewer reports (`SKILL.md`, step 5) can advise you, but it is not conclusive evidence for landing.
    - Before you run the reviewer, decide how you will build the pass record:
      - the candidate: commit it first, then take the head SHA from `git rev-parse HEAD`;
      - the changed files, from `git diff --name-only <base>..HEAD`;
      - the exact review command, and a verdict and findings that can be parsed from the wrapper's output.
-   - `code-review` picks the reviewer. For a free-form reviewer: the larger or riskier the diff, the stronger the reviewer. Run the review with output you can watch and a time limit, and wait out short retries. A silent or retrying process is not a result; if nothing usable comes back, record the review as pending.
+   - `code-review` picks the reviewer. For a fresh reviewer: the larger or riskier the diff, the stronger the reviewer. Run the review with output you can watch and a time limit, and wait out short retries. A silent or retrying process is not a result; if nothing usable comes back, record the review as pending.
    - Review the whole landing candidate, not every small fix, and apply all findings in one batch. Then run only the passes that `code-review` still asks for (`../../code-review/references/development-completion.md`, "Before a pull request or a ready report", steps 3 and 4).
    - A review has passed only when the pass record proves all of these:
      - the command ran to its end and gave a verdict (`code-review` exits with 0 for a pass and 1 for findings); an exit code alone is not enough;
@@ -47,11 +47,11 @@ Work in sequence unless, before dispatch, you have an ownership manifest with pa
      - no blocking finding is open;
      - the reviewer's packet held no untrusted outside text beside the diff, such as an issue or a spec from outside; a verdict tainted by such text never passes;
      - the recorded list of changed files, from `git diff --name-only <pinned-base>..<reviewed-sha>`, matches the candidate once the files of those accepted changes are added, and you check it again before landing.
-   - Everything else is not a pass: empty, timed-out, partial, malformed, free-form or continuation-like output, a stale SHA, a finding nobody disposed of, a missing file, or a later change that `code-review` does not accept.
+   - Everything else is not a pass: empty, timed-out, partial, malformed or continuation-like output, a review that ran without a wrapper (a fresh reviewer's, for example), a stale SHA, a finding nobody disposed of, a missing file, or a later change that `code-review` does not accept.
    - If the review gives a spec-compliance verdict, the pass record also names the requirement text the reviewer received and what you verified yourself outside its packet (may be `none`). A run that saw only the diff cannot record a conclusive spec verdict: check those requirements yourself, and record that you did.
 
 4. **Land only reviewed refs.**
-   - Do not push, and do not merge into a branch others already use, until the required review has passed; an inconclusive review leaves the ref unreviewed. Joining checked pieces on this job's own branch is not landing and does not wait for the review; that branch lands only after it. If the lifecycle plan requires no review, record that before dispatch instead.
+   - Do not push, and do not merge into a branch others already use, until the required review has passed and every fresh reviewer (`SKILL.md`, step 5) is done, its findings settled; an inconclusive review leaves the ref unreviewed. Joining checked pieces on this job's own branch is not landing and does not wait for the review; that branch lands only after it. If the lifecycle plan requires no review, record that before dispatch instead.
    - Before you push or merge, verify that the branch is based on the current target, or follow "Before merging back" in `../../worktree-isolation/references/pre-merge-landing-checks.md`.
    - After the final conclusive review, record the head SHA of that exact candidate and land that commit. If the platform does the merge, or the merge can change content, record both the guard you used (source SHA or expected old oid) and proof after the merge that the landed tree contains only the reviewed changes: `git range-diff`, or a scoped `git diff` with no unexpected delta. A guard or matching parents alone prove nothing, because resolving a conflict can change content. Without both, the merge stays interim.
    - Check the CI definition separately from the run status. If a pipeline or required check exists, it must pass conclusively before the change reaches its target.

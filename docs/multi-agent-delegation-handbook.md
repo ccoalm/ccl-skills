@@ -12,7 +12,7 @@ A second agent is worth having when the whole job gets done sooner or better wit
 | Several sizeable pieces that can run side by side, now or after one short shared step | Run one worker for each piece that is ready: usually two to four when they write code, six to eight when the pieces are small, alike and quick to check |
 | A long list in which every item counts, such as files, documents or call sites | Split the list if it is too long to read closely in one go, and check that every item has a result |
 | A broad search, or large parts nobody has looked at yet | Send out workers that only read, and read the core itself meanwhile |
-| Finished work that would be expensive to get wrong | Get one fresh reviewer |
+| Work shared among agents, for each piece that you described in fewer than ten lines | Get a fresh reviewer that knows your words, not the brief |
 | A piece this session should stop owning | Hand it to a new session, which then owns it completely |
 
 Work often becomes parallel halfway through a delivery, and that moment is easy to miss. You can also ask for it: "run a few agents in parallel", "have a subagent do it", "split this up".
@@ -58,10 +58,11 @@ If one of these is missing, ask for it. It is the report that falls short, not y
 
 ## Rules worth knowing
 
-- **Separate copies.** Several workers that change one repository each get their own worktree (see [isolated development](worktree-isolation-handbook.md)). A worker that only reads does not need one.
+- **Separate copies.** Several workers that change one repository each get their own worktree (see [isolated development](worktree-isolation-handbook.md)). A worker that only reads does not need one; only a reviewer gets its own as well, so that nothing changes while it looks.
 - **Limited tools.** The brief limits what a worker sees; its tools limit what it can break. By default a worker cannot send messages, publish, read secrets or start other agents.
 - **The right skills, really loaded.** The brief lists `required_skills`. The agent checks that the worker loaded them, or gives them to the worker in advance. If they are missing, the agent sends the worker back or takes over, and does not ask you to step in.
-- **Reviews say what they covered.** A free-form review must state `verdict_scope` (what it looked at) and `cannot_verify` (what it could not check). Without both, it does not count as a pass.
+- **Fresh eyes for what a brief can get wrong.** What the agent misread in your request, it writes into the brief, the worker builds it, and the tests confirm it. So when several agents share a job, each piece that you described in fewer than ten lines is also reviewed by another agent, which gets your own words instead of the brief. That review starts as soon as the whole change is there and the agent has read it, beside long checks and the rest of the work. A piece with a full specification does not get one, because there it finds little and takes time, and neither does a job that one agent does alone, unless you ask for it.
+- **Reviews say what they covered.** Such a review must state `verdict_scope` (what it looked at) and `cannot_verify` (what it could not check). Without both, it does not count as a pass. It never replaces the code review that a change needs before it lands.
 - **Workers can outlive or disappear with a session.** After an interruption, the agent confirms that each worker has stopped and checks what it changed. Work that must keep running goes to a scheduled job, a queue or a tracked process.
 - **Finished agents do not mean finished work.** CI, deploys and outside reviews may still be running, and the agent reports them separately.
 
