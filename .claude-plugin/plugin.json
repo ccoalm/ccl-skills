@@ -1,5 +1,13 @@
 {
   "name": "ccl-skills",
+  "displayName": "CCL Skills",
   "description": "Skills for planning, building, testing, reviewing and releasing software, plus hooks that route tasks to a skill, keep edits in a Git worktree and hold merges until you approve them.",
+  "author": {
+    "name": "ccoalm",
+    "url": "https://github.com/ccoalm"
+  },
+  "homepage": "https://github.com/ccoalm/ccl-skills#readme",
+  "repository": "https://github.com/ccoalm/ccl-skills",
+  "license": "Apache-2.0",
   "skills": "./skills/"
 }
