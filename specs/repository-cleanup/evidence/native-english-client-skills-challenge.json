@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restore broader explicit-plan triggers for native-capability and API-visible app work",
+      "file": "skills/app-cross-platform-dev/SKILL.md",
+      "line": 28,
+      "body": "Replacing \"multi-platform, API-visible, native-capability ... work\" with \"if it changes several platforms, anything that is visible through an API, or a native capability\" narrows when an explicit pre-edit plan is required. If an agent adds a single-screen feature in Flutter or React Native that calls an existing native capability (such as camera, biometrics, or notifications) or consumes an existing backend API without modifying the native adapter or API itself, it can treat the task as not changing a native capability or API and fall back to the short inline plan on line 27, skipping the target-device matrix, rollback/stop conditions, and named handoffs."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore broader explicit-plan triggers for host-capability and API-visible mini-program work",
+      "file": "skills/miniapp-product-dev/SKILL.md",
+      "line": 83,
+      "body": "Replacing \"multi-target, API-visible, host-capability ... work\" with \"if it changes several targets, anything that is visible through an API, or a host capability\" narrows the planning gate in a way that breaks for mini-programs, which consume host capabilities (WeChat/Alipay login, location, payment, subscribe messages) rather than changing the host platform's capabilities. An agent adding a single Taro page that invokes an existing host-capability wrapper or backend API without modifying the wrapper or API can classify the work as not changing a host capability or API and take the short inline plan on line 82 instead of writing the required explicit plan and host/target verification matrix."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove unrelated color-alone and hit-region carriers from accessible-label obligation O0916",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 916,
+      "body": "To replace the old codegen carrier for \u0060the role word (\"button\") never appears inside the label\u0060, this change adds \u0060visual-craft.md\u0060 (\"Never encode actionable meaning by color alone\") alongside the pre-existing \u0060A11Y-06\u0060 carrier (Apple HIG 44x44pt button hit region). Neither sentence addresses omitting role words from accessible labels; \u0060visual-craft.md\u0060 only satisfies the mechanical lexical qualifier check (\u0060before: [\"never\"]\u0060, \u0060bridge_terms: [\"never\", \"label\"]\u0060), so editing color-blindness guidance will spuriously fail an accessible-label ledger row and audit readers are pointed to unrelated rules."
+    },
+    {
+      "severity": "P2",
+      "title": "Remove unrelated TC-traceability and color-alone carriers from gesture-accessibility obligation O0917",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 917,
+      "body": "For \u0060Core functionality is never gesture-only (HIG)\u0060, this change retains \u0060mobile-quality-release.md\u0060's \u0060TC traceability\u0060 (\u0060tcTest\u0060/\u0060tcGroup\u0060) paragraph and adds \u0060visual-craft.md\u0060's color-alone encoding rule (\u0060Never encode actionable meaning by color alone\u0060) to satisfy the lexical qualifier gate (\u0060never\u0060, \u0060only\u0060, \u0060Any\u0060). Neither carrier is about providing visible onscreen controls for gesture actions, so the row still relies on unrelated filler to pass \u0060obligation-ledger.py\u0060 while leaving the actual gesture-alternative obligation uncarried."
+    },
+    {
+      "severity": "P2",
+      "title": "Bind appearance-settings obligation O0933 to carriers covering Dark Mode and Dynamic Type",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 933,
+      "body": "Row O0933 tracks checking screens under orientation change, Dark Mode, and enlarged Dynamic Type, and its \u0060semantic_rationale\u0060 claims orientation, user preferences/themes, and dynamic type/text scale are carried. The new carrier (\u0060app-cross-platform-dev/SKILL.md\u0060 line 108) only lists runtime smoke categories including \u0060orientation\u0060 and does not mention Dark Mode, themes, or Dynamic Type/text scale at all, leaving two of the three appearance settings unrepresented in the cited carrier."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct the claim that all eight replaced obligation rows now quote on-subject rules",
+      "file": "specs/repository-cleanup/evidence/native-english-client-skills.md",
+      "line": 15,
+      "body": "Line 15 asserts that rows 876, 888, 889, 892, 916, 917, 920, and 933 \"now quote sentences on the same subject\", and line 16 adds that 916 and 917 \"now quote rules about names, roles and accessibility\". In \u0060obligation-mapping.jsonl\u0060, row 917 still quotes \u0060tcTest\u0060 TC traceability (\u0060mobile-quality-release.md\u0060) and adds the color-alone rule (\u0060visual-craft.md\u0060), row 916 keeps 44x44pt button hit regions (\u0060A11Y-06\u0060) and adds the color-alone rule, and row 920 adds a Compose Multiplatform 1.8.0 stability note (\u0060kotlin-multiplatform.md\u0060), so a reviewer relying on this record would mistakenly assume unrelated filler carriers were eliminated."
+    },
+    {
+      "severity": "P2",
+      "title": "Report all five incomplete obligation rows among the eight replaced rows",
+      "file": "specs/repository-cleanup/evidence/native-english-client-skills.md",
+      "line": 16,
+      "body": "Line 16 states that \"For two of these eight, no page states the old rule in full\" and names only rows 916 and 917. In \u0060obligation-mapping.jsonl\u0060, five of the eight rows explicitly record in \u0060semantic_rationale\u0060 that no current page carries the old rule in full: row 876 (\u0060sound-only failure has no current carrier\u0060), row 888 (\u0060background continuation, unrelated safe actions, determinate-vs-indeterminate choice, and meaningful interim content do not\u0060 survive), row 916, row 917, and row 920 (\u0060complete core-flow access and untouched system-defined shortcuts are not closed across native clients\u0060), hiding three open coverage gaps from readers of the evidence record."
+    },
+    {
+      "severity": "P3",
+      "title": "Fix the count of rewritten quotes in the obligation-list summary",
+      "file": "specs/repository-cleanup/evidence/native-english-client-skills.md",
+      "line": 13,
+      "body": "Line 13 claims that in \"most of\" the 24 changed rows, the quoted sentence of these pages was replaced by its new version. In \u0060obligation-mapping.jsonl\u0060, 6 rows (\u0060O0016\u0060, \u0060O0017\u0060, \u0060O0018\u0060, \u0060O0046\u0060, \u0060O0047\u0060, \u0060O0050\u0060) did not change their quote text at all, 8 rows (\u0060O0876\u0060, \u0060O0888\u0060, \u0060O0889\u0060, \u0060O0892\u0060, \u0060O0916\u0060, \u0060O0917\u0060, \u0060O0920\u0060, \u0060O0933\u0060) replaced unrelated quotes with different sentences (partly in other files), and only 10 of 24 rows (at most 11 if counting \u0060O0920\u0060's first carrier) replaced a quoted sentence of these pages with its rewritten version, which is a minority rather than most."
+    },
+    {
+      "severity": "P3",
+      "title": "Qualify pre-review wording counts instead of calling them the final mini-program page",
+      "file": "specs/repository-cleanup/evidence/native-english-client-skills.md",
+      "line": 35,
+      "body": "Line 35 asserts that \"The final mini-program page has fewer marks than the old one in both readings\" (with the table column on line 30 labeled \u0060New\u0060, and \u0060source-register.md\u0060 line 1346 reporting \u006049 and 41\u0060 as \"After the change\"), which contradicts line 37 stating that review led to further corrections after those checks and the counts were not repeated. A reader checking the table, prose, or source-register row can take stale pre-correction counts as measurements of the final shipped text."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "e3870075f150f2b2e42e6f7759dbfae5e4d041de",
+  "head": "789b4f0eeec8fed42f380d6e99e72143b73baed0",
+  "candidate_digest": "c4a07bdca23c30167724afdbe71eb56b2031428fc109660d126b1932a3d4c450",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "11fcc07086a48073a6d1a3547507308616abf17c6b5029ba7fa433682410a9db",
+  "elapsed_seconds": 531.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 531.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T09:38:30+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T093830Z-challenge-1756846.txt"
+}

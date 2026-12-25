@@ -84,7 +84,7 @@ Each test must fail when the behavior it names is broken.
 
 ## What projects have to do
 
-They have copies of these files, so the fix reaches them only when they update the copies. The list, together with the steps of the earlier fix, is in the [README of the CI templates](../../skills/test-artifact-management/references/ci_templates/README.md#updating-a-project-that-copied-these-files-earlier).
+They have copies of these files, so the fix reaches them only when they update the copies. The list, together with the steps of the earlier fix, is in the [README of the CI templates](https://github.com/ccoalm/ccl-skills/blob/d60a0633b30e86a5bdaa81386d9e6919f715b397/skills/test-artifact-management/references/ci_templates/README.md#updating-a-project-that-copied-these-files-earlier).
 
 ## Not in this change
 

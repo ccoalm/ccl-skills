@@ -1,170 +1,159 @@
 ---
 name: test-artifact-management
-description: "Write and manage test-case documents. Triggers: TC, 写测试用例文档, 结构化测试用例, 根据需求或代码生成用例, 测试用例多维表格, 飞书 Bitable. Executable tests → testing-strategy."
+description: "Manage test-case documents and HTML test reports. Triggers: TC, 写测试用例文档, 结构化测试用例, 根据需求或代码生成用例, 测试报告. Executable tests → testing-strategy."
 ---
 
 # Test Artifact Management
 
-This skill owns the workflow from **source** (requirements doc or code) to **structured test case design** to **Feishu Bitable delivery**. It routes test layer selection to `testing-strategy` and Bitable operations to `references/bitable-setup.md`.
+This skill turns a **source** (a requirements document, a design, code, an API contract or a bug report) into **structured test cases**, keeps them up to date, and shows in **one report** what was tested and whether the version can be released.
 
-Bitable ownership:
-- This skill owns testcase design **and** testcase-table delivery: initialize or reuse the Base/table, add missing canonical fields, and create, import, update, sync, or deprecate testcase records.
-- Use `lark-base` for concrete Base operations and `references/bitable-setup.md` as the canonical schema and safe write path. An existing `.feishu/project.yaml` may provide reusable identifiers, but it is optional and must not trigger creation of unrelated Wiki/Base infrastructure.
+| File, in the folder of the unit | What it is | Who writes it |
+|---|---|---|
+| `test/cases/all.md` | The case file: every test case, in Markdown tables. The only source of truth for the cases | People and agents. Scripts only read it |
+| `test/cases/test-matrix.md` | The plan: which case is proved at which test layer | People and agents |
+| `test/.report-config.json` | The test suites, with their commands and result files | People and agents |
+| `test/results/report.html` | The report: one HTML file that opens without a network | `gen_report.py`, after each test run |
 
-## Field names stay in Chinese
-
-The testcase table lives in users' Feishu Bitables, and `gen_report.py` matches its field names and status values as exact strings. People and agents search for the marks `[回归]` and `[废弃]`. Keep all of them exactly as written here and never translate them in a table, md mirror or script; "Field Schema" below explains each one in English. What you write **into** a field follows the user's language. The examples here are in English because these pages are; that is not a rule for the content of a field.
+Everything except `test/results/` is committed, so Git keeps who changed a case, when, and why.
 
 ## Skill Routing
 
-- Ambiguous "写测试用例" / "write test cases" requests mean `testing-strategy` first when the user wants test code, E2E/browser/device tests, CI coverage, mocks, or verification evidence. Use this skill only when the deliverable is a structured TC artifact, Feishu/Bitable sync, or source-to-TC generation workflow.
+- Ambiguous "写测试用例" / "write test cases" requests mean `testing-strategy` first when the user wants test code, E2E/browser/device tests, CI coverage, mocks, or verification evidence. Use this skill only when the deliverable is a structured TC artifact, a test report, or source-to-TC generation workflow.
 - Use `testing-strategy` to decide which test layers (unit / integration / E2E / scenario) are needed *after* the use cases are written.
 - Test-code implementation, once test cases are approved, must go to the owning stack skill: `go-microservice-dev` / `python-service-dev` / `nodejs-service-dev` / `web-react-dev` / `miniapp-product-dev` / `app-cross-platform-dev`; TypeScript type tests and type-check gates must also load `typescript-dev`.
 - Use `product-rd-workflow` when the test case work is part of a broader feature delivery plan.
 - Use `llm-inference-integration` when test cases cover LLM / agent / RAG / inference behavior.
-- Use `skill-extraction-workflow` to feed lessons from test case generation or Feishu Bitable setup back into this skill after each delivery cycle.
+- Use `skill-extraction-workflow` to feed lessons from test case generation or from the report back into this skill after each delivery cycle.
 
 ## Scope: one config per deployable unit
 
-A **deployable unit** is anything that ships with its own release cadence and
-owner: a web frontend, a mini-program, an app, an admin (运营后台) frontend,
-one backend service. TC management is scoped per unit — **not per repo**.
+A **deployable unit** is anything that ships with its own release cadence and owner: a web frontend, a mini-program, an app, an admin frontend, one backend service. Test cases belong to a unit, **not to a repository**.
 
 | Wrong | Right |
 |---|---|
-| Monorepo → one `.report-config.json` at root, one giant Bitable | One `<unit>/test/.report-config.json` per unit, one Bitable per unit |
-| TC IDs globally unique across all units | TC IDs unique **within one Bitable**; reuse `TC-SY-001` across `web` and `app` is fine because the tables are different |
-| One report doc covering everything | One report doc per unit, linked from a project-level README if cross-unit overview is needed |
-| A merged report across units | Not provided — each unit reports independently |
+| Monorepo → one `.report-config.json` and one giant case file at the root | One `<unit>/test/.report-config.json` and one `<unit>/test/cases/all.md` per unit |
+| TC IDs unique across all units | TC IDs unique **within one case file**. `web` and `app` may both have a `TC-SY-001` |
+| One report for everything | One report per unit. Each unit reports independently |
 
-In a monorepo each unit runs itself. It has its own Bitable, config, helper and report, so splitting a unit leaves no coupling to undo, and merging units takes only a one-time data migration. For the layout, the per-unit checklist, the root Makefile that delegates, CI path filters and how units evolve, see the Monorepo section of `references/makefile-template.md`.
+In a monorepo each unit runs itself, with its own cases, config, helper and report. So splitting a unit leaves no coupling to undo, and merging two units takes one step: join their case files, and renumber the IDs that both have. For the layout, the root Makefile that delegates and CI path filters, see `references/makefile-template.md`.
 
 ## Source Types
 
-Five sources may exist alone or in combination. Use the **fusion rules** below
-when more than one is present.
+There are five kinds of sources. A task can have one or several; if they disagree, use [Multi-source fusion](#multi-source-fusion).
 
-**Industry workflows for deriving TCs from each source** (Specification by Example / Example Mapping for A; Variant matrix / Prototype links for B; Mutation testing / Property-based for C; Schemathesis / Pact / Dredd / Prism for D): see `references/source-to-case-workflows.md`. It covers 10 derivation workflows (published methods, tools and the Figma mapping), each with when to use it, when not to, how to apply it in this scheme, and an example.
+**There are published workflows for each source**: Specification by Example and Example Mapping for A; a matrix of variants and prototype links for B; mutation and property-based testing for C; Schemathesis, Pact, Dredd and Prism for D. `references/source-to-case-workflows.md` says for each when to use it, when not to, and how to write the result down here, with an example.
 
-### Source A: Feishu Requirements Doc
+### Source A: Requirements document
 
-```bash
-lark-cli docs +fetch --doc "<feishu_url>"
-```
+Read it with the tool that fits the place where it is kept, and read all of it. If you cannot open it, ask for the text; do not guess from the title. Extract the list of features, acceptance criteria, edge cases, roles and permissions, error states, limits on the data, and the states of the UI.
 
-Read the output, extract: feature list, acceptance criteria, edge cases,
-roles/permissions, error states, data constraints, and UI/interaction states.
-
-**Strength**: captures business intent, stakeholder decisions, and out-of-scope
-boundaries that code alone can't reveal.
+**Only here** do you find the business intent, the decisions of the stakeholders, and what is out of scope. Code cannot tell you that.
 
 ### Source B: Figma design
 
-Use the Figma MCP integration (`mcp__claude_ai_Figma__*` tools). Inspect:
-frame/component hierarchy, state families (empty / loading / success / failure / disabled / recovery / error),
-interaction paths and transitions, design tokens (color/spacing/typography
-roles), psychology cues (disabled reasons, confirmation consequences, retry
-safety, return context), and responsive/density variants.
+Use the Figma MCP tools. Look at the hierarchy of frames and components, the states (empty / loading / success / failure / disabled / recovery / error), interaction paths and transitions, design tokens (the roles of color, spacing and typography), variants for screen size and density, and the cues that guide people: why something is disabled, what a confirmation will do, whether a retry is safe, where they return to.
 
-Map to TC fields:
-
-| Figma observable | → TC field |
+| In Figma | In the case |
 |---|---|
-| Top-level frame or page | 模块 |
-| Child frame / component | 功能点 |
-| One state (empty / loading / error / disabled) | One TC of its own, with the state in 前置条件 |
-| Interaction path (A→B→C) | 操作步骤, one numbered step each |
-| State change + copy + token | 预期结果, with the details that can be observed |
-| Copy for disabled, confirmation or recovery states | 预期结果 must contain the psychology cue in its original wording |
+| Top-level frame or page | `Module` |
+| Child frame or component | `Feature` |
+| One state (empty / loading / error / disabled) | A TC of its own, with the state in `Preconditions` |
+| Interaction path (A→B→C) | `Steps`, one numbered step each |
+| Change of state, with its copy and tokens | `Expected result`, with the details that can be observed |
+| Copy of a disabled, confirmation or recovery state | `Expected result` contains the original wording |
 
-**Strength**: captures the visible contract — what users actually see and
-recover from — which neither requirement doc nor code reliably encode.
+**Only here** do you see what users are meant to see, and how they recover from an error. Requirements and code rarely say it reliably.
 
-### Source C: Repository Code
+### Source C: Repository code
 
-Read the relevant files (service handlers, router, models, business logic).
-Extract: API contracts, data models, business rules, error paths, permission
-checks, and state transitions. For large codebases, focus on: entry points,
-domain logic, and recently changed files.
+Read the handlers, the router, the models and the business logic. Extract API contracts, data models, business rules, error paths, permission checks and state transitions. In a large codebase, concentrate on entry points, domain logic and files that changed recently.
 
-**Strength**: ground truth for current behavior; the contract that already ships.
+**Only here** do you see what the system really does today.
 
-### Source D: API Contract (OpenAPI / proto / gRPC IDL)
+### Source D: API contract (OpenAPI / proto / GraphQL)
 
-For backend services / cross-service integrations, the contract file is often
-the most authoritative source — it's what consumers code against. Read the
-`.openapi.yaml` / `*.proto` / `*.graphql` file and extract:
+For a backend service, the contract is often the most authoritative source, because its consumers write their code against it. Read the `.openapi.yaml` / `*.proto` / `*.graphql` file:
 
-| Contract artifact | → TC mapping |
+| In the contract | In the cases |
 |---|---|
-| Each `paths` / RPC method | One 模块 + one or more 功能点 (success, validation, auth, rate limit) |
-| Each request schema field with `required: true` | A negative-path TC: missing → 400 / VALIDATION_ERROR |
-| Each enum field | One "enum boundary TC" with a value table in the steps; do NOT explode 1 TC per value (a 50-value enum becomes 50 noisy TCs). EXCEPT: known/unknown default value, deprecated values, security-sensitive values (admin/root, sandbox/prod) — each gets its own dedicated TC because their business behavior differs |
-| Each response status code (200/4xx/5xx) | A separate 预期结果 (success path + each error envelope) |
-| Each `security:` scope / auth method | A permission TC matrix (authenticated / unauthenticated / wrong scope) |
-| Rate-limit / quota annotations (`x-rate-limit`, custom extensions) | A `阻塞`-prone TC: rate-limit exceeded → 429 |
-| `deprecated: true` paths | A 废弃 TC (functionality permanently retired) |
-| Backwards-compatibility constraints (additive only?) | Contract-test layer (testing-strategy will route this to integration/contract tier) |
+| Each path or RPC method | One `Module`, with one or more features (success, validation, authentication, rate limit) |
+| Each required field of a request | A negative TC: missing → 400 / VALIDATION_ERROR |
+| Each enum | One TC for its boundaries, with a table of values in the steps. Do not write one TC per value: an enum with 50 values would give 50 noisy TCs. **Except** the default value (known or unknown), deprecated values, and values that matter for security (admin/root, sandbox/prod). Each of those gets its own TC, because the system behaves differently there |
+| Each status code (200/4xx/5xx) | An `Expected result` of its own: the success path, and each error |
+| Each security scope or way to authenticate | A matrix of permission TCs: authenticated / not authenticated / wrong scope |
+| Rate limits and quotas (`x-rate-limit`, other extensions) | A TC: over the limit → 429. It is easily `blocked`, because not every environment lets you reach the limit |
+| A path with `deprecated: true` | It still has to work, so its TC stays. Retire the TC when the path is gone |
+| A promise of backward compatibility (only additions?) | A contract test; `testing-strategy` decides between the integration and the contract layer |
 
-For versioned paths, discriminators (`oneOf` / `anyOf`), vendor extensions (`x-*`), gRPC streaming, and GraphQL subscriptions or nullability, use the mapping rules in `references/source-to-case-workflows.md` D.5.
+For versions in the path, `oneOf` / `anyOf`, extensions (`x-*`), gRPC streaming, and subscriptions or nullability in GraphQL, use the table in `references/source-to-case-workflows.md`, D.5.
 
-**Strength**: machine-readable, version-controlled, language-agnostic. The
-only source that doesn't lie about field types or required-ness. Combine with
-Source C (code) to spot drift: if proto says `required` but server reads as
-optional, that's a TC for missing-field behavior + a follow-up with the owning team.
+**Only here** are the types and the required fields certain, in a form that a machine can read. Compare it with the code to find drift: if the contract says `required` and the server treats the field as optional, write a TC for the missing field, and take the difference to the team that owns it.
 
-### Source E: Bug Report (regression TC)
+### Source E: Bug report (regression TC)
 
-When a bug is filed and reproduced (route through `defect-diagnosis` first
-for root cause), generate a P0 `[回归]` TC to lock in the fix:
+When a bug has been reproduced (go to `defect-diagnosis` first for the root cause), write a P0 `[regression]` TC that keeps it fixed:
 
-| Bug-report field | → TC mapping |
+| In the bug report | In the case |
 |---|---|
-| Title / summary | 功能点 prefixed with `[回归]` |
-| Affected component / surface | 模块 |
-| Reproduction steps | 操作步骤 (verbatim, no editorialising) |
-| Expected vs actual | 预期结果 = "expected" wording; the "actual" is the bug, captured in 信息流转 |
-| Environment / version | 前置条件 (note: include the exact version where the bug was first reproduced) |
-| Severity → P0 always | 优先级 = P0 (regression of any severity must not silently re-ship) |
-| Linked commit / MR that fixed it | 信息流转: `[<author> <date>] fixed in <MR url>` |
+| Title | `Feature`, with `[regression]` in front |
+| Affected component | `Module` |
+| Steps to reproduce | `Steps`, word for word |
+| Expected and actual behavior | `Expected result` is the expected behavior. The actual one is the bug; describe it in `Notes` |
+| Environment and version | `Preconditions`, with the exact version in which the bug was first reproduced |
+| Severity | `Priority` is always P0: a bug that was fixed once must not come back unnoticed, however small it was |
+| The change that fixed it | A link in `Notes` |
 
-A race or heisenbug that does not reproduce reliably does not fit the standard "steps + expected result" form. Use an invariant assertion instead of a single expected output, plus stress parameters and a flake budget (the acceptable rerun rate). For the field table and how to write the stress or property test, see `references/source-to-case-workflows.md` E.1; `testing-strategy` decides the layer.
+A race or another bug that you cannot reproduce reliably does not fit "steps + expected result". Use an invariant instead of one expected output, plus stress parameters and a flake budget (how many reruns are acceptable). For the table of fields and the stress or property test, see `references/source-to-case-workflows.md`, E.1; `testing-strategy` decides the layer.
 
-**Strength**: the only source guaranteed to surface a real user-visible
-failure. Every shipped bug fix should leave a regression TC behind, otherwise
-the same bug ships again next quarter. `defect-diagnosis` owns the root-cause
-narrative; `test-artifact-management` owns the durable test that catches it next time.
+**Only here** can you be sure that the failure really happened to a user. Every fixed bug should leave a regression TC behind; otherwise it comes back next quarter. `defect-diagnosis` owns the account of the cause, and this skill owns the case that catches it next time.
 
 ### Multi-source fusion
 
-| Source pair | Conflict resolution |
+| Sources | What to do |
 |---|---|
-| Doc says X, code does Y | Code wins for **current behavior**; doc wins for **intended behavior**. Write the TC against code; open a follow-up task for product to confirm whether the gap is a bug or stale doc. Do **not** silently align doc to code. |
-| Figma says X, code does Y | Figma wins for **visible state / interaction**; code wins for **data/contract**. The TC's 预期结果 follows Figma; backend contract assertions follow code. If the visible state has no corresponding state in code (e.g. Figma shows a recovery button that the code never renders), open a follow-up task. |
-| Doc says X, Figma says Y | Figma wins for **user-visible behavior**; doc wins for **business rules and constraints**. Most "doc vs Figma" diffs are: doc lists features without states; Figma adds the state families. Keep both — they're complementary. |
-| All three present | Use code for the contract, Figma for the visible surface, doc for the priority/scope/business rule. Conflicts: log them; do not paper over. |
-| Only one source available | Note the missing dimensions explicitly in the TC register so the user knows what wasn't verified (e.g. "no Figma → state families derived from code; visual review pending"). |
-| API contract vs code | Contract wins as the published behavior; code wins as the current behavior. Drift = a follow-up task (is the server bug or the contract stale?). The TC tests against the contract; in-flight implementation work tracks closing the gap. |
-| Bug report vs any other source | Bug report wins for the regression TC content (steps + expected) — it captures the field-witnessed failure. Other sources fold into 信息流转 for context. |
+| The document says X, the code does Y | The code tells you the **current** behavior, the document the **intended** one. Write the TC for the code, and open a task for the product owner: is it a bug, or is the document out of date? **Never** quietly bring one in line with the other |
+| Figma says X, the code does Y | Figma wins for **what users see and do**, the code for **data and contracts**. `Expected result` follows Figma, and assertions on the backend follow the code. If the code has no such state (Figma shows a recovery button that is never rendered), open a task |
+| The document says X, Figma says Y | Figma wins for **what users see**, the document for **business rules and limits**. Usually they complement each other: the document lists features without states, and Figma has the states. Keep both |
+| All three | The code for the contract, Figma for what is visible, the document for priority, scope and business rules. Write conflicts down; do not hide them |
+| Only one | Say in `Notes` and to the user what has not been checked, for example "no Figma: states derived from the code, visual review pending" |
+| The API contract and the code differ | The contract is what was promised, the code is what happens. Write the TC for the contract, and open a task: is the server wrong, or the contract out of date? |
+| A bug report and anything else | The bug report wins for the steps and the expected result of the regression TC, because it describes a failure that was seen. Put the rest into `Notes` |
 
-A TC is **not complete** until the most-authoritative source for each field has
-been consulted: 优先级 from doc, 模块/功能点 from doc or Figma or contract,
-前置条件 + 操作步骤 from Figma (when UI) or code/contract (when API) or bug
-report (when regression), 预期结果 from Figma + code + contract combined.
+A TC is **not complete** until you have read the most authoritative source for each column: for `Priority` the document; for `Module` and `Feature` the document, Figma or the contract; for `Preconditions` and `Steps` Figma (UI), the code or contract (API), or the bug report (regression); for `Expected result` Figma, the code and the contract together.
 
 ## Test Case Design
 
-Before writing test cases, consult `testing-strategy` for the scenario matrix. For each scenario, capture:
+Before you write test cases, consult `testing-strategy` for the scenario matrix. Then write one row for each scenario. The case file needs the columns `ID`, `Module`, `Feature` and `Priority`:
 
-| ID | 模块 | 功能点 | 优先级 | 测试层级 | 测试类型 | 前置条件 | 操作步骤 | 预期结果 |
-|---|---|---|---|---|---|---|---|---|
+```markdown
+| ID | Module | Feature | Priority | Layer | Type | Preconditions | Steps | Expected result | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| TC-SY-001 | Sign-in | Correct password | P0 | integration | api-automation | A user exists | 1. Sign in | The home page opens | | spec 3.2 |
+| TC-SY-002 | Sign-in | Fingerprint | P1 | manual | manual-verification | A phone with a sensor | 1. Tap the sensor | The home page opens | passed (Alex, 2026-12-20, 1.4.2) | |
+| TC-SY-003 | Sign-in | Sign in by text message | P1 | e2e | ui-automation | | 1. Ask for a code | A message arrives | retired (feature removed in 1.4) | |
+```
 
-**Canonical semantics for the two new fields:**
-- `测试层级` answers **where the main proof lives**: `unit` / `contract` / `integration` / `e2e` / `manual`
-- `测试类型` answers **how the scenario is exercised**: `ui-automation` / `api-automation` / `device-automation` / `contract-validation` / `llm-eval` / `manual-verification`
+- **Language.** The column names and the words in `Priority`, `Layer`, `Type` and `Status` stay in English, because the script reads them. Write everything else in the language of the team.
+- **ID.** `TC-<module>-<number>`. The short name of the module starts with a capital letter, and has only capital letters and digits, such as `SY` or `H5`. An ID is never used again, also not after its case is retired. `gen_report.py --next-id` prints the next free one of each module.
+- **Status holds only what a person decides.** Leave it empty for an automated case: its result comes from the tests. For a case tested by hand, write `passed`, `failed`, `blocked` or `skipped`, with the person, the date and the version in parentheses, as in the example. The date must be `YYYY-MM-DD`. A case that is no longer valid gets `retired (<reason>)`.
+- **Notes** is a column of our own, and the script ignores it. It links a case to its source: a section of the specification, a bug, the change that fixed it. A project can add more columns.
+
+`references/report-config-schema.md` has the exact rules for the file. The script stops at a wrong row, and names the line.
+
+**`Layer` and `Type` answer two questions:**
+- `Layer` says **where the main proof lives**: `unit` / `contract` / `integration` / `e2e` / `manual`
+- `Type` says **how the scenario is exercised**: `ui-automation` / `api-automation` / `device-automation` / `contract-validation` / `llm-eval` / `manual-verification`
 - Do not collapse the two axes into one enum. `e2e` is a layer; `ui-automation` is an execution form. A web admin flow may legitimately be `e2e + ui-automation`; an OpenAPI drift case may be `contract + contract-validation`.
-- v1 rule: one TC carries **one primary `测试层级` + one primary `测试类型`**. If the same business scenario must track separate statuses at multiple layers, split it into multiple TCs or add a separate execution record system — do not overload one row with multi-status semantics.
-- The two fields are definition fields, so they belong to both the local md mirror and Feishu Bitable and participate in md ↔ Bitable drift checks.
+- One TC carries **one primary layer and one primary type**. If the same scenario needs a separate result at several layers, or a test and a check by hand, split it into several TCs. The report shows one result per case, and the worst one counts.
+
+| Scenario | `Layer` | `Type` |
+|---|---|---|
+| A user journey in a browser or an admin frontend, with assertions on what is rendered | `e2e` | `ui-automation` |
+| Proof on a real device or in the host of a mini-program | `e2e` | `device-automation` |
+| A backend or service endpoint, proved by API suites | `contract` or `integration` | `api-automation` |
+| Compatibility of OpenAPI / proto / GraphQL, and drift from a published contract | `contract` | `contract-validation` |
+| Behavior of a model, prompt, replay or eval harness | `integration` or `e2e`, whichever has the main proof | `llm-eval` |
+| Evidence that only a person can give, or that cannot be automated yet | `manual` | `manual-verification` |
 
 **Mandatory coverage per module** (use scenario matrix from `testing-strategy`):
 - Primary success path (P0)
@@ -178,241 +167,141 @@ Before writing test cases, consult `testing-strategy` for the scenario matrix. F
 - P1: important, should pass before release
 - P2: nice-to-have, can follow up post-release
 
-## Feishu Bitable Delivery
+## Linking tests to cases
 
-See `references/bitable-setup.md` for exact lark-cli commands, auth scopes, and field schema.
+A small helper for each stack links a test to its cases. Each link is one line in `test/results/tc-map.jsonl`, and `gen_report.py` finds the test of each link in the JUnit XML by its file and name. It lists links without a test in the report, and with `TC_SIDECAR_STRICT=1` they fail the run. **Function names stay clean**: the link is metadata, not coupling.
 
-### Field Schema (canonical)
+**The link is written when the test is registered**, not when it runs. So tests that are skipped or whose fixture fails still belong to their case. A common mistake in Go: `tc.Mark` must be the first line of the test function, before any `t.Skip`.
 
-| Field | Type | Notes |
-|---|---|---|
-| 用例ID | text | Case ID: TC-{module_abbr}-{seq:03d}, e.g. TC-SY-001 |
-| 模块 | select | Module: one of the module names from source |
-| 功能点 | text | Feature: the specific feature being tested |
-| 优先级 | select | Priority: P0 / P1 / P2 |
-| 测试层级 | select | Test layer, where the main proof lives: unit / contract / integration / e2e / manual |
-| 测试类型 | select | Test type, how the scenario is exercised: ui-automation / api-automation / device-automation / contract-validation / llm-eval / manual-verification |
-| 前置条件 | text | Preconditions: setup state before test starts |
-| 操作步骤 | text | Steps: numbered steps |
-| 预期结果 | text | Expected result: observable outcome |
-| 状态 | select | Status: 未测试 (not tested) / 通过 (passed) / 失败 (failed) / 阻塞 (blocked) / 跳过 (skipped) / 废弃 (deprecated: the feature is permanently offline; left out of the statistics) |
-| 跟进人 | user | Assignee: person currently responsible |
-| 信息流转 | text | Activity log, a rolling log of the last N entries (100 by default; `TC_INFO_KEEP=0` means unlimited): `[name date] text` |
+Copy the helper of your stack from `references/tc_helpers/` into the project, and follow `references/tc-marker-conventions.md`: installation, markers and wrappers, tests with several cases, CI, and tools without a helper. A Playwright test, for example, must name its case in an annotation, not with `tc.ts`.
 
-**How to assign the two fields:**
-- Visible browser/admin-web user journey with rendered assertions → `测试层级=e2e`, `测试类型=ui-automation`
-- Mobile/miniapp real-device or host-runtime proof → `测试层级=e2e`, `测试类型=device-automation`
-- Backend or service endpoint proved by API suites → `测试层级=contract` or `integration`, `测试类型=api-automation`
-- OpenAPI / proto / GraphQL compatibility and published-contract drift checks → `测试层级=contract`, `测试类型=contract-validation`
-- Model / prompt / replay / eval harness behavior → `测试层级=integration` or `e2e` (pick the main proof layer), `测试类型=llm-eval`
-- Human-only or currently non-automatable acceptance evidence → `测试层级=manual`, `测试类型=manual-verification`
+For an ID that is known only when the test runs (rare, such as in a property-based test), the helper can be called in the body. It then records nothing for a skipped test, so prefer the marker or wrapper for anything that may be skipped.
 
-### 信息流转 Convention
-
-This field is a multi-person rolling log (only the most-recent N entries are
-retained; N=100 by default, configurable via `TC_INFO_KEEP` env). Each entry format:
-
-```
-[Alex 2026-05-25] case created, waiting for development
-[Sam 2026-05-28] development handed over, testing can start
-[Alex 2026-05-29] passed, closing
-```
-
-When creating records, initialize 信息流转 with: `[creator date] case created`
-
-## TC ID Linking (test code ↔ Bitable)
-
-Tests link to Bitable records via a tiny per-stack helper. Each registration
-appends one JSONL line to `test/results/tc-map.jsonl`; `gen_report.py` finds the
-test of each link in the JUnit XML by its file and name. It lists links without
-a test in the report, and with `TC_SIDECAR_STRICT=1` they fail the run. **Function names stay clean** —
-TC linking is metadata, not coupling.
-
-**Recording happens at REGISTRATION time** (not runtime) so skipped tests,
-fixture failures, and conditional skips still register their TC IDs. A common
-mistake in Go: `tc.Mark` must be the first line of the test function, before any
-`t.Skip`.
-
-Helper files for the four stacks live in `references/tc_helpers/`; copy the
-relevant one into the project. See `references/tc-marker-conventions.md` for
-install, marker and wrapper usage, multi-TC tests, CI integration, and
-overriding `TC_SIDECAR`. It also covers tools without a helper: a Playwright test
-must name its case in an annotation, not with `tc.ts`.
-
-For TC IDs computed at runtime (rare — property-based tests, ID derived from
-input), an in-body `tc(...)` form exists. It records only when the body runs,
-so it doesn't cover skipped tests — prefer the marker / wrapper forms above
-for anything that may skip.
-
-**Tests with no TC linkage run normally.** They are silently excluded from
-Bitable sync — by design, for unit/boundary/internal tests that have no
-corresponding TC entry. The report surfaces their count under "未链接 TC 的测试" (tests not linked to a TC).
-
-## CI Exit Gate
-
-`gen_report.py` exits non-zero when tests or suites failed (so CI can gate):
-
-- Default (`--fail-on=any`): non-zero if ANY suite command returned non-zero,
-  its JUnit XML is missing or damaged, or any test ended up `失败`/`阻塞`,
-  linked to a TC or not
-- `--fail-on=tc-failures`: non-zero only on failed or blocked tests, linked or not
-- `--fail-on=suite-only`: non-zero only on suite command failure, or missing or damaged XML
-- `--fail-on=never`: always exit 0 (use only for testing the report itself)
-- With `TC_SIDECAR_STRICT=1`, every policy except `never` also exits non-zero if a TC link finds no
-  test. If a suite with `matrix_gate: false` has no results, links whose test has no result do not count
-
-Without this, a red `make test` plus a successful Feishu publish would exit 0
-and CI would go green. Every Makefile / CI template in `references/ci_templates/`
-relies on this gate.
+**A test does not need a case.** Unit and boundary tests usually have none. The report lists them all the same, and a failed one counts.
 
 ## Workflow Steps
 
 ### Entry Decision: Greenfield vs Iteration
 
-Before any TC generation, check whether the project already has a Bitable
-with TCs. **A requirement doc is almost never the entire feature set** —
-in real iterations, the doc describes deltas (added / changed / retired) and assumes
-the existing system is known. Skipping this check causes duplicate TCs,
-missed updates, and orphaned 废弃 records.
+Before you write any TC, read the case file, if there is one: `test/cases/all.md`, or the `cases_file` that `test/.report-config.json` names. **A requirements document is almost never the entire feature set.** In real iterations, it describes what is added, changed or retired, and assumes that the existing system is known. Without this check you get duplicate cases, missed updates, and cases for features that are gone.
 
-```bash
-# If Bitable is configured for this project:
-python gen_report.py --config test/.report-config.json --inventory > /tmp/tc-inventory.md
-```
-
-Branch on the result:
-
-| Inventory state | Workflow | Why |
+| Case file | Workflow | Why |
 |---|---|---|
-| Bitable empty / not configured | **Create (first generation)** — full extraction below | No existing TCs to reconcile against |
-| Bitable has TCs, new doc looks like a delta (mentions "迭代 / 新增 / 优化 / 调整 / 下线") | **Iteration (incremental update)** — see below | Most cases — extract delta, classify per existing TC |
-| Bitable has TCs, new doc looks like a rewrite (full spec, no mention of prior) | **Iteration with reconciliation** — classify every doc-derived TC against inventory | Doc author may have re-described stable features; inventory tells you what already exists |
+| Missing or without a case | **Create** | There is nothing to reconcile |
+| Has cases, and the new document looks like a delta ("迭代 / 新增 / 优化 / 调整 / 下线") | **Iteration** | The usual case: extract the delta, and classify it against the existing cases |
+| Has cases, and the new document looks like a rewrite (a full specification that does not mention an earlier one) | **Iteration**, for every feature in the document | The author may have described stable features again. The case file tells you what exists already |
 
-### Iteration (incremental update) — most common case
+### Iteration: the usual case
 
-When existing TCs exist, **do not** generate from doc as if greenfield.
-Classify each doc-mentioned feature against the inventory:
+Classify each feature in the document against the case file. **Do not** start as if there were no cases.
 
-| Doc says about feature | Inventory has matching TC? | Action |
+| The document says | Is there a case? | What to do |
 |---|---|---|
-| 新增 / brand-new | no | **NEW TC** — create with next available ID (`--next-id`) |
-| 调整 / 优化 / 变更 / changed | yes | **UPDATE** existing TC (steps/预期 fields); 信息流转 records the doc reference |
-| 下线 / 废弃 / removed | yes | **DEPRECATE** existing TC → 废弃 + 信息流转 reason; trigger the test-code cascade |
-| (Re-described, no change marker) | yes | **NO-OP** — verify field-level consistency via `--diff-md`; do nothing if aligned |
-| (Re-described, no change marker) | no | **NEW TC or doc gap** — confirm with product owner whether truly new or doc-only description |
+| 新增 / new | no | **New case**, with the next free ID |
+| 调整 / 优化 / 变更 / changed | yes | **Update** its steps and expected result. If it was tested by hand, empty its status, because the result is about the old behavior. Update the linked tests too |
+| 下线 / 废弃 / removed | yes | **Retire** it, and [deal with its tests](references/update-lifecycle.md#a-retired-case-and-its-tests) in the same commit |
+| Described again, with no sign of a change | yes | Compare the two. If they agree, do nothing. If not, ask which one holds |
+| Described again, with no sign of a change | no | **New case, or a gap in the document**: ask the product owner whether it is really new |
 
-Workflow:
+1. **Read the case file**, and group its cases by module.
+2. **Read the source**, completely.
+3. **List the features** in it, as `(module, feature, kind of change)`.
+4. **Classify each one** with the table above.
+5. **Change the case file and the matrix**, row by row.
+6. **Check the result**: the diff contains exactly the rows that you classified as a change, `gen_report.py --next-id` reads the file without an error, and the matrix has every active case and no other (`make report-validate-matrix MATRIX=test/cases/test-matrix.md`, if the project has the report).
 
-1. **Pull inventory** — `--inventory` to get current TC list grouped by 模块
-2. **Read the doc** — `lark-cli docs +fetch --doc "<url>"` (or Figma / code if applicable)
-3. **Extract doc-derived features** — list them as `(模块, 功能点, change_type)` tuples
-4. **Classify each** against the inventory table above
-5. **For NEW**: write TC rows in md, get next ID, batch-create in Bitable
-6. **For UPDATE**: use the Update workflow's `+record-upsert` flow; 信息流转 append
-7. **For DEPRECATE**: status → 废弃 + 信息流转 + test-code cascade (see `product-rd-workflow`)
-8. **For NO-OP**: skip; verify via `--diff-md` later
-9. **Sync local md** — modify md row by row matching the actions taken
-10. **Verify**: `--diff-md` should report 0 added / 0 removed / 0 changed after the iteration
+### Create: only without existing cases
 
-### Create (first generation) — greenfield only
-
-Use this **only when Bitable is empty for the project**. Otherwise see Iteration above.
-
-1. **Identify source** — pick the most authoritative for this task:
-   - **A: Feishu requirements doc** (`<feishu_url>`) — for product intent, scope, priority
-   - **B: Figma design** — for visible state families, interaction paths, UI/UX TCs
-   - **C: Repository code** — for current behavior ground truth, business rules, error paths
-   - **D: API contract** — `.openapi.yaml` / `*.proto` / `*.graphql` for service surfaces
-   - **E: Bug report** — for regression TC; route to `defect-diagnosis` first for RCA, then back here for the durable TC
-   - Most real projects have 2-3 sources; apply Multi-source fusion table when sources disagree
-2. **Fetch/read source**:
-   - A: `lark-cli docs +fetch --doc "<url>"`
-   - B: Figma MCP tools
-   - C: Read tool on repo paths
-   - D: Read tool on contract file (or fetch from artifact registry)
-   - E: bug tracker URL or pasted issue text
-3. **Extract modules and features** — list them explicitly before writing cases. For D, this is endpoints/RPCs/types; for E, this is the failure scope
-4. **Consult testing-strategy** — use scenario matrix to ensure risk coverage
-5. **Write the test matrix artifact** — generate `test/cases/test-matrix.md` and check it in. Columns: `模块 | unit | contract | integration | e2e | manual | blocked`. Each cell lists the TC IDs that will be covered at that layer; `blocked` cells must include reason + owner. This matrix stays layer-centric; `测试类型` remains on the TC row and in the report, not as extra matrix columns by default. This is a planning artifact that survives across iterations and shows reviewers the coverage shape at a glance — it answers "for module X, are we relying on unit tests only? does it have any integration test?". Update on every iteration. Example:
+1. **Identify the source**, and pick the most authoritative one for this task. Most real projects have two or three; use the table under [Multi-source fusion](#multi-source-fusion) when they disagree.
+   - **A: Requirements document**: product intent, scope, priority
+   - **B: Figma design**: visible states, interaction paths, TCs for the UI
+   - **C: Repository code**: what the system does now, business rules, error paths
+   - **D: API contract**: `.openapi.yaml` / `*.proto` / `*.graphql`, for the surface of a service
+   - **E: Bug report**: the regression TC. Go to `defect-diagnosis` first for the root cause, then come back here
+2. **Read it**, completely.
+3. **List modules and features** before you write a case. For D these are endpoints, RPCs and types; for E it is what the failure affects.
+4. **Consult `testing-strategy`**: its scenario matrix makes sure that the risks are covered.
+5. **Write the test matrix**, `test/cases/test-matrix.md`, and commit it. It has one row per module, and the columns `Module | unit | contract | integration | e2e | manual | blocked`. Each cell lists the TC IDs that are proved at that layer; a `blocked` cell also has the reason and the owner. It answers at a glance: "does this module rely on unit tests only? Does it have any integration test?" Update it in every iteration. `Type` stays in the case file. Example:
 
    ```markdown
-   | 模块 | unit | contract | integration | e2e | manual | blocked |
+   | Module | unit | contract | integration | e2e | manual | blocked |
    |---|---|---|---|---|---|---|
    | Login | TC-SY-001 | — | TC-SY-002 (Redis session) | TC-SY-003 (real browser) | — | — |
    | Payment | TC-PY-001, TC-PY-002, TC-PY-003 | TC-PY-004 (OpenAPI) | TC-PY-005 (DB tx) | — | TC-PY-006 (OCR on a real device) | TC-PY-007 (waiting for sandbox cert · @alice) |
    ```
 
-   **Validation**: the report-only check (`make report-validate-matrix` / `gen_report.py --validate-matrix`) only compares which TC IDs are present on each side, in both directions, and always exits 0. **Never use it as a merge gate.** For a blocking check use `make report-validate-matrix-gate`: `--run-tests` runs the fast-gate suites itself, backs up each `results_file` to `.pre-gate-bak-*`, and fails on drift; in fail mode it checks matrix drift first and then applies the standard result gate. For the fields and their meaning, see `references/report-config-schema.md`. List every ID in the matrix columns one by one; range shorthand is forbidden.
+   List every ID one by one; the script does not read ranges.
 
-   **Layer enforcement is opt-in**: it becomes required blocking evidence only once a fast-gate suite sets `layer`. From then on, a TC ID in the cell of an automated layer that no fast-gate suite declares fails the blocking gate, until such a suite covers it or you move it to `manual`/`blocked` (those two are owner rows, not layer declarations). Until then, the report only lists such layers as unverified. One case blocks either way: a TC ID in the cell of a layer that only a `matrix_gate: false` suite declares. Use `matrix_gate: false` for live, device or slow suites that you deliberately keep out of the fast gate. `parse_matrix_tcs` neither rejects nor checks extension columns beyond the six canonical ones (mutation/fuzz/property/chaos); see the allowed-layers part of `references/report-config-schema.md`.
+   **Checking it.** `make report-validate-matrix` compares the IDs in the matrix with the case file, in both directions, and always exits 0. **Never use it as a merge gate.** The blocking check is `make report-validate-matrix-gate`: it runs the suites itself, and fails if the matrix does not fit the cases or the results.
 
-   **Picking which classical method to apply per cell** (EP / BVA / Decision Table / State Transition / Pairwise / Exploratory+SBTM / Soap Opera / CRUD / Visual Regression / Error Guessing / Checklist-Based / Syntax-Grammar): see `references/classical-test-design-techniques.md`. It covers 11 classical or common techniques, each with when to use it, when not to, how to apply it in this scheme, and an example.
+   **Layers are checked only if you ask for it**: once a suite of the fast gate has a `layer` in the config, a TC ID in the column of an automated layer needs a passing test in a suite of that layer. Otherwise move it to `manual` or `blocked`. For all rules, and for suites that you deliberately keep out of the fast gate, see [the matrix check](references/report-config-schema.md#the-matrix-check).
 
-6. **Write test case rows** — write TC rows in markdown table first, review with user if needed; save the md file as the local markdown mirror under `test/cases/all.md`
-7. **Prepare Bitable** — follow `references/bitable-setup.md` to create app/table/fields
-8. **Import records** — batch create via lark-cli or Python script; Bitable is the authoritative tracking source, local md is the human-readable mirror of the definition fields; both must stay in sync going forward
-9. **Rename default view + create grouped view** — rename "Grid View" → 全部用例 (all cases), create 按模块分组 (by module) + group by 模块 field (substitute for mind map); see `references/bitable-setup.md` Step 6
-10. **Share Bitable** — set org-wide sharing in Feishu UI (no API available via lark-cli)
-11. **Optional: hand off to test implementation** — use `testing-strategy` (TC list input mode) + stack skill to write tests from the delivered TC list; tests link to TC IDs via the `tc(...)` helper (see TC ID Linking above); `test-artifact-management` does not implement test code
-12. **Optional: set up test report** — follow the steps below:
-    1. **Directory structure** — create `test/` in the project root if not present; put `.report-config.json` and `cases/` (TC markdown mirror) under `test/`; JUnit XML and `tc-map.jsonl` go to `test/results/` (add to `.gitignore`).
-    2. **Vendor the report script** — copy this skill's `references/gen_report.py` into the project as `test/scripts/gen_report.py` and commit it. All later commands (local, Makefile `GEN_REPORT` default, CI templates) call this vendored copy, so CI never depends on a skill being installed on the runner. When the skill's copy gains features you need, re-copy it.
-    3. **Init config**:
-       - Bitable mode: `python test/scripts/gen_report.py --config test/.report-config.json --init --bitable-url "<url>"`
-       - No-Bitable mode (skip TC management; report only): `python test/scripts/gen_report.py --config test/.report-config.json --init` (leaves `base_token`/`table_id` empty)
-       - See `references/report-config-schema.md`.
-    4. **Install TC helper** — copy `references/tc_helpers/tc.{py,go,ts,dart}` for the project's stack; follow `references/tc-marker-conventions.md`.
-    5. **Makefile check** — inspect the project root and apply the smallest change. The table under "When to Apply" in `references/makefile-template.md` says what each state of the Makefile needs — never rewrite an existing Makefile, only append or surgically edit single lines.
-    6. First `make report` (Bitable mode) creates the Feishu doc and writes its URL into `test/.report-config.json`; subsequent runs replace the doc in place. In no-Bitable mode, the report prints to stdout unless `report_doc_url` is set.
+   **Which technique fits a cell** (EP / BVA / Decision Table / State Transition / Pairwise / Exploratory+SBTM / Soap Opera / CRUD / Visual Regression / Error Guessing / Checklist-Based / Syntax-Grammar): see `references/classical-test-design-techniques.md`. It says for each when to use it, when not to, and how to write it down here, with an example.
 
-### Test Report
+6. **Write the rows of the case file**, and have them [reviewed](references/tc-review-and-prioritization.md) with the pull request that adds them.
+7. **If tests should follow**, hand the cases to `testing-strategy` (TC list input mode) and the stack skill. This skill does not implement test code.
+8. **If the project wants the report**, set it up as the next section says.
 
-After automated tests run, generate the report:
+## Test Report
+
+### Set it up
+
+1. **Copy `references/gen_report.py`** to `test/scripts/gen_report.py`, and commit it. It needs Python 3.9 or later, and nothing else. All commands use this copy, so CI does not depend on an installed skill. When the skill's copy gains something you need, copy it again, together with the helper.
+2. **Write `test/.report-config.json`**: copy the example from `references/report-config-schema.md`, and put in the commands of the project.
+3. **Link the tests**, if there is a case file: see [Linking tests to cases](#linking-tests-to-cases). Without a case file, the report covers only the tests, and says so.
+4. **Check the Makefile**, and make the smallest change that is needed. The table under "When to Apply" in `references/makefile-template.md` says what each state of the Makefile needs. Never rewrite an existing Makefile; only append to it, or edit single lines.
+5. **Add `test/results/` to `.gitignore`.**
+
+### Use it
 
 ```bash
-python test/scripts/gen_report.py \
-  --config test/.report-config.json
+make report-run    # run the tests, then write the report
+make report        # write the report from the results that are there
 ```
 
-(`test/scripts/gen_report.py` is the project-vendored copy from setup step 2 above; equivalently `make report`.) Author, source, and version are auto-detected from git; only override with `--author`, `--source`, `--version` when needed.
+Without `make`: `python3 test/scripts/gen_report.py --run-tests`, or the same without `--run-tests`.
 
-**Modes (auto-detected from config):**
-- **Bitable mode** (`base_token` + `table_id` set): syncs JUnit results to Bitable, generates a full TC-centric report (overview, by module, by test layer, by test type, P0 details, tests not linked to a TC, release advice), publishes to Feishu doc.
-- **Minimal mode** (Bitable fields empty): no Bitable, generates a slim JUnit-summary report (overview, by suite, optionally by test type, failure details) to stdout, or to Feishu doc if `report_doc_url` is set.
+The report is `test/results/report.html`. It starts with a verdict, "Ready for release", "Check before release" or "Not ready for release", and with every reason for it. Then come the failures with their messages, what changed since the last run, the cases that nobody has tested, and all cases and tests. `references/report-config-schema.md` says [what leads to which verdict](references/report-config-schema.md#the-verdict).
 
-**Common:**
-- First run (Bitable mode): creates a new Feishu doc and writes its URL into the config file
-- Subsequent runs: replaces the entire doc content in place (`replace_all`)
-- CI: `test/.report-config.json` is committed (resource IDs only); inject only auth secrets (`LARK_BOT_APP_ID`, `LARK_BOT_APP_SECRET`) via CI environment; templates for GitHub Actions, GitLab CI, and Jenkins live in `references/ci_templates/` (each includes last-run snapshot caching + PR/MR comments via `--pr-summary`)
-- `--dry-run`: prints the Markdown without writing to Feishu (useful for previewing locally)
+- **Tell the user the verdict, the reasons and the full path of the file.** Do not call a version ready if the report does not.
+- **Look at the report before you share it.** It shows the output of failed tests, and that can contain addresses, names or keys.
+- **When the tests of a new version start, first empty the statuses of the cases tested by hand.** The script cannot know whether an old result still holds. It only shows how old it is.
 
-See `references/gen_report.py` and `references/report-config-schema.md` ("Report Structure") for full details. The report itself is written in Chinese; that page lists its section titles.
+### Exit code
 
-### Update (requirement change or iteration)
+The exit code says whether the **tests** passed, so that CI can stop a merge. It ignores cases that wait for a person.
 
-Classify the update before acting:
+- `--fail-on=any` (default): not 0 if a test command failed, a suite has no readable results, or any test failed or is blocked, linked to a case or not
+- `--fail-on=tc-failures`: only for failed and blocked tests, linked or not
+- `--fail-on=suite-only`: only for a failed test command, or results that are missing or damaged
+- `--fail-on=never`: always 0. Use it only to try out the report itself
+- With `TC_SIDECAR_STRICT=1`, every policy except `never` is also not 0 if a link finds no test. If a suite with `matrix_gate: false` has no results, links whose test has no result do not count
 
-| Type of change | What to do |
+In CI, run `make report-run`, or run the tests in one step and `make report` in the next one, also if the tests failed. Keep `test/results/report.html` as an artifact. Without this exit code, a red `make test` followed by a report would end green.
+
+## Updating cases
+
+| What happened | What to do in the case file |
 |---|---|
-| Requirement detail changed (different steps or expected result) | Update 操作步骤 / 预期结果 of the record and append the change to 信息流转; make the same change in the local md row with that 用例ID |
-| New feature | Create a record. Continue the 用例ID sequence and never reuse an old ID; append a row at the end of the matching module in the local md |
-| Feature retired | Set 状态 to 废弃 and append the reason to 信息流转; do not delete the record. Keep the row in the local md and mark its 功能点 `[废弃]`. Tell the developers to delete the test code for that TC ID in the same commit (see the cascade rule below) |
-| Test result updated (passed / failed / blocked) | Update only 状态 and 跟进人, and append the conclusion to 信息流转. The local md needs no sync, because 状态 and 跟进人 are not definition fields in md |
-| Case added for a regression bug | Create a record with priority P0 and `[回归]` in 功能点; append a row at the end of the matching module in the local md |
+| A detail of the requirement changed (other steps or another result) | Change `Steps` and `Expected result`. Empty the status of a case tested by hand. Say why in the commit message |
+| A new feature | Add rows at the end of its module, with new IDs. Never reuse one |
+| A feature was retired | Write `retired (<reason>)` in `Status`. Do not delete the row. Deal with the tests of the case **in the same commit** |
+| Somebody tested a case by hand | Write the result, the person, the date and the version in `Status` |
+| A bug was fixed | Add a P0 case with `[regression]` in `Feature`, and the bug and the fix in `Notes` |
+| A case was retired by mistake | Delete `retired (…)`, put the ID back into the matrix, and say why in the commit message |
 
-**Retired feature → test-code cascade**: after you deprecate a TC, run the cascade **in the same commit**. Grep the sidecar and the markers for linked tests, and use the import-graph command of the stack's dev skill to decide whether the business code is still in use (deleted → delete the test; only some of the TCs deprecated → remove just their IDs; no linked TC → outside this flow). For the steps, see `references/update-lifecycle.md`.
+**The ID is the only stable key.** Never change it, and never identify a case by its module or feature.
 
-**Recovering a mistaken mark**: `--unfreeze "<ids>" --unfreeze-reason "<reason>"`. The reason is **required**, and the command is **never run together with `--run-tests`**; if you want "no unfreezing while tests are red", run `make test` alone first. For details, see `references/update-lifecycle.md`.
-
-**Three principles for updates**: 用例ID is the only stable key, for matching and for numbering; the local md mirrors only the definition fields (never 状态, 跟进人 or 信息流转); after several people have edited, always run the drift check `--diff-md`. For the commands and the update workflow, see `references/update-lifecycle.md`.
+Read `references/update-lifecycle.md` before you retire a feature, delete tests, or write tests for a case together with other people or agents. It has the search for the tests of a case, the question whether their business code is still in use, and how to avoid implementing an old version of a case or the same case twice.
 
 ## Quality Checks Before Delivery
 
-- Every module from source has at least one P0 test case
+- Every module from the source has at least one P0 test case
 - Every identified error path has a negative test case
-- 用例ID values are unique and follow naming convention
-- 操作步骤 uses numbered steps (1. 2. 3.)
-- 预期结果 describes observable outcome, not implementation detail
-- 状态 defaults to 未测试 for all new records
+- IDs are unique and follow the naming convention
+- `Steps` has numbered steps (1. 2. 3.), with `<br>` between them
+- `Expected result` describes an outcome that can be observed, not an implementation detail
+- `Status` is empty for every new case
+- `gen_report.py --next-id` reads the case file without an error. If the project has no copy of the script, run the one in `references/` of this skill, from the folder of the unit
 
-**Deeper review and prioritization method** (7-element TC review checklist; Three Amigos / Power of Three lightweight review; Risk = Probability × Impact scoring; PRISMA / TMAP-inspired product-risk shortcut; the rules that raise a P0 / P1 / P2 priority): see `references/tc-review-and-prioritization.md`. It covers who reviews, what they check and how to set P0 / P1 / P2 by a method, with examples.
+**For a deeper review and a method for priorities** (a checklist with 7 elements; Three Amigos / Power of Three as a light review; Risk = Probability × Impact; a shortcut inspired by PRISMA / TMAP; the rules that raise a P0 / P1 / P2 priority), see `references/tc-review-and-prioritization.md`. It says who reviews, what they check, and how to set the priority, with examples.

@@ -293,7 +293,7 @@ def loads_instructions(name, args):
                                and str(args.get('file_path', '')).endswith('SKILL.md'))
 
 
-def summarize(lines, cwd, current=False):
+def summarize(lines, cwd, current=False, subagent=False):
     requested, completed, edited = set(), set(), set()
     restored = {}
     midtask, silent = {}, []
@@ -337,6 +337,8 @@ def summarize(lines, cwd, current=False):
             continue
         if not isinstance(event, dict):
             continue
+        if subagent:
+            event.pop('isSidechain', None)
         if compact_boundary(event):
             # Completed audit evidence survives; pending requests and partial
             # coverage must never be joined across a native context reset.
@@ -516,13 +518,15 @@ def transcript(path, cwd):
     return summarize(transcript_lines(path), cwd)
 
 
-def context_transcript(path, cwd, start_offset=0):
+def context_transcript(path, cwd, start_offset=0, subagent=False):
     """Current-context evidence from a bounded snapshot of a regular JSONL file.
 
     A supplied byte high-watermark excludes requests that started before actual
     PostCompact delivery, even before its native boundary record is flushed.
     An omitted prefix is safe only when a later native boundary is visible.
     Unknown/incomplete context discards evidence; IDs contain no transcript text.
+    `subagent`: the file is a subagent's own record. Claude Code marks every entry in it as
+    `isSidechain`; in a main session's record that mark means someone else's work.
     """
     unknown = {'requested_skills': [], 'completed_skills': [], 'edit_paths': [], 'silent_midtask': [],
                'restored_skills': {}, 'verifiable': False, 'context_complete': False, 'context_id': None,
@@ -580,6 +584,8 @@ def context_transcript(path, cwd, start_offset=0):
             except (ValueError, UnicodeError, RecursionError):
                 complete = False
                 continue
+            if subagent:
+                event.pop('isSidechain', None)
             if compact_boundary(event):
                 context_id = f'native:{line_position}:' + hashlib.sha256(raw).hexdigest()[:16]
                 selected.clear()
@@ -588,7 +594,7 @@ def context_transcript(path, cwd, start_offset=0):
                 selected.append(line)
         if not complete:
             return dict(unknown, context_id=context_id)
-        summary = summarize(selected, cwd, current=True)
+        summary = summarize(selected, cwd, current=True, subagent=subagent)
         summary.update(context_complete=True, context_id=context_id)
         return summary
     except (OSError, ValueError, TypeError, RecursionError):
@@ -2379,6 +2385,9 @@ def reserved_wait(final, values, payload):
         if contracts is None:
             contracts = [_normalize_quote(text) for text in _instruction_texts(cwd)]
         if any(quote in text for text in contracts):
+            continue
+        # A host that keeps no prompts (OpenCode) says so: a quote nobody can look up is not a wrong one.
+        if payload.get('user_prompts') == 'unavailable':
             continue
         # A reservation made early in a long design conversation can sit before the tail.
         if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):

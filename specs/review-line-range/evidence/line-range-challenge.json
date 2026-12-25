@@ -1,0 +1,47 @@
+{
+ "schema_version": 3,
+ "runner": "review_diff",
+ "host": "local",
+ "mode": "challenge",
+ "status": "findings",
+ "reason_code": null,
+ "findings": [
+  {
+   "severity": "P2",
+   "title": "Reject colon-delimited and comma-joined multi-locators before line ranges",
+   "file": "skills/code-review/scripts/review_diff.py",
+   "line": 69,
+   "body": "Because the path group \u0060(\\S+?)\u0060 still allows colons and commas, adding \u0060(?:[-–]\\d+)?\u0060 newly accepts malformed locators that were previously rejected as \u0060unparseable_answer\u0060 and silently corrupts both \u0060file\u0060 and \u0060line\u0060. For example, a reviewer emitting a line-and-column range such as \u0060src/app.py:45:10-20\u0060 backtracks \u0060(\\S+?)\u0060 across \u0060:45\u0060 and records \u0060file=\"src/app.py:45\"\u0060 with \u0060line=10\u0060 (the column number instead of the line), and a comma-joined multi-file range without spaces such as \u0060a.py:2-4,b.py:3-5\u0060 records \u0060file=\"a.py:2-4,b.py\"\u0060 with \u0060line=3\u0060 instead of failing closed as unreadable, contradicting the register and validation record claim that every malformed form other than a line range remains unreadable."
+  },
+  {
+   "severity": "P3",
+   "title": "Add negative malformed-range cases to the runner test suite",
+   "file": "skills/code-review/scripts/test_review_diff.sh",
+   "line": 1750,
+   "body": "The new \u0060linerange\u0060 test only asserts the happy path (\u00602-4\u0060 and \u00607–9\u0060), while every existing malformed-header test (\u0060spacepath\u0060, \u0060mixed\u0060, \u0060bullet\u0060, \u0060bold\u0060, \u0060headeronly\u0060) fails before \u0060:(\\d+)\u0060 or omits the body. None of the malformed trailing-range forms documented in \u0060specs/review-line-range/evidence/validation.md\u0060 (\u0060a.py:2-\u0060, \u0060a.py:2, 4\u0060, \u0060a.py:2-4 and b.py:3\u0060) are exercised by \u0060test_review_diff.sh\u0060, so a regression that loosens the new suffix from \u0060(?:[-–]\\d+)?\u0060 to \u0060(?:[-–]\\d*)?\u0060 or \u0060(?:[-–].*)?\u0060 would silently accept truncated or multi-file range headers while the entire suite still passes."
+  }
+ ],
+ "selected_client": "gemini",
+ "reviewer_family": "gemini",
+ "implementer_family": "claude",
+ "base": "d60a0633b30e86a5bdaa81386d9e6919f715b397",
+ "head": "f20752699b90bb7f25138a7e6e2cea18ed385529",
+ "candidate_digest": "d7dd0ac0e4bb8335dd443d0ecf0f561f9b3ad4a458426955ebfb26c09416419a",
+ "worktree_clean": true,
+ "snapshot": false,
+ "untracked_files": [],
+ "intent_sha256": "8e6e952061d73dabd47faaf9a9c0e9d706d359a6dfd9d72d0c32f393120e55d6",
+ "elapsed_seconds": 329.6,
+ "attempts": [
+  {
+   "client": "gemini",
+   "status": "findings",
+   "returncode": 0,
+   "elapsed_seconds": 329.5,
+   "model": "gemini-4-neon"
+  }
+ ],
+ "skipped": [],
+ "recorded_at": "2026-12-25T03:56:34+00:00",
+ "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T035634Z-challenge-3497382.txt"
+}

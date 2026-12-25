@@ -3,7 +3,7 @@ TC ID helper for pytest.
 
 Link a test to one or more TC IDs using the `@pytest.mark.tc(...)` marker.
 Recorded at collection time, so `@skip`, `@skipif`, `xfail`, and fixture
-failures all map to Bitable status correctly:
+failures all count for their cases:
 
     @pytest.mark.tc("TC-SY-001")
     @pytest.mark.skipif(sys.platform != "linux", reason="requires linux")
@@ -30,18 +30,17 @@ test in the JUnit XML by its node ID (e.g.
 ## Install
 
 1. Drop this file at `<project>/test/tc.py` (or anywhere on pythonpath).
-2. In pytest config (`pyproject.toml` or `pytest.ini`), make it importable and
-   register it as a plugin:
+2. Make it importable in the pytest config, here `pyproject.toml`. If the
+   project already has pytest settings elsewhere, add it there, because
+   pytest reads them from only one place:
 
        [tool.pytest.ini_options]
        pythonpath = ["test"]
-       addopts = ["-p", "tc"]
 
-   Or in `pytest.ini`:
+   Load it as a plugin in the `conftest.py` next to the config. If
+   `pytest_plugins` is already there, add "tc" to it:
 
-       [pytest]
-       pythonpath = test
-       addopts = -p tc
+       pytest_plugins = ["tc"]
 
 3. In test files: `import pytest` and use `@pytest.mark.tc(...)`. For the
    rare dynamic-ID case, `from tc import tc` and call `tc(...)` in the body.
@@ -51,8 +50,8 @@ test in the JUnit XML by its node ID (e.g.
    deleted tests do not leave stale entries).
 
 5. Set `TC_SIDECAR_STRICT=1` in CI, so that a link that cannot be written
-   fails the test (otherwise a permission/disk error leaves Bitable stale
-   while CI passes).
+   fails the test (otherwise a permission/disk error leaves the case
+   untested while CI passes).
 """
 
 from __future__ import annotations
@@ -106,7 +105,7 @@ def _append_entry(test: str, ids: list[str]) -> None:
     Best-effort by default (CI sidecar write failures don't fail the test).
     Set TC_SIDECAR_STRICT=1 (recommended in CI) to raise on write failure —
     otherwise a permissions/disk error silently turns linked tests into
-    untracked tests and Bitable goes stale while CI passes.
+    untracked tests, and their cases look untested while CI passes.
     """
     with _lock:
         ids = _new_ids(test, ids)

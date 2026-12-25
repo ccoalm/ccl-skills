@@ -15,7 +15,7 @@ import {
 import { dirname, isAbsolute, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { execFileSync, spawnSync } from "node:child_process"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { tmpdir } from "node:os"
 
 const PLUGIN_DIR = dirname(fileURLToPath(import.meta.url))
@@ -1042,7 +1042,13 @@ export const CclSkills = async (context: {
       try {
         // Legacy events have no reply. Never infer one from the metadata transcript.
         const final = typeof properties.idleReply === "string" ? properties.idleReply : null
-        const stopPayload = payload(sessionID, { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: final }, cwd)
+        const stopPayload = payload(sessionID, {
+          hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: final,
+          // The next-step check asks at most once for each prompt, so it skips a stop without this ID.
+          ...(typeof properties.turnID === "string" ? { turn_id: properties.turnID } : {}),
+          // The bridge transcript holds no prompts, so the hook cannot look up what the user said.
+          user_prompts: "unavailable",
+        }, cwd)
         if (!final && "idleReply" in properties) {
           appendTranscript(sessionID, { type: "handoff_unverified", reason: "final_reply_unavailable" })
           console.warn("ccl-skills: delivery handoff unverified (final reply unavailable)")
@@ -1104,6 +1110,8 @@ type V2Context = {
 const V1_TOOL_NAMES: Record<string, string> = { shell: "bash", patch: "apply_patch", subagent: "task" }
 const MAX_TRACKED_SESSIONS = 1024
 const MAX_PENDING_NOTES = 64
+// For each prompt, so that the stop checks can never keep a session going.
+const MAX_STOP_REMINDERS = 4
 
 function plainObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -1156,8 +1164,13 @@ async function idleReply(session: V2Context["session"], sessionID: string) {
 }
 
 async function setup(context: V2Context) {
-  // A synthetic Stop continuation does not admit a new user prompt.
-  const resumed = new Map<string, boolean>()
+  // The reminders that each session got since its last prompt. One reminder must
+  // not swallow another: most stop checks speak only once in a session.
+  const resumed = new Map<string, string[]>()
+  // The last prompt of each session, one object for each prompt. It gets an ID if
+  // the user wrote it in a top-level session. The ID is random, so that a
+  // restarted plugin does not repeat an ID the check has seen.
+  const turns = new Map<string, { id?: string }>()
   const base = resolve(context.location?.directory ?? process.cwd())
   const hooks = await CclSkills({
     directory: base,
@@ -1169,8 +1182,10 @@ async function setup(context: V2Context) {
         promptAsync: async (request: unknown) => {
           const { path, body } = request as { path?: { id?: string }; body?: { parts?: unknown } }
           const text = partsText(body?.parts)
-          if (!path?.id || !text || resumed.has(path.id)) return
-          setBoundedEntry(resumed, path.id, true, MAX_TRACKED_SESSIONS)
+          if (!path?.id || !text) return
+          const sent = resumed.get(path.id) ?? []
+          if (sent.includes(text) || sent.length >= MAX_STOP_REMINDERS) return
+          setBoundedEntry(resumed, path.id, [...sent, text], MAX_TRACKED_SESSIONS)
           await context.session.synthetic({ sessionID: path.id, text })
         },
       },
@@ -1229,12 +1244,15 @@ async function setup(context: V2Context) {
   // prompt is the user's words: children, automations and goals receive model-
   // or schedule-written text, which is withheld from the merge grant timeline.
   registrations.push(await context.session.hook("prompt", async (input: { sessionID: string; prompt?: { text?: unknown }; metadata?: unknown }) => {
+    const turn: { id?: string } = {}
     resumed.delete(input.sessionID)
+    setBoundedEntry(turns, input.sessionID, turn, MAX_TRACKED_SESSIONS)
     let directory = base, trusted = false
     try {
       const session = await lookup(input.sessionID)
       directory = session.directory
       trusted = !session.parentID && !Object.keys(plainObject(input.metadata)).length
+      if (trusted) turn.id = randomUUID()
     } catch {
       // An unreadable session is untrusted.
     }
@@ -1350,10 +1368,14 @@ async function setup(context: V2Context) {
   // Runs before the session goes idle, not after an interrupt, a failure or
   // control-only work, like Claude Code's Stop hook.
   registrations.push(await context.session.hook("experimental.idle", async (input: { sessionID: string }) => {
+    const turn = turns.get(input.sessionID)
     try {
       const { directory } = await lookup(input.sessionID)
+      const reply = await idleReply(context.session, input.sessionID)
+      // Meanwhile a new prompt came in, whose own stop is checked, or the session is gone.
+      if (turns.get(input.sessionID) !== turn || !sessions.has(input.sessionID)) return
       await hooks.event({ event: { type: "session.idle", properties: {
-        sessionID: input.sessionID, directory, idleReply: await idleReply(context.session, input.sessionID),
+        sessionID: input.sessionID, directory, idleReply: reply, turnID: turn?.id,
       } } })
     } catch {
       // A stop backstop that cannot run must not keep the session from going idle.
@@ -1382,6 +1404,7 @@ async function setup(context: V2Context) {
           await hooks.event({ event: { type: "session.deleted", properties: { sessionID } } })
           sessions.delete(sessionID)
           resumed.delete(sessionID)
+          turns.delete(sessionID)
         }
       }
     } catch {

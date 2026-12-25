@@ -9,6 +9,8 @@ Rules:
 - Do not collapse failed, skipped, blocked, unlinked, and deprecated cases into
   one status.
 - Keep helpers dependency-light and portable across target repos.
+- A change to the set-up in `../tc-marker-conventions.md` must also reach the header of the helper,
+  and the other way round, because projects copy the helper without the page.
 - All helpers must find the sidecar by the same rule: a relative path starts in the
   nearest folder that has `test/.report-config.json`, going up from the folder in
   which the tests start. Change that rule in all of them, or in none.

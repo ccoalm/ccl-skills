@@ -3,7 +3,7 @@
 Use this page to decide how to test a change, what to automate, and what counts as proof. Your coding agent does most of the work by loading one of two skills:
 
 - [`testing-strategy`](../skills/testing-strategy/SKILL.md) decides which layer a test belongs in and what counts as proof.
-- [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) creates test cases, keeps them in a Feishu Bitable (also called a Base), and reports on them.
+- [`test-artifact-management`](../skills/test-artifact-management/SKILL.md) writes test cases, keeps them in a file in the repository, and reports on them.
 
 ## What people mean by "automated testing"
 
@@ -11,7 +11,7 @@ Teams use the phrase for three different things. Each has its own owner and its 
 
 | What they mean | What it involves | Owner | Read |
 |---|---|---|---|
-| Managing test **cases** automatically | Cases are generated from requirements or code, stored in a Bitable, linked to tests with `tc()`, and reported in CI | `test-artifact-management` | [Automated testing scheme](auto-test-scheme.md) and [manual](auto-test-manual.md) |
+| Managing test **cases** automatically | Cases are written from requirements or code, kept in `test/cases/all.md`, linked to tests with `tc()`, and shown in an HTML report | `test-artifact-management` | [How the automated testing setup works](auto-test-scheme.md), then the [manual](auto-test-manual.md) |
 | Running tests automatically, **layer by layer** | Unit, contract and integration tests run on every change and block it when they fail | `testing-strategy` and the skill for your stack | This page |
 | Running **end-to-end** tests automatically | Key user flows run in a real browser or mini-program, or on a device | `testing-strategy` for the plan, the client skill for running it | [Automated e2e](#automated-e2e) below and the [client development handbook](client-dev-handbook.md) |
 
@@ -22,11 +22,10 @@ They build on each other. The cases say what to test, the layers say where to te
 | You want to | Use |
 |---|---|
 | Choose between unit, integration and e2e, decide what to mock, set up a CI gate, or know when something is verified | `testing-strategy` |
-| Turn a requirement, code or a bug into test cases, store them in a Bitable, attach `tc()`, or produce the test report | `test-artifact-management` |
+| Turn a requirement, code or a bug into test cases, change or retire cases, attach `tc()`, or produce the test report | `test-artifact-management` |
 | Write commands or config for pytest, Jest or Espresso | The skill for that stack |
-| Create the Base for test cases, add missing fields, or connect its records and reports | `test-artifact-management`, with `lark-base` for the table operations |
 
-`test-artifact-management` always gets the list of scenarios and risks from `testing-strategy` before it writes cases. It also owns the test case Base from start to finish: setup, fields, content and records. For a Wiki, or a Base that holds something else, use `lark-wiki` or `lark-base` directly.
+`test-artifact-management` always gets the list of scenarios and risks from `testing-strategy` before it writes cases.
 
 ## Choose the test layer
 
@@ -197,24 +196,24 @@ Keep the table short: cover different risks, not every combination. It starts fr
 
 ```mermaid
 flowchart LR
-  SRC["Requirement, Figma, code, API contract or bug"] --> TC["Test cases in a Bitable (grouped views and an activity log)"]
+  SRC["Requirement, Figma, code, API contract or bug"] --> TC["Test cases in test/cases/all.md"]
   TC --> HOOK["Tests marked with tc('TC-XX')"]
-  HOOK --> RPT["CI report (remaining risk, changes since the last run, MR comment)"]
+  HOOK --> RPT["HTML report (verdict, failures, untested cases, changes since the last run)"]
 ```
 
-- Test cases live in the Bitable. Each test names its case with `tc("TC-XX")`, and `test/results/tc-map.jsonl` stores the link. There are helpers for four stacks: a pytest marker, `tc.Mark` in Go, and `tcTest` in Vitest and in Dart. A Playwright test names its case with an annotation.
-- After a bug, `defect-diagnosis` finds the cause, `test-artifact-management` creates a P0 case labeled `[回归]` (regression), and the skill for your stack writes the test and links it.
-- When a requirement changes or a feature is removed, mark its cases `废弃` (retired), not `跳过` (skipped), and follow the feature deprecation steps in `product-rd-workflow`.
+- Test cases live in `test/cases/all.md`. Each test names its case with `tc("TC-XX")`, and `test/results/tc-map.jsonl` stores the link. There are helpers for four stacks: a pytest marker, `tc.Mark` in Go, and `tcTest` in Vitest and in Dart. A Playwright test names its case in an annotation instead.
+- After a bug, `defect-diagnosis` finds the cause, `test-artifact-management` creates a P0 case labeled `[regression]`, and the skill for your stack writes the test and links it.
+- When a requirement changes or a feature is removed, mark its cases `retired`, not `skipped`, and follow the feature deprecation steps in `product-rd-workflow`.
 
-The [manual](auto-test-manual.md) and the [scheme](auto-test-scheme.md) explain how a team sets this up: helpers, make targets, the Feishu report, how CI differs from a local run, and how to find tests whose case no longer exists.
+[How the automated testing setup works](auto-test-scheme.md) and the [manual](auto-test-manual.md) explain how a team sets this up: helpers, make targets, the report, and how to find tests whose case no longer exists.
 
 ## Example: testing a new API endpoint
 
 1. `testing-strategy` chooses the layers. Checking parameters is pure logic, so it gets unit tests. Storage and the response contract get integration tests.
-2. `test-artifact-management` creates cases in the Bitable from the API contract: a normal request, invalid parameters, and the same request sent twice at once.
+2. `test-artifact-management` writes cases from the API contract: a normal request, invalid parameters, and the same request sent twice at once.
 3. You write the tests with `tc("TC-XX")`, run them, and see them fail.
 4. You implement the endpoint, and the tests pass.
-5. CI posts the report on the MR, with the changes since the last run.
+5. `make report-run` writes the report: the verdict, and the changes since the last run.
 
 ## Common mistakes
 
@@ -226,4 +225,4 @@ The [manual](auto-test-manual.md) and the [scheme](auto-test-scheme.md) explain 
 
 - Skills: [`testing-strategy`](../skills/testing-strategy/SKILL.md), [`test-artifact-management`](../skills/test-artifact-management/SKILL.md)
 - Techniques: [mutation testing](../skills/testing-strategy/references/run-killing-mutation-walk.md), [property tests and determinism](../skills/testing-strategy/references/test-data-and-determinism.md), [closed-contract oracles](../skills/testing-strategy/references/design-closed-contract-oracles.md), [architecture fitness functions](../skills/testing-strategy/references/fitness-functions.md)
-- Guides: [automated testing scheme](auto-test-scheme.md), [automated testing manual](auto-test-manual.md), [finding and fixing bugs](defect-diagnosis-handbook.md)
+- Guides: [how the automated testing setup works](auto-test-scheme.md), [automated testing manual](auto-test-manual.md), [finding and fixing bugs](defect-diagnosis-handbook.md)

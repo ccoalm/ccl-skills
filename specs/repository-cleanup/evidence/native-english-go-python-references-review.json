@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Disclose omitted passages in the blind wording comparison record",
+      "file": "specs/repository-cleanup/evidence/native-english-go-python-references.md",
+      "line": 18,
+      "body": "Line 18 states that Gemini saw \"up to 14 changed passages of each file\", which implies that any file whose row sums to fewer than 14 had all of its changed passages evaluated. In the diff, however, at least eight files have strictly more changed top-level passages than their row totals while still below 14, including \u0060python-service-dev/references/async-and-worker-patterns.md\u0060 (6 rewritten top-level bullets across ~1,100 words, but only 1 passage scored), \u0060go-microservice-dev/references/audit-history-patterns.md\u0060 (3 changed bullets including the ~370-word dense rewrite, but only 2 scored), \u0060python-service-dev/references/project-structure-and-tooling.md\u0060 (10 changed bullets, 3 scored), \u0060python-service-dev/references/dependency-client-patterns.md\u0060 (9 changed bullets, 6 scored, matching only the 6 unsplit bullets), and \u0060go-microservice-dev/references/engineering-patterns.md\u0060 (20 changed passages, 13 scored). A reviewer reading the evidence table or the \u0060source-register.md\u0060 totals (121 and 89 passages) is led to believe the blind comparison evaluated the dense multi-line splits that are the main subject of the change, when those passages appear to have been excluded by the sampling step; the exact exclusion filter could not be confirmed because the comparison script is not in the repository."
+    },
+    {
+      "severity": "P3",
+      "title": "Scope the dependency-bump test update rule to version assertions rather than hard-coded strings",
+      "file": "skills/python-service-dev/references/project-structure-and-tooling.md",
+      "line": 53,
+      "body": "The original rule required updating \"any test that hard-asserts the dependency pin/version\" (preserved in the Go counterpart in \u0060skills/go-microservice-dev/references/release-ops-patterns.md\u0060 as \"asserts the exact dependency pin/version\"). Rewriting \"hard-asserts\" to \"hard-codes\" changes what the rule matches: an agent bumping a shared dependency may edit unrelated tests that hard-code a synthetic version string in a parser or backward-compatibility fixture without asserting the project's live pin, while overlooking a test that asserts the exact dependency pin through a shared expected-version constant rather than an inline literal."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "f5468c49c8d9fd7b2b3cac90de53e6f66481e11a",
+  "head": "50eda28028322f1c5ff2178d1449d495833c6890",
+  "candidate_digest": "3931b1298391947e50833eebac94f6475971e7b3ae3b6f4b3e8c24d8ac26439f",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "ed70d91f6a321968b37a6ebd9cae4e4bbb0bdfca4a2550445cc5e365b95b632b",
+  "elapsed_seconds": 520.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 520.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T12:26:15+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T122615Z-review-3610804.txt"
+}

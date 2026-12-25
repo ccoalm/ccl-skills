@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Restrict Node.js missing-context fail-closed rule to security-bearing reads",
+      "file": "skills/software-architecture/SKILL.md",
+      "line": 139,
+      "body": "Old: \"Request context (correlation, tenant, deadline) rides \u0060AsyncLocalStorage\u0060 established at the owning boundary; a security-bearing value with no context fails closed.\" New: \"Request context (correlation, tenant, deadline) rides \u0060AsyncLocalStorage\u0060 established at the owning boundary; if there is no context, or a value in it that matters for security is missing, fail closed.\" Making \u0060if there is no context\u0060 an unconditional disjunct requires failing closed even when code runs outside a request context and reads only non-security data (such as a logger defaulting \u0060correlation\u0060 during startup, shutdown drain, a background loop, or an unauthenticated \u0060/healthz\u0060 handler), rejecting designs that passed the old page and contradicting \u0060nodejs-service-dev/references/async-lifecycle-and-performance.md\u0060 (which allows a correlation id to default when no context exists while failing closed on missing tenant, subject, or permission scope)."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore broad safe debug exposure surface instead of debug endpoints only",
+      "file": "skills/software-architecture/SKILL.md",
+      "line": 76,
+      "body": "Old: \"Logs, metrics, traces, health/readiness endpoints, request ids, and safe debug exposure are architecture surfaces.\" New: \"Logs, metrics, traces, health/readiness endpoints, request ids, and safely exposed debug endpoints are part of the architecture.\" Narrowing \u0060safe debug exposure\u0060 to \u0060safely exposed debug endpoints\u0060 allows a service with no \u0060/debug/*\u0060 endpoints to pass the architecture check even when it leaks raw panic stack traces or internal errors in production responses (\u0060DEBUG=True\u0060), exposes unauthenticated OpenAPI/Swagger introspection, or enables public gRPC reflection or a profiler port—non-endpoint debug exposure that failed the old rule."
+    },
+    {
+      "severity": "P2",
+      "title": "Avoid requiring Go workers and services to expose debug endpoints",
+      "file": "skills/software-architecture/SKILL.md",
+      "line": 117,
+      "body": "Old: \"All internal RPC clients go through a discovery/resolver abstraction; runtime wrappers give HTTP, RPC, and workers the same identity, registration, context propagation, metrics, timeout/circuit behavior, and safe debug exposure.\" New: \"All internal RPC clients go through a discovery/resolver abstraction; runtime wrappers give HTTP, RPC, and workers the same identity, registration, context propagation, metrics, timeout and circuit-breaker behavior, and safely exposed debug endpoints.\" A hardened production service or background worker that disables debug/pprof listeners completely satisfies \u0060safe debug exposure\u0060 (matching \u0060references/observability-and-ops.md\u0060), whereas \u0060safely exposed debug endpoints\u0060 reads as requiring runtime wrappers to expose debug endpoints on HTTP, RPC, and workers alike, rejecting a zero-exposure design or pushing workers to open unnecessary debug listeners."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve full async finality trigger in high-risk routing",
+      "file": "skills/software-architecture/SKILL.md",
+      "line": 14,
+      "body": "Old: \"For money, billing, quota, permission, tenant/user data isolation, privacy, high-impact AI, repeated writes, async finality, or incident-explanation risk, start from it and its high-risk resilience gate before choosing service boundaries or fallback behavior.\" New: \"If the risk concerns money, billing, quota, permissions, isolation of tenant or user data, privacy, high-impact AI, repeated writes, whether async work reaches a final state, or the ability to explain an incident, start with \u0060product-rd-workflow\u0060 and its high-risk resilience gate before you choose service boundaries or fallback behavior.\" An async catalog-publish or artifact-release workflow that always reaches a terminal state (\u0060PUBLISHED\u0060/\u0060FAILED\u0060) but risks a stale out-of-order worker reverting a terminal state or an API claiming finality before the async write settles routes to \u0060product-rd-workflow\u0060 first under \u0060async finality\u0060, but can skip it under \u0060whether async work reaches a final state\u0060 because liveness is not the risk."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep standalone prohibition on cross-service shared-table writes",
+      "file": "skills/software-architecture/SKILL.md",
+      "line": 55,
+      "body": "Old: \"Cross-service reads go through RPC/API or explicit read models, never shared-table writes.\" New: \"Cross-service reads go through RPC/API or explicit read models, never by writing to shared tables.\" Adding \u0060by\u0060 binds the prohibition grammatically to how \u0060Cross-service reads\u0060 are performed rather than banning cross-service shared-table writes directly, so a design where two services both write to a shared integration/event table while routing all cross-service reads through RPC/API no longer violates this rule on its face."
+    },
+    {
+      "severity": "P3",
+      "title": "Distinguish centralized IDL ownership from a single central owner",
+      "file": "skills/software-architecture/SKILL.md",
+      "line": 114,
+      "body": "Old: \"Protobuf IDL is the default contract format, for RPC and optionally HTTP; centralized IDL ownership plus versioned generated artifacts that business services import.\" New: \"Protobuf IDL is the default contract format, for RPC and optionally HTTP; the IDL has one central owner, and business services import versioned generated artifacts.\" A multi-team Go portfolio that keeps all \u0060.proto\u0060 files in one dedicated central IDL repository where each domain team owns its own \u0060<domain>\u0060 contracts (per \u0060references/protobuf-contract-architecture.md\u0060) and services import versioned generated artifacts passes \u0060centralized IDL ownership\u0060, but \u0060the IDL has one central owner\u0060 reads as requiring a single owner for every IDL contract and would reject per-domain ownership inside the central repository."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "cd2e5835f9ef24235967a2d192d405509bbf8574",
+  "head": "366345527251c1e3bc079b0bce527d5ed2c4dd17",
+  "candidate_digest": "f8a3a03a657cd54df6fc0c280576448fac17c6661fe5c98499c197caa6dd2f6a",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "dae5af7d24eb8265a24bfc0824ee147083f59eb8e8d3e7e89f574dcdde27dc53",
+  "elapsed_seconds": 285.5,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 285.4,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T07:16:16+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T071616Z-challenge-30465.txt"
+}

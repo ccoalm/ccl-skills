@@ -138,7 +138,7 @@ Before every major change to a skill:
 
 Keep 1–2 **golden agent traces** for each stable skill:
 - the trigger prompt ("write test cases for this module")
-- the sequence of actions expected ("read the source → run testing-strategy → write the matrix → put it into Bitable")
+- the sequence of actions expected ("read the source → run testing-strategy → write the matrix → write the cases")
 - the final output expected ("N test cases + matrix")
 
 After a change to the skill, let the agent run the trace again. **A structural deviation is a sign of regression.**

@@ -1,96 +1,97 @@
 # Terminal Side Channels: Chrome, Status, Progress, Title, Sleep Lease, Backgrounding
 
-Full contracts for the terminal side-channel surfaces named in `SKILL.md`
-Core Workflow step 6. Load this file whenever the change touches secondary
-guidance chrome, status lines/footers, progress indicators or notifications,
-terminal/tab titles and chrome metadata, host sleep prevention, delay/polling
-commands, or session-background shortcuts. Every bullet is an obligation.
+These are the full contracts for the terminal side channels named in step 6 of the Core Workflow in `SKILL.md`. Load this file whenever a change touches secondary guidance, status lines or footers, progress indicators or notifications, terminal or tab titles and other metadata around the output, host sleep prevention, delay or polling commands, or shortcuts that send the session to the background. Every bullet is an obligation.
 
-Shared routing for all surfaces in this file: route model-visible semantics
-to `llm-inference-integration`, signal schema to `platform-observability`,
-rollout/default policy to `platform-release-engineering`, stale or misleading
-state incidents to `defect-diagnosis`, and product/security review when a
-side channel alters user attention, privacy, approval/completion state, or
-automation expectations.
+In this file, *chrome* means everything that the program shows around its primary output, and a *generation* is a counter that goes up whenever the thing it belongs to is replaced, so that late results for the old one can be rejected.
+
+Routing that applies to all sections:
+
+- model-visible semantics → `llm-inference-integration`
+- signal schemas → `platform-observability`
+- rollout and default policy → `platform-release-engineering`
+- incidents with stale or misleading state → `defect-diagnosis`
+- a side channel that affects user attention, privacy, approval or completion state, or automation expectations → product and security review
 
 ## Tips, Nudges, And Secondary Guidance Chrome
 
-Render tips, nudges, release notes, update notices, and other secondary
-guidance as interrupt-budgeted terminal chrome rather than primary output.
+Tips, nudges, release notes, update notices and other secondary guidance are chrome with a limited budget for interruptions, not primary output.
 
-- Suppress or downgrade them in noninteractive, automation, structured-output, privacy-restricted, narrow-terminal, or user-disabled contexts.
-- Bind display to eligibility, cache freshness, cooldown/history, and current terminal/session generation.
-- Avoid stealing focus, submitting input, clearing scrollback, polluting copy selection, or changing machine-readable output channels.
-- Keep diagnostics to categories, counts, freshness state, and sanitized reason codes instead of raw local context, filenames, command text, account state, or notice bodies.
+- Suppress or downgrade them if the context is noninteractive, automated or restricted for privacy, if the output is structured, if the terminal is narrow, or if the user has disabled them.
+- Bind their display to eligibility, cache freshness, cooldown and history, and the current terminal and session generation.
+- They must not steal focus, submit input, clear scrollback, pollute what the user copies, or change machine-readable output channels.
+- Limit diagnostics to categories, counts, freshness state and sanitized reason codes. Leave out raw local context, filenames, command text, account state and the text of notices.
 
 ## Custom Status Lines, Footers, And Status Commands
 
-Treat custom status lines, footers, and prompt-adjacent status commands as
-external command boundaries, not as static labels.
+Treat custom status lines, footers, and status commands next to the prompt as external command boundaries, not as static labels.
 
-- Execute only after the relevant trust, source-precedence, managed-policy, and user-disable gates pass; send a bounded allowlisted runtime snapshot rather than the full session state; debounce and cancel in-flight refreshes; reject late output after session, workspace, permission mode, model, input mode, terminal generation, settings, trust, or policy drift; bound execution time and output size; normalize multiline output before rendering; reserve stable footer height in fullscreen or constrained layouts; and ensure status output cannot steal focus, submit input, clear scrollback, pollute copy selection, or appear on machine-readable output channels.
-- Diagnostics may expose command length, source class, timeout/cancel counts, and sanitized failure categories, but not raw commands, command output, local paths, session ids, account state, cost/context bodies, or free-form errors.
+- Execute such a command only after the relevant gates pass: trust, source precedence, managed policy, and the user's setting to disable it.
+- Send it a bounded, allowlisted snapshot of the runtime, not the full session state.
+- Debounce refreshes, and cancel those in flight. Reject output that arrives after a change of session, workspace, permission mode, model, input mode, terminal generation, settings, trust or policy.
+- Bound the execution time and the size of the output. Normalize multiline output before you render it, and reserve a stable footer height in fullscreen or constrained layouts.
+- Ensure that status output cannot steal focus, submit input, clear scrollback, pollute what the user copies, or appear on machine-readable output channels.
+- Diagnostics may expose the length of the command, the source class, counts of timeouts and cancellations, and sanitized failure categories. They must not expose raw commands, command output, local paths, session IDs, account state, cost or context contents, or free-form errors.
 
 ## Progress Indicators And Notifications
 
-Treat terminal progress indicators and notifications as a terminal side
-channel, not primary stdout, structured protocol output, transcript content,
-or proof that work completed.
+Treat progress indicators and notifications in a terminal as a side channel. They are not primary stdout, structured protocol output, content of the transcript, or proof that work was completed.
 
-- Emit terminal status only after capability detection and user/settings policy gates; route raw control sequences through the terminal writer path rather than ordinary printable output; wrap control sequences for multiplexed terminals when required, while preserving deliberately raw fallback signals only when wrapping would break the fallback.
-- Progress states need bounded state values, clamped percentages when percentages exist, explicit clear behavior on success, error, cancellation, unmount, and unsupported-terminal fallback, and no stale indicator after the owning operation/session/input generation changes.
-- Notifications must be scoped to visible user attention rather than model context, must not steal focus or submit input, and must degrade quietly when unsupported.
-- Diagnostics may expose bounded terminal capability, state, fallback, and count categories, but not notification bodies, raw progress messages, command text, local paths, account/session identifiers, control-sequence bytes, credentials, or free-form terminal errors.
-- Route model-visible progress attachment semantics to `llm-inference-integration`, signal schema to `platform-observability`, rollout/default policy to `platform-release-engineering`, stale or noisy status incidents to `defect-diagnosis`, and product/security review when notifications or terminal status alter user attention, privacy, or automation expectations.
+- Emit terminal status only after the capability is detected and the user and settings policy gates pass.
+- Send raw control sequences through the terminal writer, not through ordinary printable output. Wrap them for multiplexed terminals when required. Keep a fallback signal deliberately raw only when wrapping would break that fallback.
+- Progress needs bounded state values, and percentages, where there are any, must be clamped. It must be cleared explicitly on success, error, cancellation and unmount, and when the terminal does not support it. No stale indicator may remain after the owning operation, session or input generation changes.
+- Notifications are for the user's attention, not for the model's context. They must not steal focus or submit input, and must degrade quietly where they are not supported.
+- Diagnostics may expose counts, and bounded categories for terminal capability, state and fallback. They must not expose the text of notifications, raw progress messages, command text, local paths, account or session identifiers, the bytes of control sequences, credentials, or free-form terminal errors.
+- The routing above also covers how progress is exposed to the model, incidents with *noisy* status, and notifications or terminal status that affect user attention, privacy or automation expectations.
 
 ## Terminal Title And Declarative Chrome Metadata
 
-Treat terminal title, tab title, sidebar status, prompt-adjacent status
-labels, and similar declarative terminal chrome metadata as side channels,
-not stdout, protocol frames, transcript content, copied user content,
-model-visible evidence, or task-finality proof.
+Treat the terminal title, the tab title, the sidebar status, status labels next to the prompt and similar declarative metadata as side channels. They are not stdout, protocol frames, content of the transcript, copied user content, evidence that the model can see, or proof that a task is finished.
 
-- Emit them only through the terminal-writer or platform-title path after capability, terminal, multiplexer, settings, trust, managed-policy, privacy, entrypoint, and owner-generation gates; multiplexer contexts require the correct passthrough wrapping and escaping or a disabled/safe fallback, and unsupported or disabled contexts must no-op, clear only owner-scoped state, or fall back safely rather than writing printable output.
-- Title/status labels must be bounded, allowlisted by source class, stripped of style/control/hyperlink/hidden-text payloads before terminal emission, and unable to spoof prompts, approvals, errors, or completion.
-- Command-backed status lines remain external command boundaries under the custom-status-command rule above; this metadata rule only adds the display-side freshness, stale-rejection, layout stability, and no-pollution obligations after command output has been authorized and normalized.
-- Null, disable, owner-change, unmount, normal exit, crash-recovery, and unsupported-terminal transitions need explicit stale-clear semantics for state the session owns, without clearing unrelated user or terminal state.
-- Diagnostics may expose bounded capability, source-class, timeout/cancel, clear/fallback, and count categories, but not raw title or status bodies, command text, command output, prompt text, local paths, workspace names, branch names, account/session identifiers, control bytes, credentials, or free-form terminal errors.
-- Beyond the shared routing above: route the visual meaning of chrome metadata to `product-ui-ux-design`, and require security review when chrome metadata can expose sensitive context or confuse approval/completion state.
+- Emit them only through the terminal writer or the platform's title path, and only after the capability, terminal, multiplexer, settings, trust, managed-policy, privacy, entrypoint and owner-generation gates pass.
+- In a multiplexer, they need the correct passthrough wrapping and escaping, or must be disabled or use a safe fallback. Where they are unsupported or disabled, do nothing, clear only the state that belongs to the owner, or fall back safely; never write printable output instead.
+- Labels in a title or status must be bounded, allowlisted by source class, and stripped of style, control, hyperlink and hidden-text payloads before they are emitted. They must not be able to imitate prompts, approvals, errors or completion.
+- A status line that is backed by a command remains an external command boundary, under the section on custom status lines above. After the output of the command is authorized and normalized, this section only adds the obligations for its display: freshness, rejecting stale output, a stable layout, and no pollution.
+- Define explicitly how stale state that the session owns is cleared, without clearing unrelated state of the user or the terminal. This applies when the value becomes null, the feature is disabled, the owner changes, the component unmounts, the program exits normally or recovers from a crash, and when the terminal does not support the feature.
+- Diagnostics may expose counts, and bounded categories for capability, source class, timeout or cancellation, and clearing or fallback. They must not expose the raw text of titles or status, command text, command output, prompt text, local paths, workspace or branch names, account or session identifiers, control bytes, credentials, or free-form terminal errors.
+- In addition to the routing above, the visual meaning of this metadata goes to `product-ui-ux-design`. Require a security review if the metadata can expose sensitive context or cause confusion about approval or completion state.
 
 ## Host Sleep Prevention As A Resource Lease
 
-Treat host sleep-prevention for long-running terminal work as a local
-resource lease, not as an always-on convenience.
+If you keep the host awake during long-running terminal work, treat this as a lease on a local resource, not as a convenience that is always on.
 
-- Acquire it only while foreground work is actually active, not while waiting for user approval, local dialogs, idle input, or background work that has its own resumability contract; bind acquisition to session/process identity, active-work generation, platform capability, product setting or policy generation, and cleanup generation.
-- Use reference counting or equivalent ownership so overlapping work does not release the lease early, and make release idempotent on normal completion, error, user interrupt, unmount, parent cancellation, shutdown, and stale active-work state.
-- Helper processes, timers, or native assertions must have bounded lifetime or orphan self-healing after hard process death, must not keep the CLI process alive by themselves, and must restart or refresh only while ownership is still positive and the current tuple still matches.
-- Unsupported platforms, missing helpers, spawn failure, kill failure, or cleanup failure should degrade without blocking the task or polluting the transcript; diagnostics may expose bounded platform/capability/state categories and counts, but not raw helper commands, process ids, local paths, account/session identifiers, exact private-activity durations, or free-form native errors.
-- Beyond the shared routing above: route active-work semantics to `llm-inference-integration` when model/task finality changes, route stale-lease or battery-drain incidents to `defect-diagnosis`, and require product/security review when preventing sleep changes user-visible power, privacy, or device-control expectations.
+- Acquire the lease only while foreground work is actually active. Do not hold it while you wait for user approval, a local dialog or idle input, or for background work that has its own contract for resuming.
+- Bind the acquisition to the session and process identity, the active-work generation, the platform capability, the product setting or policy generation, and the cleanup generation.
+- Use reference counting, or an equivalent form of ownership, so that overlapping work does not release the lease early. The release must be idempotent on normal completion, error, user interrupt, unmount, cancellation by the parent, shutdown, and stale active-work state.
+- Helper processes, timers and native assertions must have a bounded lifetime, or clean themselves up if they are orphaned because the process died abruptly. They must not keep the CLI process alive by themselves. They may restart or refresh only while the lease is still owned and everything it is bound to still matches.
+- If the platform is unsupported, a helper is missing, or spawning, killing or cleaning up fails, degrade without blocking the task or polluting the transcript.
+- Diagnostics may expose counts, and bounded categories for platform, capability and state. They must not expose raw helper commands, process IDs, local paths, account or session identifiers, exact durations of private activity, or free-form native errors.
+- In addition to the routing above, active-work semantics go to `llm-inference-integration` if they affect when a model turn or task counts as finished, and incidents with a stale lease or a drained battery go to `defect-diagnosis`. Require product and security review if preventing sleep changes what users expect about power, privacy or device control.
 
 ## Delay Commands, Polling, And Auto-Backgrounding
 
-Treat delay-only shell commands and delay-then-check polling patterns as
-foreground-turn blockers, not as useful progress.
+Treat shell commands that only delay, and patterns that delay and then check, as something that blocks the foreground turn, not as useful progress.
 
-- Detect leading delay statements before execution when a background or monitor mechanism is available; allow bounded short pacing delays, but reject longer leading delays with a repair path that preserves the intended follow-up check or stream watch.
-- Do not automatically background pure delay commands or commands whose semantics depend on remaining foreground; explicit user-requested backgrounding may still run through the ordinary background-task contract.
-- Auto-backgrounding for other long-running commands must be gated by command class, entrypoint/mode, user and managed settings, task registration state, and current tool invocation generation.
-- If a foreground task is already registered, detach that same task in place instead of re-spawning it; preserve task id, output location, cleanup owner, progress stream, and completion notification, and wake any waiting progress loop so the tool result records background finality promptly.
-- Background task lifecycle must flush output before completion finality, retain final output by cursor or digest until required UI, model-visible, SDK/control-stream, transcript, and support-artifact consumers have acknowledged it or explicitly skipped it with typed degraded evidence, and mark finality unknown rather than deleting the only proof behind a completion/failure claim.
-- Suppress duplicate completion or stop notifications with an atomic notified marker, preserve SDK/control-stream task-terminated parity when noisy shell output is suppressed, and cleanup owner-scoped child processes and queued notifications when the owning agent/session exits.
-- A stalled-output watchdog may notify only after two-phase stable-idle detection bound to task id, output generation, read cursor, and progress/event generation; recheck the same tuple immediately before emission, cancel on any output append, progress, status, session, or owner drift, bind the one-shot marker to that generation, and never let a late prompt warning fire after work resumed or completed.
-- Statusless stalled-prompt notifications must not masquerade as completion/failure and must avoid raw prompt/output/path leakage.
-- If backgrounding is disabled, unavailable, stale, or denied by command class, keep the command foreground and surface bounded guidance rather than inventing a detached task.
-- Diagnostics and telemetry may expose sanitized command classes, background reason categories, status categories, counts, and bounded durations, but not raw command text, arguments, output bodies, prompt tails, local paths, task ids, credentials, or free-form shell errors.
+- If a background or monitor mechanism is available, detect a leading delay command before execution. Allow short, bounded delays for pacing. Reject a longer leading delay, and offer a repair path that preserves the intended follow-up check or stream watch.
+- Do not automatically background pure delay commands, or commands whose semantics depend on staying in the foreground. If the user explicitly asks to run such a command in the background, it may still run there under the ordinary contract for background tasks.
+- For other long-running commands, automatic backgrounding must be gated by the command class, the entrypoint or mode, user and managed settings, the registration state of the task, and the generation of the current tool invocation.
+- If a foreground task is already registered, detach that same task in place instead of starting it again. Preserve its task ID, output location, cleanup owner, progress stream and completion notification. Wake any progress loop that is waiting, so that the tool result promptly records that the task went to the background.
+- The lifecycle of a background task must:
+  - flush the output before it reports the task as finished;
+  - keep the final output (tracked by cursor or digest) until every required consumer (UI, model, SDK or control stream, transcript, support artifact) has acknowledged it, or has explicitly skipped it and recorded a typed reason for the degraded result;
+  - mark the outcome as unknown instead of deleting the only proof behind a claim of completion or failure.
+- Suppress duplicate completion or stop notifications with an atomic marker. If you suppress noisy shell output, the SDK or control stream must still be told that the task terminated. When the owning agent or session exits, clean up the child processes and queued notifications that belong to it.
+- A watchdog for stalled output may notify only after it has detected a stable idle state in two phases, bound to the task ID, the output generation, the read cursor, and the progress or event generation. Check the same values again immediately before you emit the notification. Cancel on any appended output or progress, and on any change of status, session or owner. Bind the one-shot marker to that generation, and never let a late warning about a waiting prompt fire after the work has resumed or completed.
+- A stalled-prompt notification that carries no status must not look like completion or failure, and must not leak the raw prompt, output or paths.
+- If backgrounding is disabled, unavailable, stale, or denied for the command class, keep the command in the foreground and show bounded guidance. Do not invent a detached task.
+- Diagnostics and telemetry may expose sanitized command classes, backgrounding-reason and status categories, counts, and bounded durations. They must not expose raw command text, arguments, output contents, the last lines of prompts, local paths, task IDs, credentials, or free-form shell errors.
 
 ## Session-Background Shortcuts
 
-Treat session-background shortcuts as terminal control boundaries with
-explicit priority, not ordinary input.
+Treat shortcuts that send the session to the background as terminal control boundaries with an explicit priority, not as ordinary input.
 
-- If a foreground shell or tool task is active, the control must apply to that task through the task backgrounding contract before it can background the main session query; session-level backgrounding is eligible only when a model turn is in progress, no higher-priority foreground task owns the shortcut, and the feature is enabled by the current entrypoint, terminal, user setting, and policy.
-- Confirmation or double-press patterns must be bounded by input generation, focus state, terminal mode, and shortcut configuration so ordinary text editing, scrollback navigation, or reserved terminal prefixes are not swallowed.
-- Hints must be terminal chrome with no focus theft, submit, scrollback clearing, copy pollution, stdout or protocol pollution, or raw prompt/session leakage; unsupported, disabled, or stale contexts should no-op or surface bounded guidance rather than changing task ownership.
-- Multiplexer or remapped shortcut displays are presentation only and must not widen the accepted input grammar.
-- Route the model-visible foreground and background session handoff and queued-notification transfer to `llm-inference-integration`; route rollout defaults, signal schema, stale/lost-background incidents, and privacy/security review to the usual platform and review owners.
+- If a foreground shell or tool task is active, the shortcut must first apply to that task, through the contract for backgrounding tasks, before it can background the session's main query.
+- The session itself may go to the background only if a model turn is in progress, no foreground task with a higher priority owns the shortcut, and the current entrypoint, terminal, user setting and policy enable the feature.
+- Tie confirmations and double presses to the input generation, focus state, terminal mode and shortcut configuration, so that they do not swallow ordinary text editing, navigation in scrollback, or reserved terminal prefixes.
+- Hints must be chrome. They must not steal focus, submit input, clear scrollback, pollute what the user copies, pollute stdout or protocol output, or leak raw prompt text or session data. In an unsupported, disabled or stale context, do nothing or show bounded guidance; do not change who owns the task.
+- How a shortcut is displayed in a multiplexer or after remapping is presentation only. It must not widen the set of accepted input.
+- How the model sees the handoff between foreground and background session, and the transfer of queued notifications, goes to `llm-inference-integration`. Rollout defaults, signal schemas, incidents with a stale or lost background session, and privacy and security review go to the usual platform and review owners.

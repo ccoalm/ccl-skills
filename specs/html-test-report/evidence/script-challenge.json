@@ -1,0 +1,131 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Record missing \u0060results_file\u0060 for unlayered gate suites",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 686,
+      "body": "When a suite in \u0060test_suites\u0060 omits \u0060results_file\u0060 (or misspells the key as \u0060result_file\u0060) and omits \u0060layer\u0060 (as in the script's own config example), \u0060collect_results\u0060 sets \u0060entry[\"problem\"]\u0060 so the HTML page shows \"Not ready for release\", but skips \u0060missing_files.append(...)\u0060 because it is gated behind \u0060if raw_layer and in_gate:\u0060 and \u0060if enforced:\u0060. As a result, \u0060_compute_exit_code(\"any\", False, results)\u0060 exits \u00600\u0060 while the report is red, \u0060_keep_for_the_next_run\u0060 overwrites \u0060test/results/last-run.json\u0060 with only the remaining suites' tests (destroying the broken suite's baseline), and \u0060_matrix_gate_should_fail\u0060 misses the broken suite; \u0060test_gen_report.py\u0060 masks this because \u0060_run_of\u0060 unconditionally puts every unreadable gate suite into \u0060missing_files\u0060."
+    },
+    {
+      "severity": "P1",
+      "title": "Clear and restore the sidecar during blocking matrix gate runs",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 2039,
+      "body": "In \u0060_run_tests(..., gate=True)\u0060, only each suite's \u0060results_file\u0060 is backed up and cleared, never \u0060_sidecar_path()\u0060 (\u0060test/results/tc-map.jsonl\u0060), and \u0060report-validate-matrix-gate\u0060 does not run \u0060clean-results\u0060. If a developer runs \u0060make report-run\u0060 (recording \u0060TC-SY-001\u0060 for \u0060test_login\u0060), then removes \u0060\u0040pytest.mark.tc(\"TC-SY-001\")\u0060 from \u0060test_login\u0060 and runs \u0060make report-validate-matrix-gate\u0060, the stale sidecar line still binds \u0060TC-SY-001\u0060 to the passing test and lets the blocking gate exit \u00600\u0060; worse, if a file has two same-named tests where only one is linked, the gate appends a duplicate sidecar line without clearing the old one, raising \u0060min(written)\u0060 from \u00601\u0060 to \u00602\u0060 so \u0060_is_clear\u0060 falsely attaches the case to both tests (including the unlinked one) on both the gate run and subsequent reports."
+    },
+    {
+      "severity": "P1",
+      "title": "Match CommonMark closing fences instead of substring checks in \u0060_markdown_tables\u0060",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 893,
+      "body": "Inside a fenced code block, \u0060_markdown_tables\u0060 exits the block on \u0060if block in text:\u0060 rather than requiring a closing fence line of fence characters only. In a \u0060test/cases/all.md\u0060 that has a passing table at the top, followed by a fenced code block containing a line with inline triple backticks (such as a shell/Markdown example), followed by an untested P0 case table and a later prose line containing inline triple backticks, the inline triple backticks close \u0060block\u0060 early, the real closing \u0060\u0060\u0060\u0060 \u0060\u0060\u0060 \u0060\u0060\u0060\u0060 re-opens \u0060block\u0060 and swallows the entire P0 table, and the later inline triple backticks close \u0060block\u0060 again before EOF—dropping the P0 cases with zero errors so \u0060gen_report.py\u0060 reports \"Ready for release\" and exits \u00600\u0060."
+    },
+    {
+      "severity": "P1",
+      "title": "Detect formatted or slightly malformed TC IDs outside valid \u0060ID\u0060 tables",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 815,
+      "body": "When a Markdown table omits the \u0060ID\u0060 header (for example a typo like \u0060Case ID\u0060 or \u0060TC ID\u0060), \u0060load_cases\u0060 only raises an error if \u0060_TC_ID_RE.fullmatch(cell)\u0060 succeeds on an exact unformatted cell, and \u0060_markdown_tables\u0060 uses the same strict \u0060fullmatch\u0060 check for detached rows after a blank line or broken separator. If an author wraps IDs in Markdown inline code or bold (\u0060\u0060 \u0060TC-PAY-001\u0060 \u0060\u0060 or \u0060**TC-PAY-001**\u0060) or writes \u0060TC_PAY_001\u0060 / \u0060TC-pay-001\u0060 in such a table or detached row while another table in \u0060all.md\u0060 passes, every affected P0 case is silently dropped without any error and the report shows \"Ready for release\"."
+    },
+    {
+      "severity": "P1",
+      "title": "Check \u0060<failure>\u0060 and \u0060<error>\u0060 before \u0060<skipped>\u0060 in \u0060_junit_status\u0060",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 268,
+      "body": "\u0060_junit_status\u0060 inspects \u0060tc_el.find(\"skipped\")\u0060 before \u0060failure\u0060 and \u0060error\u0060, violating the worst-status-first rule in \u0060STATUSES\u0060. When a JUnit \u0060<testcase>\u0060 carries both \u0060<skipped>\u0060 and \u0060<error>\u0060 or \u0060<failure>\u0060 (for example a skipped test whose fixture teardown raises an error), \u0060_junit_status\u0060 returns \u0060\"skipped\"\u0060 instead of \u0060\"failed\"\u0060, producing a green \u0060\"No test failed\"\u0060 verdict with exit code \u00600\u0060 when there is no case file, or omitting the failure from \"Failed and blocked\" and exiting \u00600\u0060 for P1/P2 cases."
+    },
+    {
+      "severity": "P1",
+      "title": "Restrict retired-page file-absence waivers in \u0060register-firing-path-resolution.rb\u0060 to deleted pages only",
+      "file": "skills/skill-extraction-workflow/scripts/register-firing-path-resolution.rb",
+      "line": 1122,
+      "body": "Changing \u0060!File.file?(target)\u0060 to skip \u0060\"file not found\"\u0060 whenever \u0060anchor_waived\u0060 is true disables file-existence checking for all 70+ anchor-only \u0060EXEMPT\u0060 entries that point to live files (such as \u0060skills/skill-extraction-workflow/references/extraction-quickstart.md\u0060 and \u0060skills/tighten-doc/references/doc-charter-first.md\u0060), contradicting the script's own comment that deleting a target file must still fail. Deleting any live file whose \u0060source-register.md\u0060 citations are covered by anchor-only \u0060EXEMPT\u0060 entries now passes \u0060register-firing-path-resolution.rb\u0060 with exit \u00600\u0060, and \u0060test_register_firing_path_wiring.sh\u0060 only checks rewriting the already-deleted \u0060ci_templates/README.md\u0060 row without testing deletion of a still-live waived file."
+    },
+    {
+      "severity": "P1",
+      "title": "Bind \u0060validate-skill.sh\u0060 retired-page waivers to the \u0060skill-extraction-workflow\u0060 register and historical row digest",
+      "file": "skills/skill-extraction-workflow/scripts/validate-skill.sh",
+      "line": 83,
+      "body": "\u0060validate-skill.sh\u0060 waives \u0060test-artifact-management/references/bitable-setup.md\u0060 whenever \u0060File.basename(path) == \"source-register.md\"\u0060, checking neither the citing line's SHA-256 digest (unlike \u0060check-ccl-skills.sh\u0060) nor that the file belongs to \u0060skill-extraction-workflow\u0060. Adding a brand-new row or rewriting an existing row in \u0060skills/skill-extraction-workflow/references/source-register.md\u0060 to cite that deleted file passes with exit \u00600\u0060, and any other skill package with a \u0060references/source-register.md\u0060 citing that deleted file also passes (\u0060test_validate_skill_cross_refs.sh\u0060 even places \u0060source-register.md\u0060 under \u0060skill-a/references/\u0060 and asserts \u0060rc=0\u0060)."
+    },
+    {
+      "severity": "P1",
+      "title": "Stop Flutter \u0060.dart\u0060 links from falling back to another folder's unlinked Dart test",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 196,
+      "body": "\u0060_names_in_results\u0060 returns both the rooted Flutter classname (\u0060.work.app.test.a\u0060) and the bare relative classname (\u0060test.a\u0060) for every \u0060.dart\u0060 link regardless of \u0060root\u0060. In a unit that runs both a Dart suite (\u0060/work/api\u0060, writing \u0060classname=\"test.a\"\u0060) and a Flutter suite (\u0060/work/app\u0060, writing \u0060classname=\".work.app.test.a\"\u0060) with the same \u0060test/a_test.dart::login\u0060, if Flutter's linked test (\u0060TC-APP-001\u0060) fails to run or is omitted while Dart's unlinked \u0060test/a_test.dart::login\u0060 passes, \u0060_link_tests\u0060 falls back to \u0060(\"test.a\", \"login\")\u0060, passes \u0060_is_clear\u0060, and marks \u0060TC-APP-001\u0060 as \u0060\"passed\"\u0060 from the wrong test in \u0060/work/api\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Reject ambiguous multi-result pytest matches in \u0060_is_clear\u0060",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 245,
+      "body": "For \u0060.py\u0060 links, \u0060_is_clear\u0060 sets \u0060tests = suites\u0060 instead of \u0060len(results)\u0060, assuming two different Python tests in the same \u0060<testsuite>\u0060 can never share a JUnit \u0060(classname, name)\u0060. When two tests collide in one pytest run—for instance \u0060tests/a/test_x.py::test_login\u0060 (linked to \u0060TC-SY-001\u0060) and an unlinked \u0060tests/a.test_x.py::test_login\u0060, or two parametrized/named tests differing only by a leading space stripped by \u0060key()\u0060—\u0060suites\u0060 is \u00601\u0060 while \u0060len(results)\u0060 is \u00602\u0060, so \u0060min(written.values()) >= 1\u0060 succeeds and \u0060_link_tests\u0060 attaches \u0060TC-SY-001\u0060 to both tests (or to the unlinked test alone if the linked one was deselected), assigning the wrong test's status to \u0060TC-SY-001\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Key \u0060stale_result_files\u0060 and cached JUnit reads in \u0060collect_results\u0060 by resolved path",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 703,
+      "body": "\u0060_clear_suite_result_files\u0060 deduplicates suites by \u0060path.resolve()\u0060 and records only the first \u0060rf\u0060 spelling in \u0060backups\u0060, while \u0060collect_results\u0060 checks \u0060rf in stale_result_files\u0060 and \u0060rf not in files\u0060 using raw \u0060rf\u0060 strings. If two suites refer to the same XML via \u0060\"test/results/unit.xml\"\u0060 and \u0060\"./test/results/unit.xml\"\u0060 (or a symlink \u0060test/results/alias.xml -> unit.xml\u0060) and neither suite regenerates it during a blocking gate run, \u0060_restore_missing_suite_results\u0060 returns only the first spelling, so the second suite misses \u0060stale_result_files\u0060 and parses the restored stale pre-gate XML as fresh results; in normal runs, the same XML is parsed twice, doubling test counts and causing \u0060_is_clear\u0060 to discard every sidecar link in that file as ambiguous."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve \u0060last-run.json\u0060 when a gate suite's command fails without test failures",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 2023,
+      "body": "\u0060_keep_for_the_next_run\u0060 skips saving \u0060last-run.json\u0060 only when \u0060results[\"missing_files\"]\u0060 is non-empty, \u0060parsed_suites == 0\u0060, or the entire run has zero tests. If a project has two gate suites (\u0060unit\u0060 and \u0060api\u0060) and on \u0060--run-tests\u0060 \u0060unit\u0060 writes passing tests while \u0060api\u0060's command crashes non-zero after writing an empty \u0060<testsuite/>\u0060 (such as a Go build failure piped through \u0060go-junit-report > api.xml\u0060), the report says \"Not ready for release\" (\u00601 test command failed, but none of its tests: api\u0060), yet \u0060_keep_for_the_next_run\u0060 overwrites \u0060last-run.json\u0060 with only \u0060unit\u0060's tests and permanently loses \u0060api\u0060's baseline."
+    },
+    {
+      "severity": "P2",
+      "title": "Continue restoring remaining suite backups after a per-file restore error",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 578,
+      "body": "\u0060_restore_missing_suite_results\u0060 loops over \u0060backups\u0060 and immediately raises \u0060RuntimeError\u0060 on the first suite whose \u0060path\u0060 is not a file or whose \u0060unlink\u0060/\u0060replace\u0060 fails. In a multi-suite blocking gate run where \u0060unit.xml\u0060 fails backup cleanup or becomes a directory and \u0060api.xml\u0060 was never regenerated, the loop aborts before restoring \u0060api.xml\u0060, stranding the user's pre-gate \u0060api.xml\u0060 as an orphaned \u0060.pre-gate-bak-*\u0060 file so a subsequent \u0060make report\u0060 treats \u0060api\u0060 as missing."
+    },
+    {
+      "severity": "P2",
+      "title": "Validate \u0060test_suites\u0060 type before iterating in \u0060load_config\u0060",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 1958,
+      "body": "\u0060load_config\u0060 checks \u0060all(isinstance(suite, dict) for suite in config.get(\"test_suites\") or [])\u0060 without first verifying that \u0060test_suites\u0060 is a \u0060list\u0060 (and that path/command fields are strings). A malformed config such as \u0060{\"test_suites\": 123}\u0060 or \u0060{\"test_suites\": true}\u0060 crashes with an unhandled \u0060TypeError: 'int' object is not iterable\u0060 traceback instead of \u0060ReportError\u0060, \u0060{\"test_suites\": {}}\u0060 silently passes validation as an empty suite list, and non-string \u0060cases_file\u0060 or \u0060results_file\u0060 values crash later in \u0060Path(...)\u0060."
+    },
+    {
+      "severity": "P3",
+      "title": "Strip whitespace from TC IDs in \u0060_read_junit\u0060 and \u0060load_sidecar\u0060",
+      "file": "skills/test-artifact-management/references/gen_report.py",
+      "line": 327,
+      "body": "Both \u0060_read_junit\u0060 and \u0060load_sidecar\u0060 test \u0060value.strip()\u0060 to reject blank TC IDs but pass the unstripped string to \u0060_normalize_tc_id\u0060. A Playwright annotation such as \u0060{ type: 'tc', description: ' TC-SY-001 ' }\u0060 or a padded sidecar ID is stored as \u0060\" TC-SY-001 \"\u0060, failing to match \u0060TC-SY-001\u0060 in \u0060all.md\u0060 so the case stays \"not tested\" (blocking release for P0) while \u0060\" TC-SY-001 \"\u0060 is reported as an unknown case."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "0106ce8758072cc52a1cd2f8bc1b7b363711a93d",
+  "head": "57a3595908e6a20d72d2709d99c76a64065fda11",
+  "candidate_digest": "8b9e4ec3fb52a4614ba204908d814ae4241d9566f5753dd3b888782bc1950640",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "55ad109b4857844b1bd44219bc8d24cf72ea842b28bc03ffda6d97186778633a",
+  "elapsed_seconds": 792.9,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 792.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T02:51:50+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T025150Z-challenge-1941148.txt"
+}

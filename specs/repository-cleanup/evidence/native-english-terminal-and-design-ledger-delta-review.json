@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Repoint unspecified-treatment design freedom obligation to its actual carrier",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 274,
+      "body": "Row \u0060product-ui-ux-design/SKILL.md#161\u0060 previously pointed to \u0060What the source leaves unspecified remains design freedom.\u0060, but this change repoints it to \u0060Record which source specifies a state, and what is left to design freedom.\u0060 (\u0060skills/product-ui-ux-design/SKILL.md:38\u0060). When an auditor or automated check verifies that treatments left unspecified by a design source remain design freedom that can be improved in code, the named sentence only requires recording what is left to design freedom and drops the rule itself; the rewrite removed that sentence from \u0060Know what a design source is worth\u0060, while \u0060skills/product-ui-ux-design/SKILL.md:126\u0060 carries the actual \u0060design-freedom\u0060 definition and permission to improve unspecified states."
+    },
+    {
+      "severity": "P2",
+      "title": "Repoint source-light continuation obligation away from the recording sentence",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 275,
+      "body": "Row \u0060product-ui-ux-design/SKILL.md#162\u0060 covers the rule that source conformance applies only to what the source specifies and does not block source-light work where no spec exists, and previously pointed to \u0060If source access is unavailable, use the distilled references and state the evidence limit;\u0060. This change repoints it to \u0060Record which source specifies a state, and what is left to design freedom.\u0060, which contradicts the row's own \u0060semantic_rationale\u0060 and fails to preserve the non-blocking source-light rule when a reader audits the ledger; the immediately following sentence on \u0060skills/product-ui-ux-design/SKILL.md:38\u0060 (\u0060If you cannot access a source, use this skill's references, state the limit and carry on.\u0060) together with the conformance scope sentence on \u0060skills/product-ui-ux-design/SKILL.md:40\u0060 carries the obligation."
+    },
+    {
+      "severity": "P3",
+      "title": "Repoint shift-left judgment lenses obligation to the hypothesis section instead of a colon lead-in",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 276,
+      "body": "Row \u0060product-ui-ux-design/SKILL.md#163\u0060 tracks shifting aesthetics, interaction logic, behavioral logic, and psychology lenses left into pre-edit design hypotheses, but this change repoints it to the five-word lead-in \u0060Cover the layers that apply:\u0060 (\u0060skills/product-ui-ux-design/SKILL.md:64\u0060). Checking the mapped carrier alone loses every judgment lens and the pre-edit hypothesis timing, causing an obligation audit to see a stub that carries none of the predicate even though section \u00602. Turn observations into design hypotheses\u0060 (\u0060skills/product-ui-ux-design/SKILL.md:60\u0060) still defines the hypothesis format and all six layers."
+    },
+    {
+      "severity": "P2",
+      "title": "Repoint terminal-cli-dev scope obligation away from the colon-truncated lead-in",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 1183,
+      "body": "Row \u0060terminal-cli-dev/SKILL.md#1\u0060 tracks the full coverage list (CLI/TUI surfaces, the command/subcommand/flag/help contract owned even when nothing is rendered, ANSI/PTY/keyboard handling, and real-terminal verification), but this change repoints it to the truncated fragment \u0060Use this skill for everything a user sees or types in a terminal:\u0060 (\u0060skills/terminal-cli-dev/SKILL.md:8\u0060) while leaving \u0060effect\u0060 as \u0060strengthened\u0060 and a stale rationale citing a removed Routing bullet. When a reviewer verifies that plain-text CLI contracts and real-terminal verification remain covered, the named fragment omits both, whereas the full opening section starting at \u0060skills/terminal-cli-dev/SKILL.md:8\u0060 (including the user-contract bullet at \u0060skills/terminal-cli-dev/SKILL.md:10\u0060, the build/testing bullet at \u0060skills/terminal-cli-dev/SKILL.md:11\u0060, and the plain-text rule at \u0060skills/terminal-cli-dev/SKILL.md:13\u0060) carries the obligation."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore or re-map dropped product-design-judgment exclusion in terminal-cli-dev",
+      "file": "specs/065-uiux-evidence-delivery/obligation-mapping.jsonl",
+      "line": 1188,
+      "body": "Row \u0060terminal-cli-dev/SKILL.md#6\u0060 tracks the negative ownership boundary \u0060It does not own web browsers, mobile apps, mini-program hosts, backend services, or product design judgment.\u0060, but this change repoints it to \u0060Web browsers, mobile apps, mini-programs and backend services are out of scope.\u0060 (\u0060skills/terminal-cli-dev/SKILL.md:27\u0060) while still marking \u0060effect\u0060 as \u0060strengthened\u0060. Because the rewritten sentence dropped \u0060or product design judgment\u0060, auditing this row fails to verify that \u0060terminal-cli-dev\u0060 cannot self-decide product design judgment; \u0060skills/terminal-cli-dev/SKILL.md\u0060 lost the explicit exclusion, leaving only the delegation bullet at \u0060skills/terminal-cli-dev/SKILL.md:20\u0060 and the stack-skill prohibition in \u0060skills/product-ui-ux-design/SKILL.md:27\u0060."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "db89a159ec39bab716df5cc171847f2c68fddb1b",
+  "head": "524aeb0ffef7817cb4d0f0b261c966dd1d3e02f4",
+  "candidate_digest": "e11b08a8c61e828762812bc776aa3f48a64754d9c5649710ee30209ee17dc152",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "2d3e9985bc37669a9d5d6d101be16ddcd70ef1be17880c666cb5c8e79dbd671d",
+  "elapsed_seconds": 542.4,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 542.3,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T06:47:22+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T064722Z-review-3197101.txt"
+}

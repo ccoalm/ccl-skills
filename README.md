@@ -74,7 +74,7 @@ It adds all 33 skills and a set of hooks to your user account, so they apply in 
 - **Stop full local test runs** until the agent picks the relevant tests or states why it needs all of them.
 - **Remind the agent once** to go on, if its last message still names a step you authorized, and to load a skill, if it starts editing without one. You can [turn off automatic continuation](docs/session-behavior.md#turn-off-automatic-continuation).
 
-Other tools support fewer of these controls. Codex asks you to approve the hooks first. One optional [test report comment](docs/auto-test-manual.md) is still written in Chinese.
+Other tools support fewer of these controls. Codex asks you to approve the hooks first.
 
 **The agent carries a change through to a pull request.** It is told to test the change, get it reviewed, push the branch and open a pull request, which takes time and tokens. If you only ask why something fails, it may fix that too, in the same way. If you only want an answer, or don't want anything pushed, say so.
 

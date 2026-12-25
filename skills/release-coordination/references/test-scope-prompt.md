@@ -1,16 +1,16 @@
 # Test Scope Prompt Handoff
 
-After release scope is confirmed, emit a test-scope prompt that helps reviewers and QA see what must be proved before release. This is a handoff, not a full test strategy.
+After the release scope is confirmed, write a test-scope prompt that shows reviewers and QA what must be proved before the release. This is a handoff, not a full test strategy.
 
 Build the prompt from the confirmed release diff:
 
-- **Capability scope**: user-visible behavior, API/contract changes, admin/operator workflows, compatibility paths.
-- **Operational scope**: config/defaults, migrations, scripts, jobs, workers, queues, dependencies, external integrations, deploy changes.
-- **Risk scope**: auth/permission, tenant/user isolation, data mutation, money/quota, async finality, irreversible actions, high-traffic or degraded-mode paths.
-- **Regression scope**: touched modules, direct consumers, known adjacent paths, frozen past failures, rollback-sensitive paths.
-- **Evidence gaps**: layers not yet run, live-only checks, unavailable environments, manual smoke owners.
+- **Capability scope**: user-visible behavior, API or contract changes, admin or operator workflows, compatibility paths.
+- **Operational scope**: config or defaults, migrations, scripts, jobs, workers, queues, dependencies, external integrations, deploy changes.
+- **Risk scope**: auth or permissions, tenant or user isolation, data mutation, money or quotas, completion of asynchronous work, irreversible actions, high-traffic or degraded-mode paths.
+- **Regression scope**: the modules touched, their direct consumers, known adjacent paths, past failures that a regression test now covers, rollback-sensitive paths.
+- **Evidence gaps**: layers that have not run yet, live-only checks, unavailable environments, owners of manual smoke tests.
 
-Output shape:
+Output format:
 
 ```text
 Test-scope prompt:
@@ -21,4 +21,4 @@ Test-scope prompt:
 - Requires testing-strategy handoff: yes/no, because ...
 ```
 
-Route to `testing-strategy` when the user needs test-layer selection, scenario matrix, fixture/mock policy, E2E versus integration decisions, executable test code, or CI gate design. Do not mark release verification complete from this prompt alone.
+Hand over to `testing-strategy` when the user needs a choice of test layers, a scenario matrix, a fixture or mock policy, a decision between E2E and integration tests, executable test code, or a CI gate design. Do not mark release verification complete on the basis of this prompt alone.

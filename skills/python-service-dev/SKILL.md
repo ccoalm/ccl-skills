@@ -5,93 +5,95 @@ description: "Write or refactor Python services, APIs and CLIs. Triggers: FastAP
 
 # Python Service Dev
 
-Use this for implementation of Python backend products, services, microservices, AI-service hosts, workers, packages, and batch tools. For new backend products, implement the smallest deployable or package shape justified by ownership, data boundary, runtime isolation, scaling, release cadence, and rollback needs. It should adapt to the repository in front of you, but the workflow is independent of any prior codebase. After code/test edits, self-check and invoke `code-review` automatically before completion.
+Use this skill to implement backend products in Python: services, microservices, AI-service hosts, workers, packages and batch tools. For a new product, implement the smallest deployable unit or package that ownership, data boundaries, runtime isolation, scaling, release cadence and rollback needs justify. Adapt to the repository in front of you; the workflow itself does not depend on any earlier codebase. After code/test edits, self-check and invoke `code-review` automatically before completion.
 
 ## Skill Routing
 
-- Use this skill for Python implementation, scaffolding, handlers/routes/views, schemas, services, microservices, repositories, migrations, Redis, queues, workers, external/inter-service clients, config, observability, packaging, and tests.
-- Use `product-rd-workflow` first when the request is an end-to-end product delivery workflow, product idea to implementation plan, release workflow, cross-skill coordination, bug postmortem, or durable process improvement.
-- Use `defect-diagnosis` first when the task is to reproduce, isolate, instrument, fix, verify, or root-cause a backend defect, regression, repeated failure, review finding, or failing test.
+- Use this skill for Python implementation, scaffolding, handlers/routes/views, schemas, services, microservices, repositories, migrations, Redis, queues, workers, clients for external or other internal services, configuration, observability, packaging and tests.
+- Use `product-rd-workflow` first if the request is to deliver a product or feature end to end, turn a product idea into an implementation plan, run a release workflow, coordinate more than one skill, write a bug postmortem, or make a lasting process improvement.
+- Use `defect-diagnosis` first if the task is to reproduce, isolate, instrument, fix or verify a backend defect, regression, repeated failure, review finding or failing test, or to find its root cause.
 - System design, service boundaries, contract strategy, storage ownership, reliability design, or architecture review without code changes must go to `software-architecture`.
-- Use `testing-strategy` when the main question is which unit, integration, contract, or E2E layer should prove behavior; then return here for Python-specific implementation.
-- Use `test-artifact-management` when the ask is about generating structured test cases from a Feishu requirements doc or codebase and tracking them in Feishu Bitable before implementation begins.
-- Use `llm-inference-integration` for inference, RAG, prompt, model-routing, evaluation, replay, token-cost, and batch-inference design. Return here for Python API, worker, adapter, persistence, and observability implementation.
-- Use `go-microservice-dev` for Go services. Do not load Go implementation rules for Python work unless the task is explicitly cross-language contract or generated-client integration.
-- Use codebase-specific skills only when the task is explicitly about an existing repository.
-- For money, billing, quota, permission, tenant/user data isolation, high-impact AI, repeated writes, async finality, or incident-explanation risk, apply `product-rd-workflow` high-risk resilience gates and route test-layer design through `testing-strategy`.
+- Use `testing-strategy` if the main question is which layer should prove the behavior: unit, integration, contract or E2E. Then return here for the implementation in Python.
+- Use `test-artifact-management` if the user wants structured test cases written from a requirements document or the code before implementation begins, or asks about the test report.
+- Use `llm-inference-integration` to design inference, RAG, prompts, model routing, evaluation, replay, token cost and batch inference. Return here to implement the Python API, worker, adapter, persistence and observability.
+- Use `go-microservice-dev` for Go services. Do not load the Go rules for Python work, unless the task is explicitly about a cross-language contract or the integration of a generated client.
+- Use a skill written for one codebase only if the task is explicitly about an existing repository.
+- If the work involves any of these risks, apply the high-risk resilience gates of `product-rd-workflow` and let `testing-strategy` design the test layers: money, billing, quotas, permissions, isolation of tenant or user data, high-impact AI, repeated writes, async finality (whether async work reaches one final state), or incidents that must be explained afterwards.
 - When a change can alter what a client renders or which state, action, or decision path it offers—including strings/templates/config/flags and API/event/schema fields, enums, status/progress, permission/capability signals, defaults, or result shapes—load `../product-ui-ux-design/references/delivery-contract.md`, create the applicable full or lightweight record in that contract, and follow its canonical consumer-universe classification, design/test/client handoffs, and terminal-status rules.
-- This Python owner returns only its `producer_record` delta: immutable binding, build/schema/config artifact identity, exact command/environment, and API/event/log/output observation.
-
-- For a standalone Python CLI, this skill owns Python parser/library implementation mechanics. Any change to a user-facing command tree, subcommand, flag/default/action path, help/output/exit behavior, confirmation, progress, or recovery path also loads `terminal-cli-dev`, which owns the terminal contract and its UI/UX/testing handoff. Only internal parser refactors proven to preserve all user-visible semantics may skip that owner.
+- For that record, this skill returns only its `producer_record` delta: immutable binding, identity of the build/schema/config artifact, exact command/environment, and API/event/log/output observation.
+- For a standalone Python CLI, this skill owns how the parser and the libraries are implemented in Python. Any change to a user-facing command tree, subcommand, flag/default/action path, help/output/exit behavior, confirmation, progress, or recovery path also loads `terminal-cli-dev`, which owns the terminal contract and its UI/UX/testing handoff. Only an internal refactoring of the parser that is proven to keep all user-visible behavior may skip that skill.
 
 ## Generalization Discipline
 
-- Implement the repo in front of you, but do not import product nouns, service names, package paths, provider names, IDs, dashboards, or organization-specific habits from prior codebases.
-- Convert domain-specific source patterns into reusable mechanics: route shape, schema validation, repository/unit-of-work boundary, transaction scope, cache key strategy, idempotency, job lease, config object, trace context, fake client, or test style.
-- If an observed pattern only works for one product domain, discard it instead of turning it into a rule.
-- Resolve conflicts by choosing the safer generic default: explicit schemas over dicts, typed settings over ad hoc environment reads, reviewed migrations over blind autogeneration, bounded async concurrency over unbounded gather, dependency injection over import-time clients, focused pytest tests over live-infra tests by default, and fail-closed for auth/permission/data-integrity paths.
-- When adding or revising durable Python implementation guidance, check whether the lesson is generic backend service practice that should also update the sibling stack owners `go-microservice-dev` and `nodejs-service-dev`, or belongs in a shared workflow skill instead. Record each sibling as `update`, `unchanged`, or `route-to-shared` rather than leaving it unexamined. If the rule depends on Python tooling, FastAPI/Flask/Django, Pydantic, asyncio, pytest, or Python package layout, keep it here and do not force a Go or Node mirror.
+- Work in the repository in front of you. Do not bring in product terms, service names, package paths, provider names, IDs, dashboards or the habits of one organization from earlier codebases.
+- Turn a pattern from one domain into a reusable mechanism: the shape of a route, schema validation, the boundary of a repository or unit of work, the scope of a transaction, a strategy for cache keys, idempotency, a job lease, a config object, trace context, a fake client or a test style.
+- If a pattern works in only one product domain, discard it; do not turn it into a rule.
+- If patterns conflict, choose the safer general default: explicit schemas over dicts, typed settings over ad hoc reads of the environment, reviewed migrations over blind autogeneration, bounded async concurrency over an unbounded `gather`, dependency injection over clients created at import time, and, by default, focused pytest tests over tests that need live infrastructure. Auth, permission and data-integrity paths fail closed.
+- When you add or change lasting guidance for Python, check whether the lesson is general practice for backend services. If so, decide whether `go-microservice-dev` and `nodejs-service-dev` need it too, or whether it belongs in a shared workflow skill instead. Even if the lesson is only about Python, record a decision for each of these two skills (`update`, `unchanged` or `route-to-shared`); do not leave one unexamined. If the rule depends on Python tooling, FastAPI/Flask/Django, Pydantic, asyncio, pytest or the layout of Python packages, keep it here and do not force a matching rule on Go or Node.js.
 
 ## Development Workflow
 
-Before editing code, generated files, migrations, configs, or tests, complete enough analysis and planning for the change to be reviewable. Scale the plan to risk: a simple low-risk single-package change can use a short inline plan; multi-file, contract-visible, data/schema, async, release, bug-fix, branch/MR, unclear-risk, or high-risk work needs explicit task split, acceptance checks, verification commands, rollback or stop conditions, and named handoffs to architecture, testing, or diagnosis skills before edits.
+Before you edit code, generated files, migrations, configuration or tests, analyze and plan enough that the change can be reviewed. How much planning you need depends on the risk:
 
-Repo-local agent contracts (`AGENTS.md` at the repo root and in source directories) are part of the delivery contract: when a change moves a stable boundary, generated surface, workflow, or directory-local rule, update the nearest contract in the same MR and keep coverage in sync per `product-rd-workflow`'s spec / repo-contract sync gate.
+- A simple, low-risk change in one package can have a short inline plan.
+- Work needs an explicit plan if it changes more than one file, data or a schema, or async behavior; if its effect is visible through a contract; if it is a release, a bug fix, or work on a branch or MR; or if its risk is high or unclear. Before the first edit, the plan must list the task breakdown, acceptance checks, verification commands, rollback or stop conditions, and named handoffs to the skills for architecture, testing or diagnosis.
 
-1. Establish the target Python project shape.
-   - Find the nearest `pyproject.toml`, lockfile, package root, app entrypoint, framework app, settings, migrations, tests, and documented commands.
-   - Identify whether this is an HTTP API microservice, internal microservice, worker service, scheduled job service, SDK/package, CLI, AI-service host, or batch tool.
-   - Check whether tests are split by unit, integration, contract, API, E2E, and live-infra markers.
+The agent contracts in the repository (`AGENTS.md` at the root and in source directories) are part of the delivery contract. If a change affects a stable boundary, a generated surface, a workflow or a directory-level rule, update the nearest contract in the same MR, and keep the `AGENTS.md` coverage in sync, as the spec / repo-contract sync gate of `product-rd-workflow` requires.
+
+1. Find out what kind of project this is.
+   - Find the nearest `pyproject.toml`, the lockfile, the package root, the app entrypoint, the framework app, the settings, migrations and tests, and the documented commands.
+   - Is it an HTTP API microservice, an internal microservice, a worker, a service for scheduled jobs, an SDK or package, a CLI, an AI-service host or a batch tool?
+   - Check whether markers separate unit, integration, contract, API, E2E and live-infrastructure tests.
 
 2. Start from contracts and data.
-   - Update Pydantic/OpenAPI, Django serializer/form, or protobuf/gRPC contracts before changing request/response behavior.
-   - Define ORM model and migration changes before repository code.
+   - Update Pydantic/OpenAPI, Django serializer/form, or protobuf/gRPC contracts before you change request or response behavior.
+   - Define the changes to ORM models and migrations before you write repository code.
 
-3. Keep layers clean.
+3. Keep the layers separate.
    - Transport layer: framework mapping, validation, auth context, response mapping.
    - Application/service layer: use-case orchestration and transactions.
    - Domain layer: rules and invariants.
    - Infrastructure layer: DB, Redis, MQ, HTTP clients, object storage, inference clients.
-   - Generated code: never hand-edit generated clients or protobuf output. Migration files are reviewable source.
+   - Generated code: never edit generated clients or protobuf output by hand. Migration files are source code that can be reviewed.
 
-4. Wire dependencies explicitly.
+4. Wire up dependencies explicitly.
    - Constructors and dependency providers should declare what they need.
-   - Prefer small boundary interfaces or protocols where tests or adapters matter.
-   - Keep production and test dependency graphs separate when clients need fakes.
+   - Prefer small interfaces or protocols at boundaries where tests or adapters matter.
+   - If clients need fakes, keep the dependency graphs of production and tests separate.
 
 5. Verify at the right scope.
    - Run focused pytest tests for changed packages.
-   - When writing the test code itself (structure, naming, smells, fixtures, behavior-vs-state, coverage, isolation, parameterization), pick the matching § from the decision table in `testing-strategy/references/test-code-authoring-patterns.md`; enable the per-stack lint executors for its machine-decidable smells (conditional logic / sleep / assertion-free tests) per `testing-strategy/references/fitness-functions.md` §4.1.4 (e.g. Ruff `TID251` banning `time.sleep`).
-   - Run async tests with the repo's configured `pytest-asyncio` mode.
-   - Run integration tests only when required services and credentials are available.
-   - **TC traceability and the deprecation cascade** are mandatory when the repo tracks test cases in Bitable: before adding a test, check existing TC coverage; before deleting one, run the caller-liveness sequence. Mechanics (marker registration, coverage grep, the four-step deprecation cascade, dynamic-import boundaries) live in `references/testing-and-quality-patterns.md` (TC Traceability And Deprecation Cascade).
-   - Run ruff, mypy/pyright, formatting, and codegen/migration checks when the repo uses them.
-   - Keep fast tests deterministic; isolate live infrastructure, long sleeps, generated files, and external credentials behind markers.
+   - When you write the test code itself (structure, naming, smells, fixtures, behavior versus state, coverage, isolation, parameterization), pick the matching section from the decision table in `testing-strategy/references/test-code-authoring-patterns.md`. A machine can decide some of the smells: conditional logic, sleeps, and tests without assertions. Turn on the lint rules that `testing-strategy/references/fitness-functions.md` §4.1.4 lists for Python (for example Ruff `TID251` banning `time.sleep`), and review the test yourself for a smell that has no rule there.
+   - Run async tests with the repository's configured `pytest-asyncio` mode.
+   - Run integration tests only if the services and credentials they need are available.
+   - **TC traceability and the deprecation cascade** are mandatory if the repository has test cases (`test/cases/all.md`). Before you add a test, check which test cases are already covered. Before you delete a test, run the steps that show whether the code it tests still has callers. The details (registering markers, searching for coverage, the four-step deprecation cascade, the limits with dynamic imports) are in `references/testing-and-quality-patterns.md` (TC Traceability And Deprecation Cascade).
+   - Run ruff, mypy or pyright, the formatter, and the checks for code generation and migrations if the repository uses them.
+   - Keep fast tests deterministic. Put tests that need live infrastructure, long sleeps, generated files or external credentials behind markers.
 
 ## Implementation Rules
 
 - Validate inputs at framework boundaries.
 - Use typed Pydantic or framework schemas for public APIs.
-- Pass request/trace context through external calls where the stack supports it. The carve-out is narrow and behavioral: only a genuinely side-effect-free function — no external calls, task spawning, filesystem/env, clock/random, or logging/trace/tenant/feature lookup across its body and callees — may omit it. A mapper or helper that does, or later gains, any such call takes it. The test is behavior, not the name.
+- Pass the request or trace context through external calls where the stack supports it. Only a function with no side effects at all may omit it: neither its body nor anything it calls makes an external call, starts a task, touches the file system or the environment, uses the clock or random numbers, logs, or looks up a trace, a tenant or a feature flag. A mapper or helper that does any of this, or starts to do it later, takes the context. Whether it needs the context depends on its behavior, not on its name.
 - Set timeouts for HTTP/DB/Redis/MQ/inference calls.
-- Honor cancellation and request deadlines in async code.
+- Respect cancellation and request deadlines in async code.
 - Do not block the event loop with sync clients, CPU-heavy processing, large file I/O, or GPU work.
 - Use SQLAlchemy/Django transactions for multi-step writes inside one database.
-- Keep SQLAlchemy, SQLModel, Django ORM, and raw SQL behind repository or data-access modules; routes/views and business services should not scatter SQL or ORM query construction.
+- Keep SQLAlchemy, SQLModel, the Django ORM and raw SQL inside repository or data-access modules. Routes, views and business services should not have SQL or ORM queries scattered through them.
 - Treat queue delivery as at-least-once; consumers must be idempotent.
-- Treat write retries as unsafe by default. Add automatic retry only when the operation has a durable idempotency key, unique constraint, state machine, dedupe table, or equivalent proof, and test duplicate submit/callback/queue/job-restart behavior.
-- For money, quota, entitlement, permission, tenant/user isolation, privacy, and sensitive state changes, fail closed on uncertainty and return the canonical error before side effects.
-- Do not default missing tenant, actor, subject, or resource scope on high-risk paths. Reject before side effects unless the code is an explicit bootstrap, seed, or maintenance path with separate approval.
-- Use Redis locks with unique values and compare-and-delete unlock.
-- Keep config typed and environment-specific.
-- Use pytest fakes/mocks for external clients by default; reserve live dependency tests for explicit integration gates.
-- For high-risk synchronous or async user-visible operations, read `references/state-machine-task-patterns.md`.
-- For service registration, model serving, or worker bootstraps (readiness-before-registration and bounded shutdown), read `references/ai-service-wiring-patterns.md`.
-- For release-facing runtime config, readiness, entrypoint, rollback controls, and live-infra release gates, read `references/testing-and-quality-patterns.md`.
+- Treat retries of a write as unsafe by default. Add an automatic retry only if the operation has a durable idempotency key, a unique constraint, a state machine, a dedupe table or equivalent proof, and test how it behaves on a duplicate submission, callback or queue message and on a job restart.
+- For money, quotas, entitlements, permissions, isolation of tenants or users, privacy and sensitive state changes: if anything is uncertain, fail closed and return the canonical error before any side effect.
+- On high-risk paths, do not fill in a default for a missing tenant, actor, subject or resource scope. Reject the request before any side effect, unless the code is an explicit bootstrap, seed or maintenance path with separate approval.
+- Give every Redis lock a unique value, and release it with compare-and-delete.
+- Keep configuration typed and specific to each environment.
+- By default, use fakes or mocks for external clients in pytest. Test against live dependencies only in explicit integration gates.
+- For high-risk user-visible operations, synchronous or async, read `references/state-machine-task-patterns.md`.
+- For registering a service, serving a model or starting a worker (be ready before you register; shut down within a time limit), read `references/ai-service-wiring-patterns.md`.
+- For runtime configuration, readiness, entrypoints and rollback controls that matter to a release, and for release gates that need live infrastructure, read `references/testing-and-quality-patterns.md`.
 
 ## Reference Loading
 
-- For source provenance, current extraction boundary, and keep/merge/discard decisions, read `references/source-evidence-map.md` when auditing or re-extracting this skill.
+- When you audit this skill or derive it again from its sources, read `references/source-evidence-map.md` for its sources, the limits of the current extraction, and what was kept, merged or discarded.
 - For feature implementation steps, read `references/feature-playbook.md`.
 - For project layout, package roots, uv/poetry/pip, import mode, and tooling, read `references/project-structure-and-tooling.md`.
 - For FastAPI, Flask, Django, routes/views, dependencies, and app factories, read `references/web-framework-patterns.md`.

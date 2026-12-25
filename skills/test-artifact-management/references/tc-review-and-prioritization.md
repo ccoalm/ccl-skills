@@ -6,7 +6,7 @@ There are two quality gates between writing a batch of TCs and the release:
 
 This page does not replace `classical-test-design-techniques.md` or `source-to-case-workflows.md`. Those cover how to write TCs; this one covers what happens afterwards.
 
-Names such as `前置条件` (preconditions) and `信息流转` (activity log) are Bitable field names; `SKILL.md`, "Field Schema", explains all of them. Write review notes and field content in the user's language. The entries below are in English only because this page is.
+The review happens in the pull request that changes the case file. Write comments and cases in the language of the team; the examples are in English only because this page is.
 
 ## Sources, cited by name
 
@@ -50,10 +50,10 @@ The items come from the test documentation fields of IEEE 829 / ISO 29119-3, the
 
 ### 1.4 How a review moves along
 
-- Not passed → leave the comment in the Bitable `信息流转`: `[reviewer date] review not passed: step 3 of the steps is ambiguous, please specify the value of X`
-- After fixing it, the author pings the reviewer. Do not make the reviewer chase the author
-- Passed → the reviewer leaves `[reviewer date] review passed` in `信息流转`
-- **Track review status separately from execution status.** Put `[author date] review pending @reviewer, reply expected by <date>` in `信息流转`, so that release planning can tell "not reviewed" from "not executed". Otherwise a review that is stuck for a week still gets counted as "ready"
+- Not passed → comment on the row in the pull request: "Step 3 is ambiguous. Which value does X have?"
+- After fixing it, the author asks the reviewer to look again. Do not make the reviewer chase the author
+- Passed → the reviewer approves the pull request. For someone who does not use Git, such as a PM, the author sends the rendered table, and names the person and their answer in the pull request
+- **Do not mix up "reviewed" and "tested".** Merge the cases only after the review. So every case in the case file has been reviewed, and "not tested" in the report means only that. Say in the pull request who has to answer, and by when; otherwise a review can be stuck for a week without anybody noticing
 
 ---
 
@@ -77,7 +77,7 @@ The P0 / P1 / P2 levels in `SKILL.md` rest on judgment ("blocking / important / 
 
 **Score → priority**:
 
-| Score | `优先级` |
+| Score | `Priority` |
 | --- | --- |
 | 15-25 | **P0** (must pass before release) |
 | 6-14 | **P1** (should pass before release; a waiver needs an owner and a reason) |
@@ -105,7 +105,7 @@ Score by the formula by default. In these cases raise the priority whatever the 
 | --- | --- |
 | The same module has had a P0 incident | Raise every TC of that module one level above its formula score |
 | A regulation or compliance requirement mandates coverage | Always P0 |
-| `[回归]` TC (Source E) | Automatically P0 (already a rule in `SKILL.md`) |
+| `[regression]` TC (Source E) | Automatically P0 (already a rule in `SKILL.md`) |
 | `[soap-opera]` / `[charter]` | Rate by real business risk, **not automatically P0** (already a rule in `classical-test-design-techniques.md`) |
 
 ### 2.4 Example
@@ -128,11 +128,11 @@ TC-DOC-020 footer layout on the document preview page
 
 | Stage | Who | What to do |
 | --- | --- | --- |
-| Writing TCs | Author | Score each TC P0 / P1 / P2 by §2 and record the score in the Bitable `信息流转`: `[author date] risk=4×4=16 → P0` |
+| Writing TCs | Author | Score each TC P0 / P1 / P2 by §2, and write the score into `Notes`: `risk 4×4=16` |
 | Asking for a review | Author | Check your own TCs against the seven elements in §1.2; do not ask for a review until they pass |
-| During the review | Reviewer | Go through the seven elements in §1.2; when one fails, leave a note in `信息流转` |
-| Review passed | Reviewer | Leave `[reviewer date] review passed` in `信息流转`; `状态` stays `未测试` (not tested) until the case is executed |
-| Release decision | Release owner | Release only when every P0 passes; a P1 may be waived only with an owner and a reason; P2 may follow after release |
+| During the review | Reviewer | Go through the seven elements in §1.2; when one fails, comment on the row |
+| Review passed | Reviewer | Approve the pull request. `Status` stays empty until somebody tests the case |
+| Release decision | Release owner | Start from the verdict of the report. Release only when every P0 passes; a P1 may be waived only with an owner and a reason; P2 may follow after release |
 
 ---
 
@@ -143,5 +143,5 @@ TC-DOC-020 footer layout on the document preview page
 | The full ISO 29119 risk catalog (~20 dimensions, including resources, schedule and compliance) | Too heavy; three product-risk dimensions are enough |
 | FMEA RPN (Severity × Occurrence × Detection) | It comes from manufacturing, and detection is hard to quantify in software; use the two dimensions Prob × Impact |
 | Test prioritization regression algorithms (such as history-based ML ranking) | That is a question for CI automation; it belongs to `testing-strategy` and the CI tools |
-| A TestRail-style approval state machine | The Bitable's rolling `信息流转` log, where entries are appended and never overwritten, plus the `状态` field already do the same |
+| A TestRail-style approval state machine | The pull request already has reviewers and an approval, and Git keeps the history |
 | Heuristic-only review (passing by feel) | Nobody can carry it out; use the seven elements in §1.2 as the checklist |

@@ -58,7 +58,7 @@ If the validator reports `missing_required_command`, keep the failure visible an
 
 Relocated verbatim from `SKILL.md`'s `Validation & the dual-track gate` Core Rules group (the entrypoint keeps a one-bullet summary that points here); it applies to every reference file or skill example that ships runnable code against external mutable state, and wording changes here go through the same shared-skill gates as an entrypoint edit.
 
-- Reference example code that performs read-modify-write on external mutable state (Bitable records, database rows, file contents, API state) must:
+- Reference example code that performs read-modify-write on external mutable state (records of an online table, database rows, file contents, API state) must:
   - Read failure: raise explicitly; never return `{}`, `""`, `None`, or any empty-success value that silently drops the prior state.
   - Write failure: raise or skip, never silently continue.
   - Uniqueness invariant: when the example declares, assumes, or depends on one, detect violations such as duplicate unique keys and raise before propagating bad state.
