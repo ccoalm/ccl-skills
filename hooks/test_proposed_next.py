@@ -77,6 +77,23 @@ def delivered(reason):
     return re.sub(r'\s*\n\s*(?:- )?', ' ', '\n'.join(parts))
 
 
+# The text a comparison on real sessions measured, copied here on purpose: a reworded rule is a
+# different, unmeasured one. The two halves are pinned apart because a personal style drops the first.
+MESSAGE_TITLES = (
+    ' Write the message for the person: the title of each item says in one sentence what the task is and what it is '
+    'for, so that someone who did not follow this session understands it from the title alone. When you mention a '
+    'number or code name such as "item 7", say on the spot what it changed and which problem it solves. Give the '
+    'conclusion, the status and the key numbers.')
+MESSAGE_KEEPS = (
+    ' Keep from the draft every open decision, failure, untested part and risk, and its proposed-next: line; never '
+    'say that nothing is needed while something is open, and state nothing the session does not show.')
+
+
+def shown_beside_message_rule(reason):
+    """What a user sees of a reminder besides the message rule and paths, for the length budget."""
+    return re.sub(r'/\S+', '', reason.replace(MESSAGE_TITLES + MESSAGE_KEEPS, '', 1))
+
+
 class ProposedNextTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1309,10 +1326,7 @@ class ProposedNextTests(unittest.TestCase):
                 for name in names:
                     self.assertTrue(sections[name].strip(), name)
                 # Paths aside, the text shown is a few lines, not the rules.
-                shown = reason
-                for path in re.findall(r'/\S+', reason):
-                    shown = shown.replace(path, '')
-                self.assertLess(len(shown), 700, reason)
+                self.assertLess(len(shown_beside_message_rule(reason)), 700, reason)
                 self.assertNotIn('A blocker names something only the user can supply', reason)
                 self.assertIn('This reminder supplies no new goal or authorization.', reason)
         # The longest decision recheck (every section note and fault, line numbers in the
@@ -1326,8 +1340,7 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('put everything needed to decide in one message', worst)
         self.assertIn('【A】Progress (title: task, purpose)', worst)
         self.assertRegex(worst, r'session-policy\.md lines \d+-\d+')
-        for path in re.findall(r'/\S+', worst):
-            worst = worst.replace(path, '')
+        worst = shown_beside_message_rule(worst)
         self.assertLess(len(worst), 700, worst)
         # A hand-back with its sections but a table and a bold heading may also get the access
         # note on the delivery path; the two together stay within the budget.
@@ -1335,8 +1348,7 @@ class ProposedNextTests(unittest.TestCase):
             '【A】当前进展\n1. x\n\n**Decision**\n| a | b |\n| --- | --- |\n\n'
             'proposed-next: blocked: pick the name — the user decides')))['reason']
         self.assertIn('It uses tables and bold headings', faults_only)
-        for path in re.findall(r'/\S+', faults_only):
-            faults_only = faults_only.replace(path, '')
+        faults_only = shown_beside_message_rule(faults_only)
         self.assertLess(len(faults_only) + len(_get_inproc_host_input().ACCESS_NOTE), 700, faults_only)
         # The confirmation offer, with the line-numbered policy pointer, keeps the same budget.
         offered = self.run_hook(dict(self.payload, turn_id='budget-offer', last_assistant_message=(
@@ -1344,8 +1356,7 @@ class ProposedNextTests(unittest.TestCase):
             fresh_turn=False)['reason']
         self.assertIn('do not repeat that message', offered)
         self.assertRegex(offered, r'session-policy\.md lines \d+-\d+')
-        for path in re.findall(r'/\S+', offered):
-            offered = offered.replace(path, '')
+        offered = shown_beside_message_rule(offered)
         self.assertLess(len(offered), 700, offered)
         (self.root / 'agent-context/session-policy.md').unlink()
         # The decision recheck names its rules before the handoff style: the rules decide whether
@@ -1355,6 +1366,80 @@ class ProposedNextTests(unittest.TestCase):
             'Decision recheck: this stop hands a decision, confirmation or wait back to the user. Before you stop '
             'again, read §Decision'), decision)
         self.assertLess(decision.index('§Status-only requests'), decision.index('handoff style'))
+
+    def test_every_first_reminder_says_how_to_write_the_message(self):
+        # Observed: agents rarely opened the file with this rule, so the message after a reminder often
+        # named work the user could not place. The comparison put the text into every kind of reminder.
+        rule = MESSAGE_TITLES + MESSAGE_KEEPS
+        wait = 'proposed-next: blocked: pick the name — the user decides'
+        doc = self.doc_edit('docs/plans/rollout.md')
+
+        def later(source):  # the hook asks about each message once
+            return self.doc_edit('src/app.py') + [self.later_message(source)] + self.tool_calls(10)
+
+        for opening, events, final in (
+                ('Delivery continuation reminder:', self.claude_load(), 'proposed-next: run the suite'),
+                ('Decision recheck:', self.claude_load(), wait),
+                ('Reserved-wait check:', self.claude_load(),
+                 'proposed-next: blocked: reserved — 「words nobody ever wrote here」 (user)'),
+                ('Delivery handoff reminder:', self.claude_load('release-coordination'), 'The package is uploaded.'),
+                ('Document closeout:', doc, 'Plan updated.\nproposed-next: none — status only'),
+                ('Document closeout:', doc, wait),
+                ('Later-message recheck:', later('rule-0'), self.STATUS_STOP),
+                ('Later-message recheck:', later('rule-1'), 'proposed-next: run the suite')):
+            with self.subTest(opening=opening, final=final):
+                self.events(events)
+                result = self.run_hook(dict(self.payload, last_assistant_message=final))
+                self.assert_block(result)
+                self.assertTrue(result['reason'].startswith(opening), result['reason'])
+                self.assertEqual(result['reason'].count(rule), 1, result['reason'])
+                if 'handoff style' in result['reason']:  # where the comparison had it: right after the pointer
+                    self.assertIn('needed to decide in one message.' + rule, result['reason'])
+        # The titles restate the default handoff style; the two copies must not drift apart.
+        policy = (ROOT / 'agent-context' / 'session-policy.md').read_text(encoding='utf-8')
+        for sentence in ('says in one sentence what the task is and what it is for, so that someone who did not '
+                         'follow this session understands it from the title alone.',
+                         'say on the spot what it changed and which problem it solves.'):
+            self.assertIn(sentence, MESSAGE_TITLES)
+            self.assertIn(sentence, policy)
+
+    def test_checks_outside_the_comparison_carry_the_message_rule_only_beside_a_later_message(self):
+        # The format check asks to keep the content and name task and purpose itself; the re-stop
+        # check asks for the step, not for a message.
+        rule = MESSAGE_TITLES + MESSAGE_KEEPS
+        reserve = 'Let me choose the schema before you implement'
+        final = 'Two schemas fit.\nproposed-next: blocked: reserved — 「' + reserve + '」 (user message)'
+        turn = self.design_turn('claude', reserve) + self.doc_edit('src/app.py')
+        for opening, events, times in (
+                ('Handoff format check:', turn, 0),
+                ('Later-message recheck:', turn + [self.later_message('joined')] + self.tool_calls(10), 1)):
+            with self.subTest(opening=opening):
+                self.events(events)
+                reason = self.run_hook(dict(self.payload, last_assistant_message=final))['reason']
+                self.assertTrue(reason.startswith(opening), reason)
+                self.assertIn('Handoff format check:', reason)
+                self.assertEqual(reason.count(rule), times, reason)
+        with self.subTest(opening='Re-stop check:'):
+            before = [self.codex_user('Fix the sort.')] + self.codex_tool() + [self.assistant(self.RESTOP_ACTION)]
+            self.events(before)
+            first = dict(self.payload, turn_id='codex-restop', last_assistant_message=self.RESTOP_ACTION)
+            reason = self.first_reminder(first)
+            self.assertIn(rule, reason)
+            self.events(before + self.codex_hook_prompt(reason) + [self.assistant(self.RESTOP_ACTION)])
+            reason = self.run_hook(dict(first, stop_hook_active=True), fresh_turn=False)['reason']
+            self.assertTrue(reason.startswith('Re-stop check:'), reason)
+            self.assertNotIn(MESSAGE_KEEPS, reason)
+
+    def test_a_personal_handoff_style_keeps_only_the_content_half_of_the_message_rule(self):
+        # The titles belong to the default style, which the user's own file replaces.
+        self.style_file('Write one short paragraph.\n')
+        for final in ('proposed-next: run the suite', 'proposed-next: blocked: pick the name — the user decides',
+                      'proposed-next: blocked: reserved — 「words nobody ever wrote here」 (user)'):
+            with self.subTest(final=final):
+                self.events(self.claude_load())
+                reason = self.run_hook(dict(self.payload, last_assistant_message=final))['reason']
+                self.assertEqual(reason.count(MESSAGE_KEEPS), 1, reason)
+                self.assertNotIn('the title of each item', reason)
 
     def test_rules_file_states_each_shared_rule_once(self):
         text = re.sub(r'\s*\n\s*(?:- )?', ' ', (ROOT / 'agent-context' / 'stop-recheck.md').read_text(encoding='utf-8'))
@@ -2064,7 +2149,7 @@ class ProposedNextTests(unittest.TestCase):
     def test_reviewed_test_session_needs_its_own_completion(self):
         start = self.codex_read('make test')
         start[-1]['payload']['output'] = 'Process running with session ID 81\nOutput:\n'
-        poll = self.codex_read(call_id='poll', output_id='poll')
+        poll = self.codex_read(body='12 passed\n', call_id='poll', output_id='poll')
         poll[0]['payload']['name'] = 'write_stdin'
         for session in (82, 81):
             poll[0]['payload']['arguments'] = json.dumps({'session_id': session, 'chars': ''})
@@ -2159,6 +2244,7 @@ class ProposedNextTests(unittest.TestCase):
                     self.assertTrue(result['reason'].startswith(reminder), result['reason'][:80])
             # The wrong-quote block says what to add in one sentence, not the long recheck.
             reason = self.run_hook(dict(self.payload, last_assistant_message=cases['quote not found'][0]))['reason']
+            reason = shown_beside_message_rule(reason)
             self.assertLess(len(reason), 600)
             self.assertIn('end with proposed-next: blocked: reserved — 「<their exact words, at least six '
                           'characters>」 (<where>), or run the step if nothing reserves it.', delivered(reason))
@@ -2864,7 +2950,8 @@ class ProposedNextTests(unittest.TestCase):
 
     def test_successful_fragment_read_is_visibility_not_completed_owner(self):
         for command, body in [(f'sed -n \'10,12p\' {self.skill}', self.contract),
-                              (f'printf before; sed -n \'1,20p\' {self.skill}', self.skill.read_text())]:
+                              (f'printf before; sed -n \'1,20p\' {self.skill}',
+                               self.skill.read_text().replace('name: product-rd-workflow', '...'))]:
             with self.subTest(command=command):
                 self.events(self.codex_read(command, body))
                 self.assert_block(self.run_hook())
@@ -3481,6 +3568,7 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('Session close recheck', delivered(reason))
         self.assertIn('task-7', delivered(reason))
         self.assertNotIn('end with the same proposed-next', delivered(reason))
+        self.assertEqual(reason.count(MESSAGE_TITLES + MESSAGE_KEEPS), 1, reason)
         # A required run is finished, not cancelled; advice-only scope is named.
         reason = self.run_hook(payload)['reason']
         self.assertIn('stop a background task only if the request no longer needs its result', delivered(reason))
@@ -3974,8 +4062,7 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertIn('Decision recheck:', reason)
                 self.assertIn(expected, reason)
                 self.assertNotIn('do not repeat that message', reason)
-                for path in re.findall(r'/\S+', reason):
-                    reason = reason.replace(path, '')
+                reason = shown_beside_message_rule(reason)
                 if budget:
                     self.assertLess(len(reason), 700, reason)
                 # Neither the re-stop nor the section claim was spent: a sectionless retry in the

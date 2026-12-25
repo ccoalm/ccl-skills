@@ -412,22 +412,25 @@ def _segment(words, cwd, bodies, depth, variables=None):
     return targets, cwd
 
 
-def bash_write_targets(command, cwd, depth=0):
-    """Literal files a shell command would write; never evaluates the command.
+def _walk(command, cwd, depth=0, partial=False):
+    """(words, folder, write targets) of each simple command in shell text; never evaluates it.
 
-    Best effort on the quiet side: unrecognised forms, words carrying `$` or
-    backticks, and anything shlex cannot tokenize yield no target.
+    The folder is where the command starts, None when a `cd` before it leads
+    somewhere this parser cannot follow. Yields nothing for text that shlex
+    cannot tokenize; with `partial`, what comes before the unreadable part.
     """
     if not isinstance(command, str) or not command or len(command) > 65536:
-        return []
+        return
     text, bodies = _heredocs(command)
     lexer = shlex.shlex(_shell_text(text), posix=True, punctuation_chars=_METACHARACTERS)
     lexer.whitespace_split = True
     lexer.commenters = ''
+    tokens = []
     try:
-        tokens = list(lexer)
+        tokens.extend(lexer)
     except ValueError:
-        return []
+        if not partial:
+            return
     # A `cd` reaches later commands only in the same shell: a `( ... )` group
     # restores the directory when it closes, and every member of a pipeline
     # runs in its own subshell.
@@ -439,17 +442,15 @@ def bash_write_targets(command, cwd, depth=0):
     tokens = split
     # Shell variables follow the same scoping: a pipeline member or a `( ... )`
     # group sets them in a subshell, which the rest of the line never sees.
-    found, segment, saved, piped, variables = [], [], [], False, {}
+    segment, saved, piped, variables = [], [], False, {}
     for token in tokens + [';']:
-        if len(found) >= MAX_TARGETS:
-            break
         if not (token and set(token) <= SHELL_SEPARATORS):
             segment.append(token)
             continue
         pipe = '|' in token.replace('||', '')
         subshell = piped or pipe
         targets, moved = _segment(segment, cwd, bodies, depth, dict(variables) if subshell else variables)
-        found += targets
+        yield [word.translate(_SHOW) for word in segment], cwd, targets
         if not subshell:
             cwd = moved
         piped, segment = pipe, []
@@ -458,4 +459,33 @@ def bash_write_targets(command, cwd, depth=0):
                 saved.append((cwd, dict(variables)))
             elif char == ')' and saved:
                 cwd, variables = saved.pop()
+
+
+def bash_write_targets(command, cwd, depth=0):
+    """Literal files a shell command would write; never evaluates the command.
+
+    Best effort on the quiet side: unrecognised forms, words carrying `$` or
+    backticks, and anything shlex cannot tokenize yield no target.
+    """
+    found = []
+    for _, _, targets in _walk(command, cwd, depth):
+        found += targets
+        if len(found) >= MAX_TARGETS:
+            break
     return list(dict.fromkeys(path for path in found if path))[:MAX_TARGETS]
+
+
+def command_directory(command, cwd, pattern):
+    """Folder in which the first simple command that matches `pattern` starts.
+
+    None when no command matches or its folder is unknown. `pattern` is matched
+    against the words joined by single spaces. A word with white space or a shell
+    operator in it was quoted: it is data, such as a title, so it cannot supply
+    or break the match. Text after the match may be unreadable: it cannot change
+    the folder.
+    """
+    for words, folder, _ in _walk(command, cwd, partial=True):
+        text = ' '.join('QUOTED' if re.search(r'[\s;&|<>()]', word) else word for word in words)
+        if re.search(pattern, text) and not {'-h', '--help'} & set(words):
+            return folder
+    return None
