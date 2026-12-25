@@ -51,7 +51,7 @@ Before that edit, record:
 - Implementation-mechanics owner for the slice.
 - Implementation-mechanics owner invoked/loaded in-session before the first implementation edit for hands-on product/stack code.
 - Which owner mechanical rules were triggered, or `triggered: none` with a one-line reason. Do not enumerate non-triggered rules.
-- `multi-agent-delegation` decision when delegation is plausible: `local`, `sequential delegation`, or `parallel delegation`. `local` needs a recorded reason when 2+ slices look independent. A delegating value additionally needs the in-session load, per the invoke bar below.
+- `multi-agent-delegation` decision when delegation is plausible: `local`, `workers` (name the pieces), or `handed over`. `local` needs a recorded reason when 2+ slices look independent. Either of the others additionally requires the in-session load, per the invoke bar below.
 - Visible-UI checkpoint when the surface is visible UI.
 - Short risk inventory routed to `feature-risk-router` when the slice touches money/quota, permission/access, data-isolation, write-finality, shared-gate, or unknown scope.
 - Test-case-first status.
