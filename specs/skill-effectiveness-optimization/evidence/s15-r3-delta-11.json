@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Avoid editing an existing source-register row whose firing-path line did not change",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1322,
+      "body": "Editing row 1322 in place turns it into an added ledger row for the round `bd06107f..c8d1d3e8`, so `skills/skill-extraction-workflow/scripts/impact-chain-gate.rb` (invoked by `check-ccl-skills.sh`) evaluates its `firing-path: file:skills/multi-agent-delegation/SKILL.md#start its fresh reviewer now` against only the lines added to `SKILL.md` in this commit. Because `skills/multi-agent-delegation/SKILL.md:102` (`start its fresh reviewer now`) is unchanged in this diff, `locator_valid` returns false and the gate fails closed with `impact_chain_firing_path_missing`; editing an existing row in a follow-up commit also violates the ledger's append-once/append-only rule (`source-register.md:110-120`). From this frozen checkout without Git history I could not confirm whether `bd06107f` is already pushed on the target branch or is an unpushed working commit that will be squashed into one landing commit before `check-ccl-skills.sh` runs; whenever `bd06107f` and `c8d1d3e8` remain separate commits or `bd06107f` is the base, the gate fails."
+    },
+    {
+      "severity": "P2",
+      "title": "Anchor the worker-reported contradiction ledger row to the rule that fixes it",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1323,
+      "body": "The new ledger row sets `firing-path: file:skills/multi-agent-delegation/SKILL.md#Take conflicts to the user together`, which resolves to `skills/multi-agent-delegation/SKILL.md:37` inside Step 2 item 2 (the pre-dispatch plan-scan rule that already existed before this change and says nothing about worker returns). The rules that actually implement this row's fix are Step 5 item 1 (`SKILL.md:116`, listing every worker-reported conflict, gap, or workaround) and Step 6 (`SKILL.md:156`, reporting every conflict or gap whoever found it, even if worked around). If a future edit deletes or reverts both `SKILL.md:116` and the Step 6 addition, reintroducing the exact observed failure of dropping worker-reported contradictions, `register-firing-path-resolution.rb` still resolves `#Take conflicts to the user together` on line 37 and passes green."
+    },
+    {
+      "severity": "P2",
+      "title": "Include workarounds as numbered user questions in the report rule and handbook",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 156,
+      "body": "Step 5 item 1 (`SKILL.md:116`) tells the coordinator to list every worker-reported conflict, gap, or workaround, but Step 6 (`SKILL.md:156`) narrows the mandatory Questions heading to \"Every conflict or gap is one, whoever found it, even if worked around\", and `docs/multi-agent-delegation-handbook.md:54` repeats the same omission (\"A contradiction or a gap stays a question to you\"). When a worker reports a standalone workaround (such as working around a library quirk or existing-code bug that does not contradict a document), a coordinator following `SKILL.md` literally can place it in the per-piece status bullets rather than under the Questions heading as a numbered question ending in `?`, and a workaround applied by the coordinator itself (on its own small piece or at the join) is covered by neither Step 5 item 1 (`it reports`) nor Step 6, violating requirement (6) that every contradiction, gap, or workaround reaches the user as a question."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "bd06107f942615f4f4567820b5866a65e19d850a",
+  "head": "c8d1d3e8fd24b02c31ec09b2a78c18173523515f",
+  "candidate_digest": "b7e217a5dcaebc13f9b7a67830f42b4a653b3e16cbce9dcd496cf7ed0517b5f5",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "1e280b462c83f31dedab57014e7fc50ae41774bd474529a2543cd6e7a1ba8e39",
+  "elapsed_seconds": 385.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 384.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T08:22:56+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T082256Z-review-2755610.txt"
+}

@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "challenge",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reconcile the brief-based and rule-based fresh-reviewer triggers across steps 4 and 5",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 102,
+      "body": "Step 4 (`SKILL.md:102`) triggers on \"Its whole change is committed or returned\" and starts a fresh reviewer \"unless its brief says none or it is a later fix\", while Step 5 Reviews (`SKILL.md:129`) says each piece gets one \"unless step 3's 'none' applies\". When a coordinator omits the `fresh reviewer:` line from a brief (a failure `s15-multi-agent-delegation-purpose.md:453` documents in 3 of 8 Opus runs), the two sentences diverge in opposite ways: for a read-only worker or a fresh reviewer itself, following line 102 literally starts a fresh reviewer for a worker that changed nothing (and can chain a fresh reviewer onto a fresh reviewer), contradicting line 129 and step 3's \"you change nothing\" exemption; for a >10-line-per-module editing piece whose brief omitted the line, lines 102 and 114 (plus `skills/skill-extraction-workflow/references/source-register.md:1322`, \"A brief that does not say counts as 'I start one'\") require starting a fresh reviewer while line 129 forbids one because step 3's \"none\" condition applies. Conversely, if a brief for a <=10-line piece mistakenly writes `fresh reviewer: none`, lines 102 and 114 skip review while line 129 requires one."
+    },
+    {
+      "severity": "P1",
+      "title": "Exempt later fixes and briefless long-spec coordinator pieces in Step 5's opening line",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 114,
+      "body": "Replacing \"start any reviewer its brief promises\" with \"Once a piece is committed, start its reviewer unless its brief says none, then check it\" breaks two concrete flows when followed literally. First, when a fresh reviewer reports a defect and the coordinator sends findings back to the same worker (Step 5 item 6), that worker's brief still says `I start one`, not `none`; once the worker commits its fix, line 114 tells the coordinator to start another fresh reviewer on the fix commit, directly contradicting Step 4 (`SKILL.md:102`, \"or it is a later fix\"), Step 5 Reviews (`SKILL.md:129`, \"the joined whole and later fixes get none\"), and `skills/multi-agent-delegation/references/multi-agent-delegation-playbook.md:54` (\"a fix does not\"). Second, when the coordinator writes a small piece itself beside workers on a job whose documents give every module over ten lines, that piece has no brief (so its brief does not say `none`), and following line 114 literally after committing it starts a fresh reviewer that line 129 forbids."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the handbook's model-selection rule with SKILL.md",
+      "file": "docs/multi-agent-delegation-handbook.md",
+      "line": 64,
+      "body": "The added bullet states that the agent uses \"the cheapest only for copying what the plan already spells out\", which contradicts `skills/multi-agent-delegation/SKILL.md:71` (\"the cheapest only for copying in code and tests the plan contains or mechanical single-file fixes\"): a coordinator following `SKILL.md` and assigning a mechanical single-file fix to the cheapest model violates the handbook's explicit \"only\" boundary. The same bullet narrows the strongest-tier scope to \"design, security and the last review of the whole change\", omitting architecture, authority, tenant isolation, data loss, and the rule that a high-risk review never inherits a cheap default."
+    },
+    {
+      "severity": "P3",
+      "title": "Update the draft range and reader-run denominator in the evidence log",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 453,
+      "body": "Appending the four Claude Code rows (lines 453–456, covering drafts 121 and 123–125) leaves the table's intro at line 440 claiming \"Drafts 70 to 117 were tried in small runs\". In the added real-host section at line 486, \"In each of the nine runs since draft 123 the reader got the user's words and the plan\" misstates the denominator against the preceding sentence, which lists 12 runs since draft 123 (4 each for drafts 123, 124, and the final text), of which 9 (2 + 3 + 4) started a reader; it should specify the nine runs since draft 123 that started one."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "c8d1d3e8fd24b02c31ec09b2a78c18173523515f",
+  "head": "76b5d4e5ad5bd97c81cf63cab9741653cb887801",
+  "candidate_digest": "fd6ed6a6d64f33e2d3c86058f3cabe186edbafe7e55a26955620c0f9a4a1039b",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "4a80ab3affd265139c69f18a40d69ae14d4b7fe975bc3c7ee19758f1be224544",
+  "elapsed_seconds": 420.5,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 420.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T09:21:32+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T092132Z-challenge-1393078.txt"
+}

@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Restore omitted-brief-line fresh-reviewer trigger or reconcile requirement",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 102,
+      "body": "A coordinator running a multi-agent job omits the `fresh reviewer:` line from a worker's brief (as occurred in 3 of 8 Claude Code runs recorded at `s15-multi-agent-delegation-purpose.md:453`). When the worker commits its change, following `SKILL.md:102` (`unless step 3's \"none\" applies`), `SKILL.md:114` (`start the reviewer it gets`), and `SKILL.md:130`—along with the updated `source-register.md:1322` and `s15-multi-agent-delegation-purpose.md:431,453` (`If a brief leaves the line out, the same two reasons decide`)—starts no fresh reviewer whenever step 3's `\"none\"` applies (for instance, every module or task in the piece has more than ten lines, or the coordinator assumes so without having filled in `<where, lines each>`). This directly breaks Requirement (2), which requires starting a fresh reviewer when the brief does not say whether one comes; because Requirement (2) and Requirement (3) conflict on an omitted line for a >10-line or read-only piece, either the omitted-line default must be restored or the contract reconciled."
+    },
+    {
+      "severity": "P3",
+      "title": "Include tenant isolation and high-risk review default ban in handbook",
+      "file": "docs/multi-agent-delegation-handbook.md",
+      "line": 64,
+      "body": "This change expands `handbook.md:64` to align with `SKILL.md:75`, but omits `tenant isolation` from the list of tasks requiring the strongest model and omits the rule that a high-risk review never inherits a cheap default (warning only that unnamed workers often inherit the session's dearest model). A reader or maintainer checking the handbook against `SKILL.md:75` for a multi-tenant data-isolation slice (such as query scoping or cache partitioning outside access-rights checks) or a high-risk review on a host with a cheap default finds the handbook disagrees with `SKILL.md`, violating Requirement (6)."
+    },
+    {
+      "severity": "P3",
+      "title": "Clarify that final-text trial runs predate post-review edits",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 488,
+      "body": "This change modifies the fresh-reviewer trigger in `SKILL.md:102` and `SKILL.md:114`, adds rows 456–457 documenting two outside-review edits with no new trial runs, updates line 440 to state `Drafts 70 to 127 were tried in small runs`, and edits line 488 while leaving `\"4 of 4 with the final text\"` (and lines 480 and 490) with unchanged pre-review run counts. A reader auditing the evidence page will take those `\"final text\"` runs as evidence for the current post-review `SKILL.md` wording and assume every draft up to 127 was exercised in small runs; whether private drafts 126–127 were actually run before the outside reviews cannot be confirmed from the repository because the draft history and replay transcripts are not committed."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "76b5d4e5ad5bd97c81cf63cab9741653cb887801",
+  "head": "5073ce3dea2807f81d80ba7ff696b72ab1ab2316",
+  "candidate_digest": "b91d1f7227569aeae47e950895e3b982b0737307d75041140455087e0c94e331",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "4a80ab3affd265139c69f18a40d69ae14d4b7fe975bc3c7ee19758f1be224544",
+  "elapsed_seconds": 351.0,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 350.6,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T09:30:18+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T093018Z-review-1620055.txt"
+}

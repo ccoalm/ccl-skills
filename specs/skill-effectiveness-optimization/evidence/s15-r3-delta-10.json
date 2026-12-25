@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Scope the fresh-reviewer exemption to the current piece",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "The rewritten `fresh reviewer` template line asks whether \"the request and its documents give each module or task its own page or over ten lines (<where>)\" and drops the previous `on this piece` qualifier, while `docs/multi-agent-delegation-handbook.md:15,64`, `skills/skill-extraction-workflow/references/source-register.md:1322`, and \u0060specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md:153,430,554\u0060 all explicitly scope the condition to each module or task in the piece. On a mixed job where Piece A implements a module that has its own 40-line specification page and Piece B implements a 2-line task from the request, a coordinator following `SKILL.md:63` literally can evaluate \"each module or task\" across the whole request and its documents, find that Piece B's task has neither a page nor over ten lines, and set `fresh reviewer: yes` on Piece A's brief as well—starting an unneeded fresh reviewer on a piece whose every module has its own page, violating Requirement (2) and disagreeing with the handbook and ledger row (Requirement 4). (Any fix must also keep `SKILL.md` within its 5,000-word limit, which `s15-multi-agent-delegation-purpose.md:561` notes is at capacity.)"
+    },
+    {
+      "severity": "P2",
+      "title": "Disambiguate \"its own page\" from shared-plan entries and validate the `no`-first brief line",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "The new `fresh reviewer` template line leads with `no, if ...`, drops the `<n> lines` count, and restores `its own page` as a standalone exemption without clarifying that a line or bullet inside a shared plan document is not a page of its own. `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md` already documents that leading with one answer led a DeepSeek coordinator to copy it without checking the pages (line 445) and that asking whether each part has a page of its own led a DeepSeek coordinator to treat a single line of `plan.md` as a page and run an entire multi-piece job with no fresh reviewer (line 447), yet neither `s15-multi-agent-delegation-purpose.md:451` nor `source-register.md:1322` records any trial run of this new wording. On a multi-piece job specified as one sentence per task in a shared `plan.md`, a coordinator can point `(<where>)` at `plan.md`, emit `fresh reviewer: no`, and omit every fresh reviewer required by Requirement (1)."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve a valid round-scoped firing-path when updating `source-register.md`",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1322,
+      "body": "This commit edits line 1322 of `skills/skill-extraction-workflow/references/source-register.md` while keeping `firing-path: file:skills/multi-agent-delegation/SKILL.md#start its fresh reviewer now`, whereas `bd06107f..2879e18b` changes only line 63 of `skills/multi-agent-delegation/SKILL.md` and leaves line 101 (`start its fresh reviewer now`) untouched. When `check-ccl-skills.sh` runs `skills/skill-extraction-workflow/scripts/impact-chain-gate.rb` on an un-squashed branch history, `round_bounds_for` starts a new round after the earlier commit that touched `source-register.md`, drops the replaced version of line 1322 via `row_budget`, and evaluates the edited row against the round ending at `2879e18b`; because `start its fresh reviewer now` is not an added line in that round (and already exists in `scope.base`), `locator_valid` and `table_data_anchor_valid` fail with `impact_chain_firing_path_missing` (exit 1). Could not confirm the commit history prior to `bd06107f` without git access, or whether this branch will be squashed into a single commit on top of the target branch (as `s15-multi-agent-delegation-purpose.md:539` notes for round 2) before `check-ccl-skills.sh` and CI run."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "bd06107f942615f4f4567820b5866a65e19d850a",
+  "head": "2879e18bf604a881870d4b187fe94ff9aad9bb21",
+  "candidate_digest": "24980e96680f2571a25e0fb63da0d0877d42671a27d85a9109becab615b37203",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "0fa384f066cca65a8fc1f6384db151823130b2cbd433f11c0b1267fd1e16d000",
+  "elapsed_seconds": 288.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 288.3,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T07:52:14+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T075214Z-review-1523667.txt"
+}

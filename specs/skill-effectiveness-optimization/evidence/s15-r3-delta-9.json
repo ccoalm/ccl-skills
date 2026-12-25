@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require a dedicated page per module or task in the fresh-reviewer trigger",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "The rewritten brief line says `no, if the request or its documents have a page or over ten lines on each module or task (<where>)`, omitting `of its own` and leaving `have a page` structurally ambiguous. When a user provides a single one-page plan document (`plan.md`) that lists eight independent tasks in one to five lines each, a coordinator following `SKILL.md` literally can read `have a page` as satisfied by `plan.md` (either for the documents as a whole or as a shared page covering every task), write `fresh reviewer: no (plan.md)`, and skip fresh reviews for every piece in violation of requirement (1)."
+    },
+    {
+      "severity": "P1",
+      "title": "Update the handbook to match the new fresh-reviewer trigger",
+      "file": "docs/multi-agent-delegation-handbook.md",
+      "line": 15,
+      "body": "Both the handbook table (line 15) and rules bullet (line 64) still describe the previous rule (\"for each piece on which your request and its documents give fewer than ten lines, or about one line for each item of a list\"; \"A piece with more gets none\"), violating requirement (4). For a piece covering two modules where one has 15 lines and the other has 5 lines (20 lines total, not one line per item), or a single module with exactly 10 lines and no dedicated page, `SKILL.md:63` starts a fresh reviewer while the handbook states none starts; conversely, for a module with its own 8-line page, `SKILL.md:63` starts none while the handbook omits the page exemption and promises one."
+    },
+    {
+      "severity": "P1",
+      "title": "Update the source-register row and round coverage for the changed rule",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1322,
+      "body": "The ledger row at line 1322 still states the previous rule (\"where the request and its documents give a piece ten lines or more, and not just one for each item of a list, none starts\") and claims the brief still carries the line count backed by the 57/61 measurement (\"with the reason beside the number and under the template\"), whereas `SKILL.md:63` removed `<n>`, shifted the boundary from `>= 10` to `> 10`, switched from per-piece to per-module/task, and added the page exemption, violating requirement (4). In addition, because `multi-agent-delegation` is in `upstream_owner_skills` and `skills/skill-extraction-workflow/scripts/impact-chain-gate.rb` enforces per-round presence across rounds cut at commits touching `source-register.md`, changing `SKILL.md` in `eb4e9193` without touching `source-register.md` will fail `impact-chain-gate.rb` with `impact_chain_gate_missing` unless this commit is squashed into the ledger-append commit (could not confirm branch history or a planned squash without shell/git log access)."
+    },
+    {
+      "severity": "P2",
+      "title": "Combine the request and its documents instead of evaluating them disjunctively",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "Changing `the request and its documents` to `the request or its documents` breaks requirement (2) under literal evaluation when a piece's specification is split across both sources. If a piece has Module A specified in 15 lines in the user's request and Module B specified on its own page in `docs/module-b.md`, neither the request alone nor its documents alone cover each module with a page or over ten lines; likewise, if one module has 6 lines in the request and 6 lines in an attached document (12 lines combined), neither source alone exceeds ten lines. In both scenarios a literal coordinator sets `fresh reviewer: yes` and starts an unnecessary fresh reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile the round-three evidence record with the per-module wording",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 430,
+      "body": "The active evidence file cited by the ledger row still documents the removed rule under \"What the text says now\" (line 430, and lines 55, 153, and 553: line count `<n>` on the piece as a whole, fewer than ten lines or one per list item, no page exemption) and explicitly records on lines 448–449 that per-sub-unit phrasing (\"on each part\" / \"on each item\") caused Kimi to count individual functions on a module's page and over-trigger fresh reviewers, concluding \"One count for the whole piece.\" Switching `SKILL.md:63` back to `on each module or task` without updating this record leaves the cited evidence contradicting the shipped rule and leaves the documented Kimi over-triggering risk unverified on the new wording (could not verify whether updated Kimi trials exist outside the committed tree)."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "bd06107f942615f4f4567820b5866a65e19d850a",
+  "head": "eb4e9193456e02e445f285ca054b4ce7a1934cfa",
+  "candidate_digest": "7a4c2d8f93c30d471de1cd0ecf6384c4108e3671611fcbfdd64e798f8d242df5",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "0fa384f066cca65a8fc1f6384db151823130b2cbd433f11c0b1267fd1e16d000",
+  "elapsed_seconds": 311.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 311.2,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T07:43:54+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T074354Z-review-1185865.txt"
+}

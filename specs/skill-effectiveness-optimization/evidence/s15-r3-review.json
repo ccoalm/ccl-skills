@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Require `fresh reviewer: no` for read-only and ten-line-per-part pieces",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 63,
+      "body": "The new brief line says `fresh reviewer: yes, I start one for this piece once your change is committed. No only if you change nothing or the user gave each part ten lines or more (say where)`. \"No only if P or Q\" restricts when `no` is permitted without ever requiring `no` when P or Q holds, and omits the user-request override for those cases. A coordinator following `SKILL.md` literally on a job with a 25-line spec for every part and a read-only explorer can leave `fresh reviewer: yes` on both briefs, causing Step 4 (line 101) and Step 5 (line 128) to start unwanted fresh reviewers in violation of requirement (2)."
+    },
+    {
+      "severity": "P1",
+      "title": "Match Step 4's fresh-reviewer trigger to an explicit `yes` brief",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 101,
+      "body": "Step 4 instructs that whenever a worker's whole change is committed or returned, the coordinator must `start its fresh reviewer now (step 5), unless its brief says no or it has had one`, contradicting Step 5 (line 128, `each piece whose brief says yes`). Because Step 5 (line 130) declares `A reviewer is a worker (steps 3 and 4)` while omitting the `fresh reviewer:` field from the reviewer's brief template, when a fresh reviewer finishes and returns its report its brief does not say `no` and it has not had a reviewer yet, so a literal coordinator starts a second fresh reviewer on the first fresh reviewer in a recursive loop."
+    },
+    {
+      "severity": "P1",
+      "title": "Update the cited evidence record to match the new ledger row's measurements",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1322,
+      "body": "The added ledger row cites `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md` for new baseline results (eight one-sentence pieces, 14 of 28 runs comparing times as text, 14 of 14 and 3 of 3 fresh-reviewer catches, 39 right pieces, 0 of 12 pre-code checks, 2 of 11 brief-line fixes, 7 of 18 full-spec modules in 2 to 17 minutes, and four of six coordinators excusing one-line pieces). That evidence file was not updated in this commit, contains none of those runs, and still states on line 484 (`## Limits`) that the skill asks for a fresh reader only where a mistake would be expensive and that asking for it more often \"has not been tried\", breaking ledger provenance when audited."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep read-only checkout, `Not yours`, and `push_scope` constraints in the coordinator's reviewer rules",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 130,
+      "body": "This change removes `changes nothing` from `SKILL.md`'s coordinator-side description of a reviewer, gives the reviewer its own checkout plus `Yours (a scratch folder)`, and lists the exact brief fields to send while omitting `Not yours` and `push_scope`. Because line 133 allows passing `references/fresh-review.md` by path without the coordinator reading it, a literal coordinator never sees `Change nothing in the checkout` (`references/fresh-review.md:12`), may grant checkout write/Git tools instead of denying them under Step 3 (line 84), and leaves `push_scope` undecided in conflict with Step 3 (lines 47, 72) and the playbook (line 25); additionally, `references/fresh-review.md:12` tells a reviewer with no named scratch folder to write into a new temporary directory outside the checkout, clashing with Step 3's deny-by-default scope boundary."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not suppress fresh review after a rejected commit or inconclusive review",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 101,
+      "body": "Step 4 triggers the fresh reviewer immediately on the worker's first commit `C1` and skips any later launch whenever the piece `\"has had one\"`. If Step 5 item 3 subsequently refuses `C1` because the worker never loaded `required_skills` (or `Hosts with weak controls` discards `C1` after a possible child agent, or Step 4 item 6 replaces the worker) and a repaired commit `C2` is produced, or if the first reviewer timed out or omitted `verdict_scope`/`cannot_verify` (inconclusive under Step 5 line 142), `\"or it has had one\"` prevents launching a fresh reviewer on `C2` or rerunning the inconclusive review, leaving the delivered piece without a valid fresh-eyes check."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the handbook's fresh-reviewer rule and exclusions with `SKILL.md`",
+      "file": "docs/multi-agent-delegation-handbook.md",
+      "line": 64,
+      "body": "Lines 15 and 64 describe the trigger as `each piece that you described in fewer than ten lines` and add `A piece with a full specification does not get one`, while omitting the read-only worker (`you change nothing`) exclusion. If a single worker slice bundles four sub-parts described in three lines each (12 lines for the piece) or a dense six-line \"full specification\", `SKILL.md:63` requires a fresh reviewer (counting ten lines per part, not per piece or by subjective \"full specification\"), whereas the handbook tells the reader no fresh reviewer runs; conversely, for a read-only worker given a three-line prompt, the handbook promises a fresh reviewer that `SKILL.md:63` excludes."
+    },
+    {
+      "severity": "P2",
+      "title": "Align the new ledger row's rule summary with `SKILL.md`",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1322,
+      "body": "The ledger row states that for a job with a full specification for each piece \"the text asks for none, and none for a job that one agent does alone\", without stating the ten-line-per-part cutoff, the read-only worker (`you change nothing`) exclusion from `SKILL.md:63`, or the `\"Unless the user asks\"` override for a single-agent job in `SKILL.md:128`. A maintainer or downstream audit reading the ledger row alongside `SKILL.md` gets conflicting rules on whether a user can request a fresh reviewer on a single-agent job, whether read-only workers are exempt, and what numeric threshold exempts a specified piece."
+    },
+    {
+      "severity": "P2",
+      "title": "Verify historical `source-register.md` anchors against reworded sentences and renamed heading",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 142,
+      "body": "`specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md` (lines 117–118, 131, and 155) records that Step 5 item 2, Step 5 reviews, and Step 6's last paragraph were preserved word for word to satisfy 20 historical `firing-path:` anchors in `source-register.md` checked by `register-firing-path-resolution.rb`. This diff deletes `\"Done\" is a claim.` at line 116, renames `### Reviews done by another agent` to `### Reviews by another agent` at line 126, rewords `free-form verdict` and `narrow the review scope to concrete files, diffs, or questions` at line 142, and changes `lower-risk work that can continue` to `what can go on` at line 163 without adding any waiver in `register-firing-path-resolution.rb`; if any historical row anchors on one of those edited substrings or the old heading slug, `check-ccl-skills.sh` fails with `register_firing_path_unresolved` (not fully confirmed because lines 381–1149 of `source-register.md` could not be exhaustively scanned and `register-firing-path-resolution.rb` could not be executed in this read-only review)."
+    },
+    {
+      "severity": "P3",
+      "title": "Backtick `references/fresh-review.md` in `SKILL.md` so reference-existence checks cover it",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 133,
+      "body": "`SKILL.md:133` refers to `<this skill's folder>/references/fresh-review.md` inside a fenced code block without backticks and `## Reference Loading` (lines 173–177) omits it. Because both `validate-skill.sh` (lines 65–97) and `check-ccl-skills.sh` (`md_reference_check`, lines 97–167) only scan backticked `` `references/*.md` `` tokens, deleting or renaming `skills/multi-agent-delegation/references/fresh-review.md` would leave a broken instruction in `SKILL.md:133` while both validation gates still pass."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "9439bee8f37e3b28a5862fe4134f6317198984d4",
+  "head": "77df6b4b60d59a3642402c70480c4a4fe5d4542e",
+  "candidate_digest": "ecae33eb0619333b687151ffcb72ace284af65d25b1d7aa69be5267ddf3186a6",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "1f973ff74c369acb71c6ad97bdd8ace975f4061c8fdf40bf1918d5a03be0e387",
+  "elapsed_seconds": 787.3,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 786.8,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T02:33:21+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T023321Z-review-1451163.txt"
+}

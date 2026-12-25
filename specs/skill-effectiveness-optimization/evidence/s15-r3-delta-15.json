@@ -1,0 +1,40 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P2",
+      "title": "Replace stale \"Final text\" label in the real-host table",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 484,
+      "body": "This change updates lines 488 and 490 in the \"In a real host\" section from `the final text` to `draft 125` to reflect that those Claude Code runs preceded later post-review edits (line 438 lists drafts up to 127, and line 475 bounds the model-naming runs to `drafts 123 to 125`), yet leaves line 484 in the table immediately above labeled `Final text` for the single `Sonnet, its coordinator's choice` long-job run. After this edit, a reader or auditor comparing line 484 against the newly corrected `draft 125` labels on lines 488 and 490 is led to believe the long-job run was re-executed on the current final text rather than draft 125, misattributing an intermediate draft's result to the final candidate. Because the replay transcripts are private and `(not committed)`, it could not be confirmed from the repository whether that single long-job run actually used draft 125 or was later re-run on draft 127, though line 475's `(drafts 123 to 125)` range and the matching relabeling on lines 488 and 490 indicate it was also draft 125."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "5073ce3dea2807f81d80ba7ff696b72ab1ab2316",
+  "head": "faeb754455a390aa7a117588a2c41861b681333d",
+  "candidate_digest": "dc412f3c65a5a286dcdcf0197295439542c6fd3a26c5e018d0fd354ec52a83c2",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "b8ca3f53bf4e0eb32d6d8aad599ba25adf108f1f2a38417c2142ad09a09d5485",
+  "elapsed_seconds": 205.4,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 203.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T13:37:21+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T133721Z-review-2348537.txt"
+}

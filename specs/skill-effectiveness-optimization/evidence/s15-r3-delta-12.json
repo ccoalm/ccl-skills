@@ -1,0 +1,75 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Restore `fresh or` in the review non-approval rule",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 143,
+      "body": "Deleting `fresh or ` from `or a fresh or free-form one missing verdict_scope or cannot_verify` weakens an existing safeguard and breaks agreement with `docs/multi-agent-delegation-handbook.md:66` (\"Such a review must state `verdict_scope` ... and `cannot_verify` ... Without both, it does not count as a pass\"). Because a fresh reviewer follows the structured `references/fresh-review.md` template rather than a free-form review, a fresh reviewer that replies with only `\"no findings\"` while omitting `verdict_scope` and `cannot_verify` (hiding redacted or unrunnable requirements it skipped) is no longer rejected by `SKILL.md:143`, so a coordinator following it literally treats the incomplete reply as a pass instead of rerunning or marking it inconclusive."
+    },
+    {
+      "severity": "P1",
+      "title": "Remove the `host-default` carve-out for one low-risk dispatch",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 60,
+      "body": "Line 60 still allows `host-default only for one low-risk dispatch or if this host offers no choice`, contradicting both Requirement (1) (\"names a model for every worker, in the brief and in the host's call, wherever the host offers a choice\") and the newly added handbook rule at `docs/multi-agent-delegation-handbook.md:64` (\"The agent names a model for every worker it starts, where the host lets it\"). On a host that offers model selection (such as Claude Code running on Opus), a coordinator following `SKILL.md:60` literally for a single low-risk worker writes `model_tier: host-default` and omits the model argument in the dispatch call, so the host silently runs that low-risk worker on the session's own most expensive model (or an unnamed host default)."
+    },
+    {
+      "severity": "P1",
+      "title": "Keep the edited ledger row from failing `impact-chain-gate.rb`",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1322,
+      "body": "Editing the pre-existing row at line 1322 in this commit keeps its `firing-path: file:skills/multi-agent-delegation/SKILL.md#start its fresh reviewer now`, which targets a Markdown table row (`SKILL.md:102`) rather than a list item. In `skills/skill-extraction-workflow/scripts/impact-chain-gate.rb`, every commit touching `source-register.md` starts a new round (`round_bounds_for`), and `table_data_anchor_valid` rejects any table-row anchor that already existed in `scope.base`; because `c8d1d3e8` already contains both the prior version of line 1322 and `\"start its fresh reviewer now\"` in `SKILL.md:102`, running `check-ccl-skills.sh` on commit `661c285d` fails with `impact_chain_firing_path_missing` on this row. Without git history we could not confirm whether `c8d1d3e8` is already pushed/landed or whether this branch will be squashed into a single commit before landing; if `c8d1d3e8` is already pushed, editing line 1322 also violates the append-only `Round-consolidation rule` in `source-register.md:88-96`."
+    },
+    {
+      "severity": "P2",
+      "title": "Exclude read-only workers from the omitted-brief-line fresh-reviewer default",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 102,
+      "body": "Flipping Step 5 (`SKILL.md:114, 128`) from opt-in (`whose brief says yes`) to opt-out (`unless its brief says none`) makes an omitted `fresh reviewer` line trigger a fresh reviewer, yet neither Step 4 (`SKILL.md:102`: `Its whole change is committed or returned ... start its fresh reviewer now unless its brief says none or it is a later fix`) nor Step 5 (`SKILL.md:128`: `Each piece gets its own fresh reviewer unless its brief says none, or would if you write it; the joined whole and later fixes get none`) excludes a worker that changes nothing. If a coordinator dispatches a read-only explorer or a fresh reviewer and omits the `fresh reviewer` line (a slip recorded in 3 of 8 Claude Code runs in `s15-multi-agent-delegation-purpose.md:452`), following lines 102 and 128 literally starts a fresh reviewer when the read-only worker returns — or chains a fresh reviewer onto a fresh reviewer — violating Requirement (3) and disagreeing with `docs/multi-agent-delegation-handbook.md:65`."
+    },
+    {
+      "severity": "P2",
+      "title": "Disambiguate `or would if you write it` in Step 5 Reviews",
+      "file": "skills/multi-agent-delegation/SKILL.md",
+      "line": 128,
+      "body": "In `Each piece gets its own fresh reviewer unless its brief says none, or would if you write it`, the pronoun `it` sits immediately after `its brief` (the subject of `says none, or would`) rather than `Each piece`. A coordinator following line 128 literally when a worker's brief omitted the `fresh reviewer` line can read `or would if you write it` as asking whether a brief *would* say `none` if written and skip the fresh reviewer on a misjudged short-request piece instead of defaulting to starting one (defeating Requirement (2)), while a coordinator writing a small piece itself without a brief is no longer unambiguously told that its own <=10-line piece also gets a fresh reviewer."
+    },
+    {
+      "severity": "P2",
+      "title": "Record the cited middle-model quality trial in the linked evidence file",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1324,
+      "body": "The new ledger row claims `Whether a cheaper helper costs quality was tried as well: on a made-up job of 26 modules, helpers fixed to a middle model had 103 of 104 modules right in four runs` and cites `specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md` as its evidence, but that four-run trial and the `103 of 104` figure appear nowhere in `s15-multi-agent-delegation-purpose.md` (which adds only the 24-of-25 model-naming row at line 455). A maintainer or reviewer auditing the ledger row against its cited evidence document finds no backing record, model details, or run breakdown for the quality claim."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "c8d1d3e8fd24b02c31ec09b2a78c18173523515f",
+  "head": "661c285d1cb93a0359367c7dbcbd7bbb2a03250d",
+  "candidate_digest": "fdd92f1deeefaf5ea3ce35fcb44c79589b82928bdfd4da3a308b214f4eb8d2c4",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "ab34f92397ec2186bae28cac03e11af2074c33b5f2801802e07f75e5ab821e2a",
+  "elapsed_seconds": 404.5,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 404.1,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T09:12:18+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T091218Z-review-1218804.txt"
+}

@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Reconcile Part 4 of the round-three mark with the `p = 0.046` single short-situation result",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 606,
+      "body": "Under \"The mark, written before the first counted run\" (lines 541–543), Part 4 requires that in the short situations \"neither all marks together nor any single one is lower than chance explains\", and the only significance threshold stated anywhere in that section is 5% (`p < 0.05`). Line 606 reports \"the lowest of the single marks 0.05\", concludes the new text is not worse, marks Part 4 `yes` (line 615), and recommends the merge (lines 5, 617, echoed in `plan.md:3` and `plan.md:489`), yet line 625 reveals that this lowest single mark actually had `p = 0.046` (`4 of 6` vs `0 of 6` replies asking the user something the agent could settle itself). Either Part 4 failed its stated 5% cutoff—and rounding `0.046` to `0.05` masked a failing mark—or Part 4 used a stricter or multiplicity-adjusted single-mark cutoff that the page never states, preventing a maintainer from verifying that the verdict follows from the mark; the unpublished replay scripts are not committed, so the exact cutoff could not be confirmed."
+    },
+    {
+      "severity": "P1",
+      "title": "Replace the leftover `{{LASTPASS}}` template placeholder in the round-three reviews table",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 727,
+      "body": "Line 727 under `## Reviews of round three` leaves the literal placeholder `{{LASTPASS}}` immediately below the `Pass over the fixes` (`76b5d4e5..5073ce3d`) row. This breaks the Markdown table in rendered output and leaves the table with only 12 passes over the later changes (`s15-r3-delta-3.json` through `s15-r3-delta-14.json`), contradicting line 742's claim that `s15-r3-delta-3.json` through `s15-r3-delta-15.json` (13 files) correspond to the passes \"in the order of the table\"."
+    },
+    {
+      "severity": "P1",
+      "title": "Commit the missing round-three review result JSON files cited in the evidence record",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 742,
+      "body": "Line 742 cites 19 round-three review receipt files (`s15-r3-review.json`, `s15-r3-challenge.json`, `s15-r3-delta.json`, `s15-r3-delta-2.json`, `s15-r3-review-2.json`, `s15-r3-challenge-2.json`, and `s15-r3-delta-3.json` through `s15-r3-delta-15.json`) without marking them `(not committed)`, unlike the round-one and round-two `s15-*.json` and `s15-r2-*.json` receipts that exist in `specs/skill-effectiveness-optimization/evidence/`. None of the 19 `s15-r3-*.json` files are present in this committed tree, so a maintainer auditing round three cannot inspect any pass output and `check_review_evidence_present.py` cannot verify round-three review receipts from this commit; it could not be confirmed whether these files exist untracked outside the frozen commit."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct DeepSeek's `Wrong and not told` pair count from `29 of 65` to `29.5 of 65`",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 575,
+      "body": "In the round-three comparison table, `Wrong and not told` for DeepSeek reports `cannot tell (29 of 65)`, which does not follow from the single runs listed at lines 561–563 (`1, 2, 2, 2, 3` for the 5 new runs against the 13 combined old runs `0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3`). With lower values ahead and ties counted half, `1` scores `9 + 2 × 0.5 = 10`, the three `2`s score `3 × (3 + 6 × 0.5) = 18`, and `3` scores `3 × 0.5 = 1.5`, for an exact total of `29.5 of 65` (with 23 tied pairs, an integer pair count is impossible, and every other half-integer in the table prints `.5`). Because the raw run outputs are not committed, it could not be confirmed whether `29` is a miscalculation/truncation or one of the listed DeepSeek runs is transcribed wrong."
+    },
+    {
+      "severity": "P2",
+      "title": "Reconcile the opening claim that the user was told about every held-back error with the `12 of 13` post-hoc count",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 16,
+      "body": "Line 16 softens the DeepSeek reservation by stating, \"On the held-back jobs the cause is the coordinator's brief, which took a short sentence of the request too literally. The user was told about each of these points.\" On the same page, however, the only disclosure figure is under \"What was looked at after the verdict\" at line 623, which reports that the user could learn of the wrong decision in `12 of 13` new-text held-back cases (10 DeepSeek wrong points and 3 Kimi wrong points) without breaking out which model had the 1 untold case, and line 16 omits that this disclosure check was run only after the verdict. A maintainer deciding from the opening is led to believe every DeepSeek held-back miss was reported to the user, which cannot be confirmed from the page."
+    },
+    {
+      "severity": "P2",
+      "title": "Clarify the referent of `15` and DeepSeek's pooled baseline in the opening contradictions bullet",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 9,
+      "body": "Line 9 writes, \"On the long job there were three in each run, and with the new text all three reached the user in all 15 runs. In the runs with the old text beside them it was none of 15 with Kimi, 14 with DeepSeek and 13 with Opus.\" The first `15` counts runs across all three models (5 per model), while the second `15` silently switches to contradictions per model (5 runs × 3), so a reader who has not seen the table misreads `14` and `13` as runs out of 15 (Opus actually surfaced all three in 3 of 5 runs). Showing only DeepSeek's 5 concurrent old runs (`14 of 15`, which by itself is `cannot tell` at `15 of 25` pairs) also obscures that Part 1's \"better on two models\" pass (`55 of 65`) depended on pooling 8 earlier old-text runs where DeepSeek left only `13 of 24` (`27 of 39` overall)."
+    },
+    {
+      "severity": "P2",
+      "title": "Mark the opening decision-question comparison as a post-hoc check",
+      "file": "specs/skill-effectiveness-optimization/evidence/s15-multi-agent-delegation-purpose.md",
+      "line": 18,
+      "body": "Line 18 lists \"The report asks the user to decide more: six points instead of three in the median, and 13 instead of three with Opus on the long job\" in the opening without stating that this comparison was only performed after the verdict, even though line 624 places it under \"What was looked at after the verdict\" and bullet 1 at line 16 explicitly labels its post-hoc test. A maintainer deciding from the opening cannot distinguish this post-hoc exploration from the pre-registered metrics."
+    },
+    {
+      "severity": "P2",
+      "title": "Anchor the new shared-numbers ledger row to the shared-numbers rule instead of an unrelated bullet",
+      "file": "skills/skill-extraction-workflow/references/source-register.md",
+      "line": 1381,
+      "body": "The new ledger row sets `firing-path: file:skills/multi-agent-delegation/SKILL.md#Take conflicts to the user together`, which resolves to the pre-existing bullet on `skills/multi-agent-delegation/SKILL.md:38` (already anchored by row 1379) rather than the shared-numbers rule the row documents (`Look up every shared number: two values are a conflict unless a document, not you, says why.` on line 36). If a future edit deletes or weakens the shared-numbers sentence on line 36 while leaving line 38 intact, `register-firing-path-resolution.rb` will still exit 0 and miss the regression; additionally, because `skills/multi-agent-delegation/SKILL.md` is unchanged in this diff (`e3b0bddf..a971ea9b`), `impact-chain-gate.rb` will reject row 1381 as an unchanged-owner declaration unless this commit is squashed with the `SKILL.md` change."
+    },
+    {
+      "severity": "P3",
+      "title": "Narrow the plan summary claim that the evidence page explains DeepSeek's fewer right pieces",
+      "file": "specs/skill-effectiveness-optimization/plan.md",
+      "line": 494,
+      "body": "Line 494 states, \"DeepSeek gets slightly fewer pieces right with it. The evidence page names the cause and the next change.\" In `s15-multi-agent-delegation-purpose.md`, however, the cause (the coordinator's brief taking a short sentence too literally) is identified only for the held-back jobs (line 621), whereas for the long job (`114` vs `118` of `130`) line 622 explicitly concludes that no brief of either text mentions the missed coupon type \"so the text does not explain the difference\"."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "e3b0bddf5e5f67c97cee7a69d65e8e05ea902591",
+  "head": "a971ea9b092d8b87b71718be20c45d57f795a71e",
+  "candidate_digest": "a8647fe45ab50a9756984464020bb6b1108813dbefd3cb1b6f0dcf2068d7d05f",
+  "worktree_clean": true,
+  "snapshot": true,
+  "untracked_files": [],
+  "intent_sha256": "933e90a19b33ffe750a529937997e6b092ab6f5ce1095a9077d7bafc4c9fdb25",
+  "elapsed_seconds": 524.5,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 523.5,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T13:42:40+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T134240Z-review-2348541.txt"
+}
