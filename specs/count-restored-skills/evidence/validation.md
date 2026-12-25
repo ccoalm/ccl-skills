@@ -4,18 +4,20 @@ The problem, the rule and the design are in the [plan](../plan.md).
 
 ## How often it happened
 
-Counted on 24 December 2026 in the main sessions of one machine, from late November on:
+Counted in the main sessions of one machine, from late November to the end of 24 December 2026 (UTC), each stop once:
 
 | The check stopped | In all | After a compaction, with the skill back in full | After a compaction, without it | Before any compaction |
 | --- | --- | --- | --- | --- |
-| A first edit or shell write | 2,675 | 521 | 175 | 1,979 |
-| A first helper agent | 200 | 39 | 12 | 149 |
+| A first edit or shell write | 1,967 | 363 | 119 | 1,485 |
+| A first helper agent | 137 | 18 | 8 | 111 |
 
 For the first row, "the skill" means any of our skills for writing code.
 
-- **Compactions:** 1,309. After 1,289 of them, Claude Code recorded skills that it had put back.
-- **Texts put back:** 7,831 whole and 552 cut.
+- **Compactions:** 1,332. After 1,311 of them, Claude Code recorded skills that it had put back.
+- **Texts put back:** 8,004 whole and 552 cut.
 - **In sessions over 16 MiB:** 26 of 27 reminders about edited documents were wrong, and so were 12 of 183 notices about the session size.
+
+**Corrected after the merge.** The first version of this page had higher numbers: 521 and 39 needless stops instead of 363 and 18, and 565 stops in the replay below instead of 465. Claude Code also keeps copies of its requests in the session file, in records of the type `api-request-blob`. The count had taken a stop in such a copy for another stop. The checks themselves never read these records, so their code is not affected.
 
 ## Cases that fail without the fix
 
@@ -31,22 +33,22 @@ The tests that pass on `main` protect what must stay: the agent is still stopped
 
 ## The real stops, repeated
 
-The replay takes each real stop after a compaction and gives the same records to the old and the new code. It found 747. With today's old code, 182 of them no longer happen, for example because the folder is gone. The other 565:
+The replay takes each real stop after a compaction and gives the same records to the old and the new code. It found 508. With today's old code, 43 of them no longer happen, for example because the folder is gone. The other 465:
 
 | What the agent did, and what was back in its context | Stops | Pass now | Still stopped |
 | --- | --- | --- | --- |
-| Shell write, one of our skills | 347 | 347 | 0 |
-| Shell write to a shared file of this repository, the skill for it | 53 | 53 | 0 |
-| Edit, the skill for the file | 45 | 45 | 0 |
-| Edit of a script file, another skill that the check accepts for scripts | 14 | 14 | 0 |
-| Edit, not the skill for the file | 53 | 0 | 53 |
-| Edit of a file for which we have no skill | 2 | 0 | 2 |
-| First helper agent, the delegation skill | 39 | 37 | 2 |
-| First helper agent, not the delegation skill | 12 | 0 | 12 |
+| Shell write, one of our skills | 354 | 354 | 0 |
+| Shell write to a shared file of this repository, the skill for it | 21 | 21 | 0 |
+| Edit, the skill for the file | 26 | 26 | 0 |
+| Edit of a script file, another skill that the check accepts for scripts | 5 | 5 | 0 |
+| Edit, not the skill for the file | 32 | 0 | 32 |
+| Edit of a file for which we have no skill | 1 | 0 | 1 |
+| First helper agent, the delegation skill | 18 | 17 | 1 |
+| First helper agent, not the delegation skill | 8 | 0 | 8 |
 
-In the two sessions with a helper agent that is still stopped, an image of more than 1 MiB follows the compaction. The check cannot read such a context. The plan names this older limit.
+In the session with a helper agent that is still stopped, an image of more than 1 MiB follows the compaction. The check cannot read such a context. The plan names this older limit.
 
-Each of the 459 edits and shell writes that pass brings the question which step nobody has seen working, as every first edit that passes does.
+Each of the 406 edits and shell writes that pass brings the question which step nobody has seen working, as every first edit that passes does.
 
 ## No new stop
 
