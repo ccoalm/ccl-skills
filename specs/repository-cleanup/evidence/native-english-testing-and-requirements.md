@@ -1,6 +1,6 @@
 # Checks of the testing, diagnosis and requirement pages
 
-The pages are the `SKILL.md` files of `testing-strategy`, `defect-diagnosis`, `requirement-intent`, `requirement-doc-writer` and `requirement-baseline`, compared with commit `e3870075`. They had not changed on `main` up to `8a4cb37a`, on which this change is based. The YAML blocks with the descriptions and trigger phrases are identical byte for byte.
+The pages are the `SKILL.md` files of `testing-strategy`, `defect-diagnosis`, `requirement-intent`, `requirement-doc-writer` and `requirement-baseline`, compared with commit `e3870075`. They had not changed on `main` up to `0969b3f1`, the newest `main` that is merged into this change. The YAML blocks with the descriptions and trigger phrases are identical byte for byte.
 
 ## Rules
 
