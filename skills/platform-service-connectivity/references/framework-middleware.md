@@ -4,7 +4,7 @@ The middleware chain that propagates app-level context across hops, layered abov
 
 ## RPC server suite — default chain
 
-In platform RPC server bootstrap (Kitex `server.Suite`, gRPC interceptor chain, or equivalent):
+When the platform bootstraps an RPC server (Kitex `server.Suite`, gRPC interceptor chain, or equivalent):
 
 ```
 incoming RPC
@@ -31,7 +31,7 @@ incoming RPC
  handler
 ```
 
-`server.WithMetaHandler` typically wires the transport-level metadata propagation (TTHeader for Thrift, HTTP/2 metadata for gRPC). Set at server suite construction; don't re-set per service.
+`server.WithMetaHandler` typically wires the transport-level metadata propagation (TTHeader for Thrift, HTTP/2 metadata for gRPC). Set it when you construct the server suite; don't re-set it per service.
 
 ## RPC client suite — default chain
 
@@ -81,13 +81,18 @@ struct Base {
 }
 ```
 
-Whether request metadata rides an in-message `Base` field or the transport metadata/header channel is a scenario decision, not a universal mandate — see the Carrier decision in `rpc-framework-recipe.md` (transport metadata + interceptors is the industry-standard default for ordinary unary and streaming gRPC). **On a platform that has standardized the in-message `Base` carrier**, each RPC method's request type embeds `Base`, the IDL generator auto-includes it, and it is not optional per-method within that platform. **On a metadata-carrier platform**, the request type does NOT embed `Base`; the same metadata set rides the R7 owner-recorded header set and the middleware injects/extracts it there. The middleware obligation (inject on the client, extract on the server) holds on either carrier.
+Whether request metadata rides an in-message `Base` field or the transport metadata/header channel is a scenario decision, not a universal mandate. See the Carrier decision in `rpc-framework-recipe.md`: transport metadata + interceptors is the industry-standard default for ordinary unary and streaming gRPC.
 
-The client middleware fills the chosen carrier (in-message `Base` or the metadata/header set) from ctx; the server middleware extracts it. App code uses `appctx.GetLogId(ctx)`, `appctx.GetLane(ctx)` etc., never touches the carrier directly.
+- **On a platform that has standardized the in-message `Base` carrier**, each RPC method's request type embeds `Base`, and the IDL generator auto-includes it. It is not optional per-method within that platform.
+- **On a metadata-carrier platform**, the request type does NOT embed `Base`. The same metadata set travels in the R7 owner-recorded header set, and the middleware injects/extracts it there.
+
+The middleware obligation (inject on the client, extract on the server) holds on either carrier.
+
+The client middleware fills the chosen carrier (in-message `Base` or the metadata/header set) from ctx; the server middleware extracts it. App code uses `appctx.GetLogId(ctx)`, `appctx.GetLane(ctx)` etc. and never touches the carrier directly.
 
 ## HTTP equivalent (Hertz / Gin / FastAPI)
 
-For HTTP, replace base struct with header set:
+For HTTP, replace the base struct with a header set:
 
 ```
 <log-id-header>     log-id, generated if missing
@@ -99,7 +104,7 @@ traceparent         OTel trace context
 tracestate          OTel trace context
 ```
 
-Header names are a platform constant. The literal value does not matter; consistency does. Both client and server middleware MUST use the same names.
+Header names are platform constants. The literal values do not matter; consistency does. Both client and server middleware MUST use the same names.
 
 ## Local dev mode
 
@@ -113,10 +118,10 @@ If a developer can't reproduce a multi-hop context propagation bug locally, the 
 
 ## What MUST NOT be in the default chain
 
-- **Auth/authz at framework layer**. Authz belongs in handler or in mesh AuthorizationPolicy. Embedding in middleware creates a hidden coupling.
-- **Rate limiting**. Use mesh / API gateway / RLS.
-- **Circuit breaking**. Use mesh outlier-detection or SDK-native circuit breaker; not a middleware.
-- **Cache layer**. Cache is a handler concern.
+- **Auth/authz at the framework layer**. Authz belongs in the handler or in a mesh AuthorizationPolicy. Embedding it in middleware creates a hidden coupling.
+- **Rate limiting**. Use the mesh / an API gateway / an RLS.
+- **Circuit breaking**. Use mesh outlier detection or an SDK-native circuit breaker, not middleware.
+- **Cache layer**. Caching is a handler concern.
 
 Each item above can be added as opt-in middleware for specific services, but is NOT in the default chain.
 
