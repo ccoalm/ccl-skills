@@ -6,7 +6,7 @@ A pre-egress confidentiality pass for delivery artifacts. This gate owns **only 
 
 Fires when a delivery artifact, **or any text generated from it**, crosses the local trusted boundary. Run the pass **before** the write / create / push / send API call, not after:
 
-- shared/collaborative stores: Feishu/Bitable writeback, an external tracker, a shared or public doc, a wiki;
+- shared/collaborative stores: an online document or table, an external tracker, a shared or public doc, a wiki;
 - request bodies: an MR/issue body, a PR/MR review comment or review packet;
 - **durable VCS / release metadata**: a commit message, a branch or tag name, a release note / changelog, CI or release metadata, or any platform-generated body derived from the artifact (these leak into remote history even when the MR body is clean);
 - model/worker handoffs: an external assistant/model call, or a delegated worker/agent prompt.
@@ -46,7 +46,7 @@ This gate owns the **semantic confidentiality axis** — sensitive even when no 
 ## Authority stays with the user/owner
 
 - This gate flags and proposes; it does not unilaterally approve an NDA exception, decide a roadmap is publishable, or push past the user. Cross-model or self-judgment that "it's probably fine" is a recommendation, not a clearance.
-- **"Explicitly approved" = the user/owner approving this exact sensitive content/span for this exact destination** — never a broad "content class" the agent can later sort new raw NDA/roadmap material into. ACL membership, "it's an internal channel", a whole-organization wiki/Feishu/MR being "internal", or agent/cross-model inference is **not** approval. Treat broad-internal, broadly-shared, and unknown destinations as the public/strict tier unless the user/owner confirms need-to-know for that exact content.
+- **"Explicitly approved" = the user/owner approving this exact sensitive content/span for this exact destination** — never a broad "content class" the agent can later sort new raw NDA/roadmap material into. ACL membership, "it's an internal channel", a whole-organization wiki/document/MR being "internal", or agent/cross-model inference is **not** approval. Treat broad-internal, broadly-shared, and unknown destinations as the public/strict tier unless the user/owner confirms need-to-know for that exact content.
 - A confidentiality **proceed-acknowledgement authorizes only that one content-egress decision.** It never authorizes merge, auto-merge, default-branch push, force-push, deletion, or cleanup — those keep their own separate authorization gates.
 
 ## Not a "passed" badge (avoid false precision)

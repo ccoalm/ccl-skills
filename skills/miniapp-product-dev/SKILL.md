@@ -35,7 +35,7 @@ This skill is shared by OpenCode, Codex, and Claude Code. Keep instructions tool
   - Follow the HTTP wire-format classification, recorded response-envelope consumption, and `pending-contract-owner` stop rules in `references/contracts-and-state.md`.
   - Do not fork IDL or hand-maintain duplicated DTOs in the mini-program repo.
 - Use `testing-strategy` to choose unit, component, integration, miniprogram automation, E2E, manual device, and release verification layers.
-- Use `test-artifact-management` when the ask is about generating structured test cases from a Feishu requirements doc or codebase and tracking them in Feishu Bitable before implementation begins.
+- Use `test-artifact-management` when the ask is about writing structured test cases from a requirements document or the code before implementation begins, or about the test report.
 - Use `defect-diagnosis` first for crashes, failed builds, platform review rejection, flaky device behavior, auth/payment/share failures, or production symptoms.
 - Use `feature-risk-router` when the slice touches money, login/identity, user data, permissions, generated/AI content, write finality, platform review policy, or release risk.
 - Use `skill-extraction-workflow` to feed learnings from real mini-program work back into this skill and manage its maturity baseline (`vendor-spec + framework-canonical` until upgraded per `references/source-evidence-map.md`); for cross-skill lifecycle stage handoffs and conformance checks read `references/qa-release.md`, and for multi-stack brand alignment scope read `references/cross-stack-alignment.md`.

@@ -2,9 +2,9 @@
 
 Before you write a new batch of TCs, go through this list and check that no established technique has been missed. Each entry has the same parts: definition, when to use it, when not to, how to apply it in this scheme, and an example.
 
-The list does not replace the published literature. It maps that literature onto our pipeline: the Bitable, the test matrix, the five sources and the report.
+The list does not replace the published literature. It maps that literature onto our way of working: the case file, the test matrix, the five sources and the report.
 
-Names such as `操作步骤` (steps) and `预期结果` (expected result) are Bitable field names; `SKILL.md`, "Field Schema", explains all of them. Keep field names, option values and marks exactly as written, and write the content of each field in the user's language. The examples below are in English only because this page is.
+`SKILL.md`, "Test Case Design", explains the columns of the case file, such as `Steps` and `Expected result`. Write what goes into them in the language of the team; the examples are in English only because this page is.
 
 ## Sources, cited by name
 
@@ -32,7 +32,7 @@ Names such as `操作步骤` (steps) and `预期结果` (expected result) are Bi
 **Do not use it for** free text or input without boundaries. Use error guessing or fuzzing instead.
 
 **How to apply it here**:
-- Write one positive TC per equivalence class and one TC per boundary. Several boundary values may share one TC, listed as a value table in `操作步骤`.
+- Write one positive TC per equivalence class and one TC per boundary. Several boundary values may share one TC, listed as a value table in `Steps`.
 - For enum fields, follow the Source D rule: one TC with a value table covers the ordinary values; the unknown, default, deprecated and security-sensitive values each get their own TC.
 
 **Example**:
@@ -59,7 +59,7 @@ Steps: submit an order with each quantity below
 
 **Do not use it for** more than 7 dimensions, where the number of rules explodes. Use Pairwise instead.
 
-**How to apply it here**: **each rule (each row, in this layout) is one TC**. `操作步骤` holds the input combination and `预期结果` holds the action. When several rules share a setup and belong at the unit or contract layer, you may merge them into one parameterized TC, marked `[parametric]` in the matrix layer cell.
+**How to apply it here**: **each rule (each row, in this layout) is one TC**. `Steps` holds the input combination and `Expected result` holds the action. When several rules share a setup and belong at the unit or contract layer, you may merge them into one parameterized TC, marked `[parametric]` in the matrix layer cell.
 
 **Example**:
 ```
@@ -123,10 +123,10 @@ The full Cartesian product has 81 combinations; pairwise usually needs only 9–
 **Do not use it for** the regression suite, which is scripted.
 
 **How to apply it here**:
-- Put the charter ID in the `manual` column of the test matrix (`TC-ORD-EXP-001 [charter]`).
-- `操作步骤` holds the charter, for example "explore the ordering flow, focusing on recovery from partial failure, 90 minutes".
-- `预期结果` holds the success criteria or invariants, for example "there is one final state, nothing is created twice, and every error has a way to recover".
-- `信息流转` holds a summary of the session report or a link to it. Append it; never overwrite the log.
+- Put the charter ID in the `manual` column of the test matrix (`TC-ORD-014 [charter]`).
+- `Steps` holds the charter, for example "explore the ordering flow, focusing on recovery from partial failure, 90 minutes".
+- `Expected result` holds the success criteria or invariants, for example "there is one final state, nothing is created twice, and every error has a way to recover".
+- `Notes` holds a link to the report of each session. Add a link; do not replace the older ones.
 - The time box is 90 minutes per session by default, not "until we find a bug".
 - A real bug found in a session goes through the Source E flow (regression TC for a bug) separately.
 
@@ -147,8 +147,8 @@ The full Cartesian product has 81 combinations; pairwise usually needs only 9–
 **Do not use it for** the unit layer or purely stateless functions.
 
 **How to apply it here**: add 1–2 soap-opera TCs for each **high-risk** feature. Rate them P0 or P1 by their real business risk (they do not all have to be release blockers) and mark them `[soap-opera]`:
-- `操作步骤`: 8–15 numbered steps, each something a real user could trigger ("log in → submit an order → lose the network → log in again → state is restored → cancel the order → submit again → undo")
-- `预期结果`: **invariants**, not a single observable output ("the order state is always consistent, nothing is submitted twice, support can find the trace from the ticket")
+- `Steps`: 8–15 numbered steps, each something a real user could trigger ("log in → submit an order → lose the network → log in again → state is restored → cancel the order → submit again → undo")
+- `Expected result`: **invariants**, not a single observable output ("the order state is always consistent, nothing is submitted twice, support can find the trace from the ticket")
 
 ---
 
@@ -183,7 +183,7 @@ After the review, mark test-matrix.md `[crud-checked]`. In each waived cell of t
 - Put the TC in the `e2e` column of the test matrix.
 - Use the stack's visual regression library in the test code.
 - Commit baseline screenshots where the chosen tool puts them by default (Playwright: next to the spec; jest-image-snapshot: `__image_snapshots__/`). To collect them in one directory, configure `snapshotPathTemplate` or an equivalent option explicitly.
-- State the maximum acceptable pixel diff in the `预期结果` of every TC (for example `< 0.1%`).
+- State the maximum acceptable pixel diff in the `Expected result` of every TC (for example `< 0.1%`).
 
 **Limit**: visual regression can tell you that something looks different, not that it looks worse. Combine it with the judgment-layer review in `product-ui-ux-design` for taste.
 
@@ -197,7 +197,7 @@ After the review, mark test-matrix.md `[crud-checked]`. In each waived cell of t
 
 **Do not use it** as the only source of coverage. Error guessing depends heavily on personal experience and is not systematic.
 
-**How to apply it here**: experience drives it, so there is no fixed quota per module. **For a module that is high-risk, has had many defects, or resembles a system that has bitten us**, add one or more TCs marked `[error-guessing]`. Write "reproduce the XXX kind of failure from the bug database" in `操作步骤` and "does not reproduce" in `预期结果`. For the bug database, see the Source E flow.
+**How to apply it here**: experience drives it, so there is no fixed quota per module. **For a module that is high-risk, has had many defects, or resembles a system that has bitten us**, add one or more TCs marked `[error-guessing]`. Write "reproduce the XXX kind of failure from the bug database" in `Steps` and "does not reproduce" in `Expected result`. For the bug database, see the Source E flow.
 
 **Common places to look for guesses**:
 - The most frequent and most severe causes in the organization's own bug database
@@ -214,7 +214,7 @@ After the review, mark test-matrix.md `[crud-checked]`. In each waived cell of t
 
 **Do not use it for** the functional correctness of behavior. Use decision tables or state transitions for that.
 
-**How to apply it here**: keep the checklist as `test/cases/checklist-<topic>.md`, with each item as one TC. Common lists:
+**How to apply it here**: write each item as one TC into the case file, under a heading for the checklist. Common lists:
 - A11Y: the key WCAG 2.2 AA items (contrast, keyboard access, visible focus, aria labels). `product-ui-ux-design` owns the accessibility acceptance criteria, including the ones new in 2.2. This page takes only the form, one TC per item, and does not copy the details of the standard
 - Security: OWASP ASVS L1 items
 - Mobile release: common reasons for store rejection on mini-program platforms, iOS and Android
@@ -231,8 +231,8 @@ After the review, mark test-matrix.md `[crud-checked]`. In each waived cell of t
 **Do not use it for** free-text fields without a schema. Use EP or fuzzing.
 
 **How to apply it here**:
-- Valid side: at least one TC per production (`操作步骤` = one valid input, `预期结果` = accepted and parsed correctly)
-- Invalid side: mutate every production (missing field, wrong type, too long, deeply nested, circular reference, characters outside the allowed set), one TC per kind (`预期结果` = a clear error, no crash, and a message that locates the problem)
+- Valid side: at least one TC per production (`Steps` = one valid input, `Expected result` = accepted and parsed correctly)
+- Invalid side: mutate every production (missing field, wrong type, too long, deeply nested, circular reference, characters outside the allowed set), one TC per kind (`Expected result` = a clear error, no crash, and a message that locates the problem)
 - Tools: schemathesis for OpenAPI, which covers both the valid and the invalid side; hypothesis-jsonschema for the valid side of a JSON schema, with schema mutation or handwritten negative cases for the invalid side; an antlr grammar with your own fuzzer for a DSL
 
 **Example**:
@@ -278,4 +278,4 @@ If none of the 11 fits, one of two things is likely:
 | The full HTSM / SFDPOT | Too heavy; borrow single heuristics (such as SFDPOT's Structure / Function / Data dimensions) through an exploratory charter |
 | Mutation Testing | It measures test-suite adequacy, that is, how good the suite's coverage is. It is not a test design technique; evaluate it separately when you adopt a tool |
 | Performance / Load Testing | A type of non-functional testing and a choice of test layer, not a test design technique; route it to `testing-strategy` |
-| BDD Gherkin (Given/When/Then) | Our three columns, `前置条件` / `操作步骤` / `预期结果`, are equivalent; Gherkin keywords are not required |
+| BDD Gherkin (Given/When/Then) | Our three columns, `Preconditions` / `Steps` / `Expected result`, are equivalent; Gherkin keywords are not required |

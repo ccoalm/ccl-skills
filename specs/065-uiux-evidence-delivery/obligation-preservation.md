@@ -13,7 +13,7 @@
 - Governing-chain-diff rows: 1240
 - Effects: preserved=660, strengthened=456, retired=124, unresolved=0
 - Partition parts (partitioned/partial-retirement rows close row-level as their dominant effect; part-level outcomes are counted here so neither the deleted nor the strengthened dimension of a mixed row disappears): survived-preserved=36, survived-strengthened=175, retired=38
-- Proof modes: exact-mechanical=81, reviewed-semantic=1159, unresolved=0
+- Proof modes: exact-mechanical=80, reviewed-semantic=1160, unresolved=0
 - Dispositions: merged=42, partial-retirement=26, partitioned=167, rehosted=868, retired-dead=98, subsumed=39
 
 The row set is the bidirectional equality of the mechanical governing-chain diff and the JSONL mapping manifest. Exact before/carrier text, lexical qualifier evidence, semantic-review decisions, and review notes live only in the canonical mapping. `proof_mode=reviewed-semantic` validates review evidence presence and shape, not the truth or correctness of the semantic judgment. Carrier line ranges below are recomputed from exact current text, so stale locators still fail audit.
@@ -112,7 +112,7 @@ The row set is the bidirectional equality of the mechanical governing-chain diff
 | O0049 | `skills/miniapp-product-dev/SKILL.md#24` | left-a-rewritten-line | rehosted / preserved | `skills/miniapp-product-dev/references/qa-release.md:109-109` | proof_mode=reviewed-semantic; reviewed scalar; lexical qualifier kinds=recency,consequence |
 | O0050 | `skills/miniapp-product-dev/SKILL.md#25` | left-a-rewritten-line | merged / preserved | `skills/miniapp-product-dev/SKILL.md:129-129` | proof_mode=reviewed-semantic; reviewed scalar; lexical qualifier kinds=none |
 | O0051 | `skills/product-rd-workflow/SKILL.md#1` | left-a-rewritten-line | rehosted / strengthened | `skills/product-rd-workflow/references/stage-classify-and-route.md:13-13` | proof_mode=reviewed-semantic; reviewed scalar; lexical qualifier kinds=recency,scope,actor |
-| O0052 | `skills/product-rd-workflow/SKILL.md#2` | left-a-rewritten-line | rehosted / strengthened | `skills/product-rd-workflow/references/stage-classify-and-route.md:88-88` | proof_mode=reviewed-semantic; reviewed scalar; lexical qualifier kinds=none |
+| O0052 | `skills/product-rd-workflow/SKILL.md#2` | left-a-rewritten-line | rehosted / strengthened | `skills/product-rd-workflow/references/stage-classify-and-route.md:87-87` | proof_mode=reviewed-semantic; reviewed scalar; lexical qualifier kinds=none |
 | O0053 | `skills/product-rd-workflow/SKILL.md#3` | left-a-rewritten-line | rehosted / strengthened | `skills/product-rd-workflow/references/stage-plan-and-design.md:14-14` | proof_mode=reviewed-semantic; reviewed scalar; lexical qualifier kinds=modality |
 | O0054 | `skills/product-rd-workflow/SKILL.md#4` | governing-chain-changed | rehosted / preserved | `skills/product-rd-workflow/references/stage-plan-and-design.md:15-15` | proof_mode=exact-mechanical; verbatim exact carrier |
 | O0055 | `skills/product-rd-workflow/SKILL.md#5` | governing-chain-changed | rehosted / preserved | `skills/product-rd-workflow/references/stage-plan-and-design.md:15-15` | proof_mode=exact-mechanical; verbatim exact carrier |
@@ -1277,7 +1277,7 @@ The row set is the bidirectional equality of the mechanical governing-chain diff
 | O1214 | `skills/testing-strategy/SKILL.md#15` | left-a-rewritten-line | rehosted / strengthened | `skills/testing-strategy/references/entry-rule-details.md:74-74` | proof_mode=reviewed-semantic; reviewed scalar; lexical qualifier kinds=recency,actor |
 | O1215 | `skills/testing-strategy/SKILL.md#16` | governing-chain-changed | rehosted / preserved | `skills/testing-strategy/references/structured-tc-input-translation.md:17-17` | proof_mode=exact-mechanical; verbatim exact carrier |
 | O1216 | `skills/testing-strategy/SKILL.md#17` | governing-chain-changed | rehosted / preserved | `skills/testing-strategy/references/structured-tc-input-translation.md:17-17` | proof_mode=exact-mechanical; verbatim exact carrier |
-| O1217 | `skills/testing-strategy/SKILL.md#18` | governing-chain-changed | rehosted / preserved | `skills/testing-strategy/references/structured-tc-input-translation.md:18-18` | proof_mode=exact-mechanical; verbatim exact carrier |
+| O1217 | `skills/testing-strategy/SKILL.md#18` | governing-chain-changed | rehosted / preserved | `skills/testing-strategy/references/structured-tc-input-translation.md:18-18` | proof_mode=reviewed-semantic; reviewed scalar; lexical qualifier kinds=none |
 | O1218 | `skills/testing-strategy/SKILL.md#19` | governing-chain-changed | rehosted / preserved | `skills/testing-strategy/references/structured-tc-input-translation.md:18-18` | proof_mode=exact-mechanical; verbatim exact carrier |
 | O1219 | `skills/testing-strategy/SKILL.md#20` | governing-chain-changed | rehosted / preserved | `skills/testing-strategy/references/structured-tc-input-translation.md:19-19` | proof_mode=reviewed-semantic; reviewed scalar; lexical qualifier kinds=none |
 | O1220 | `skills/testing-strategy/SKILL.md#21` | governing-chain-changed | rehosted / preserved | `skills/testing-strategy/references/structured-tc-input-translation.md:19-19` | proof_mode=exact-mechanical; verbatim exact carrier |

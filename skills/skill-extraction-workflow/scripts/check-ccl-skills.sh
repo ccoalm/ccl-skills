@@ -79,7 +79,7 @@ done
 # historical row it was written for, so a NEW row reusing the same dead path
 # still blocks, and an edited historical row reds instead of riding the waiver.
 # Anything else still blocks. Add an entry with a reason only
-# when a real rename creates the collision; applied exemptions are printed,
+# when a real rename or a deletion on purpose creates the collision; applied exemptions are printed,
 # never silent.
 md_ref_exempt() {
   case "$1" in
@@ -92,6 +92,8 @@ md_ref_exempt() {
     "skills/skill-extraction-workflow/references/source-register.md python-service-architecture/references/packaging-runtime-readiness.md a04c2b6e5e557ac27f600af3f5a3d36724cd42fe5dc15d5e943a56d924208b74") return 0 ;;
     "skills/skill-extraction-workflow/references/source-register.md go-microservice-architecture/references/architecture-playbook.md f411d3528cb5f25a1f451e8a3097f43af64f3ac6ad87503722c26b92b65dab37") return 0 ;;
     "skills/skill-extraction-workflow/references/source-register.md python-service-architecture/references/architecture-playbook.md f9c75d4307b466aa2a217da324677a598a9124fa98d29f8de881dca298324283") return 0 ;;
+    # The page about the online table of test cases was deleted with that feature.
+    "skills/skill-extraction-workflow/references/source-register.md test-artifact-management/references/bitable-setup.md cdfc71e61627e545fb89de9e05dec6186da7e40798ce71776bae14d26aa92e1a") return 0 ;;
     *) return 1 ;;
   esac
 }

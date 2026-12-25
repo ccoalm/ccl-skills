@@ -88,6 +88,26 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:skills/test-artifact-management/SKILL.md#but it is optional and must not trigger creation" =>
+    "The external table, its commands and the CI templates are gone. The row added with the HTML report (specs/html-test-report/evidence/validation.md) says what took their place",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#do not run concurrent uncoordinated RMW updaters against the same record" =>
+    "The external table, its commands and the CI templates are gone. The row added with the HTML report (specs/html-test-report/evidence/validation.md) says what took their place",
+  "file:skills/test-artifact-management/references/ci_templates/README.md#Never install `@larksuiteoapi/lark-cli`" =>
+    "The external table, its commands and the CI templates are gone. The row added with the HTML report (specs/html-test-report/evidence/validation.md) says what took their place",
+  "file:skills/test-artifact-management/references/ci_templates/README.md#projects with different Feishu apps must not share a CI machine, unless each has its own user account there" =>
+    "The external table, its commands and the CI templates are gone. The row added with the HTML report (specs/html-test-report/evidence/validation.md) says what took their place",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#the pre-check of a batch update must reject a direct write to the `信息流转` field" =>
+    "The external table, its commands and the CI templates are gone. The row added with the HTML report (specs/html-test-report/evidence/validation.md) says what took their place",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#**stop and fix the source record first**" =>
+    "The page was rewritten for a case file in Git. The row added with the HTML report (specs/html-test-report/evidence/validation.md) cites the sentence that now holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#stop and assign the work by hand or give it all to one worker, and do not continue on the strength of a read-back" =>
+    "The page was rewritten for a case file in Git. The row added with the HTML report (specs/html-test-report/evidence/validation.md) cites the sentence that now holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#It must record the suite as missing, as an infrastructure failure, and keep the existing `last-run.json` baseline" =>
+    "The page was rewritten for a case file in Git. The row added with the HTML report (specs/html-test-report/evidence/validation.md) cites the sentence that now holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#It must not overwrite the complete snapshot, in minimal mode just as in full Bitable mode" =>
+    "The page was rewritten for a case file in Git. The row added with the HTML report (specs/html-test-report/evidence/validation.md) cites the sentence that now holds this rule",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#it must not count as a missing gate suite or stop the remaining valid gate suites from updating the snapshot" =>
+    "The page was rewritten for a case file in Git. The row added with the HTML report (specs/html-test-report/evidence/validation.md) cites the sentence that now holds this rule",
   "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#可执行落点在 llm-inference-integration" =>
     "The page is now written in English. The row added with the test-case and skill-extraction pages (specs/english-first/evidence/tests-extraction-text.md) cites the English sentence that holds this rule",
   "file:skills/skill-extraction-workflow/references/eval-routing.md#中间稿的通过数在措辞再变的那一刻作废" =>
@@ -704,9 +724,34 @@ end
 # retired locator is a new claim, not that row, and must not inherit the waiver.
 # Counting uses is what makes that decidable without a row identity — the ledger
 # is append-only and its line numbers shift, so nothing else is stable.
+# Pages that were deleted on purpose. For every other page, a missing file is an error even
+# if the locator is in EXEMPT.
+DELETED_PAGES = ["skills/test-artifact-management/references/ci_templates/README.md"].freeze
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:skills/test-artifact-management/SKILL.md#but it is optional and must not trigger creation" =>
+    "cdfc71e61627e545fb89de9e05dec6186da7e40798ce71776bae14d26aa92e1a",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#do not run concurrent uncoordinated RMW updaters against the same record" =>
+    "4907ea4a0197e46e19f94240b6ee34f744baddb6e4ebd058a50945b89c763f6c",
+  "file:skills/test-artifact-management/references/ci_templates/README.md#Never install `@larksuiteoapi/lark-cli`" =>
+    "6823d42283be9e2c80c4461cb93e89bc78505b5c60ecc181778935e584212f30",
+  "file:skills/test-artifact-management/references/ci_templates/README.md#projects with different Feishu apps must not share a CI machine, unless each has its own user account there" =>
+    "be3b781f29b313d666e485595b0b33e67273d59f86d43a37048064ff8fbc1b12",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#the pre-check of a batch update must reject a direct write to the `信息流转` field" => [
+    "03761a4db5568f2eaa5fef19569006008e76690b94d4c3c41f1832ae4b4c85cc",
+    "9da92c7bdc0a6a3f045d7c1f3af41b8fa01f58f924277f6a3774f3ffa1a5b9b1"
+  ],
+  "file:skills/test-artifact-management/references/update-lifecycle.md#**stop and fix the source record first**" =>
+    "9da92c7bdc0a6a3f045d7c1f3af41b8fa01f58f924277f6a3774f3ffa1a5b9b1",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#stop and assign the work by hand or give it all to one worker, and do not continue on the strength of a read-back" =>
+    "9da92c7bdc0a6a3f045d7c1f3af41b8fa01f58f924277f6a3774f3ffa1a5b9b1",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#It must record the suite as missing, as an infrastructure failure, and keep the existing `last-run.json` baseline" =>
+    "9da92c7bdc0a6a3f045d7c1f3af41b8fa01f58f924277f6a3774f3ffa1a5b9b1",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#It must not overwrite the complete snapshot, in minimal mode just as in full Bitable mode" =>
+    "9da92c7bdc0a6a3f045d7c1f3af41b8fa01f58f924277f6a3774f3ffa1a5b9b1",
+  "file:skills/test-artifact-management/references/update-lifecycle.md#it must not count as a missing gate suite or stop the remaining valid gate suites from updating the snapshot" =>
+    "9da92c7bdc0a6a3f045d7c1f3af41b8fa01f58f924277f6a3774f3ffa1a5b9b1",
   "file:skills/skill-extraction-workflow/references/harness-patterns-and-eval.md#可执行落点在 llm-inference-integration" =>
     "c3b51e14f22cb0b9557d37ccd60ac0792da591d5cca2d55760fd549ba829422b",
   "file:skills/skill-extraction-workflow/references/eval-routing.md#中间稿的通过数在措辞再变的那一刻作废" =>
@@ -1075,7 +1120,7 @@ File.foreach(register_path).with_index(1) do |line, lineno|
           next
         end
         if !File.file?(target)
-          unresolved << [lineno, locator, "file not found"]
+          unresolved << [lineno, locator, "file not found"] unless anchor_waived && DELETED_PAGES.include?(rel)
           next
         end
         if %w[.rb .sh .py].include?(File.extname(rel)) && !anchor_waived

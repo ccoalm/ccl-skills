@@ -1,12 +1,12 @@
 # TC Marker Conventions
 
-Tests link to Bitable TC IDs via a tiny per-stack helper. The helper appends one
+A small helper for each stack links tests to the cases in `test/cases/all.md`. The helper appends one
 JSON line for each link to `test/results/tc-map.jsonl`. `gen_report.py` then looks
 for the test of each link in the JUnit XML, by its file (in Go, its package) and its name.
 
 Playwright needs no helper: [the test names its case itself](#playwright).
 
-The function name stays clean — TC linking is metadata, not coupling.
+The function name stays clean: the link is metadata, not coupling.
 
 ## Sidecar format
 
@@ -52,24 +52,29 @@ Jest needs `JEST_JUNIT_CLASSNAME="{filepath}"` in the test command. Without it, 
 not say in which file a test is, and no link finds its test.
 
 A test can have several links, for example from the marker and from a call in its body. It then gets
-the IDs of all of them. Tests without a link are left out of the Bitable sync.
+the IDs of all of them. A test without a link belongs to no case; the report lists it, too.
 
-**A link is used only if it is clear which test it means.** Otherwise it could write a wrong status
-into a test case. It is not clear if
+**A link is used only if it is clear which test it means.** Otherwise a case could get a wrong
+result. It is not clear if
 
 - another test with the same file and name has no link, or has other IDs
 - two folders of the unit have a linked test with the same path and name, and only one of the two tests
   has a result
 
+The script cannot see one thing: the linked test has no result, and a test **without** a link in another
+folder of the unit has the same path and name. With pytest, `tests/test_a.py::TestB_test` and
+`tests/test_a/TestB_test.py` also look the same in the results. This other result then counts for the case.
+Give such tests different names, or link both.
+
 ### Links without a test
 
-`gen_report.py` lists every link that it did not use: in the report under `未生效的 TC 关联`, and as a
-number in the comment on the pull request. With `TC_SIDECAR_STRICT=1`, such a link fails the run. The
-status of its case does not change. The report gives one of these reasons:
+`gen_report.py` lists every link that it did not use, in the report under "Links between tests and
+cases that do not work". The verdict is then "Check before release" at best, and with
+`TC_SIDECAR_STRICT=1`, the run fails. The report gives one of these reasons:
 
-- `结果里没有这个测试`: no result has this file and name.
-- `有多个同名测试，分不清是哪一个`: several could be meant, see above.
-- `无法读取`: this line of the sidecar, or the whole file, cannot be read, or an ID in the line is blank.
+- `the results contain no such test`: no result has this file and name.
+- `several tests have this name, and it is not clear which one is meant`: see above.
+- `this line cannot be read`: this line of the sidecar, or the whole file, cannot be read, or an ID in the line is blank.
 
 Usual causes:
 
@@ -86,8 +91,8 @@ Usual causes:
 
 ### Strict mode (recommended in CI)
 
-By default, a link that gets lost fails nothing, so the test case keeps an old status while CI
-is green. Set `TC_SIDECAR_STRICT=1` to change that:
+By default, a link that gets lost fails nothing, so CI is green although the report shows the case
+as not tested. Set `TC_SIDECAR_STRICT=1` to change that:
 
 - The helper raises an error if it cannot write the link (permissions, full disk, read-only mount), or
   cannot tell which test it belongs to.
@@ -160,8 +165,8 @@ fail there. Set it for the test command and for `gen_report.py`.
    @pytest.mark.tc("TC-SY-002")
    @pytest.mark.skipif(sys.platform != "linux", reason="requires linux")
    def test_env_only():
-       # body never runs on non-linux, but TC-SY-002 still maps to 阻塞
-       # via reason-keyword heuristic ("requires") in gen_report.py
+       # Elsewhere, the body never runs, but TC-SY-002 is still "blocked":
+       # gen_report.py knows the word "requires" in the reason
 
    @pytest.mark.tc("TC-SY-003", "TC-SY-004")
    def test_bulk_import_partial_failure():
@@ -379,26 +384,24 @@ def test_bulk_import_partial_failure():
     ...
 ```
 
-The report fans out the test's status to each TC ID; if the test fails,
-all linked TCs become `失败`. If multiple tests cover the same TC, the
-merge is pessimistic (`失败 > 阻塞 > 跳过 > 通过`).
+Each of these cases gets the result of the test, so if the test fails, all of them fail. If a case has
+several tests, the worst result counts: `failed`, then `blocked`, then `skipped`, then `passed`.
 
 ## CI
 
-- The Makefile target `clean-results` deletes `test/results/tc-map.jsonl` and
-  the results of the last run before each run. CI inherits this for free when
+- The Makefile target `clean-results` deletes `test/results/tc-map.jsonl`, the results and the
+  report of the last run before each run. CI inherits this for free when
   using `make test` or `make report-run`.
 - For non-Makefile CI runners, add `rm -f test/results/tc-map.jsonl` (or
   `rm -f "$TC_SIDECAR"` if overridden) before the test command, and delete the
-  JUnit XML and coverage files that the test command writes too.
+  JUnit XML and coverage files that the test command writes too. `gen_report.py --run-tests` does all of that itself.
 - The sidecar file is generated output; add `test/results/` to `.gitignore`.
 
 ## Overriding the sidecar path
 
 Set `TC_SIDECAR` to use another file. A relative path starts in the unit's folder, also for
 tests that run in a subfolder. Set the variable for every command that uses the file: `make`, a
-test command that you run without `make`, and `gen_report.py`. In CI, set it for the whole job,
-because the command that writes the comment on the pull request reads the file too.
+test command that you run without `make`, and `gen_report.py`. In CI, set it for the whole job.
 
 Use an absolute path in two cases, because the helper cannot find the unit's folder there:
 
@@ -409,7 +412,7 @@ In both cases:
 
 - Replace the `TC_SIDECAR` line in the unit's Makefile with
   `TC_SIDECAR := $(or $(TC_SIDECAR),$(CURDIR)/test/results/tc-map.jsonl)`. This is still the default
-  file, so the command that writes the comment finds it without a setting.
+  file, so `gen_report.py` finds it without a setting.
 - If this Makefile also starts the tests of another unit, the other unit must not get this path.
   Otherwise both units write to one file. Take the variable away for that command:
   `env -u TC_SIDECAR $(MAKE) -C ../app test`.

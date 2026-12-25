@@ -98,7 +98,7 @@ The loop of hypothesis and verification cannot run forever. Three rules bound it
 ## Handing over to testing and extraction
 
 - The bug shows that test coverage is missing → `testing-strategy` adds the layer.
-- The bug becomes a regression case (a P0 `[回归]`, regression, TC) → `test-artifact-management`; the test code carries `tc("TC-XX")`.
+- The bug becomes a regression case (a P0 TC labeled `[regression]`) → `test-artifact-management`; the test code carries `tc("TC-XX")`.
 - The postmortem of an incident or regression yields a **reusable prevention rule** → `defect-diagnosis` → `skill-extraction-workflow`. The bug fix goes into the code and the prevention rule goes into a skill.
 
 ## Worked example: an endpoint that sometimes returns 500

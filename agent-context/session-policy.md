@@ -24,7 +24,7 @@ Entry routing (by deliverable; a narrower request goes to the narrower owner):
 - Risk rating, whether to roll out gradually, which gates apply, two-person review, security review → **feature-risk-router**
 - Research, including deep research → **multi-perspective-research**, first even when a `deep-research` skill is installed
 - Writing test code, choosing test layers, coverage, regression → **testing-strategy**
-- Writing test-case documents, creating or syncing a test-case Bitable → **test-artifact-management**, which owns test design, table structure and record lifecycle; use lark-base for the operations themselves
+- Writing or updating test-case documents, a test report → **test-artifact-management**, which owns the design and the lifecycle of the cases, and the report
 - Bug, error, reproduction, production problem, root cause → **defect-diagnosis**. A single bug or one narrow stack goes straight there or to the stack skill, not up to product-rd. A fix that touches a shared deterministic gate or verifier, or a contract, state, version or release semantics across repositories, still goes back to product-rd's shared-gate classification.
 - Purely UI, interaction or design review → **product-ui-ux-design**
 - Retrospective, lessons learned, whether a skill should change, deep review of a skill repository, comparing with external skills (superpowers, gstack and others) to find gaps and change skills → **skill-extraction-workflow**. Load it by default instead of only summarizing in chat, and **load it and set its charter before producing findings or a proposal**.

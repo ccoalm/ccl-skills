@@ -14,7 +14,7 @@ Use this for implementation of Python backend products, services, microservices,
 - Use `defect-diagnosis` first when the task is to reproduce, isolate, instrument, fix, verify, or root-cause a backend defect, regression, repeated failure, review finding, or failing test.
 - System design, service boundaries, contract strategy, storage ownership, reliability design, or architecture review without code changes must go to `software-architecture`.
 - Use `testing-strategy` when the main question is which unit, integration, contract, or E2E layer should prove behavior; then return here for Python-specific implementation.
-- Use `test-artifact-management` when the ask is about generating structured test cases from a Feishu requirements doc or codebase and tracking them in Feishu Bitable before implementation begins.
+- Use `test-artifact-management` when the ask is about writing structured test cases from a requirements document or the code before implementation begins, or about the test report.
 - Use `llm-inference-integration` for inference, RAG, prompt, model-routing, evaluation, replay, token-cost, and batch-inference design. Return here for Python API, worker, adapter, persistence, and observability implementation.
 - Use `go-microservice-dev` for Go services. Do not load Go implementation rules for Python work unless the task is explicitly cross-language contract or generated-client integration.
 - Use codebase-specific skills only when the task is explicitly about an existing repository.
@@ -64,7 +64,7 @@ Repo-local agent contracts (`AGENTS.md` at the repo root and in source directori
    - When writing the test code itself (structure, naming, smells, fixtures, behavior-vs-state, coverage, isolation, parameterization), pick the matching § from the decision table in `testing-strategy/references/test-code-authoring-patterns.md`; enable the per-stack lint executors for its machine-decidable smells (conditional logic / sleep / assertion-free tests) per `testing-strategy/references/fitness-functions.md` §4.1.4 (e.g. Ruff `TID251` banning `time.sleep`).
    - Run async tests with the repo's configured `pytest-asyncio` mode.
    - Run integration tests only when required services and credentials are available.
-   - **TC traceability and the deprecation cascade** are mandatory when the repo tracks test cases in Bitable: before adding a test, check existing TC coverage; before deleting one, run the caller-liveness sequence. Mechanics (marker registration, coverage grep, the four-step deprecation cascade, dynamic-import boundaries) live in `references/testing-and-quality-patterns.md` (TC Traceability And Deprecation Cascade).
+   - **TC traceability and the deprecation cascade** are mandatory when the repository has test cases (`test/cases/all.md`): before adding a test, check existing TC coverage; before deleting one, run the caller-liveness sequence. Mechanics (marker registration, coverage grep, the four-step deprecation cascade, dynamic-import boundaries) live in `references/testing-and-quality-patterns.md` (TC Traceability And Deprecation Cascade).
    - Run ruff, mypy/pyright, formatting, and codegen/migration checks when the repo uses them.
    - Keep fast tests deterministic; isolate live infrastructure, long sleeps, generated files, and external credentials behind markers.
 

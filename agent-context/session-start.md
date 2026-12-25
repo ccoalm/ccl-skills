@@ -7,7 +7,7 @@ Route by deliverable and descriptions; load the owner before work. Naming is not
 - Risk, rollout gates, security review → **feature-risk-router**.
 - Research, including deep research → **multi-perspective-research**.
 - Executable tests, coverage, test layers → **testing-strategy**.
-- Test-case documents or Bitable cases → **test-artifact-management**; use lark-base for Base operations.
+- Test-case documents, test reports → **test-artifact-management**.
 - Bug, error, reproduction, performance failure → **defect-diagnosis**. Narrow fixes stay with that owner; shared deterministic gates or cross-repository lifecycle contracts require the product-rd shared-gate classification.
 - UI, interaction or design inspection → **product-ui-ux-design**.
 - Retrospective, reusable lessons, skill audit or skill changes → **skill-extraction-workflow**, with its charter before findings or proposals.

@@ -72,7 +72,7 @@ After a match, hand the risk tags and gate selection to `feature-risk-router`. W
 - A one-question-at-a-time stress test that pursues a single blocking decision → `grill-me`. This skill only produces the question pool and writes up the conclusions afterwards.
 - Technical implementation plan, development schedule, lifecycle across stages → `product-rd-workflow`.
 - An existing spec or PRD whose substance is wrong and has to be corrected → `product-rd-workflow`. Changing substance re-enters as a change; it is not intent clarification. Only wording changes that leave the substance alone go to `tighten-doc`.
-- Structured test cases / Feishu TC → `test-artifact-management`; test layers and verification strategy → `testing-strategy`.
+- Structured test cases → `test-artifact-management`; test layers and verification strategy → `testing-strategy`.
 - Risk rating, gradual rollout, required gates → `feature-risk-router`.
 
 ## Completion criteria

@@ -18,7 +18,7 @@ This SOP applies to every algorithm service project that affects the live produc
 - **Iteration of an algorithm capability:** the product already has the capability, and this project improves the model, strategy, prompt, retrieval, ranking, post-processing or service implementation. Examples: document translation, question answering (QA).
 - **Algorithm engineering change:** the change affects the algorithm interface, service chain, data dependencies, version routing, multi-version experiment or gradual rollout, rollback, cost or stability.
 
-If a project splits out launch requirements, an execution spec, an evaluation report, a checklist or any other child document, sync the child document to Feishu and link it from the matching section of this SOP or of the project's main document.
+If a project splits out launch requirements, an execution spec, an evaluation report, a checklist or any other child document, put the child document where the team keeps its documents, and link it from the matching section of this SOP or of the project's main document.
 
 ## 3. Templates and related documents
 

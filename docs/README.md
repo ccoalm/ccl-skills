@@ -41,9 +41,8 @@ These pages are for people. The agents follow the skills in [`skills/`](../skill
 | Page | What it tells you |
 |---|---|
 | [Setting up an empty repository](empty-repo-init-handbook.md) | Which skills to call, and in what order |
-| [Automated testing manual](auto-test-manual.md) | How to link your tests to test cases in Feishu (Lark), and use this from day to day |
+| [Automated testing manual](auto-test-manual.md) | How to keep test cases, link your tests to them, and get a report as one HTML file |
 | [How the automated testing setup works](auto-test-scheme.md) | Its parts, and why they are built this way |
-| [Feishu handbook](feishu-binding-handbook.md) | Where requirements, designs, test cases and reports go in Feishu |
 
 ## Write documents
 

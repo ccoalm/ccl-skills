@@ -4,7 +4,7 @@ Go through this list before you write a set of TCs. For each source (requirement
 
 It complements `classical-test-design-techniques.md`. That page answers which technique a single TC uses (EP, BVA, Pairwise and so on); this one answers how to get from Sources A–E to a set of TCs.
 
-Names such as `操作步骤` (steps) and `信息流转` (activity log) are Bitable field names; `SKILL.md`, "Field Schema", explains all of them. Keep field names, option values and marks exactly as written, and write the content of each field in the user's language.
+`SKILL.md`, "Test Case Design", explains the columns of the case file, such as `Steps` and `Notes`.
 
 ## Sources, cited by name
 
@@ -32,8 +32,8 @@ Names such as `操作步骤` (steps) and `信息流转` (activity log) are Bitab
 
 **How to apply it here**:
 - In the spec workshop, turn each acceptance criterion into 3-5 concrete examples, covering the happy path, a counterexample, a boundary and an error.
-- Each example is one TC: its input goes in `操作步骤`, its output in `预期结果`.
-- Record the spec ↔ TC mapping by appending `[spec §3.2 example 2]` to `信息流转`.
+- Each example is one TC: its input goes in `Steps`, its output in `Expected result`.
+- Name the place in the specification in `Notes`, such as `spec 3.2, example 2`.
 - Automate the happy examples first, at the contract or integration layer.
 
 **Example**:
@@ -44,7 +44,7 @@ SBE examples:
   - opened on day 8 after the export → expired (cannot be downloaded)
   - a file already downloaded is opened again → the expiry time does not change
   - across time zones, expiry follows the tenant's time zone (a UTC+9 tenant can still download at 23:59 on day 7)
-→ 4 TCs; copy each example straight into 操作步骤
+→ 4 TCs; copy each example straight into Steps
 ```
 
 ### A.2 Example Mapping (the lightweight version)
@@ -62,9 +62,9 @@ Allow 25 minutes per story. If the cards explode (more than 10 green cards for o
 **Do not use it for** stable requirements with clear examples. Write the TCs directly and skip the extra process.
 
 **How to apply it here**:
-- Paste a screenshot or a Markdown version of the example map into the PR or the Bitable `信息流转`.
+- Put a picture or a Markdown version of the example map into the pull request.
 - Each green card is one TC, as in SBE.
-- A red card is an unanswered question. **Do not enter it in the Bitable as a TC**, because it has no `操作步骤` or `预期结果`. Put it in `信息流转`, the follow-up list, or the `blocked` column of `test/cases/test-matrix.md`, with the question and `跟进人` = the PO. Write the TC once the question is answered.
+- A red card is an unanswered question. **Do not write it into the case file as a TC**, because it has no `Steps` or `Expected result`. Put it in the list of open questions, or in the `blocked` column of `test/cases/test-matrix.md`, with the question and the PO as its owner. Write the TC once the question is answered.
 
 ---
 
@@ -80,8 +80,8 @@ Allow 25 minutes per story. If the cards explode (more than 10 green cards for o
 
 **How to apply it here**:
 - Fetch the component's list of Variants with Figma MCP.
-- Each `(property=value)` combination is one TC, with `功能点` = `<Component> [state=value]`.
-- Name the tokens in `预期结果` (color / spacing / typography), so that visual regression has something to compare.
+- Each `(property=value)` combination is one TC, with `Feature` = `<Component> [state=value]`.
+- Name the tokens in `Expected result` (color / spacing / typography), so that visual regression has something to compare.
 - When N properties × M values explode, reduce them with Pairwise (`classical-test-design-techniques.md` §4).
 
 **Example**:
@@ -104,8 +104,8 @@ Pairwise (PICT) ≈ 15 TCs (covers every pair)
 
 **How to apply it here**:
 - Each main path through the prototype is one e2e TC.
-- `操作步骤` is the sequence of interactions in the prototype.
-- `预期结果` is what can be observed in the final frame.
+- `Steps` is the sequence of interactions in the prototype.
+- `Expected result` is what can be observed in the final frame.
 - For a main path that is **high-risk or uncertain**, add an exploratory charter (`classical-test-design-techniques.md` §5). A routine path that is already automated as a TC needs no charter.
 
 ---
@@ -121,8 +121,8 @@ Pairwise (PICT) ≈ 15 TCs (covers every pair)
 **Do not use it for** the UI layer or I/O-heavy code, where many mutants survive because the assertions sit at the wrong layer, often not because a TC is missing. A full run is expensive, so run it per module, as needed.
 
 **How to apply it here**:
-- Do not enter it in the Bitable as a TC. Mark the module `[mutation-checked: 88%]` in `test/cases/test-matrix.md`.
-- Work back from each surviving mutant to one TC (`操作步骤` = "cover the behavior of line X, which the mutant changed"; `预期结果` = an assertion catches the mutant).
+- Do not write it into the case file as a TC. Mark the module `[mutation-checked: 88%]` in `test/cases/test-matrix.md`.
+- Work back from each surviving mutant to one TC (`Steps` = "cover the behavior of line X, which the mutant changed"; `Expected result` = an assertion catches the mutant).
 - Tools: PIT for Java, Stryker for JS, mutmut for Python, go-mutesting for Go
 
 ### C.2 Property-based testing, to state invariants
@@ -134,7 +134,7 @@ Pairwise (PICT) ≈ 15 TCs (covers every pair)
 **Do not use it for** code with heavy side effects or many external dependencies, or business logic with many branches whose invariant you cannot state clearly.
 
 **How to apply it here**:
-- In the TC, `操作步骤` says "run P on N generated inputs" and `预期结果` says "P holds for all of them; otherwise report the smallest counterexample".
+- In the TC, `Steps` says "run P on N generated inputs" and `Expected result` says "P holds for all of them; otherwise report the smallest counterexample".
 - Put the TC in the `unit` column of the test matrix and mark it `[property-based]`.
 - Tools: hypothesis for Python, fast-check for JS, jqwik for Java, gopter / rapid for Go
 
@@ -166,7 +166,7 @@ Pairwise (PICT) ≈ 15 TCs (covers every pair)
 **Do not use it for** a monolith, or strongly typed RPC that is already checked statically (gRPC + proto).
 
 **How to apply it here**:
-- Do not enter it in the Bitable. Put `pact: <consumer-count> consumers` in the `contract` column of `test/cases/test-matrix.md`.
+- Do not write it into the case file. Put `pact: <consumer-count> consumers` in the `contract` column of `test/cases/test-matrix.md`.
 - Version the pact files in a broker (Pact Broker / PactFlow).
 - The consumer and the provider each run their own pact verification.
 
@@ -196,7 +196,7 @@ The mapping below is this scheme's own, not one of the established workflows in 
 
 | Shape | TC implications |
 |---|---|
-| Versioned paths (`/v1/x` and `/v2/x` coexist) | Treat as two distinct 模块 unless they share implementation. Cross-version contract TC: `/v1` consumer must still work after `/v2` ships (deprecation window). |
+| Versioned paths (`/v1/x` and `/v2/x` coexist) | Treat them as two modules, unless they share the implementation. Cross-version contract TC: `/v1` consumer must still work after `/v2` ships (deprecation window). |
 | `oneOf` / `anyOf` / discriminator | One success TC per discriminator branch + one failure TC for unknown/missing discriminator. Polymorphic response: assert the discriminator field is present and matches the body shape. |
 | Vendor extensions (`x-rate-limit`, `x-idempotency-key`, `x-tenant-scoped`, etc.) | Each `x-` extension implies a TC: rate-limit exceeded → 429; idempotency key replay → same result; tenant-scoped → cross-tenant 403. Don't ignore them just because OpenAPI doesn't standardise. |
 | gRPC server-streaming RPC | TC dimensions: first chunk arrival, mid-stream cancellation, server-side EOF, error mid-stream, slow consumer / backpressure. |
@@ -212,16 +212,16 @@ The main mapping, from bug fields to TC fields one by one, is in `SKILL.md`, Sou
 
 ### E.1 Laying out a TC for a heisenbug or race that has no stable reproduction
 
-The standard form, `操作步骤` plus `预期结果`, cannot hold a race or heisenbug that does not reproduce reliably. Use an invariant assertion instead of a single expected output, plus stress parameters and a flake budget:
+The standard form, `Steps` plus `Expected result`, cannot hold a race or heisenbug that does not reproduce reliably. Use an invariant assertion instead of a single expected output, plus stress parameters and a flake budget:
 
 | Field | Content for unreproducible bugs |
 |---|---|
-| 功能点 | `[回归][race]` or `[回归][heisenbug]` + concise label |
-| 前置条件 | Trigger envelope: concurrent N workers / cache-cold / network latency Xms / specific db pool size — list every input dimension you *suspect* matters |
-| 操作步骤 | Stress params: "loop M iterations, K parallel goroutines/threads, seed=S if reproducible; capture full trace on first occurrence" |
-| 预期结果 | Invariant assertion (NOT a single expected output): "no two threads observe stale-and-fresh in the same iteration" / "transaction.committed_at strictly monotonic" |
-| 优先级 | P0 (regression of unknown frequency is still a regression) |
-| 信息流转 | Original RCA link + flake budget ("acceptable rerun rate < 0.1%; above this re-open the bug") + log/trace artefact pointer + seed value(s) that have reproduced |
+| Feature | `[regression][race]` or `[regression][heisenbug]` + concise label |
+| Preconditions | Trigger envelope: concurrent N workers / cache-cold / network latency Xms / specific db pool size — list every input dimension you *suspect* matters |
+| Steps | Stress params: "loop M iterations, K parallel goroutines/threads, seed=S if reproducible; capture full trace on first occurrence" |
+| Expected result | Invariant assertion (NOT a single expected output): "no two threads observe stale-and-fresh in the same iteration" / "transaction.committed_at strictly monotonic" |
+| Priority | P0 (regression of unknown frequency is still a regression) |
+| Notes | Original RCA link + flake budget ("acceptable rerun rate < 0.1%; above this re-open the bug") + log/trace artefact pointer + seed value(s) that have reproduced |
 
 The TC then ships as a stress/property test in the codebase (route to
 `testing-strategy` for the layer call — usually integration or scenario with
@@ -250,7 +250,7 @@ Flake budget is the honest part: race fixes rarely give 100% reproducibility.
 
 | Workflow | Reason |
 | --- | --- |
-| BDD Gherkin (Given / When / Then keywords) | Our three columns, `前置条件` / `操作步骤` / `预期结果`, are equivalent; Gherkin keywords are not required (same position as `classical-test-design-techniques.md`) |
+| BDD Gherkin (Given / When / Then keywords) | Our three columns, `Preconditions` / `Steps` / `Expected result`, are equivalent; Gherkin keywords are not required (same position as `classical-test-design-techniques.md`) |
 | The full Three Amigos / Spec Workshop | It is team process and culture; route it to `product-rd-workflow` |
 | LLM-assisted generation (Diffblue Cover / Copilot test gen) | This skill is itself LLM-assisted generation; "use another LLM tool" adds nothing |
 | Postman / Newman | Tools for running requests and managing collections, not a way to derive cases |

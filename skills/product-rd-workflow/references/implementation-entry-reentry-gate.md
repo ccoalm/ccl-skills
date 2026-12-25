@@ -34,7 +34,7 @@ When continuation may be resuming product-rd-scoped work, first verify a concret
 
 Record at least one low-cost scan as evidence, such as `git status --short --branch` plus `rg -n "(plan|spec|assessment|task|需求|方案|计划|规范)"`, hit or no-hit.
 
-Exclude only the off-tree artifact store that the request, branch/repo docs, or MR/issue explicitly names, such as Feishu, Bitable, or a linked repo. This is a bounded set, not a global search.
+Exclude only the off-tree artifact store that the request, branch/repo docs, or MR/issue explicitly names, such as an online document, a wiki, or a linked repo. This is a bounded set, not a global search.
 
 An unambiguous narrow-owner continuation skips this scan. A context-summary-only or bare-continuation hint that cannot be tied to a concrete artifact pauses for confirmation or persistent-artifact recovery rather than coding.
 

@@ -41,7 +41,7 @@ fi
 
 echo "validating ${#roots[@]} skill root(s)"
 
-ruby -ryaml -e '
+ruby -ryaml -rdigest -e '
 roots = ARGV
 skill_texts = {}
 roots.each do |root|
@@ -60,12 +60,20 @@ end
 puts "yaml_ok"
 $stdout.flush
 
+# The register keeps its old rows as they were, so this one still names a page that was
+# deleted on purpose. Only exactly this row of the register is left out (its SHA-256, as in
+# check-ccl-skills.sh).
+rows_about_deleted_pages = ["cdfc71e61627e545fb89de9e05dec6186da7e40798ce71776bae14d26aa92e1a"]
+
 missing = []
 roots.each do |root|
   files = [File.join(root, "SKILL.md")] + Dir[File.join(root, "references", "*.md")]
   files.each do |path|
     next unless File.file?(path)
     text = skill_texts[path] || File.read(path)
+    if path.end_with?("/skill-extraction-workflow/references/source-register.md")
+      text = text.lines.reject { |line| rows_about_deleted_pages.include?(Digest::SHA256.hexdigest(line.chomp)) }.join
+    end
     text.scan(/`([^`]+\.md)`/).flatten.each do |ref|
       next if ref.include?("*")
       # Cross-package reference: `<pkg>/references/...` resolves against the

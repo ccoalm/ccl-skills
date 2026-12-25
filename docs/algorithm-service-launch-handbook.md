@@ -86,5 +86,5 @@ At the review, confirm every item on the [launch checklist](../skills/product-rd
 
 ## Where to keep the documents
 
-- Sync the project's main document, evaluation report, launch checklist and launch execution spec to Feishu, and link the others from the main document.
+- Put the project's main document, evaluation report, launch checklist and launch execution spec where the team keeps its documents, and link the others from the main document.
 - `docs/` and `references/` in this repository are for templates and handbooks that anyone can reuse. Keep project evidence, real customer information, internal IDs and one-off review records out of them.

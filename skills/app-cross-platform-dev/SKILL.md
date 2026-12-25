@@ -16,7 +16,7 @@ Use this skill for mobile app and cross-platform client engineering. It covers F
 - Use Go or Python backend skills for server contracts, persistence, queues, auth services, and API ownership.
 - Use `testing-strategy` to choose the test layer; return here for Flutter, React Native, Android, or iOS implementation details.
 - For checking a cross-platform app against team standards (deterministic vs agent review split), read `references/mobile-quality-release.md`.
-- Use `test-artifact-management` for structured Feishu Bitable cases derived from Feishu requirements or code before implementation.
+- Use `test-artifact-management` for structured test cases, written from requirements or code before implementation, and for the test report.
 - Use `defect-diagnosis` first for bugs, failed tests, flaky behavior, crashes, rendering regressions, build failures, or store/release symptoms.
 - For money, quota, permission, tenant/user data, high-impact AI, repeated submit, async finality, or support-traceable incidents, apply `product-rd-workflow` high-risk resilience gates before treating the app flow as complete.
 

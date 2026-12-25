@@ -1,6 +1,6 @@
 # R&D Standards Doc Family Checklist
 
-Use this checklist for R&D standards, specs, guidelines, or Feishu/wiki doc families before marking docs done.
+Use this checklist for R&D standards, specs, guidelines, or doc families in a wiki before marking docs done.
 
 ## Checklist
 

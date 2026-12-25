@@ -1,156 +1,137 @@
-# Automated testing scheme
+# How the automated testing setup works
 
-> Cases live in a Feishu Bitable. Test code marks them with `tc("TC-XX")` through a helper library. CI produces the Feishu report automatically and exits non-zero when something fails.<br>
-> One command: `make report-run`.
+> Test cases are kept in a Markdown file in the repository, `test/cases/all.md`. `tc("TC-XX")` in the test code links a test to its cases.<br>
+> `make report-run` runs the tests, writes a report as one HTML file, and exits non-zero if something failed. The command is the same on your machine and in CI.
+>
+> To set it up or to use it, read the [automated testing manual](auto-test-manual.md).
 
-## Find your part by role
+Names such as `test-artifact-management` are skills of the ccl-skills repository, which your AI agent loads for the work.
 
-| Who you are | What to read |
+## Which part to read
+
+| If you | Read |
 | --- | --- |
-| Product people and case writers | Input sources → the six components |
-| Test code writers | Helper libraries for 4 stacks + §3 of the [manual](auto-test-manual.md) |
-| CI maintainers | How CI differs from local runs + hard rules |
-| Newcomers | Everything, start to end, about 5 minutes |
+| work on the product or write test cases | [Where the data is](#where-the-data-is) and [Where cases come from](#where-cases-come-from) |
+| write test code | [Linking tests to cases](#linking-tests-to-cases), then §3 of the [manual](auto-test-manual.md) |
+| read a report | [What the report contains](#what-the-report-contains) |
+| are new to the project | The whole page |
 
-## When it applies
+## When to use it
 
-| Applies | Does not apply |
+| Use it for | Do not use it for |
 | --- | --- |
-| Projects that need a case library, automated tests and reports (web / mini-program / app / operations console / backend service) | One-off scripts / research spikes / fewer than 10 tests in total / personal projects with nobody else working on them |
+| Projects that need a library of test cases, automated tests and reports: web, mini-program, app, admin console or backend service | One-off scripts, research spikes, projects with fewer than 10 tests in total, and personal projects that nobody else works on |
 
----
+You can also use the report without test cases. It then covers only the tests, and says so.
 
-## The six components
+## Where the data is
 
-> Case data sits in 6 places. Each has one job, so that nobody edits the wrong one.
+Each place has one job, so check which one you need before you edit.
 
-| Component | Purpose | Who decides |
+| Place | What it holds | In Git? |
 | --- | --- | --- |
-| Feishu Bitable | Case library (status, activity log, owner) | **The only authority on case status** |
-| `test/cases/all.md` | Local mirror of the Bitable (definition fields only) | No authority: a readable copy for review and comparison |
-| `test/cases/test-matrix.md` | Module × test layer (unit / contract / integration / end-to-end / manual / blocked) | The plan |
-| `test/results/tc-map.jsonl` | Mapping file from test code to case IDs | Used to join with JUnit |
-| `test/results/last-run.json` | Snapshot of the last run | Compared with the last run |
-| Feishu report document | The generated report | Presentation |
+| `test/cases/all.md` | The test cases, and the results that people entered by hand. **The only authority on the cases** | Yes |
+| `test/cases/test-matrix.md` | For each module, which cases are tested at which layer (unit, contract, integration, end-to-end), which are tested by hand, and which are blocked. This is the plan | Yes |
+| `test/.report-config.json` | The test commands and where they write their results | Yes |
+| `test/results/tc-map.jsonl` | Which test belongs to which cases (the mapping file). The tests write it during the run | No |
+| `test/results/last-run.json` | The results of the last run, to compare this run with | No |
+| `test/results/report.html` | The report: results of the tests joined with the cases | No |
 
-> The test case Base, the meaning of its fields, its content and writing records back all belong to `test-artifact-management`; the table operations themselves use `lark-base`. Reuse a Base that exists. Use `lark-wiki` / `lark-base` for a general Wiki or other business tables when needed; do not set up a whole project space along the way.
+The cases are in the repository so that a change to a case is reviewed in the same pull request as the code, and so that Git keeps its history. The result of an automated test is never written into the case file: it comes from the tests, each time.
 
----
+## Where cases come from
 
-## Input sources (5 kinds)
+Cases can come from any of these five sources, alone or together.
 
-> Cases can come from any combination of these sources. If you use several, settle conflicts by the rule below.
-
-| Source | Used for | What to extract |
+| Source | What you use it for | What to take from it |
 | --- | --- | --- |
-| **A Requirement document** (Feishu) | Product intent, scope, priority | Feature list, acceptance, roles and permissions |
-| **B Figma design** | Visible states, interaction paths | State families, design tokens, hints about recovery |
-| **C Repository code** | What the system does now | API contracts, business rules, error paths |
-| **D API contract** (OpenAPI / proto / GraphQL / IDL) | Service interfaces | Interface → feature point; required field → negative case; oneOf branches; streaming RPC |
-| **E Bug report** (RCA from defect-diagnosis first) | Regression cases | Report fields → case fields (marked `[回归]`, regression, + P0) |
+| **A. Requirement document** | What the product should do, the scope, the priorities | The list of features, the acceptance criteria, roles and permissions |
+| **B. Figma design** | What the user sees, and the steps they take | The states of each screen (such as empty, loading, error and disabled), design tokens, and hints that help users recover |
+| **C. Code in the repository** | What the system does now | API contracts, business rules, error paths |
+| **D. API contract** (OpenAPI, proto, GraphQL, IDL) | The interfaces of a service | What each endpoint has to do, a negative case for each required field, the branches of a `oneOf`, streaming RPCs |
+| **E. Bug report**, after `defect-diagnosis` has found the root cause | Regression cases | The details of the bug, which go into the matching columns of the case. The case is marked `[regression]` and gets the highest priority, P0 |
 
-> ⚠️ **Settling conflicts between sources**<br>
-> Code wins on "current behavior". Figma wins on "visible states". The document wins on "business intent". The contract wins on "published contract". A bug report beats every source (for the content of a regression case). **Record the conflict; do not resolve it silently.**
+When two sources contradict each other, the one that counts depends on the question:
 
----
+| Question | Source that counts |
+| --- | --- |
+| What does the system do now? | The code |
+| What should the product do? | The requirement document |
+| What does the user see? | The Figma design |
+| What does the service promise its callers? | The API contract |
+| What goes into a regression case? | The bug report, before every other source |
 
-## Data flow
+**Write down every conflict. Never settle one silently.**
+
+## From the sources to the report
 
 ```
-Sources (A/B/C/D/E)
-   │
-   ▼  test-artifact-management
-Bitable + test/cases/all.md + test/cases/test-matrix.md
-   │
-   ▼  each stack's dev skill writes test code (marked tc("TC-XX") through the helper library)
+Sources A to E
+   │  test-artifact-management writes the cases
+   ▼
+test/cases/all.md + test/cases/test-matrix.md
+   │  the dev skill of each stack writes the test code and links it with tc("TC-XX")
+   ▼
 JUnit XML + test/results/tc-map.jsonl
-   │
-   ▼  make report-run → gen_report.py
-   ├─ syncs the Bitable status
-   ├─ writes the Feishu report document
+   │  make report-run runs gen_report.py
+   ▼
+   ├─ writes report.html
    ├─ saves last-run.json
-   └─ exit code (non-zero on failure)
+   └─ sets the exit code (non-zero if something failed)
 ```
 
----
-
-## How CI differs from local runs
-
-> The command and the report are the same. CI adds three things: strict mode, one run at a time for the same (unit, branch), and automatic MR comments.
-
-| Aspect | Local | GitLab CI |
-| --- | --- | --- |
-| Command | `make report-run` | `make report-run` (same) |
-| lark-cli identity | user | bot (detected automatically in CI) |
-| A link that cannot be written, or that finds no test | The run goes on; the report lists links without a test | `TC_SIDECAR_STRICT=1`, the run fails |
-| MR comment | None | Posted by `after_script` (red and green) |
-| last-run | Local file | GitLab cache with a stable key per (unit, branch), falling back to the default branch |
-| Test failure | The developer decides | Blocks the MR from merging |
-| Concurrent runs of the same (unit, branch) | One process | `resource_group` runs them one at a time |
-
----
-
-## Helper libraries for 4 stacks
-
-> One helper library per stack. The APIs look different but do the same thing: write the case ID to the mapping file **when the test is registered**.<br>
-> The ID has to be recorded before the test can be skipped, so that a skipped test keeps its case too. In Python, TypeScript and Dart that means at registration. In Go it means `tc.Mark` on the first line, before `t.Skip`.
-
-| Stack | API | When it registers | Records a skip |
-| --- | --- | --- | --- |
-| Python (pytest) | `@pytest.mark.tc("TC-XX")` | Collection | ✅ |
-| Go | `tc.Mark(t, "TC-XX")` on the first line | Run time (before `t.Skip`) | ✅ (by the first-line convention) |
-| Vitest / Jest | the `createTcSuite(test, describe)` factory, with `tcTest` / `tcDescribe` | Registration | ✅ (including `.skip` / `.skipIf` / `.todo` / `.each` / `.concurrent`) |
-| Dart / Flutter | the `tcTest([...], desc, fn, skip: '...')` and `tcGroup` wrappers | Registration | ✅ |
-
-Playwright needs no helper: an annotation in the test names the case. Details: `test-artifact-management/references/tc-marker-conventions.md`.
-
----
-
-## Which skill does what
-
-| Skill | Responsibility |
+| Skill | What it does here |
 | --- | --- |
-| `test-artifact-management` | Sources → cases → Bitable → test matrix → report (the main part of this scheme) |
-| `testing-strategy` | Which layer a case belongs to / how to verify it / fixtures and test doubles |
-| Each stack's dev skill | The test code itself (pytest / go test / vitest / flutter test) |
+| `test-artifact-management` | Sources, cases, test matrix and report: most of this setup |
+| `testing-strategy` | Decides at which layer a case is tested, how it is verified, and which fixtures and test doubles to use |
+| The dev skill of each stack | The test code itself: pytest, go test, vitest, flutter test |
 
----
+## Linking tests to cases
+
+There is one small helper library for each stack. You call each of them differently, but they do the same job: they write the case ID and the full name of the test to the mapping file **before the test can be skipped**, so a skipped test is still recorded for its case. In Python, TypeScript and Dart this happens automatically, when the test is registered. In Go it happens when the test runs, so `tc.Mark` has to be the first line of the test, before any `t.Skip`.
+
+| Stack | How you link a test | When the ID is written | Works for skipped tests |
+| --- | --- | --- | --- |
+| Python (pytest) | `@pytest.mark.tc("TC-XX")` | When pytest collects the tests | ✅ |
+| Go | `tc.Mark(t, "TC-XX")` on the first line | When the test runs, before `t.Skip` | ✅, if it is on the first line |
+| Vitest, Jest | `tcTest` and `tcDescribe`, which `createTcSuite(test, describe)` gives you | When the test is registered | ✅, including `.skip`, `.skipIf`, `.todo`, `.each` and `.concurrent` |
+| Dart, Flutter | `tcTest([...], desc, fn, skip: '...')` and `tcGroup` | When the test is registered | ✅ |
+
+Playwright needs no helper library: the test names its case in an annotation, which Playwright writes into its results.
+
+After the run, the script looks in the JUnit results for the test of each link, by its file and its full name. A link counts only if it is clear which test it means. The report lists every other link with the reason.
+
+The details are in [TC marker conventions](../skills/test-artifact-management/references/tc-marker-conventions.md).
 
 ## Hard rules
 
-> ⚠️ These are not suggestions. If you break one, the report or the CI verdict will be wrong.
+All of these are mandatory. If you break one, the report or the exit code is wrong.
 
-**Design premises**
-- A case ID is unique within one Bitable; it does not have to be unique across deployment units
-- Each deployment unit is configured separately (web / mini-program / app / operations console / each backend service), with its own config, Bitable and Feishu report
-- `废弃` (retired) is a permanent final state that automation does not change; undo a mistake with `--unfreeze` plus the required `--unfreeze-reason`
+- **Every unit has its own config, cases and report.** A unit is something that is released on its own and has its own owner: a web front end, a mini-program, an app, an admin console or one backend service. A case ID is unique within one unit. Two units may use the same ID.
+- **Never use the ID of a retired case again.** That is why its row stays in the file.
+- **Do not put a case ID into the name of a test function.** Link it through the helper library, and keep the name clean.
+- **Never write the result of an automated test into the case file.** `Status` is only for what a person decides.
+- **`clean-results` in the Makefile must list every file that the test command writes.** It deletes them before the tests start. Otherwise a run whose tests crash reports the results of the run before.
+- **Never make `test` a prerequisite of `report-run`** (`report-run: test`). A failed test would stop make before the report is written. Take the target from the template: it runs `$(MAKE) test` in the recipe, and tells the script if it failed.
+- **Set `TC_SIDECAR_STRICT=1` in CI**, for the test command and for `gen_report.py`. Without it, a link that gets lost fails nothing: CI is green although the case counts as not tested.
+- **Look at the report before you share it.** It shows the output of failed tests, and that can contain addresses, names or keys.
 
-**Rules of use**
-- Do not embed a case ID in a test function name; register it through the helper library and keep the function name clean
-- CI must set `TC_SIDECAR_STRICT=1`. The run then fails if a link cannot be written or finds no test, so the Bitable cannot go stale silently
-- Never make `test` a prerequisite of `report-run` (`report-run: test`), because a red test stops make early; write `-$(MAKE) test` in the body
-- The activity log keeps the latest 100 entries by default (`TC_INFO_KEEP=0` makes it unlimited)
+## What the report contains
 
----
+Some parts appear only when there is something to show.
 
-## What the report contains (in order)
+1. **The verdict**: "Ready for release", "Check before release" or "Not ready for release", with every reason. [What leads to which verdict](../skills/test-artifact-management/references/report-config-schema.md#the-verdict).
+2. **Results**: how many cases and tests passed, failed, were blocked, were skipped or are not tested, and the code coverage if it was measured.
+3. **Failed and blocked**: each failed test with its message and its case.
+4. **Since the last run**: what failed newly, what was fixed, and which tests are gone.
+5. **Cases that are not tested yet**: the most important ones first.
+6. **Links between tests and cases that do not work**: a link without a test, or a test that names an unknown or retired case.
+7. **All cases by module** and **all tests by suite**, with their details.
 
-1. **Overview** (`总览`): passed / failed / blocked / skipped / code coverage / comparison with the last run
-2. **Statistics by module** (`按模块统计`)
-3. **Details of P0 cases that did not pass** (`P0 未通过明细`)
-4. **Details of P1 / P2 failures** (`失败 / 阻塞明细（P1/P2）`)
-5. **Statistics of tests not linked to a TC** (`未链接 TC 的测试`): tests without `tc(...)`
-6. **TC links without a test** (`未生效的 TC 关联`): the link found no test, or several, so the case kept its old status
-7. **Orphan case IDs** (`孤儿 TC ID`): the test carries the ID, but the Bitable has no record or the case is retired
-8. **Coverage and residual risk** (`📋 覆盖与残余风险`): weak modules / untested P0 / infrastructure failures / unlinked tests that failed
-9. **Release recommendation** (`发布建议`): ✅ all passed / ⚠ only non-P0 failures / ❌ a P0 did not pass or was not tested
+The verdict and the exit code answer different questions. The exit code looks only at the tests, so that a case that waits for a person does not stop a pipeline. The verdict looks at the cases too. It is never good if the exit code is not 0.
 
----
+## Further reading
 
-## Related documents
-
-> This scheme covers **automated test cases and the report harness**. To find out which layer a test belongs to and how to do automated e2e, see [writing tests and test cases](testing-handbook.md) (an overview of the three kinds of automation) and `testing-strategy`.
-
-- **Daily use**: see the [automated testing manual](auto-test-manual.md)
-- **Template source (for reference; copy it into your project)**: `skills/test-artifact-management/` in the ccl-skills repository: `SKILL.md` (the full rules), `references/tc-marker-conventions.md` (connecting the helper library), `references/ci_templates/gitlab-ci.yml` (GitLab CI example)
-- In a real project, **copy every script and helper library into the repository** (`test/scripts/` and `test/tc.{py,ts,dart}` recommended; for Go, `internal/testkit/tc/tc.go`); CI depends on no global path
+- [Automated testing manual](auto-test-manual.md): setting it up and using it every day
+- [Writing tests and test cases](testing-handbook.md): which kinds of automated tests there are, and how to do automated end-to-end tests. `testing-strategy` decides at which layer something is tested
+- [The `test-artifact-management` skill](../skills/test-artifact-management/SKILL.md): all the rules. **Copy the script and the helper library into your own repository**, as the manual describes, so that nothing depends on a skill that happens to be installed
