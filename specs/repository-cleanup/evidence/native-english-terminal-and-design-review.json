@@ -1,0 +1,152 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Restore clipboard ingress to the \u0060input-state-machines.md\u0060 load trigger",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 85,
+      "body": "The old page triggered loading \u0060references/input-state-machines.md\u0060 on \u0060paste/clipboard ingress\u0060 in both step 5 and the References list, whereas the rewrite narrows both this line and the References entry to \u0060Pasting\u0060 / \u0060pasting\u0060. An agent implementing OS clipboard media probing on focus change or OSC 52 clipboard reading without touching paste-event handling can skip \u0060references/input-state-machines.md\u0060 and miss its mandatory opt-in, focus-debounce, rate-limiting, generation-fencing, and bounded-diagnostics (no raw clipboard text, filenames, or paths) obligations."
+    },
+    {
+      "severity": "P1",
+      "title": "Restore command backgrounding, chrome metadata, and notices to the \u0060terminal-side-channels.md\u0060 trigger",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 105,
+      "body": "The rewrite replaces \u0060delay/polling command backgrounding\u0060 with \u0060delay and polling commands\u0060 (and \u0060delays and background sessions\u0060 in References), replaces \u0060terminal/tab titles and chrome metadata\u0060 with \u0060titles\u0060, and drops \u0060notices\u0060 from \u0060tips/nudges/notices\u0060. An agent implementing auto-backgrounding for long-running commands, stalled-output watchdogs, sidebar/prompt-adjacent status metadata, or update notices no longer sees its surface named in the trigger and can skip \u0060references/terminal-side-channels.md\u0060, violating its detach-in-place, flush-before-finality, and no-focus-theft/no-copy-pollution contracts."
+    },
+    {
+      "severity": "P1",
+      "title": "Preserve sanitize (strip or visibly escape) and Trojan-source defenses in the streaming security boundary",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 101,
+      "body": "Replacing \u0060sanitize terminal control sequences out of streamed content\u0060 with \u0060Strip terminal control sequences\u0060 conflicts with \u0060references/streaming-rich-output.md\u0060, which explicitly permits stripping or visibly escaping control sequences and warns that stripping control bytes alone is necessary but not sufficient. Together with dropping \u0060chrome-spoofing/Trojan-source\u0060 from the contract summary two lines below, an agent implementing a streaming renderer or log viewer can strip ANSI escapes while failing to visibly escape bidi-override and zero-width characters or isolate untrusted output from renderer-owned prompts."
+    },
+    {
+      "severity": "P2",
+      "title": "Fix the self-contradictory \u0060it\u0060 pronoun and narrowed prohibition in Step 2",
+      "file": "skills/product-ui-ux-design/SKILL.md",
+      "line": 77,
+      "body": "The sentence \u0060If a reversible parameter is still open, choose a testable provisional value, range or rule... Defer it only if it is irreversible\u0060 binds \u0060it\u0060 back to \u0060a reversible parameter\u0060, producing a contradiction that obscures when to defer an open irreversible decision. The following sentence (\u0060Never present it as universal, omit it, leave a placeholder, or decide in place of its owner\u0060) also binds \u0060it\u0060/\u0060its\u0060 to that single provisional parameter, narrowing the old blanket prohibition (\u0060Never universalize, omit, leave placeholders, or substitute an owner\u0060) so it no longer clearly covers controls, states, actions, focus return, failure oracles, platform exceptions, or stage owners."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore \"when that source cannot be edited\" for replacement design decisions",
+      "file": "skills/product-ui-ux-design/SKILL.md",
+      "line": 40,
+      "body": "Changing \u0060when that source cannot be edited\u0060 to \u0060If nobody can edit that source\u0060 narrows the authorized-replacement exception to permanently uneditable artifacts. When a team or agent needs an intentional change against a read-only Figma file or external design-system source owned by another organization, someone outside the workflow can edit it even though the implementer cannot; the new wording blocks creating an explicitly authorized replacement decision artifact before code."
+    },
+    {
+      "severity": "P2",
+      "title": "Require a revised design target rather than a \"revised version\" after judgment rejection",
+      "file": "skills/product-ui-ux-design/SKILL.md",
+      "line": 124,
+      "body": "Changing \u0060until a revised target is rendered and independently accepted\u0060 to \u0060until a revised version is rendered and accepted independently\u0060 reuses the same word (\u0060version\u0060) used on the preceding line for a \u0060deterministic-conformance\u0060 code fix. After a \u0060design-judgment\u0060 or \u0060mixed\u0060 rejection, an agent can interpret this as allowing isolated code, copy, spacing, or token tweaks to produce a new rendered version without revising the design target itself, violating \u0060references/delivery-contract.md\u0060."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep \u0060reference-only\u0060 in the historical source classification",
+      "file": "skills/product-ui-ux-design/SKILL.md",
+      "line": 34,
+      "body": "Shortening \u0060Historical/reference-only\u0060 to \u0060Historical source\u0060 drops the \u0060reference-only\u0060 class that \u0060references/source-map.md\u0060 still relies on (\u0060reference-or-deprecated\u0060 / \u0060reference-only\u0060). When an agent encounters a current, non-historical reference-only artifact—such as a third-party UI kit, inspiration board, or newly created overview slide deck—it no longer matches \u0060Historical source\u0060 and can be misclassified as a current or candidate source and promoted directly into executable rules."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve non-empty permission states instead of narrowing to \u0060no permission\u0060",
+      "file": "skills/product-ui-ux-design/SKILL.md",
+      "line": 138,
+      "body": "Changing \u0060permission\u0060 to \u0060no permission\u0060 narrows the state-coverage rule relative to both the old page and \u0060references/delivery-contract.md\u0060. On an interface with role-scoped access—such as read-only viewer modes, partial-permission actions, or request-access/elevation flows—an agent can satisfy \u0060no permission\u0060 with a single 403/denied state while omitting partial-permission and read-only treatments."
+    },
+    {
+      "severity": "P2",
+      "title": "Keep \u0060durability\u0060 alongside finality when choosing an error/status carrier",
+      "file": "skills/product-ui-ux-design/SKILL.md",
+      "line": 145,
+      "body": "Replacing \u0060durability/finality\u0060 with \u0060how final it is\u0060 drops the durability criterion still required by \u0060references/delivery-contract.md\u0060. For a recoverable, non-final error that carries repair instructions or a support ID, an agent judging only finality can place the message in an auto-dismissing toast instead of a persistent inline alert or banner, causing the recovery guidance to vanish before the user can act."
+    },
+    {
+      "severity": "P2",
+      "title": "Restore headless (non-TTY) environments instead of \"without a display\"",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 51,
+      "body": "Replacing \u0060remote/headless behavior\u0060 with \u0060behavior over a remote connection, without a display\u0060 conflates headless terminal execution with lacking a graphical display. CLI tools routinely run without a graphical display over SSH or in tmux while still having a TTY; an agent defining the contract for a CLI invoked from cron, systemd, a container entrypoint, or redirected pipes outside CI can read \u0060without a display\u0060 as no-X11/Wayland and omit non-TTY headless behavior."
+    },
+    {
+      "severity": "P2",
+      "title": "Preserve non-visual CLI semantics in the dual-owner composition trigger",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 21,
+      "body": "Changing \u0060compose both owners when user-visible semantics change\u0060 to \u0060If what the user sees changes, load both skills\u0060 narrows composition to visually rendered output. When a language-skill refactor changes exit codes, default flag action paths, signal/pipe exit status, or recovery behavior without altering printed text, an agent can skip loading \u0060terminal-cli-dev\u0060 because nothing the user sees on screen changed."
+    },
+    {
+      "severity": "P2",
+      "title": "Correct unsupported zero-loss claims in the evidence record",
+      "file": "specs/repository-cleanup/evidence/native-english-terminal-and-design.md",
+      "line": 7,
+      "body": "This paragraph claims each page was compared rule by rule and that nothing among commands, file names, status names, and links was lost except \u0060write(2)\u0060 (echoed by the two added rows in \u0060skills/skill-extraction-workflow/references/source-register.md\u0060 claiming the rules keep their meaning). In the diff, \u0060Historical/reference-only\u0060 (a source-classification status name), \u0060CB-1\u0060 (the \u0060client-terminal-ansi-check.py\u0060 rule ID in \u0060fitness-functions.md\u0060 §4.1.3), and \u0060spec 006\u0060 were removed, and multiple rules and load triggers (\u0060clipboard ingress\u0060, \u0060command backgrounding\u0060, \u0060chrome metadata\u0060, \u0060permission\u0060, \u0060durability\u0060, \u0060revised target\u0060, \u0060when that source cannot be edited\u0060) were narrowed."
+    },
+    {
+      "severity": "P2",
+      "title": "Do not label pre-edit measurements as \"Final version\" after modifying the terminal page",
+      "file": "specs/repository-cleanup/evidence/native-english-terminal-and-design.md",
+      "line": 21,
+      "body": "The table header labels the measured text \u0060Final version\u0060 (and line 13 claims Gemini answered the situations for \u0060the final one\u0060), which is contradicted by line 26 admitting \u0060One phrase on the terminal page was reordered after the last reading\u0060. Because the record does not identify which phrase moved, which commit the situations and Claude Code session ran against, or any saved prompts/transcripts, a reviewer cannot verify that the reported situation decisions or wording counts apply to the delivered \u0060skills/terminal-cli-dev/SKILL.md\u0060."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep subcommand and flag paths in the full pre-edit planning trigger",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 37,
+      "body": "Narrowing \u0060a new command path\u0060 to \u0060A new command\u0060 leaves adding a new subcommand or flag/action path to an existing command outside the explicit full-plan trigger. An agent adding a new subcommand to an existing CLI can treat it as neither a new top-level command nor a small copy change and skip writing scenarios, target terminals, verification commands, and stop conditions."
+    },
+    {
+      "severity": "P3",
+      "title": "Keep \u0060PTY artifact\u0060 in the terminal evidence list",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 125,
+      "body": "Merging the two evidence bullets dropped \u0060PTY artifact\u0060 from the old \u0060screenshot/transcript/PTY artifact\u0060 list, leaving only \u0060a screenshot or transcript from before and after\u0060, and replaced \u0060attempted remediation\u0060 with the vague \u0060what you tried to get it\u0060. For an interactive TUI redesign where a PTY capture proves raw-mode, cursor, or resize behavior, an agent following this bullet may omit the PTY artifact or fail to record actual remediation attempts for an unavailable capability."
+    },
+    {
+      "severity": "P3",
+      "title": "Sync or preserve heading names cited by sibling references",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 43,
+      "body": "Renaming \u0060## Core Workflow\u0060 to \u0060## Workflow\u0060 leaves stale \u0060SKILL.md Core Workflow step 5\u0060 / \u0060step 6\u0060 pointers in \u0060skills/terminal-cli-dev/references/input-state-machines.md\u0060, \u0060references/streaming-rich-output.md\u0060, and \u0060references/terminal-side-channels.md\u0060. Without shell/grep access in this review, it could not be confirmed whether other repository files or earlier rows in \u0060skills/skill-extraction-workflow/references/source-register.md\u0060 also anchor to the renamed headings (\u0060Core Workflow\u0060, \u0060Non-Negotiable Rules\u0060, \u0060Owner boundary\u0060, or \u0060Source discipline\u0060), which would break whole-ledger firing-path resolution if present."
+    },
+    {
+      "severity": "P3",
+      "title": "Preserve \"or corrupt\" in the atomic file-write rule",
+      "file": "skills/terminal-cli-dev/SKILL.md",
+      "line": 163,
+      "body": "Shortening \u0060would leave a truncated or corrupt file\u0060 to \u0060must not leave a truncated file\u0060 omits in-place corruption that preserves file length (such as partially overwritten fixed-size headers or config blocks). An agent updating an existing durable file in place without changing its length can mistakenly treat the rule as applying only to truncation and skip temp-file plus atomic \u0060rename(2)\u0060."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "9fe7d81e253dc00861b2309bc163a9f23816428b",
+  "head": "69f247c37b82417c7c96371dcaf70b6e0635acc7",
+  "candidate_digest": "78e61f792cd7c1487eb5de598d8fd338a05c4ef9ea18bc79d79ac8087f1a961e",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "91305b0fb90ce2c88f006ce30120ad01b27d70964c4c3d260eb403e5a2a387d7",
+  "elapsed_seconds": 423.1,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 423.0,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T06:15:38+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T061538Z-review-2299844.txt"
+}
