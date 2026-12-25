@@ -30,18 +30,17 @@ test in the JUnit XML by its node ID (e.g.
 ## Install
 
 1. Drop this file at `<project>/test/tc.py` (or anywhere on pythonpath).
-2. In pytest config (`pyproject.toml` or `pytest.ini`), make it importable and
-   register it as a plugin:
+2. Make it importable in the pytest config, here `pyproject.toml`. If the
+   project already has pytest settings elsewhere, add it there, because
+   pytest reads them from only one place:
 
        [tool.pytest.ini_options]
        pythonpath = ["test"]
-       addopts = ["-p", "tc"]
 
-   Or in `pytest.ini`:
+   Load it as a plugin in the `conftest.py` next to the config. If
+   `pytest_plugins` is already there, add "tc" to it:
 
-       [pytest]
-       pythonpath = test
-       addopts = -p tc
+       pytest_plugins = ["tc"]
 
 3. In test files: `import pytest` and use `@pytest.mark.tc(...)`. For the
    rare dynamic-ID case, `from tc import tc` and call `tc(...)` in the body.
