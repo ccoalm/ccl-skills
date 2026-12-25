@@ -436,7 +436,7 @@ class Relay(unittest.TestCase):
         self.cli("run", "plan.md", "--one", BOUNDARY="dependent")
         self.cli("resume", "plan.md", "--one", BOUNDARY="dependent")
         calls = self.calls()
-        self.assertEqual(len(calls), 2)
+        self.assertEqual([call[1] for call in calls], ["--session-id", "--resume"])
         for n, call in enumerate(calls, 1):
             self.assertEqual([line for line in call[2].splitlines() if "BOUNDARY" in line],
                              [f"BOUNDARY {n} {word}" for word in ("ready", "dependent", "finish", "unknown")])

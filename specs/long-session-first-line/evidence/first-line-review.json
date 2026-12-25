@@ -11,7 +11,7 @@
       "title": "Record attempted command and exit code for skipped Codex check",
       "file": "specs/long-session-first-line/evidence/validation.md",
       "line": 31,
-      "body": "This paragraph records the Codex CLI check as skipped because neither Codex CLI 0.177.3 nor 0.177.4 is installed, but omits the `attempted:` command in backticks and numeric `rc=<n>` that the repository `AGENTS.md` contract requires for any step recorded as unable to run in `specs/<round>/evidence/*.md`. The line currently bypasses `check_evidence_claims.py` only because it uses \"was not tried ... neither is installed here\" rather than a phrase matched by `UNAVAILABLE` (such as \"could not be run\" or \"unavailable\"), so a reviewer auditing the evidence record—or rewording it to state the check was unavailable—has no recorded command output proving what Codex binary or version was checked."
+      "body": "This paragraph records the Codex CLI check as skipped because neither Codex CLI 0.177.3 nor 0.177.4 is installed, but omits the \u0060attempted:\u0060 command in backticks and numeric \u0060rc=<n>\u0060 that the repository \u0060AGENTS.md\u0060 contract requires for any step recorded as unable to run in \u0060specs/<round>/evidence/*.md\u0060. The line currently bypasses \u0060check_evidence_claims.py\u0060 only because it uses \"was not tried ... neither is installed here\" rather than a phrase matched by \u0060UNAVAILABLE\u0060 (such as \"could not be run\" or \"unavailable\"), so a reviewer auditing the evidence record—or rewording it to state the check was unavailable—has no recorded command output proving what Codex binary or version was checked."
     }
   ],
   "selected_client": "gemini",

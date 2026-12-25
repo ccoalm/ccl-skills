@@ -39,3 +39,5 @@ Gemini reviewed and then challenged the first version. It found four things, all
 - "Do not explain the choice" could also mean a choice that the item itself asks for. It now says "the first line".
 - The new tests did not check how many requests there were, and would have accepted a different placeholder.
 - This record did not name the command that was tried for Codex.
+
+A last pass over these corrections found nothing in the prompts. One new test did not check that the second request goes to the same session, and now does. The other two findings were about the saved results of the reviews: their names, and a path in one of them that a check read as a link. In these JSON files, backticks are therefore written as `\u0060`; the content is the same.

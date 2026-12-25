@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P1",
+      "title": "Prevent dead backticked specs/ citation in review.json from breaking check-spec-references.py",
+      "file": "specs/long-session-first-line/evidence/review.json",
+      "line": 14,
+      "body": "Line 14 contains the literal backticked path template \u0060specs/<round>/evidence/*.md\u0060 inside the saved \u0060\"body\"\u0060 string. \u0060scripts/check-spec-references.py\u0060 (run by \u0060make test-repo-gates\u0060 and the \u0060repository-gates\u0060 CI job) scans every tracked file from \u0060git ls-files -z\u0060 with no extension filter and matches \u0060\u0060 \u0060(?P<path>specs/[^\u0060\\n]+)\u0060 \u0060\u0060 with no template exemption and no waiver for this path. While \u0060review.json\u0060 is still untracked in the working tree, \u0060git ls-files\u0060 skips it so local runs can appear green, but once staged and committed, \u0060python3 scripts/check-spec-references.py .\u0060 exits 1 with \u0060specs/long-session-first-line/evidence/review.json:14: spec citation does not resolve: specs/<round>/evidence/*.md\u0060. Because saved review output must not be edited in place, landing this file requires either updating \u0060scripts/check-spec-references.py\u0060 to handle saved review receipts or not committing a receipt that trips the gate. (Shell execution was unavailable in this review, so this was confirmed by tracing \u0060scripts/check-spec-references.py\u0060 rather than executing it.)"
+    },
+    {
+      "severity": "P3",
+      "title": "Name review and challenge receipts so check_evidence_claims.py excludes them from identifier indexing",
+      "file": "specs/long-session-first-line/evidence/review.json",
+      "line": 1,
+      "body": "\u0060skills/skill-extraction-workflow/scripts/check_evidence_claims.py\u0060 excludes review receipts from \u0060RepositoryIndex\u0060 (\u0060is_index_source\u0060) only when their path matches \u0060REVIEW_RECEIPT = re.compile(r\"(?:^|/)reviews/|-(?:review|challenge)\\.json$\")\u0060. Because the new receipts are placed at \u0060specs/long-session-first-line/evidence/review.json\u0060 and \u0060specs/long-session-first-line/evidence/challenge.json\u0060 without a \u0060reviews/\u0060 directory segment or a \u0060-\u0060 prefix before \u0060review.json\u0060/\u0060challenge.json\u0060, \u0060is_index_source\u0060 returns \u0060True\u0060 for both and indexes every token in their finding bodies. If any saved finding repeats a non-existent dotted or \u0060SCREAMING_SNAKE\u0060 identifier from an evidence record, \u0060check_evidence_claims.py\u0060 will treat that identifier as present in the repository instead of reporting \u0060evidence_identifier_unresolved\u0060; naming them under \u0060evidence/reviews/\u0060 or as \u0060<prefix>-review.json\u0060/\u0060<prefix>-challenge.json\u0060 keeps \u0060check_review_evidence_present.py\u0060 passing while matching \u0060REVIEW_RECEIPT\u0060."
+    },
+    {
+      "severity": "P3",
+      "title": "Assert session modes in test_prompt_shows_each_allowed_first_line_and_no_placeholder",
+      "file": "hooks/test_long_session.py",
+      "line": 439,
+      "body": "Unlike \u0060hooks/test_codex_session.py:116\u0060 (which asserts \u0060[bool(old) for old, _ in self.sent] == [False, True]\u0060), this test checks only \u0060self.assertEqual(len(calls), 2)\u0060 without checking \u0060[call[1] for call in calls] == [\"--session-id\", \"--resume\"]\u0060. If a regression caused \u0060long_session.py\u0060 to start a fresh session on \u0060resume\u0060 despite \u0060BOUNDARY=\"dependent\"\u0060, this test would still pass while never exercising the resumed (\u0060fresh=False\u0060) prompt path that \u0060specs/long-session-first-line/evidence/validation.md:14\u0060 says both prompt tests cover."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "bb2a79ed7f51c60a7b36876d867692872e674a75",
+  "head": "c4a371d789fd909375b56b28052b9fbe35c82644",
+  "candidate_digest": "30e127f19cf07b41e5c05bc635f3a0cbe25e02237a699998d20a894802946304",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "8651848655097f9690f682e482c003c3772f387336c1c047380bd37c1d94186e",
+  "elapsed_seconds": 226.7,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 226.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T03:17:04+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T031704Z-review-2697500.txt"
+}
