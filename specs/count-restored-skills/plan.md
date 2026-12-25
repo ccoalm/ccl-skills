@@ -6,10 +6,12 @@ When a session gets too long, Claude Code replaces the conversation with a summa
 
 Counted in the main sessions of one machine, from late November to 24 December:
 
-- **First edit:** 696 stops after a compaction. In 521 of them, a coding skill had been put back in full.
-- **First helper agent:** 51 stops after a compaction. In 39 of them, the skill the check asks for had been put back in full.
+- **First edit:** 482 stops after a compaction. In 363 of them, a coding skill had been put back in full.
+- **First helper agent:** 26 stops after a compaction. In 18 of them, the skill the check asks for had been put back in full.
 
-Each needless stop costs a turn. There are many more since 22 December, because sessions with the current model compact far more often: 215 needless stops on 24 December alone.
+Each needless stop costs a turn. There are many more since 22 December, because sessions with the current model compact far more often: 225 needless stops on 24 December alone.
+
+The first version of this page had higher numbers for the first two. Why they were wrong is in the [record of the checks](evidence/validation.md#how-often-it-happened).
 
 ## Cause
 
@@ -34,7 +36,7 @@ An agent is not stopped for a skill whose full text is in its current context, h
 | Edits by a helper agent | The host names only the main session's record, so skills that the helper loaded itself are not seen | None, see below |
 | Codex, OpenCode, Antigravity | They write no such record | None |
 
-**Helper agents keep today's behavior.** Skills put back in the main session are not in the helper's context, so they do not count for it. The check has another fault there: 32 times since late November it stopped a helper that had loaded a coding skill itself. The repair needs the helper's own record, and it would also stop helpers that pass today because the main session has the skill. That is a new stop, not the removal of a wrong one, so it needs its own measurement.
+**Helper agents keep today's behavior.** Skills put back in the main session are not in the helper's context, so they do not count for it. The check has another fault there: it also stops helpers that have the skill in their own context. The repair needs the helper's own record and is a change of its own: [count the skills that a helper agent has itself](../count-helper-skills/plan.md).
 
 ## Design
 
