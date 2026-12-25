@@ -236,7 +236,20 @@ Rules:
   call from the hook's own location, like the handoff-style pointer. Every
   installer that copies `agent-context/` files one by one (the Codex
   marketplace export, the OpenCode runtime) lists that file; edit the rules
-  there, never back into a reason string.
+  there, never back into a reason string. The one exception is the message rule
+  below.
+- A reminder says in its own text how to write the message:
+  `MESSAGE_TITLES` (what the task is and what it is for, numbers and code names
+  explained) and `MESSAGE_KEEPS` (open decisions, failures, untested parts and
+  risks stay in). `style_note` carries it, and `proposed_next` adds it to a
+  reminder that has no style pointer. Agents rarely open the file with the
+  handoff style, so a pointer alone left messages the user could not place. The
+  wording won a comparison on 73 real sessions: the new message answered the
+  user's question in 62 % of the readings, against 45 % with the old reminder. Do
+  not reword it without a new comparison. A personal style file drops
+  `MESSAGE_TITLES`, which restates the default style. The re-stop check and `Handoff format check:` were not in the
+  comparison and do not add the text. A later-message recheck always carries it,
+  also when it joins one of those two or follows another reminder.
 - `host-input.py` reads one personal file for the `proposed-next`,
   `extraction-overflow` and `question-context` modes: the user's handoff style,
   `${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md` (a relative

@@ -1106,15 +1106,40 @@ def policy_style_lines(policy):
     return first + 1, last
 
 
+# How to write the message, said in the reminder itself: agents rarely open the file that holds the
+# style. This wording was measured on real sessions against the reminder without it and against a
+# second wording; a new wording needs a new comparison. The titles restate the default style.
+MESSAGE_TITLES = (
+    ' Write the message for the person: the title of each item says in one sentence what the task is and what it is '
+    'for, so that someone who did not follow this session understands it from the title alone. When you mention a '
+    'number or code name such as "item 7", say on the spot what it changed and which problem it solves. Give the '
+    'conclusion, the status and the key numbers.')
+MESSAGE_KEEPS = (
+    ' Keep from the draft every open decision, failure, untested part and risk, and its proposed-next: line; never '
+    'say that nothing is needed while something is open, and state nothing the session does not show.')
+
+
+def message_rule(own_style):
+    """The user's own style file replaces the default style, titles included, but not what to keep."""
+    return ('' if own_style else MESSAGE_TITLES) + MESSAGE_KEEPS
+
+
+def with_message_rule(result):
+    """A reminder without the style pointer is followed by a message to the user as well."""
+    if MESSAGE_KEEPS in result['reason']:
+        return result
+    return dict(result, reason=result['reason'] + message_rule(handoff_style_config()[0]))
+
+
 def style_note(lead='If the hand-back stands'):
-    """Where the handoff style lives: the user's file, or the installed policy bullet."""
+    """Where the handoff style lives (the user's file, or the installed policy bullet), then the message rule."""
     path = handoff_style_config()[0]
     policy = Path(__file__).resolve().parents[1] / 'agent-context' / 'session-policy.md'
     span = None if path else policy_style_lines(policy)
     where = str(path) if path else (
         str(policy) + (' lines %d-%d' % span if span else '') + ' ("' + STYLE_BULLET + '")')
     return (' ' + lead + ', use the handoff style, in your reply language: read ' + where +
-            ' if not in context, and put everything needed to decide in one message.')
+            ' if not in context, and put everything needed to decide in one message.' + message_rule(path))
 
 
 # The default handoff style names its sections; a hand-back that skips them leaves the user
@@ -2239,6 +2264,7 @@ def proposed_next(payload):
             claimed = claim_notice(payload, 'delivery-recheck', turn) if turn is not None else None
             if claimed:
                 mark_or_check(True)
+                result = with_message_rule(result)
                 due = sections_due(payload) if unpushed else None
                 if due and claim_notice(payload, 'handoff-sections', turn) is True:
                     result = dict(result, reason=result['reason'] + sections_note(due[0]))
@@ -2278,13 +2304,14 @@ def proposed_next(payload):
     # Bounded by its own per-message claim, so it needs no per-turn claim and can
     # join a reminder that has one. It shares that reminder's one continuation.
     if result and result.get('decision') == 'block':
-        return {'decision': 'block', 'reason': later + ' ' + result['reason']}
+        return with_message_rule({'decision': 'block', 'reason': later + ' ' + result['reason']})
     # The per-turn claim can be unavailable, which drops the close conflict above. The
     # later-message block would ask to repeat the same line, so a contradicted close
     # replaces that instruction with the conflict itself.
     close = with_close_conflicts(payload, {'decision': 'block', 'reason': ''})
     blocked = {'decision': 'block', 'reason': later + ' ' + close['reason'].strip()
                + ' This reminder supplies no new goal or authorization.'} if close['reason'] else midtask_block(later)
+    blocked = with_message_rule(blocked)
     return dict(blocked, systemMessage=result['systemMessage']) if result else blocked
 
 
