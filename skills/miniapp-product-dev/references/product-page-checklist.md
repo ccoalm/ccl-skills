@@ -1,10 +1,10 @@
 # Product Page Checklist
 
-Use this reference for miniapp product surfaces, PRD-to-page mapping, and rendered acceptance.
+Use this reference for miniapp product surfaces, PRD-to-page mapping, and acceptance of the rendered page.
 
 ## Page Contract
 
-- Entry: tab, route, subpackage, share card, QR code, push/subscription, search, or embedded webview. For share / QR / scene entry, treat the payload as untrusted: schema-parse, server-authorize the target against current identity, require backend-issued share tokens for any unlock/attribution flow (TTL-bounded, replay-protected).
+- Entry: tab, route, subpackage, share card, QR code, push/subscription, search, or embedded webview. For share / QR / scene entry, treat the payload as untrusted. Parse it against a schema, have the server authorize the target against the current identity, and require backend-issued share tokens (TTL-bounded, replay-protected) for any unlock/attribution flow.
 - Params: required, optional, defaults, expired/missing target, permission-limited target, identity-mismatched target (the share/deep-link referenced another user's resource — fail closed, do not silently fetch).
 - Navigation: back behavior, tab switch, subpackage boundary, re-entry, duplicate route prevention. Verify the route-API match statically — `switchTab` only for tab pages, `navigateTo` for subpackage pages with loading/fail callback handling, `reLaunch` only for full-restart flows.
 - State owner: page-local state, global app state, storage, URL/scene params, server data, and feature flags.
@@ -17,7 +17,7 @@ Every user-facing miniapp page should define:
 - Loading: skeleton or stable reserved geometry, timeout behavior, pull-to-refresh interaction.
 - Empty: first-use, filtered-empty, permission-empty, no-network-empty when different.
 - Error: transport, auth/session, permission, validation, server business error, unsupported platform.
-- Success: normal state, partial data, long list, pagination, and no-more state.
+- Success: normal state, partial data, long list, pagination, and end-of-list state.
 - Pending/finality: submitted but unresolved, payment pending, upload pending, review pending, retry in progress.
 - Recovery: retry, refresh, re-login, open settings, contact support, go back, or alternate route.
 
@@ -37,4 +37,4 @@ Before implementation or completion, record:
 - Primary workflow and success metric.
 - Page structure, navigation, and state list.
 - Trust/safety boundary: auth, money, privacy, generated content, or user data.
-- Screenshot or rendered inspection evidence for changed visible states.
+- Screenshot, or evidence from inspecting the rendered page, for changed visible states.
