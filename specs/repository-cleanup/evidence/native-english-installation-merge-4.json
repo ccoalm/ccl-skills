@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "runner": "review_diff",
+  "host": "local",
+  "mode": "review",
+  "status": "findings",
+  "reason_code": null,
+  "findings": [
+    {
+      "severity": "P3",
+      "title": "Note that compaction does not reset the skill-loading hook in Antigravity",
+      "file": "docs/session-behavior.md",
+      "line": 23,
+      "body": "This bullet states without host qualification that after your tool compacts the conversation a new context begins and the hook can block one step again, while naming Claude Code as the only host-specific exception. In Antigravity, however, the host provides no compaction hook event (`hooks/agy-bridge.py:60` marks `skill-context-compact.sh` as `unsupported:no-compaction-event` and the bridge never writes a `compact_boundary` event into its shadow transcript), so the context epoch never resets and the hook never re-arms after compaction—contradicting `docs/installation.md:97` and `docs/ARCHITECTURE.md:48`. An Antigravity user relying on this page expects a post-compaction source edit without a reloaded skill to be stopped once, when in fact it passes silently."
+    },
+    {
+      "severity": "P3",
+      "title": "Clarify that access-growing updates block automatic updates and refer to orca plugin update",
+      "file": "packages/orca-plugin/README.md",
+      "line": 32,
+      "body": "Moving the approval sentence out of the automatic-update paragraph (line 30) into the manual-update paragraph right after `orca plugin install ccoalm/ccl-skills` leaves line 30 claiming without qualification that Orca updates directory installs by itself after 12 hours whenever the plugin and **Update plugins automatically** are turned on—contradicting Orca's documentation (\"An update that needs approval is not installed\")—and puts \"the command then stops and prints a second one for this\" directly after `orca plugin install ccoalm/ccl-skills` rather than `orca plugin update ccoalm.ccl-skills`. A directory-install user who skips the manual-update paragraph expects an access-growing release to install automatically and stays on an older version without realizing approval is needed, while a reader of line 32 can misread \"the command\" as referring to `orca plugin install` instead of `orca plugin update`."
+    }
+  ],
+  "selected_client": "gemini",
+  "reviewer_family": "gemini",
+  "implementer_family": "claude",
+  "base": "59b55008b2d19d20d8911c25cc1fd2cc21b9fea7",
+  "head": "858337a80e60b6a3ac6f922035a9d1be1cfc61d6",
+  "candidate_digest": "c285bf3668d81219e1bf7b64e8853e863a5e07322bc938fc7f9bd8d2541454bb",
+  "worktree_clean": true,
+  "snapshot": false,
+  "untracked_files": [],
+  "intent_sha256": "53d1d6a47e08ff43823f55e4621f8c19c2c0e7dfc163500d7eaa4e45e8fa981a",
+  "elapsed_seconds": 422.8,
+  "attempts": [
+    {
+      "client": "gemini",
+      "status": "findings",
+      "returncode": 0,
+      "elapsed_seconds": 422.7,
+      "model": "gemini-4-neon"
+    }
+  ],
+  "skipped": [],
+  "recorded_at": "2026-12-25T00:04:24+00:00",
+  "diagnostics_path": "ccl-code-review/diagnostics/2026-12-25T000424Z-review-1741908.txt"
+}
