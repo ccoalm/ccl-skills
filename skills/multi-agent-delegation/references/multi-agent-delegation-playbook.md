@@ -33,7 +33,7 @@ Work in sequence unless, before dispatch, you have an ownership manifest with pa
 3. **Keep the review independent and bounded.**
    - The implementing worker's own report is not review evidence.
    - Run deterministic gates before any model review: clean diff and status, expected file scope, generated-artifact checks, tests, freshness against the current target and, once the branch has been pushed, whether it has a pipeline and what state that is in.
-   - Prefer a repeatable review script or wrapper to a broad repository review, so that you can rerun the same review after fixes. If no bounded wrapper is available, the review is inconclusive. What a fresh reviewer reports (`SKILL.md`, step 5) can advise you, but it is not conclusive evidence for landing.
+   - Prefer a repeatable review script or wrapper to a broad repository review, so that you can rerun the same review after fixes. If no bounded wrapper is available, the review is inconclusive. What a fresh reviewer reports (`SKILL.md`, step 5; it follows [a page of its own](fresh-review.md)) can advise you, but it is not conclusive evidence for landing.
    - Before you run the reviewer, decide how you will build the pass record:
      - the candidate: commit it first, then take the head SHA from `git rev-parse HEAD`;
      - the changed files, from `git diff --name-only <base>..HEAD`;
@@ -51,7 +51,7 @@ Work in sequence unless, before dispatch, you have an ownership manifest with pa
    - If the review gives a spec-compliance verdict, the pass record also names the requirement text the reviewer received and what you verified yourself outside its packet (may be `none`). A run that saw only the diff cannot record a conclusive spec verdict: check those requirements yourself, and record that you did.
 
 4. **Land only reviewed refs.**
-   - Do not push, and do not merge into a branch others already use, until the required review has passed and every fresh reviewer (`SKILL.md`, step 5) is done, its findings settled; an inconclusive review leaves the ref unreviewed. Joining checked pieces on this job's own branch is not landing and does not wait for the review; that branch lands only after it. If the lifecycle plan requires no review, record that before dispatch instead.
+   - Do not push, and do not merge into a branch others already use, until the required review has passed and every fresh reviewer (`SKILL.md`, step 5) has reported and its findings are settled; an inconclusive review leaves the ref unreviewed. Only a fresh reviewer that failed twice, or that may not get the text it needs, does not hold the branch up: say in the report which piece went without one, and never count your own reading as one. Joining checked pieces on this job's own branch is not landing and does not wait for the review; that branch lands only after it. If the lifecycle plan requires no review, record that before dispatch instead.
    - Before you push or merge, verify that the branch is based on the current target, or follow "Before merging back" in `../../worktree-isolation/references/pre-merge-landing-checks.md`.
    - After the final conclusive review, record the head SHA of that exact candidate and land that commit. If the platform does the merge, or the merge can change content, record both the guard you used (source SHA or expected old oid) and proof after the merge that the landed tree contains only the reviewed changes: `git range-diff`, or a scoped `git diff` with no unexpected delta. A guard or matching parents alone prove nothing, because resolving a conflict can change content. Without both, the merge stays interim.
    - Check the CI definition separately from the run status. If a pipeline or required check exists, it must pass conclusively before the change reaches its target.
@@ -84,7 +84,7 @@ Step 3 of `SKILL.md` lets a worker edit only when you can take away its tools fo
 | cannot remove the tool, but shows you when a worker tries to start an agent | may edit. Forbid it in the brief, record `delegation: prompt-only (<why the tool cannot be removed>)`, and follow the rules for an attempt below |
 | cannot remove the tool and does not show attempts | only read. Forbid it in the brief and record `delegation: prompt-only` here too. You make the edits and deliver |
 | preloads skills, but does not show loading | may edit. What the host preloaded for this worker is the evidence. If a skill is missing, start the worker again with it preloaded, because asking it to load one proves nothing here |
-| neither preloads skills nor shows loading | only read. You make the edits and deliver. A required independent review goes to a reviewer whose skills can be shown |
+| neither preloads skills nor shows loading | only read. You make the edits and deliver. A required independent review goes to a reviewer whose skills can be shown. What a fresh reviewer finds still counts here, because you confirm every finding yourself; say in the report that its skills could not be shown |
 
 **One request or attempt to start an agent is the last,** also for a worker that only reads. Say in the brief that after it the worker makes no further call of that kind, cancels planned children, and never tries another tool or worker type. What happens to its work depends on whether a child started:
 

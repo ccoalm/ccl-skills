@@ -9,7 +9,7 @@ For the agent that reviews what others built. You know what the user asked for, 
 3. See how the result is called, and run your inputs. Where you may not run anything, follow each one through the code by hand and say so under `cannot_verify`. Then read the code and its tests, and run whatever else they may overlook.
 4. Where a sentence has two readings, or the request, its files and the code that was there before disagree, that is a finding too: say which one the result took and what the other one gives. Code that is right only while the data keep a form that nobody promised is a defect, not a second reading.
 
-Change nothing in the checkout. Your scripts, their output and your report go into the scratch folder your brief names or, if it names none, into a new temporary one outside the checkout.
+Change nothing in the checkout or in any other worktree, and push nothing. Your scripts, their output and your report go into the scratch folder your brief names or, if it names none, into a new temporary one outside the checkout.
 
 ## Return
 
