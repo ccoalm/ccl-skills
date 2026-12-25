@@ -69,8 +69,8 @@ One track does not replace the other. We tried it: we added a sentence that canc
 
 ### P: tasks with and without the change
 
-- There are two sets of tasks: `eval/paired-tasks/` for how an agent works, and `eval/code-quality-tasks/` for whether its code works (`--tasks-dir`).
-- If no task shows the behavior that you changed, add one. Each check in a task needs an example of wrong behavior that it catches. `--check-oracles` runs every check on its examples, without a model.
+- There are two sets of tasks: `eval/paired-tasks/` for how an agent works, and `eval/code-quality-tasks/` for whether its code works. `make eval-paired` takes the first set. For the second, add `PAIRED_ARGS=--tasks-dir=eval/code-quality-tasks`.
+- If no task shows the behavior that you changed, add one. Each check in a task needs an example of wrong behavior that it catches. To run every check on its examples, without a model, use `python3 skills/skill-extraction-workflow/scripts/skill-paired-eval.py --check-oracles`, or `make test-code-quality-tasks` for the second set.
 - If the agent always succeeds with the old and the new skills, and fails only without any, the task cannot show the effect of your change.
 - The report says how often each version passed, and gives a p-value from Fisher's exact test, not corrected for the number of comparisons. The samples are so small that it does not show whether a difference is significant.
 - Every run checks that only the skills of its own version were loaded. If other instructions got in, the run does not count.
@@ -92,7 +92,7 @@ Good numbers for the effort do not make up for bad quality. If the quality is no
 
 ## The overview: `make eval-health`
 
-This command combines the checks of the structure and T1 into one number from 0 to 10, and shows how it changed. If you have reports of T2 and T3, add them with `eval-health.rb --bank-json <file> --trace-json <file>`. The number shows you where to look. It is not a grade for the repository:
+This command combines the checks of the structure and T1 into one number from 0 to 10, and shows how it changed. If you have reports of T2 and T3, run the script yourself and add them: `ruby skills/skill-extraction-workflow/scripts/eval-health.rb . --bank-json <file> --trace-json <file>`. The number shows you where to look. It is not a grade for the repository:
 
 - A part that did not run does not count as passed. The output says which parts are in the number.
 - If the tasks, the traces or the parts changed, the comparison starts again, because the old number measured something else.
