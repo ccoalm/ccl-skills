@@ -10,7 +10,6 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 WRAPPER="$SCRIPT_DIR/extraction_review_gate.sh"
 REAL_RUNNER="$SCRIPT_DIR/../../code-review/scripts/review_diff.py"
 REAL_CONTROLLER="$SCRIPT_DIR/../../code-review/scripts/review_gate.sh"
-EVIDENCE_CHECK="$SCRIPT_DIR/check_review_evidence_present.py"
 ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd -P)"
 [ -x "$WRAPPER" ] || { echo "FAIL: wrapper missing or not executable: $WRAPPER" >&2; exit 1; }
 [ -f "$REAL_RUNNER" ] || { echo "FAIL: real runner missing: $REAL_RUNNER" >&2; exit 1; }
@@ -308,12 +307,10 @@ assert_eq "$(field "$result" host)" local "review result host"
 prompt="$(cat "$FAKE_LOG.codex.prompt")"
 assert_contains "$REVIEW_MARK" "$prompt" "review prompt carries the review brief"
 assert_not_contains "$CHALLENGE_MARK" "$prompt" "review prompt must not carry the challenge brief"
-review_result="$result"
 
 CODE_REVIEW_CLIENT_ORDER=codex run_real challenge --mode challenge --focus "the missing-key path"
 assert_rc "$rc" 0 "a clean challenge exits 0: $(cat "$TMP/stderr-challenge")"
 assert_eq "$(field "$result" mode)" challenge "challenge result mode"
-challenge_result="$result"
 prompt="$(cat "$FAKE_LOG.codex.prompt")"
 assert_contains "$CHALLENGE_MARK" "$prompt" "challenge prompt carries the challenge brief"
 assert_contains "the missing-key path" "$prompt" "challenge prompt carries the focus"
@@ -385,31 +382,6 @@ CODE_REVIEW_CLIENT_ORDER= IMPLEMENTER=kimi EXTRA_PATH="$TMP/bin-claude" run_real
 assert_rc "$rc" 2 "an empty client order"
 [ ! -e "$FAKE_LOG.codex.prompt" ] && [ ! -e "$FAKE_LOG.claude.started" ] \
   || fail "a reviewer started with an empty client order"
-
-# The pull-request evidence check credits a committed result from this lane.
-# It is a cross-check only: it accepts a pull request with zero challenges,
-# which is why the mode and prompt are checked directly above.
-EV="$TMP/evidence-repo"
-mkdir -p "$EV/skills/demo"
-git -C "$EV" init -q -b main
-git -C "$EV" config user.email t@example.com
-git -C "$EV" config user.name t
-printf 'a\n' >"$EV/skills/demo/SKILL.md"
-git -C "$EV" add -A
-git -C "$EV" commit -q -m base
-ev_base="$(git -C "$EV" rev-parse HEAD)"
-printf 'b\n' >"$EV/skills/demo/SKILL.md"
-mkdir -p "$EV/specs/demo/evidence"
-cp "$review_result" "$EV/specs/demo/evidence/review.json"
-cp "$challenge_result" "$EV/specs/demo/evidence/challenge.json"
-git -C "$EV" add -A
-git -C "$EV" commit -q -m change
-set +e
-checked="$(python3 "$EVIDENCE_CHECK" --repo-root "$EV" --base "$ev_base" 2>&1)"
-rc=$?
-set -e
-assert_rc "$rc" 0 "the evidence check accepts results written through the wrapper: $checked"
-assert_contains "review_evidence_present_ok: 1 review, 1 challenge" "$checked" "both passes are counted"
 
 # ---------------------------------------------------------------------------
 # The controller's extraction lane had no caller (the wrapper runs

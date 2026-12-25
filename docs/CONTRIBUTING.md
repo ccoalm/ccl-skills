@@ -98,7 +98,7 @@ CI also runs
 - the slow tests of the main check (`regression-heavy`)
 - the tests of the npm package, and of the archives with the plugin for OpenCode and Antigravity (`npm-packages`)
 - the tests of the graders (`code-quality-tasks`). A grader is a script that decides whether an agent has solved a coding task when we measure the skills
-- two more checks in `repository-gates`: whether the pages name the right number of skills, and whether the results of the reviews are there
+- one more check in `repository-gates`: whether the pages name the right number of skills
 
 If you want Git to check before every push, turn on the Git hook that comes with this repository:
 
@@ -115,12 +115,15 @@ You start the reviews yourself. A change to a skill, a hook, or anything else th
 
 Only if a script can show that nothing but typing errors, punctuation or formatting has changed, the first review is enough. A description at the top of a `SKILL.md` always needs both.
 
-If you change something after the second pass, have that part checked once more. [The rules for reviews](../skills/skill-extraction-workflow/references/dual-track-review-gate.md) have the details and the commands. Each larger change has a folder of its own under `specs/`. Commit the results of the reviews there, to `<your change>/evidence/`. For changes in `skills/` or `hooks/`, a script checks that the result of a review is there:
+If you change something after the second pass, have that part checked once more. [The rules for reviews](../skills/skill-extraction-workflow/references/dual-track-review-gate.md) have the details and the commands. The results stay on your machine. No script in CI checks that you ran the reviews, so it is up to you.
 
-```bash
-git fetch origin
-python3 skills/skill-extraction-workflow/scripts/check_review_evidence_present.py --repo-root . --base origin/main
-```
+### Plans and records
+
+Do not commit the plan of a change, the results of its reviews, or the records of its tests. That holds for every folder, not only for `specs/`. The desktop app Orca installs the plugin from this repository and accepts at most 2,000 files and 50 MiB. In December 2026, `specs/` alone had more than 2,600 files. `scripts/check-plugin-limits.py` refuses files in `specs/` and warns before the limit is reached.
+
+What others need to know goes into the pull request: what was wrong, what is different now, and which checks ran. A rule or a reason that stays important belongs in the skill or in a page under `docs/`.
+
+Some rules, comments and rows of the register still name a path that begins with `specs/`. Read such a file with `git show 5d02059a:<path>`, from the last commit that has them.
 
 ## 7. Open the pull request
 

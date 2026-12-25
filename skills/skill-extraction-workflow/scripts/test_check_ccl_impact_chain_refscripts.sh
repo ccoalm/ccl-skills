@@ -79,23 +79,21 @@ new_case() {
   git -C "$REPO" switch -q -C "$1" fixture-base
   git -C "$REPO" branch --set-upstream-to=fixture-base "$1" >/dev/null 2>&1
 }
-# 045: a round that edits a frontmatter description owes bank evidence. These
+# A round that edits a frontmatter description owes bank evidence. These
 # fixtures exercise the OTHER impact-chain predicates and deliberately do not
 # measure routing, so each routing-surface case records that downscope where a
-# reader reaches it — verbatim, because a bare token would be discharged by any
-# line that happens to contain the word.
-RS_DOWNSCOPE_N=0
+# reader reaches it, in the commit message of its own round, and verbatim,
+# because a bare token would be discharged by any line that happens to contain
+# the word.
+RS_DOWNSCOPE=""
 routing_surface_downscope() {
-  # APPENDS a uniquely numbered line, one per call. The record has to be an ADDED
-  # line in the round being judged: a multi-round case whose first commit wrote
-  # the file leaves the second round with no added line, and an identical rewrite
-  # produces no diff at all. Each round records its own downscope.
-  RS_DOWNSCOPE_N=$((RS_DOWNSCOPE_N + 1))
-  mkdir -p "$REPO/specs/fixture-refscripts"
-  printf -- '- Round %s downscope downscoped:REFSCRIPTS-FIXTURE-NO-BANK: these cases pin gate predicates, not routing measurement.\n' \
-    "$RS_DOWNSCOPE_N" >> "$REPO/specs/fixture-refscripts/plan.md"
+  RS_DOWNSCOPE="downscoped:REFSCRIPTS-FIXTURE-NO-BANK: these cases pin gate predicates, not routing measurement."
 }
-commit_case() { git -C "$REPO" add -A; git -C "$REPO" commit -qm "$1"; }
+commit_case() {
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -qm "$1" ${RS_DOWNSCOPE:+-m "$RS_DOWNSCOPE"}
+  RS_DOWNSCOPE=""
+}
 full_check_runs=0
 gate_runs=0
 run_full_check() {

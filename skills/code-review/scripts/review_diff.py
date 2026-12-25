@@ -64,7 +64,7 @@ try:
 except Exception as exc:  # a partial install; entry() reports it rather than exit 1
     clients, git_env, orca, agents, receipts, CLIENTS_ERROR = None, None, None, None, None, exc
 
-SCHEMA_VERSION = 3  # the envelope check_review_evidence_present.py accepts
+SCHEMA_VERSION = 3
 # A range of lines (`path:45-52`) counts at its first line.
 FINDING = re.compile(r"^\s*\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+(\S+?):(\d+)([-–]\d+)?\s*$")
 # Any line that opens like a finding, even one the strict form rejects: an

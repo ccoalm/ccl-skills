@@ -5,18 +5,17 @@ Checks five fast, deterministic invariants on tracked repository state:
 1. Git environment scrub parity across `scripts/select-affected-tests.py`,
    `skills/code-review/scripts/review_gate.py`,
    `skills/code-review/scripts/review_diff.py`,
-   `skills/code-review/scripts/review_diff_clients.py`,
-   `skills/skill-extraction-workflow/scripts/check_review_evidence_present.py`, and
+   `skills/code-review/scripts/review_diff_clients.py`, and
    `skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py`.
 2. Single-source `display()` usage from `scripts/_repo_text.py` across
-   `scripts/check-markdown-links.py`, `scripts/check-public-sanitization.py`,
-   `scripts/check-repo-hygiene.py`, and `scripts/check-spec-references.py`.
+   `scripts/check-markdown-links.py`, `scripts/check-plugin-limits.py`,
+   `scripts/check-public-sanitization.py`, and `scripts/check-repo-hygiene.py`.
 3. Tracked test-file registration completeness across CI-executed dispatch
    surfaces (`Makefile` `test` closure, `.github/workflows/ci.yml`,
    `test_check_ccl_regressions.sh`, `packages/ccl-skills-npm/package.json`,
    verified parent-suite delegates, and bounded opt-in environment suites).
 4. Warning-free compilation (`warnings.simplefilter("error")`) for all tracked
-   Python source files outside `specs/` and the explicit `MANIFEST.json`-pinned
+   Python source files outside the explicit `MANIFEST.json`-pinned
    `SEALED_HISTORICAL_PYTHON_ARCHIVES` allowlist.
 5. One reviewer-identity table: `skills/code-review/scripts/reviewer_identity.py`
    defines the model families; every review runner and wrapper that judges
@@ -59,8 +58,6 @@ GIT_ENV_TARGETS = (
     ("skills/code-review/scripts/review_gate.py", "git_environment"),
     ("skills/code-review/scripts/review_diff.py", "git_environment"),
     ("skills/code-review/scripts/review_diff_clients.py", "git_environment"),
-    ("skills/skill-extraction-workflow/scripts/check_review_evidence_present.py", "git_environment"),
-    ("skills/skill-extraction-workflow/scripts/check_evidence_claims.py", "git_environment"),
     ("skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py", "git_environment"),
 )
 
@@ -128,9 +125,9 @@ REQUIRED_GIT_PREFIXES = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
 DISPLAY_HELPER_REL = "scripts/_repo_text.py"
 DISPLAY_CALLERS = (
     "scripts/check-markdown-links.py",
+    "scripts/check-plugin-limits.py",
     "scripts/check-public-sanitization.py",
     "scripts/check-repo-hygiene.py",
-    "scripts/check-spec-references.py",
 )
 
 TEST_EXTENSIONS = (".py", ".sh", ".mjs", ".ts", ".js", ".rb")
@@ -203,7 +200,7 @@ def tracked_paths(root: Path) -> list[str]:
 
 
 def is_candidate_test_file(rel: str) -> bool:
-    if rel.startswith(("specs/", "eval/evidence/")):
+    if rel.startswith("eval/evidence/"):
         return False
     name = Path(rel).name
     if not name.endswith(TEST_EXTENSIONS):
@@ -1062,8 +1059,6 @@ def check_python_warnings(
             )
 
     for rel in sorted(p for p in tracked_set if p.endswith(".py")):
-        if rel.startswith("specs/"):
-            continue
         target = root / rel
         if target.is_symlink() or not target.is_file():
             continue

@@ -16,7 +16,7 @@ Rules:
   attempt is not a pass.
 - **`review_diff.py` is the one runner without a packet.** Its reviewer reads
   the repository and `git diff` itself, because packet intake was where review
-  calls failed (`specs/diff-first-review/plan.md`). Its boundary is the host's
+  calls failed. Its boundary is the host's
   own read-only mode instead: Codex runs `-s read-only` under a private
   `CODEX_HOME` with no MCP servers, hooks or plugins, kept outside the system
   temp dir so the sandbox helper can start; Claude gets only `Read`, `Grep` and
@@ -38,8 +38,8 @@ Rules:
   below. The reviewer can read files the user can read and sends what it reads
   to its provider; that is the accepted trade-off. Do not
   add a write-capable tool, a shell for Claude, or inherited config to those
-  four clients, and keep the result envelope that CI and the pull-request
-  reminder read.
+  four clients, and keep the result envelope that the pull-request reminder
+  reads.
 - **dsh is judged from its session record.** dsh loads the
   user's own profile, so the adapter refuses a composed config that enables a
   plugin the shipped composition (`--dump-default-config`) lacks or ships as
@@ -62,8 +62,7 @@ Rules:
   that started never falls back: dsh batches its record writes.
 - **The ACP clients (`gemini`, `grok`) trade inherited config for a copy.**
   Neither CLI offers a credential-only home, so they load the user's own
-  config, hooks and MCP servers included. Their boundary is layered instead
-  (`specs/acp-visible-review/plan.md`): the runner gives them a private
+  config, hooks and MCP servers included. Their boundary is layered instead: the runner gives them a private
   scratch copy of the candidate's regular files with no `.git`, opening every
   path component with `O_NOFOLLOW`, so it copies no symlink and reads through
   none (two links that each looked safe alone could chain out of the copy);
@@ -248,9 +247,8 @@ Rules:
   in the required-empty set, not the allowlist; (3) if it is host metadata, add
   the name to `KNOWN_SAFE_INIT_METADATA_FIELDS` (or give it a shape check),
   never a value whitelist; (4) add RED/GREEN fixtures to
-  `test_parse_probe_result.sh` and record the RED round in the slice's own plan
-  under `specs/` (see `specs/012-challenge-index-default/plan.md` under
-  "Test / register coverage" for the shape); (5) full dual-track before landing.
+  `test_parse_probe_result.sh` and say in the pull request which of them failed
+  before the change; (5) full dual-track before landing.
 - **A fail-closed stop must carry the evidence that justifies it.** When a lane
   refuses to cascade *because* the output may hold a real finding
   (`concern_evidence`), a boolean plus a fixed reason string is not enough: the
@@ -275,21 +273,7 @@ Rules:
 - Do not execute target-repo code or grant broad tools from the reviewer lane.
 - Parser changes need tests with positive, finding, malformed, and inconclusive
   cases.
-- A recipe step here must never cite a repo path that does not exist in this repo — for the specs/ namespace that is now machine-checked and blocking — and a step whose target is absent is not a step, because a contributor cannot run it. Backticked paths in prose are invisible to `check-markdown-links.py`,
-  which resolves only Markdown inline-link destinations in tracked `*.md`; the
-  gap that leaves is now closed for one namespace by
-  `scripts/check-spec-references.py`, which runs in `make test` and CI and fails
-  when a backticked specs/ token does not resolve. Verify each cited path
-  resolves before landing, and when one is already dead, repoint it at what the
-  repo does rather than creating the missing target — back-filling it fabricates
-  evidence for a round nobody ran.
-- **A path TEMPLATE is not written as a citation.** That checker has no
-  exemption: a backticked token beginning specs/ must resolve, full stop, because
-  the exemption that used to carve out angle-bracket shapes produced five
-  separate bypasses and was deleted. Write a shape by naming it without the
-  prefix and leaving the prefix in prose — a `<NNN>-<slug>/plan.md` file under
-  specs/ — or put it in a fenced block. Keep the backticks: an unbackticked angle
-  bracket is swallowed as an HTML tag when the Markdown renders.
+- A recipe step here must never cite a repo path that does not exist in this repo, because a contributor cannot run such a step. `check-markdown-links.py` resolves only Markdown links, not paths in backticks, so verify each cited path yourself before landing. If one is dead, point the step at what the repo does instead of creating the missing file.
 
 Validation:
 

@@ -7,9 +7,7 @@ independent reviewers, moves on to the next when one fails, binds the
 candidate, parses the answer and records the result. The reviewer clients,
 one adapter per CLI, live in `scripts/review_diff_clients.py`; the Agent Client
 Protocol (ACP) transport two of them use is `scripts/review_diff_acp.py`, and
-the opt-in Orca host is `scripts/review_diff_orca.py`. Why it exists and what
-it replaced: `specs/diff-first-review/plan.md`; the ACP clients, live
-transcript and Orca host: `specs/acp-visible-review/plan.md`.
+the opt-in Orca host is `scripts/review_diff_orca.py`.
 
 The skill-extraction lane calls the runner through
 `skill-extraction-workflow/scripts/extraction_review_gate.sh`, which adds
@@ -29,8 +27,7 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   including ones the reviewer could not fully confirm, and says what it could
   not confirm. On replayed changes with known defects this found about twice
   as many as a brief that dropped unproven suspicions, at some precision cost,
-  so verify each finding before acting on it (`evidence/replay.md` under
-  `specs/diff-first-review/`).
+  so verify each finding before acting on it.
 - `--mode challenge` runs the adversarial pass on the candidate with the
   review's fixes applied; `--focus` names what to look at hardest.
 - `--base` is any ref, and the runner saves the diff of the working tree
@@ -143,8 +140,7 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
 - `--out` names the result file; the default is under
   `<git-dir>/ccl-code-review/results/`. Keep it outside the worktree until
   the last pass of a round: an untracked file there is part of the next
-  pass's saved diff, so a review result would reach the challenge. Copy the
-  results into the round's `evidence/` directory afterwards.
+  pass's saved diff, so a review result would reach the challenge.
 - `--watch auto|tmux|none` (default `auto`) and `--host local|orca` (default
   `$CODE_REVIEW_HOST`, else the user config, else `local`) are described below; `--model
   NAME=ID[:EFFORT]` applies only to the Orca host.
@@ -211,9 +207,8 @@ client with; without it Orca uses its own default. OpenCode takes no effort
 there, so `opencode=<id>:<effort>` is a usage error. Run one runner per
 reviewer, each with its own `--out`, to review in parallel. The runner cannot
 see an Orca worker's turn, so it cannot check that the reviewer read the
-saved diff: the result and receipt record `host: orca`. The CI evidence
-check and the pull-request reminder count a diff-first result as a pass only
-with `host: local`, so neither an Orca result nor one recorded before the
+saved diff: the result and receipt record `host: orca`. The pull-request
+reminder counts a diff-first result as a pass only with `host: local`, so neither an Orca result nor one recorded before the
 host field existed counts.
 
 ## Outcomes
@@ -318,8 +313,7 @@ was written.
 - `candidate_changed` means the working tree changed during the review, for
   example an edit or a generated file; rerun on the settled candidate.
 
-The result carries `schema_version: 3`, `mode`, `status` and `selected_client`
-(the envelope `check_review_evidence_present.py` accepts) plus findings,
+The result carries `schema_version: 3`, `mode`, `status`, `selected_client`, findings,
 reviewer and implementer family, base, head, candidate digest (of HEAD,
 `git diff --binary HEAD` and untracked contents, written to no object store),
 elapsed time, every attempt (with the model it ran, and Codex's provider),
@@ -414,8 +408,7 @@ process id, so two runs in the same second do not share them.
   `read_file` read a file outside its copy without asking (slice 8g, P2). Until `session/new` names the
   session, no update is taken as the review's. A model the agent switches to
   is checked after each turn, before any follow-up prompt reaches it. That is not enough on its own: live probes showed
-  Antigravity editing workspace files without asking
-  (`specs/acp-visible-review/evidence/acp-write-probes.md`). So both run in a
+  Antigravity editing workspace files without asking. So both run in a
   private scratch copy of the candidate's tracked and untracked, not-ignored
   files, with no `.git`, holding the saved diff as
   `.ccl-code-review-change.diff`, and the agent's `PWD` names the copy. A

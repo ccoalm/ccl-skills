@@ -53,7 +53,7 @@ Challenge mode had three undocumented requirements. Missing any of them stopped 
 | `--challenge-budget` is positive | `challenge mode requires a positive challenge budget` |
 | `--challenge-index` starts at 1 | `--challenge-index must be within the challenge budget` |
 
-The third was a defect: the default was `0`, which challenge mode never accepts. It is fixed ([specs/012](../specs/012-challenge-index-default/plan.md)). Without the flag, the value now follows from the kind of run: `0` outside challenge mode, `1` for a single challenge, and one less than `--autonomous-review-index` for a challenge in a recorded series, where round 1 is the review. A value you pass yourself is still checked as before.
+The third was a defect: the default was `0`, which challenge mode never accepts. It is fixed ([specs/012](https://github.com/ccoalm/ccl-skills/blob/5d02059a75c5d46042b41763550dcc4ae7624636/specs/012-challenge-index-default/plan.md)). Without the flag, the value now follows from the kind of run: `0` outside challenge mode, `1` for a single challenge, and one less than `--autonomous-review-index` for a challenge in a recorded series, where round 1 is the review. A value you pass yourself is still checked as before.
 
 ## Fixes that were considered
 

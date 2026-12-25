@@ -5,9 +5,8 @@
 #
 #   notes    Print the release notes path for <tag> and exit. The notes are
 #            read from the HEAD commit, not the working tree: HEAD must hold
-#            exactly one specs/<round>/release-notes-<version>.md, as a regular
-#            file that is non-empty, valid UTF-8 and within GitHub's release
-#            body limit.
+#            docs/release-notes/<version>.md, as a regular file that is
+#            non-empty, valid UTF-8 and within GitHub's release body limit.
 #   publish  Same check, then create the release with gh: title
 #            "@ccoalm/ccl-skills <version>", body from those committed bytes,
 #            --verify-tag. The remote tag must point at HEAD, so the notes and
@@ -18,9 +17,8 @@
 # Run from a checkout of the commit the tag was published from. `publish`
 # needs gh authenticated through GH_TOKEN and GH_REPO=<owner>/<repo>.
 set -euo pipefail
-# Byte-wise matching, so a path that is not valid UTF-8 cannot fall out of the
-# notes match in a UTF-8 locale; and only real objects, never local
-# replacement refs, supply the committed notes.
+# Messages and matching must not depend on the locale; and only real objects,
+# never local replacement refs, supply the committed notes.
 export LC_ALL=C GIT_NO_REPLACE_OBJECTS=1
 
 # GitHub rejects a release body longer than 125,000 characters.
@@ -50,21 +48,13 @@ head_sha=$(git rev-parse --verify --quiet 'HEAD^{commit}') ||
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# List the commit's tree, not the working tree: a sparse or edited checkout
+# Look in the commit's tree, not the working tree: a sparse or edited checkout
 # must not change which notes are found or what they say.
-notes_re="^specs/[^/]+/release-notes-${version//./\\.}\\.md\$"
-matches=()
-git ls-tree -r -z --full-tree --name-only "$head_sha" -- specs/ >"$work/tree" ||
-  die "could not list specs/ at $head_sha"
-while IFS= read -r -d '' path; do
-  [[ $path =~ $notes_re ]] && matches+=("$path")
-done <"$work/tree"
-case ${#matches[@]} in
-  0) die "no release notes for $version: expected exactly one specs/<round>/release-notes-$version.md at $head_sha" ;;
-  1) notes_path=${matches[0]} ;;
-  *) die "several release notes for $version, expected one: ${matches[*]}" ;;
-esac
-notes_mode=$(git ls-tree --full-tree "$head_sha" -- "$notes_path" | cut -d' ' -f1)
+notes_path="docs/release-notes/$version.md"
+notes_entry=$(git ls-tree --full-tree "$head_sha" -- "$notes_path") ||
+  die "could not read $notes_path at $head_sha"
+[[ -n $notes_entry ]] || die "no release notes for $version: expected $notes_path at $head_sha"
+notes_mode=${notes_entry%% *}
 [[ $notes_mode == 100644 || $notes_mode == 100755 ]] ||
   die "release notes $notes_path is not a regular file at $head_sha (mode $notes_mode)"
 notes_file="$work/release-notes.md"

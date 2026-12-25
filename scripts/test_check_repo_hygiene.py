@@ -110,7 +110,7 @@ def _minimal_clean_repo_files() -> dict[str, str | bytes]:
         "scripts/check-markdown-links.py": "from _repo_text import display\n",
         "scripts/check-public-sanitization.py": "from _repo_text import display\n",
         "scripts/check-repo-hygiene.py": "from _repo_text import display\n",
-        "scripts/check-spec-references.py": "from _repo_text import display\n",
+        "scripts/check-plugin-limits.py": "from _repo_text import display\n",
         "Makefile": (
             "test: test-repo-gates test-regressions-fast\n"
             "test-repo-gates:\n"
@@ -207,8 +207,6 @@ _SCRUB_OPTIONS = {
     "skills/code-review/scripts/review_gate.py": (True, False, False),
     "skills/code-review/scripts/review_diff.py": (False, False, True),
     "skills/code-review/scripts/review_diff_clients.py": (False, False, True),
-    "skills/skill-extraction-workflow/scripts/check_review_evidence_present.py": (False, False, False),
-    "skills/skill-extraction-workflow/scripts/check_evidence_claims.py": (False, False, False),
     "skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py": (False, False, False),
 }
 
@@ -408,14 +406,6 @@ class RepoHygieneTest(unittest.TestCase):
             ("skills/code-review/scripts/review_diff_clients.py", "git_environment"),
             MODULE.GIT_ENV_TARGETS,
         )
-        self.assertIn(
-            ("skills/skill-extraction-workflow/scripts/check_review_evidence_present.py", "git_environment"),
-            MODULE.GIT_ENV_TARGETS,
-        )
-        self.assertIn(
-            ("skills/skill-extraction-workflow/scripts/check_evidence_claims.py", "git_environment"),
-            MODULE.GIT_ENV_TARGETS,
-        )
         proc = subprocess.run(
             [sys.executable, str(SCRIPT), str(REPO_ROOT)],
             capture_output=True,
@@ -459,11 +449,10 @@ class RepoHygieneTest(unittest.TestCase):
     def test_minimal_fixture_satisfies_checks_and_spares_exempt_surfaces(self) -> None:
         sandbox = Path(self.enterContext(tempfile.TemporaryDirectory()))
         files = _minimal_clean_repo_files()
-        # Spare cases: JSON fixture named test_*, specs/ test script, and pinned MANIFEST-sealed eval/evidence .py with \A
+        # Spare cases: JSON fixture named test_* and pinned MANIFEST-sealed eval/evidence .py with \A
         sealed_py = b'"""legacy \\A escape in sealed archive"""\nx = 1\n'
         sealed_sha = hashlib.sha256(sealed_py).hexdigest()
         files["hooks/test_fixture.expected.json"] = '{"ok": true}\n'
-        files["specs/001-demo/evidence/test_red_probe.py"] = 's = "\\e"\n'
         files["eval/evidence/archive-1/recompute.py"] = sealed_py
         files["eval/evidence/archive-1/test_helper.sh"] = "#!/usr/bin/env bash\n"
         files["eval/evidence/archive-1/MANIFEST.json"] = json.dumps(
