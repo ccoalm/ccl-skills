@@ -87,9 +87,9 @@ else
 fi
 
 # An existing remote feature tip is still part of the feature candidate and
-# must never become known_debt. Only dev/main destination refs are landing
-# targets whose existing remote OID can delimit the promotion range. Other refs
-# use the explicitly bound landing target or the repository's feature→dev base.
+# must never become known_debt. Only main is a landing target, so only for main
+# does the existing remote OID delimit the candidate range. Other refs use the
+# explicitly bound landing target or the main branch of the pushed remote.
 echo "[pre-push] scanning every pushed Git metadata surface..."
 configured_base="${CCL_SKILL_BASE_REF:-}"
 for index in "${!local_shas[@]}"; do
@@ -111,7 +111,7 @@ for index in "${!local_shas[@]}"; do
   esac
 
   case "$remote_ref" in
-    refs/heads/dev|refs/heads/main)
+    refs/heads/main)
       if ! is_zero_oid "$remote_sha"; then
         metadata_base="$remote_sha"
       elif [[ -n "$configured_base" ]]; then
@@ -125,10 +125,10 @@ for index in "${!local_shas[@]}"; do
       if [[ -n "$configured_base" ]]; then
         metadata_base="$configured_base"
       elif [[ -n "$remote_name" && "$remote_name" != "." ]] &&
-        git check-ref-format "refs/remotes/$remote_name/dev" >/dev/null 2>&1; then
-        metadata_base="refs/remotes/$remote_name/dev"
+        git check-ref-format "refs/remotes/$remote_name/main" >/dev/null 2>&1; then
+        metadata_base="refs/remotes/$remote_name/main"
         if ! git rev-parse --verify --quiet "${metadata_base}^{commit}" >/dev/null; then
-          echo "[pre-push] pushed remote has no resolvable dev tracking ref; fetch it or set CCL_SKILL_BASE_REF." >&2
+          echo "[pre-push] pushed remote has no resolvable main tracking ref; fetch it or set CCL_SKILL_BASE_REF." >&2
           exit 1
         fi
       else

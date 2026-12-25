@@ -1564,7 +1564,7 @@ git -C "$HOOK_REPO" add file.txt
 git -C "$HOOK_REPO" commit -qm "baseline"
 HOOK_BASE="$(git -C "$HOOK_REPO" rev-parse HEAD)"
 HOOK_TREE="$(git -C "$HOOK_REPO" rev-parse 'HEAD^{tree}')"
-git -C "$HOOK_REPO" update-ref refs/remotes/origin/dev "$HOOK_BASE"
+git -C "$HOOK_REPO" update-ref refs/remotes/origin/main "$HOOK_BASE"
 mkdir -p "$HOOK_REPO/.githooks" "$HOOK_REPO/skills/skill-extraction-workflow/scripts" "$HOOK_REPO/skills/code-review/scripts"
 cp "$ROOT/.githooks/pre-push" "$HOOK_REPO/.githooks/pre-push"
 cp "$GATE" "$HOOK_REPO/skills/skill-extraction-workflow/scripts/shared_git_surface_gate.py"
@@ -1617,6 +1617,14 @@ assert_rc "$rc" 1 "an existing feature remote tip must not hide an earlier candi
 assert_contains "category=ai_session_id" "$out" "feature push uses the landing target base"
 assert_not_contains "SYNTH_REMOTE_TIP_SENTINEL" "$out" "hook failure remains redacted"
 
+# A clone can keep the tracking ref of a deleted dev branch. As a base, it would
+# hide every candidate commit that it contains.
+git -C "$HOOK_REPO" update-ref refs/remotes/origin/dev "$hook_bad"
+run_hook "refs/heads/feature/base-probe $hook_follow refs/heads/feature/base-probe $zero"
+assert_rc "$rc" 1 "a leftover dev tracking ref must not become the base"
+assert_contains "category=ai_session_id" "$out" "the leak below a leftover dev ref is still found"
+git -C "$HOOK_REPO" update-ref -d refs/remotes/origin/dev
+
 hook_clean="$(printf 'neutral candidate\n' | git -C "$HOOK_REPO" commit-tree "$HOOK_TREE" -p "$HOOK_BASE")"
 printf 'other ref leak\n\nCursor-Session-ID: SYNTH_MULTI_REF_SENTINEL\n' >"$TMP/hook-other-message.txt"
 hook_other="$(git -C "$HOOK_REPO" commit-tree "$HOOK_TREE" -p "$HOOK_BASE" -F "$TMP/hook-other-message.txt")"
@@ -1654,7 +1662,7 @@ assert_not_contains "SYNTH_DEST_SENTINEL" "$out" "destination finding remains re
 
 # A violation already present on the actual main target is outside the new
 # main candidate range. This allowed case prevents replacing every base with
-# origin/dev and re-policing target history.
+# origin/main and re-policing target history.
 printf 'main known debt\n\nClaude-Session-ID: SYNTH_MAIN_DEBT\n' >"$TMP/hook-main-message.txt"
 hook_main="$(git -C "$HOOK_REPO" commit-tree "$HOOK_TREE" -p "$HOOK_BASE" -F "$TMP/hook-main-message.txt")"
 hook_main_head="$(printf 'neutral promotion\n' | git -C "$HOOK_REPO" commit-tree "$HOOK_TREE" -p "$hook_main")"
@@ -1666,13 +1674,17 @@ assert_rc "$rc" 0 "an existing landing target SHA is the main promotion base"
 printf 'landing candidate leak\n\nCodex-Session-ID: SYNTH_LANDING_BASE_SENTINEL\n' >"$TMP/hook-landing-leak-message.txt"
 hook_landing_leak="$(git -C "$HOOK_REPO" commit-tree "$HOOK_TREE" -p "$hook_main" -F "$TMP/hook-landing-leak-message.txt")"
 git -C "$HOOK_REPO" update-ref refs/heads/dev "$hook_landing_leak"
-for landing_ref in refs/heads/dev refs/heads/main; do
-  run_hook_with_base "$hook_landing_leak" \
-    "refs/heads/dev $hook_landing_leak $landing_ref $hook_main"
-  assert_rc "$rc" 1 "an environment base must not narrow an existing $landing_ref candidate"
-  assert_contains "category=ai_session_id" "$out" "existing landing target remote SHA outranks environment base"
-  assert_not_contains "SYNTH_LANDING_BASE_SENTINEL" "$out" "landing-target finding remains redacted"
-done
+run_hook_with_base "$hook_landing_leak" \
+  "refs/heads/dev $hook_landing_leak refs/heads/main $hook_main"
+assert_rc "$rc" 1 "an environment base must not narrow an existing main candidate"
+assert_contains "category=ai_session_id" "$out" "existing landing target remote SHA outranks environment base"
+assert_not_contains "SYNTH_LANDING_BASE_SENTINEL" "$out" "landing-target finding remains redacted"
+
+# A branch named dev is an ordinary feature branch: its remote tip is still
+# candidate history and must not become the base.
+run_hook "refs/heads/dev $hook_landing_leak refs/heads/dev $hook_landing_leak"
+assert_rc "$rc" 1 "the remote tip of a branch named dev must not hide its candidate commits"
+assert_contains "category=ai_session_id" "$out" "a branch named dev is scanned from the landing target"
 git -C "$HOOK_REPO" update-ref refs/heads/dev "$hook_main_head"
 
 run_hook "refs/heads/dev $hook_main_head refs/heads/main $zero"
@@ -1683,15 +1695,17 @@ run_hook_with_base "$HOOK_BASE" \
   "refs/heads/feature/clean $hook_clean refs/heads/main $zero"
 assert_rc "$rc" 0 "an explicit base may delimit a new landing target"
 
-git -C "$HOOK_REPO" update-ref -d refs/remotes/origin/dev
-git -C "$HOOK_REPO" update-ref refs/remotes/upstream/dev "$HOOK_BASE"
+git -C "$HOOK_REPO" update-ref -d refs/remotes/origin/main
+git -C "$HOOK_REPO" update-ref refs/remotes/upstream/main "$HOOK_BASE"
 run_hook_for_remote upstream \
   "refs/heads/feature/clean $hook_clean refs/heads/feature/clean $zero"
-assert_rc "$rc" 0 "a feature push derives its dev base from the pushed remote name"
-git -C "$HOOK_REPO" update-ref -d refs/remotes/upstream/dev
+assert_rc "$rc" 0 "a feature push derives its main base from the pushed remote name"
+git -C "$HOOK_REPO" update-ref -d refs/remotes/upstream/main
+git -C "$HOOK_REPO" update-ref refs/remotes/origin/dev "$HOOK_BASE" # leftover: no substitute for main
 run_hook "refs/heads/feature/clean $hook_clean refs/heads/feature/clean $zero"
 assert_rc "$rc" 1 "a feature push without a resolvable default landing base must fail closed"
 assert_contains "set CCL_SKILL_BASE_REF" "$out" "missing default-base remediation hint"
-git -C "$HOOK_REPO" update-ref refs/remotes/origin/dev "$HOOK_BASE"
+git -C "$HOOK_REPO" update-ref -d refs/remotes/origin/dev
+git -C "$HOOK_REPO" update-ref refs/remotes/origin/main "$HOOK_BASE"
 
 echo "test_shared_git_surface_gate: ok"

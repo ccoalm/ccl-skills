@@ -1143,7 +1143,7 @@ def _resolve_base_with_merge_base(
     raw_default = (
         default_base_ref
         if default_base_ref is not None
-        else (os.environ.get("CCL_SKILL_DEFAULT_BASE_REF") or "origin/dev")
+        else (os.environ.get("CCL_SKILL_DEFAULT_BASE_REF") or "refs/remotes/origin/main")
     ).strip()
     if raw_default.startswith("-"):
         raise BaseRefError(f"invalid default base ref {raw_default!r}")
@@ -1154,7 +1154,6 @@ def _resolve_base_with_merge_base(
             for c in (
                 canon_default,
                 "refs/remotes/origin/main",
-                "refs/remotes/origin/dev",
             )
             if c
         )
@@ -1490,7 +1489,7 @@ def build_test_plan(
     changed_files: list[str],
     *,
     repo_root: Path,
-    default_base_ref: str = "origin/dev",
+    default_base_ref: str = "refs/remotes/origin/main",
     resolved_base_ref: str | None = None,
     resolved_base_sha: str | None = None,
     merge_base_sha: str | None = None,
@@ -2869,8 +2868,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--base-ref", default=None, help="Explicit git base ref for branch diff")
     parser.add_argument(
         "--default-base-ref",
-        default=os.environ.get("CCL_SKILL_DEFAULT_BASE_REF") or "origin/dev",
-        help="Default integration base ref candidate (default: CCL_SKILL_DEFAULT_BASE_REF or origin/dev)",
+        default=os.environ.get("CCL_SKILL_DEFAULT_BASE_REF") or "refs/remotes/origin/main",
+        help="Default integration base ref candidate (default: CCL_SKILL_DEFAULT_BASE_REF or origin/main)",
     )
     parser.add_argument(
         "--files",
