@@ -25,7 +25,12 @@ When two worktrees run `pytest`, a migration, a dev server or a deployment at th
 - **mutable** dependency install, build and output directories;
 - `KUBECONFIG` or configuration profile, passing the context explicitly instead of relying on the global current one.
 
-Caches that are safe to share (content-addressed or read-only, such as the pnpm store or the Go module cache) can stay shared. For cargo, only the dependency download cache is safe to share, **not** the config, credentials, `bin`, registry index or `target` under `$CARGO_HOME`. Separate only what concurrent writes can corrupt. **When a shared surface cannot be isolated, run that part of the work one lane at a time**, as `multi-agent-delegation` says for shared state, migrations and generated files. One person working on one lane at a time rarely hits this, but dirty data in a shared database or a leftover global context can still leak from one lane into the next; reset them when needed.
+For what stays shared:
+
+- Caches that are safe to share (content-addressed or read-only, such as the pnpm store or the Go module cache) can stay shared. For cargo, only the cache of dependency archives (`.crate` files) is safe to share, **never** the config, credentials, `bin`, crate index or `target` under `$CARGO_HOME`. Separate only what concurrent writes can corrupt.
+- **When a shared surface cannot be isolated, do that part of the work one lane at a time**, as `multi-agent-delegation` says for shared state, migrations and generated files.
+
+One person working on one lane at a time rarely hits this, but dirty data in a shared database or a leftover global context can still leak from one lane into the next; reset them when needed.
 
 **Never rely on the current directory.** With several worktrees, the harness can silently reset the shell's cwd **between two tool calls**, often with an echo like `Shell cwd was reset to <path>`. What gets reset is the directory you reached with `cd`. A working context set by the host's own `EnterWorktree` or `--worktree` is not affected, and `git -C` is still a useful second safeguard there. So whenever an operation **has to land in one particular checkout**, name the checkout:
 
