@@ -88,6 +88,8 @@ end
 # those exact rows (one digest, or an array when several rows cited the retired
 # locator); a new row cannot inherit it by reusing the locator.
 EXEMPT = {
+  "file:hooks/host-input.py#whole quote must have this form" =>
+    "The rule was taken back before a release, because it also dropped useful reminders; a later row supersedes this one",
   "command:scripts/check-spec-references.py" =>
     "Plans and records left the repository, and this check only compared their citations with the files; scripts/check-plugin-limits.py now refuses a file in specs/",
   "command:scripts/test_check_spec_references.py" =>
@@ -763,6 +765,8 @@ DELETED_PAGES = [
 exempt_uses = {}
 EXEMPT_USE_ALLOWANCE = 1
 EXEMPT_ROW_DIGESTS = {
+  "file:hooks/host-input.py#whole quote must have this form" =>
+    "32dae1d86114dbd710d7eafed2c5b986c0d599688f7e3faa22835404150c8403",
   "command:scripts/check-spec-references.py" => [
     "4208f5810008dfe82dbefc9b9fa8f5e10e8d27bf56f132e63bc666147dca6fff",
     "411fcc212f966b1eabcf867245fdfb7b0b6e844ab01b8b18e48538681c65a0d8",

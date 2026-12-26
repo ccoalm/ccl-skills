@@ -931,17 +931,86 @@ class ProposedNextTests(unittest.TestCase):
                 ))
         self.assertEqual(sum(r.get('decision') == 'block' for r in raced), 1, raced)
 
+    def turn_output(self, mebibytes):
+        """Tool results of one long turn, about this many MiB."""
+        record = {'type': 'user', 'sourceToolAssistantUUID': 'a1', 'message': {'role': 'user', 'content': [
+            {'type': 'tool_result', 'tool_use_id': 't1', 'is_error': False, 'content': 'x' * (256 * 1024)}]}}
+        return [record] * int(mebibytes * 4)
+
+    def add_unparsable_record(self):
+        depth = 500_000  # Python 3.14 still reads 20,000 levels
+        record = '{"type":"user","x":' + '[' * depth + ']' * depth + '}'
+        with self.assertRaises(RecursionError):
+            json.loads(record)
+        with self.path.open('a', encoding='utf-8') as stream:
+            stream.write(record + '\n')
+            stream.write('{"type":"event_msg","payload":{"type":["odd"]}}\n')
+
     def test_bounded_unknown_tail_and_nonregular_transcript_do_not_block(self):
         payload = dict(self.payload, last_assistant_message='proposed-next: blocked: input unavailable')
-        old_user = {'type': 'user', 'uuid': 'outside-tail', 'message': {
-            'role': 'user', 'content': 'Synthetic earlier request'}}
-        self.path.write_text(json.dumps(old_user) + '\n' + 'x' * (2 * 1024 * 1024) + '\n{}\n')
-        result = self.run_hook(payload, fresh_turn=False)
+        module = _get_inproc_host_input()
+        self.events(self.design_turn('claude', 'Synthetic earlier request') + self.turn_output(3))
+        with patch.object(module, 'TURN_BYTES', 2 * 1024 * 1024):
+            result = self.run_hook(payload, fresh_turn=False)
         self.assertNotIn('decision', result)
+        self.assertIn('user turn or attempt state is unavailable', result['systemMessage'])
         fifo = self.root / 'transcript.fifo'
         os.mkfifo(fifo)
         result = self.run_hook(dict(payload, transcript_path=str(fifo)), fresh_turn=False)
         self.assertNotIn('decision', result)
+
+    def test_a_long_turn_still_gets_its_one_recheck(self):
+        # Observed on two machines: after hours of work the user's message lay megabytes back, the turn
+        # was not found, and an agent that stopped before its own next step was let go without a reminder.
+        final = 'The parser is fixed.\nproposed-next: run the integration tests'
+        for mebibytes in (1.5, 9):
+            with self.subTest(mebibytes=mebibytes):
+                turn = f'u-{mebibytes}'
+                events = [{'type': 'user', 'uuid': turn, 'message': {'role': 'user', 'content': 'Fix the parser'}}]
+                events += self.turn_output(mebibytes)
+                payload = dict(self.payload, last_assistant_message=final)
+                self.events(events)
+                result = self.run_shell_hook(payload, fresh_turn=False)
+                self.assert_block(result)
+                self.assertIn('Delivery continuation reminder', result['reason'])
+                # The same turn, later still: its one reminder is spent.
+                self.events(events + self.turn_output(1.5))
+                self.assertEqual(self.run_hook(payload, fresh_turn=False), {})
+                # The next message opens a new turn, which has its own.
+                self.events(events + [{'type': 'user', 'uuid': turn + '-next', 'message': {
+                    'role': 'user', 'content': 'Go on'}}] + self.turn_output(1.5))
+                self.assert_block(self.run_hook(payload, fresh_turn=False))
+
+    def test_the_newest_record_names_the_turn_when_the_host_wrote_its_prompt_id(self):
+        # The message is out of reach, or was replaced by a compaction summary; the id is on every record.
+        module = _get_inproc_host_input()
+        final = 'The parser is fixed.\nproposed-next: run the integration tests'
+        payload = dict(self.payload, last_assistant_message=final)
+
+        def tools(prompt_id, count=12):
+            return [dict(record, promptId=prompt_id) for record in self.turn_output(count / 4)]
+        opener = [{'type': 'user', 'uuid': 'u1', 'promptId': 'p1', 'message': {'role': 'user', 'content': 'Fix it'}}]
+        summary = {'type': 'user', 'uuid': 'u2', 'promptId': 'p1', 'isCompactSummary': True,
+                   'message': {'role': 'user', 'content': 'Summary of the work so far'}}
+        feedback = {'type': 'user', 'uuid': 'u3', 'promptId': 'p1', 'isMeta': True,
+                    'message': {'role': 'user', 'content': 'Stop hook feedback'}}
+        injected = dict(feedback, promptId='other')
+        helper = {'type': 'user', 'uuid': 'u4', 'promptId': 'helper', 'isSidechain': True,
+                  'message': {'role': 'user', 'content': 'Search the code'}}
+        with patch.object(module, 'TURN_BYTES', 2 * 1024 * 1024):
+            self.events(opener + tools('p1'))
+            self.assert_block(self.run_hook(payload, fresh_turn=False))
+            for label, later in (('more work', tools('p1')), ('the reminder itself', [feedback]),
+                                 ('a host message with an id of its own', [injected]),
+                                 ('a compaction', [summary] + tools('p1', 1)), ('a helper agent', [helper])):
+                with self.subTest(label):
+                    self.events(opener + tools('p1') + later)
+                    self.assertEqual(self.run_hook(payload, fresh_turn=False), {})
+            self.events(opener + tools('p1') + tools('p2'))
+            self.assert_block(self.run_hook(payload, fresh_turn=False))
+            self.events(opener + tools('p3'))
+            self.add_unparsable_record()
+            self.assert_block(self.run_hook(payload, fresh_turn=False))
 
     def test_user_dependent_stop_rechecks_the_blocker_once(self):
         for events in ([], self.claude_load()):
@@ -1747,6 +1816,37 @@ class ProposedNextTests(unittest.TestCase):
                 self.assert_block(result)
                 self.assertIn(f'{lane} (branch feature/lane)', delivered(result['reason']))
 
+    def test_a_merge_in_a_long_turn_still_gets_its_cleanup_block(self):
+        main, lane, git = self.merge_repo()
+        payload = dict(self.payload, cwd=str(lane),
+                       last_assistant_message='Merged; CI is green.\nproposed-next: none — status only')
+        for host, events in (('claude', self.claude_merge('gh pr merge 7 --squash', lane)),
+                             ('codex', self.codex_merge('glab mr merge 7 --sha abc', lane))):
+            start = 1 if host == 'claude' else 2
+            for label, long_turn in (
+                    ('merge at the end', events[:start] + self.turn_output(1.5) + events[start:]),
+                    ('work after the merge', events + self.turn_output(1.5))):
+                with self.subTest(host=host, order=label):
+                    self.events(long_turn)
+                    self.assertIn('Post-merge cleanup:', delivered(self.run_hook(payload).get('reason', '')))
+        with self.subTest('the user keeps the worktree in the message that opened the turn'):
+            events = self.claude_merge('gh pr merge 7 --squash', lane, prompt='Merge PR 7 and keep the worktree')
+            self.events(events[:1] + self.turn_output(1.5) + events[1:])
+            self.assertEqual(self.run_hook(payload), {})
+        with self.subTest('the merge belongs to an earlier turn'):
+            self.events(self.claude_merge('gh pr merge 7 --squash', lane) + self.design_turn('claude', 'What is next?')
+                        + self.turn_output(1.5))
+            self.assertEqual(self.run_hook(payload), {})
+        with self.subTest('a record nested too deeply to parse'):
+            self.events(self.claude_merge('gh pr merge 7 --squash', lane))
+            self.add_unparsable_record()
+            self.assertIn('Post-merge cleanup:', delivered(self.run_hook(payload).get('reason', '')))
+        for start in ('task_started', 'turn_started'):
+            with self.subTest('the merge belongs to an earlier Codex turn', start=start):
+                self.events(self.codex_merge('glab mr merge 7 --sha abc', lane)
+                            + [{'type': 'event_msg', 'payload': {'type': start}}])
+                self.assertEqual(self.run_hook(payload), {})
+
     def test_post_merge_git_calls_share_one_budget_inside_the_hook_timeout(self):
         # The host gives the whole Stop hook 5 s; a slow repository must cost only this note.
         _, lane, _ = self.merge_repo()
@@ -1767,6 +1867,110 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(module.post_merge_note(payload), '')
             # Shared: the second call gets what the first left, and a third never starts.
             self.assertEqual(calls, [1.5, 0.5])
+            # Reading a long turn may take a second; that must not use up the time for git.
+            clock[0], read = 0.0, module._turn_merges
+
+            def slow_read(*args):
+                clock[0] += module.GIT_BUDGET_SECONDS + 0.5
+                return read(*args)
+            with patch.object(module.time, 'monotonic', lambda: clock[0]), \
+                    patch.object(module, '_turn_merges', slow_read):
+                self.assertIn('Post-merge cleanup:', module.post_merge_note(payload))
+            # Both together stay bounded, so that the other reminders keep their time.
+            clock[0], calls[:] = 0.0, []
+
+            def slower_read(*args):
+                clock[0] += module.MERGE_BUDGET_SECONDS - 0.5
+                return read(*args)
+            with patch.object(module.time, 'monotonic', lambda: clock[0]), \
+                    patch.object(module.subprocess, 'run', slow_git), \
+                    patch.object(module, '_turn_merges', slower_read):
+                self.assertEqual(module.post_merge_note(payload), '')
+            self.assertEqual(calls, [0.5])
+
+    def test_reading_a_long_turn_stops_at_its_time_limit(self):
+        # The host ends the whole hook after 5 s, and every reminder of that stop is lost with it.
+        _, lane, _ = self.merge_repo()
+        module = _get_inproc_host_input()
+        self.assertLess(module.MERGE_BUDGET_SECONDS + 2 * module.NOTE_BUDGET_SECONDS, 4)
+        merge = dict(self.payload, cwd=str(lane), last_assistant_message='Merged.\nproposed-next: none — status only')
+        tests = dict(self.payload, last_assistant_message='proposed-next: done — 排序已修复')
+        asked = self.design_turn('codex', '修复排序后运行本地测试，直至通过。') + self.codex_tool()
+        late = module.time.monotonic() - 1
+        for label, events, payload, header, budget in (
+                ('merge', self.claude_merge('gh pr merge 7', lane), merge, 'Post-merge cleanup:', 'MERGE_BUDGET_SECONDS'),
+                ('requested tests', asked, tests, 'requested tests', 'NOTE_BUDGET_SECONDS')):
+            with self.subTest(label):
+                self.events(events)
+                self.assertIn(header, delivered(self.run_hook(payload).get('reason', '')))
+                with patch.object(module, budget, -1):
+                    self.assertNotIn(header, delivered(self.run_hook(payload).get('reason', '')))
+        # Each slow step stops on its own: reading the records, then going through their commands.
+        self.events(self.claude_merge('gh pr merge 7', lane))
+        with self.path.open('rb') as stream, self.assertRaises(module.TurnOutOfReach):
+            list(module.latest_lines(stream, self.path.stat().st_size, late))
+        with patch.object(module, 'latest_lines', lambda stream, size, deadline: reversed(stream.read().split(b'\n'))), \
+                self.assertRaises(module.TurnOutOfReach):
+            module._turn_merges(str(self.path), str(lane), late)
+        with self.assertRaises(module.TurnOutOfReach):
+            module.needs_test_recheck(asked, str(lane), late)
+        for final in ('Done.', 'I lack permission to edit.'):
+            with self.subTest(final), self.assertRaises(module.TurnOutOfReach):
+                module._outstanding([json.dumps(event) for event in reversed(
+                    self.design_turn('codex', '修复排序。' if final != 'Done.' else '修复排序后运行本地测试。')
+                    + self.codex_tool())], final, None, late)
+        # Slow work on one command counts before the next one is handed out.
+        ticks = iter((0, 0, 0, 9))
+        with patch.object(module.time, 'monotonic', lambda: next(ticks)), self.assertRaises(module.TurnOutOfReach):
+            for _ in module._turn_commands(self.codex_tool('one')[:1] + self.codex_tool('two')[:1], '', 5):
+                pass
+
+    def test_a_turn_is_read_backwards_once_and_never_in_part(self):
+        module = _get_inproc_host_input()
+        lines = [b'first', b'', b'x' * 25, '合并'.encode(), b'last', b'']
+        self.path.write_bytes(b'\n'.join(lines))
+        size = self.path.stat().st_size
+        for block in (1, 2, 7, size - 1, size, size + 1):
+            with self.subTest(block=block), patch.object(module, 'READ_BYTES', block), self.path.open('rb') as stream:
+                self.assertEqual(list(module.latest_lines(stream, size)), lines[::-1])
+        with patch.object(module, 'READ_BYTES', 4), patch.object(module, 'TURN_BYTES', 12), \
+                self.path.open('rb') as stream:
+            seen = []
+            with self.assertRaises(module.TurnOutOfReach):
+                seen.extend(iter(module.latest_lines(stream, size)))
+            self.assertLessEqual(size - stream.tell(), 12)
+        # Without the start of its turn, a check says nothing: here the denial is out of reach.
+        final = '我没有权限修改文件。'
+        denied = self.codex_tool()
+        denied[1]['payload']['output'] = 'Process exited with code 1\nOutput:\nPermission denied'
+        steered = [{'type': 'event_msg', 'payload': {'type': 'user_message', 'message': '修复排序。'}}]
+        self.events(self.design_turn('codex', '修复排序。') + self.codex_tool('near') + steered)
+        self.assertEqual(module.outstanding_note(str(self.path), final, None), module.ACCESS_NOTE)
+        output = self.codex_tool('far')
+        output[1]['payload']['output'] += 'x' * 2 * 1024 * 1024
+        turn = self.design_turn('codex', '修复排序。')
+        self.events(turn + output + steered)
+        self.assertEqual(module.outstanding_note(str(self.path), final, None), module.ACCESS_NOTE)
+        self.events(turn + denied + output + steered)
+        self.assertEqual(module.outstanding_note(str(self.path), final, None), '')  # the denial is found
+        for opener in (turn, turn + denied):
+            self.events(opener + output + steered)
+            with patch.object(module, 'TURN_BYTES', 1024 * 1024):
+                self.assertEqual(module.outstanding_note(str(self.path), final, None), '')
+        # Claude Code's record holds nothing for this check, so its newest message ends the reading.
+        lines = iter([json.dumps(self.claude_user('修复排序。')), 'older'])
+        self.assertEqual(module._outstanding(lines, final, None, float('inf')), '')
+        self.assertEqual(next(lines), 'older')
+
+    def test_only_a_command_that_names_a_merge_is_taken_apart(self):
+        _, lane, _ = self.merge_repo()
+        module, split = _get_inproc_host_input(), []
+        build = json.loads(json.dumps(self.claude_merge('make build', lane)[1:]).replace('"m1"', '"b1"'))
+        self.events(self.claude_merge('gh pr merge 7', lane) + build)
+        whole = module._merge_segments
+        with patch.object(module, '_merge_segments', lambda command, base: split.append(command) or whole(command, base)):
+            module._turn_merges(str(self.path), str(lane), module.time.monotonic() + 5)
+        self.assertEqual(split, ['gh pr merge 7'])
 
     def test_post_merge_check_runs_only_read_only_git_commands(self):
         # The check reminds; any teardown stays with the agent behind the reminder's confirm step.
@@ -2031,6 +2235,37 @@ class ProposedNextTests(unittest.TestCase):
                     'command': ['bash', '-lc', 'make test']}}}])
             result = self.run_shell_hook(dict(self.payload, last_assistant_message=done + '，测试通过。'))
             self.assertEqual(result.get('decision'), 'block' if code else None)
+
+    def test_codex_requested_tests_are_remembered_through_a_long_turn(self):
+        done = 'proposed-next: done — 排序已修复'
+        output = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+            'type': 'Reasoning', 'status': 'completed', 'text': 'x' * (256 * 1024)}}}
+        response = {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'c1',
+                                                         'output': '{"type": "task_started"}' + 'x' * (256 * 1024)}}
+        steered = [{'type': 'event_msg', 'payload': {'type': 'user_message', 'message': '也看一下文档'}}]
+        asked = '修复排序后运行本地测试，直至通过。'
+        # Raw text that looks like a turn start, or a window without a usual record, is not a boundary.
+        search = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+            'type': 'CommandExecution', 'status': 'completed', 'command': ['rg', 'task_started', 'hooks/']}}}
+        helper = {'type': 'event_msg', 'isSidechain': True, 'payload': {'type': 'task_started'}}
+        context = {'type': 'turn_context', 'payload': {'cwd': str(self.root)}}
+        big = {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'c1',
+                                                    'output': 'x' * (1100 * 1024)}}
+        for request, work, blocks in ((asked, [output] * 6 + self.codex_tool(), True),
+                                      (asked, [output] * 6 + steered + self.codex_tool(), True),
+                                      (asked, self.codex_tool() + [response] * 6, True),
+                                      (asked, self.codex_tool() + [output] * 6 + [search], True),
+                                      (asked, self.codex_tool() + [output] * 6 + [helper], True),
+                                      (asked, self.codex_tool() + [big, context], True),
+                                      ('修复排序。', [output] * 6 + self.codex_tool(), False)):
+            with self.subTest(request=request, last=work[-1]['type'], records=len(work)):
+                self.events(self.design_turn('codex', request) + work)
+                result = self.run_hook(dict(self.payload, last_assistant_message=done))
+                self.assertEqual('requested tests' in result.get('reason', ''), blocks, result)
+        self.events(self.design_turn('codex', asked) + self.codex_tool())
+        self.add_unparsable_record()
+        result = self.run_hook(dict(self.payload, last_assistant_message=done))
+        self.assertIn('requested tests', result.get('reason', ''))
 
     def test_assumed_access_is_rechecked_without_a_label(self):
         prompt = '修复排序。'
@@ -2314,69 +2549,17 @@ class ProposedNextTests(unittest.TestCase):
                     self.assert_block(result)
                     self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
 
-    def test_a_quote_that_leaves_approval_with_the_user_ends_the_turn(self):
-        # Observed: contracts speak of "the user", and the check knew only the user's own voice, so a
-        # complete hand-back quoting "合并要用户明确授权" was sent back more than 500 times in a week.
-        for quote in ('合并要用户明确授权', '合并由用户授权', '合并等用户说', '合并要等用户亲口说 merge', '合并前要用户点头',
-                      '合并要等用户授权', '合并等用户授权', '合并由我授权', '合并要用户批准', '合并和发布都要用户同意。', '这些要求不授予额外的生产访问或破坏性操作权限',
-                      "Merging needs the user's explicit authorization", 'A release requires the user’s approval',
-                      "Pushing directly to the default branch and merging are still the user's decision.",
-                      'Merging is my decision', 'Merging, tagging and releasing stay with the user',
-                      'Nothing is approved for merging or releasing yet.'):
-            self.events(self.design_turn('claude', 'Finish the change. ' + quote + '.'))
-            line = 'proposed-next: blocked: reserved — 「' + quote + '」 (AGENTS.md): merge PR 42'
-            with self.subTest(quote=quote):
-                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=line)), {})
-            with self.subTest(quote=quote, beside='a step the agent can run'):
-                result = self.run_hook(dict(self.payload, last_assistant_message=(
-                    "Next, I'll run the remaining tests.\n" + line)))
-                self.assert_block(result)
-                self.assertTrue(result['reason'].startswith('Decision recheck:'), result['reason'][:80])
-
-    def test_a_quote_that_grants_or_waives_approval_keeps_the_recheck(self):
-        for quote in ('合并不需要用户授权', '无需用户授权直接合并', '不用再等用户授权', '别等用户说 merge',
-                      '用户已授权合并这个请求', '合并已经由用户授权', '沿用任务已授权的环境和账号',
-                      '由用户说的需求出发', "Merging no longer needs the user's approval",
-                      "Merging doesn't need the user's approval", "Merging is not the user's decision",
-                      'Merging no longer stays with the user', "The user's decision was to merge",
-                      'You are authorized to merge', 'then bring the user the open decisions',
-                      '这一步不需要授权', 'This step need not be approved', 'Merging is approved',
-                      '常规操作不需要再等待用户批准', '不用每次都等用户同意', '本地测试没有必要等用户授权', '没必要等用户授权',
-                      '无须等用户授权', '请勿等用户授权', '常规开发没有用户授权要求', '沿用用户授权的范围',
-                      '本任务目标内由用户授权的提交直接执行', '提交、推送等用户授权范围内的步骤直接执行',
-                      '更新文档等用户说过的范围直接推进', '先核对这一步是否需要用户授权', '核对哪些步骤要用户授权', '看清是否需要用户授权', '活动不授予额外的积分',
-                      '为伪造和未授权访问编写测试', '默认角色不授予管理员权限',
-                      'Return HTTP 403 when the caller is not authorized', 'The default role does not grant write access',
-                      "No push requires the user's explicit authorization", "Nothing here needs the user's approval",
-                      'None of these checks stays with the user',
-                      "A feature branch does not separately need the user's approval",
-                      'Once the user decides the approach, implement it', 'When the user decides the scope, go on',
-                      'After the user decides the scope, go on', 'If the user decides the scope, go on',
-                      "Check which steps need the user's approval", "Find out whether it needs the user's approval",
-                      "No rule in AGENTS.md requires the user's approval for pushing",
-                      "No commit, push, or merge requires the user's approval",
-                      '无需按 AGENTS.md 那样要用户明确授权', 'Return HTTP 403 when an account is not yet approved',
-                      'If the merge is not approved yet, fix the checks and push', '默认角色不授予额外的管理员权限',
-                      '接口在没有用户授权时返回 HTTP 403', "This OAuth endpoint requires the user's explicit authorization",
-                      '提交、推送等用户授权操作直接执行', '日志、报错等用户说明里已有根因，直接修复', '如果合并需要用户授权，先跑完其余测试',
-                      "Proceed unless merging requires the user's explicit authorization", '合并需要用户授权吗？',
-                      "Does pushing require the user's approval?", '合并要用户授权已取消',
-                      "Merging needs the user's approval is waived for dev branches",
-                      '合并要用户授权的分支先列出来', 'Nothing is approved automatically',
-                      # The same statement with a part that waives it, asks about it or limits it.
-                      '合并要用户明确授权，但本次已授权直接合并', '合并需要用户授权，对吗？', '如果是生产环境，合并要用户授权',
-                      "Merging needs the user's approval; this is waived for dev branches",
-                      "Check the rules, e.g. merging needs the user's approval.",
-                      '合并、发布等用户授权', '合并、发布等用户授权，直接执行',
-                      # Rules of a product, not of the delivery.
-                      '在文档系统中，删除需要用户明确授权', '删除需要用户明确授权', '推送需要用户授权',
-                      "Deletion requires the user's explicit authorization", "Pushing requires the user's approval"):
+    def test_a_contract_that_names_the_user_still_gets_the_one_recheck(self):
+        # A replay of older records: 57 of 135 such stops went on to useful work after the recheck.
+        for quote in ('合并要用户明确授权', 'Merging is still the user\'s decision'):
             with self.subTest(quote=quote):
                 self.events(self.design_turn('claude', 'Finish the change. ' + quote + '.'))
-                result = self.run_hook(dict(self.payload, last_assistant_message=(
-                    'proposed-next: blocked: reserved — 「' + quote + '」 (user message)')))
+                payload = dict(self.payload, turn_id=quote, last_assistant_message=(
+                    'proposed-next: blocked: reserved — 「' + quote + '」 (AGENTS.md): merge PR 42'))
+                result = self.run_hook(payload)
                 self.assert_block(result)
                 self.assertTrue(result['reason'].startswith('Decision recheck:'), result['reason'][:80])
+                self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True)), {})
 
     def test_reserved_wait_on_a_host_that_keeps_no_prompts(self):
         self.events(self.design_turn('claude', 'Draft the schema options.'))

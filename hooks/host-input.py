@@ -1696,8 +1696,44 @@ def midtask_block(note):
             'wrote one. This reminder supplies no new goal or authorization.'}
 
 
+# Hours of tool output can follow the message that opened a turn: a fixed 1 MiB tail lost more than 2,000
+# rechecks and 600 cleanup reminders in three weeks on one machine.
+TURN_BYTES = 32 * 1024 * 1024
+READ_BYTES = 1024 * 1024
+
+
+class TurnOutOfReach(ValueError):
+    """The start of the turn is too far back, or reading it takes too long: say nothing about the turn."""
+
+
+def in_time(deadline):
+    if time.monotonic() > deadline:
+        raise TurnOutOfReach
+
+
+def latest_lines(stream, size, deadline=float('inf')):
+    """The transcript's lines, newest first, each read once. A reader stops at the start of its turn, so an
+    ordinary turn costs one small read."""
+    start, rest = size, b''
+    while start:
+        step = min(READ_BYTES, start)
+        if size - start + step > TURN_BYTES:
+            raise TurnOutOfReach
+        start -= step
+        stream.seek(start)
+        lines = (stream.read(step) + rest).split(b'\n')
+        rest = lines.pop(0) if start else b''  # the rest of this line is in the block before
+        for line in reversed(lines):
+            in_time(deadline)
+            yield line
+
+
 def stop_turn(payload):
-    """Identify a user turn from host metadata, never assistant or prompt wording."""
+    """Identify a user turn from host metadata, never assistant or prompt wording.
+
+    Claude Code writes the turn's `promptId` on the user's message and on every tool result, so the
+    newest one names the turn however long it is. Records without it are searched for the message
+    that opened the turn."""
     def identifier(value):
         return isinstance(value, str) and bool(value.strip()) and len(value) <= 1024
 
@@ -1714,37 +1750,38 @@ def stop_turn(payload):
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return None
-            limit = 1024 * 1024
-            offset = max(0, info.st_size - limit)
-            stream.seek(offset)
-            tail = stream.read(limit)
-        if offset:
-            tail = tail.partition(b'\n')[2]
-        for line in reversed(tail.splitlines()):
-            try:
-                event = json.loads(line)
-            except (ValueError, UnicodeError):
-                continue
-            if not isinstance(event, dict) or any(event.get(key) for key in (
-                    'isMeta', 'isSidechain', 'isCompactSummary', 'sourceToolAssistantUUID')):
-                continue
-            # Codex user-role response items also carry host-injected context;
-            # their timestamp/message id cannot establish a genuine user turn.
-            # That host needs an explicit turn_id for a blocking recheck.
-            if event.get('type') != 'user':
-                continue
-            message = event.get('message')
-            if not isinstance(message, dict) or message.get('role') != 'user':
-                continue
-            content = message.get('content')
-            if isinstance(content, list) and any(
-                    isinstance(part, dict) and part.get('type') in ('tool_result', 'tool_use')
-                    for part in content):
-                continue
-            if not isinstance(content, (str, list)) or not content:
-                return None
-            value = event.get('promptId') or event.get('uuid')
-            return ['claude-user', value] if identifier(value) else None
+            for line in latest_lines(stream, info.st_size):
+                if b'"user"' not in line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except (ValueError, UnicodeError, RecursionError):
+                    continue
+                if not isinstance(event, dict) or event.get('isSidechain') or event.get('isCompactSummary'):
+                    continue
+                if event.get('isMeta'):
+                    continue  # injected by the host, sometimes with an id of its own
+                if event.get('type') == 'user' and identifier(event.get('promptId')):
+                    return ['claude-user', event['promptId']]
+                if event.get('sourceToolAssistantUUID'):
+                    continue
+                # Codex user-role response items also carry host-injected context;
+                # their timestamp/message id cannot establish a genuine user turn.
+                # That host needs an explicit turn_id for a blocking recheck.
+                if event.get('type') != 'user':
+                    continue
+                message = event.get('message')
+                if not isinstance(message, dict) or message.get('role') != 'user':
+                    continue
+                content = message.get('content')
+                if isinstance(content, list) and any(
+                        isinstance(part, dict) and part.get('type') in ('tool_result', 'tool_use')
+                        for part in content):
+                    continue
+                if not isinstance(content, (str, list)) or not content:
+                    return None
+                value = event.get('uuid')
+                return ['claude-user', value] if identifier(value) else None
     except (OSError, ValueError):
         pass
     return None
@@ -1782,9 +1819,8 @@ def repair_followup_reminder(final, summary):
 # reminder that does not gate the stop was not enough. This one tests repository
 # state, not wording: a merge that succeeded in this user turn, and its source
 # worktree still registered.
-# The same window stop_turn reads, so a found turn can also be claimed.
+# The tail read for what is recent by nature: the last hook prompts and the latest messages.
 MERGE_TAIL_BYTES = 1024 * 1024
-MERGE_HINT = re.compile(rb'merge|accept')
 # Only the user's own words in this turn keep the worktree.
 KEEP_WORKTREE = re.compile(
     r'\b(?:keep|leave)\s+(?:the\s+|this\s+|that\s+|my\s+|its\s+)?worktree\b'
@@ -1804,8 +1840,11 @@ QUEUED_RESULT = re.compile(
     r'merge queue|added to the queue|will be (?:automatically )?merged|auto-?merge (?:is )?(?:enabled|disabled)'
     r'|(?:enabled|disabled) auto-?merge|when (?:the )?pipeline succeeds|scheduled to (?:be )?merge', re.I)
 MERGE_TARGETS_NAMED = 3
+MERGE_WORD = re.compile('merge|accept')
 # The host gives the whole Stop hook 5 s; all git calls of this check share this part of it.
 GIT_BUDGET_SECONDS = 1.5
+MERGE_BUDGET_SECONDS = 2.5  # reading the turn and git together; the hook has 5 s for all its checks
+NOTE_BUDGET_SECONDS = 0.7  # reading the turn for a request to run tests; at most twice in one stop
 
 POST_MERGE_CLEANUP = (
     'Post-merge cleanup: a merge command succeeded in this turn, and the worktree it points to, {targets}, is '
@@ -1938,45 +1977,46 @@ def _mentions_merge(command, base):
     return bool(re.search(r'\bmerge\b|\bmr\s+accept\b', command) or _merge_segments(command, base))
 
 
-def _turn_merges(path, cwd):
-    """This user turn's successful merges and prompts, and the trees whose cleanup it scheduled."""
-    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-    with os.fdopen(descriptor, 'rb') as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            return [], [], []
-        size = os.fstat(stream.fileno()).st_size
-        stream.seek(max(0, size - MERGE_TAIL_BYTES))
-        data = stream.read(MERGE_TAIL_BYTES)
-    if size > MERGE_TAIL_BYTES:
-        data = data.partition(b'\n')[2]
-    if not MERGE_HINT.search(data):
-        return [], [], []
+def _turn_records(lines):
+    """The current user turn's records, last first, and its prompts; None when no turn start is found."""
     turn, prompts = [], []
-    for raw in reversed(data.splitlines()):
+    for raw in lines:
         try:
             event = json.loads(raw)
-        except (ValueError, UnicodeError):
+        except (ValueError, UnicodeError, RecursionError):
             continue
         if not isinstance(event, dict) or event.get('isSidechain'):
             continue
         prompt = _user_prompt(event)
         if prompt is not None:
-            prompts.append(prompt)
-            break
+            return turn, prompts + [prompt]
         if event.get('type') == 'event_msg' and isinstance(event.get('payload'), dict) \
-                and event['payload'].get('type') == 'task_started':
-            break
+                and event['payload'].get('type') in CODEX_TURN_START:
+            return turn, prompts
         if midtask_message_id(event):
             prompts.append(str(event['attachment'].get('prompt', '')))
         steered = _user_prompt(event, legacy=True)
         if steered is not None:
             prompts.append(steered)  # a Codex message steered into the running turn
         turn.append(event)
-    else:
-        return [], [], []  # no turn start in the window: the turn cannot be bounded
+    return None
+
+
+def _turn_merges(path, cwd, deadline):
+    """This user turn's successful merges and prompts, and the trees whose cleanup it scheduled."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    with os.fdopen(descriptor, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            return [], [], []
+        found = _turn_records(latest_lines(stream, info.st_size, deadline))
+    if found is None:
+        return [], [], []  # the turn cannot be bounded
+    turn, prompts = found
     merges, scheduled = [], []
-    for command, base, succeeded, text in _turn_commands(reversed(turn), cwd):
-        if succeeded and isinstance(base, str) and not QUEUED_RESULT.search(text):
+    for command, base, succeeded, text in _turn_commands(reversed(turn), cwd, deadline):
+        if succeeded and isinstance(base, str) and MERGE_WORD.search(str(command)) \
+                and not QUEUED_RESULT.search(text):  # taking a command apart is slow
             found = _merge_segments(command, base)
             merges.extend(found)
             scheduled = [] if found else scheduled  # a later merge needs its own run
@@ -1986,10 +2026,11 @@ def _turn_merges(path, cwd):
     return merges, prompts, scheduled
 
 
-def _turn_commands(events, cwd, *, follow_polls=False):
+def _turn_commands(events, cwd, deadline=float('inf'), *, follow_polls=False):
     """Pair actual calls with results. Never interpret a code-mode script as execution."""
     calls, results, sessions, polls = {}, {}, {}, {}
     for event in events:
+        in_time(deadline)
         if event.get('type') == 'turn_context' and isinstance(event.get('payload'), dict):
             cwd = event['payload'].get('cwd') if isinstance(event['payload'].get('cwd'), str) else cwd
         message = event.get('message') if event.get('type') in ('assistant', 'user') else None
@@ -2039,6 +2080,7 @@ def _turn_commands(events, cwd, *, follow_polls=False):
             calls[id(finished)] = (command, codex_directory(finished.get('cwd'), cwd))
             results[id(finished)] = (finished.get('exit_code') == 0, _result_text(finished.get('aggregated_output')))
     for key, (command, base) in calls.items():
+        in_time(deadline)  # what the reader did with the command before counts too
         succeeded, text = results.get(key, (False, ''))
         if key is not None:
             yield command, base, succeeded, text
@@ -2123,14 +2165,19 @@ def _default_branches(deadline, directory, main_branch):
 
 
 def post_merge_note(payload):
-    deadline = time.monotonic() + GIT_BUDGET_SECONDS
+    started = time.monotonic()
     path = payload.get('transcript_path')
     if not isinstance(path, str) or not path:
         return ''
     cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-    merges, prompts, scheduled = _turn_merges(path, cwd)
+    try:
+        merges, prompts, scheduled = _turn_merges(path, cwd, started + MERGE_BUDGET_SECONDS)
+    except TurnOutOfReach:
+        return ''
     if not merges or any(KEEP_WORKTREE.search(prompt) for prompt in prompts):
         return ''
+    # Reading a long turn takes time too, so git gets its own share.
+    deadline = min(time.monotonic() + GIT_BUDGET_SECONDS, started + MERGE_BUDGET_SECONDS)
     targets, repositories = {}, {}
     for kind, directory, sources in merges[:32]:
         top = (_git(deadline, directory, 'rev-parse', '--show-toplevel') or '').strip()
@@ -2490,28 +2537,6 @@ CONTINUE_CUE = re.compile(
     r"\b(?:do not|don['’]t|never|must not) (?:stop|pause)\b|"
     r"\b(?:do not wait for|don['’]t wait for|no need for|no) (?:my )?(?:approval|confirmation)\b", re.I)
 
-# Contracts name the user in the third person ("合并要用户明确授权", "merging is the user's decision"), which
-# the list above misses: one such line drew over 500 rechecks in a week, and hardly any led to work. The
-# whole quote must have this form. A looser pattern also accepts waivers, conditions, questions and
-# access rules of a product, and no list of exceptions covers those; a wording missed here costs one recheck.
-_ACT_ZH = r'(?:合并|部署|发布|发版|上线|打\s*tag)'
-_ACT_EN = (r'(?:(?:a|any|the) )?(?:merg(?:e|es|ing)|releas(?:e|es|ing)|publishing|deploy(?:ing|ments?)|tagging|'
-           r'pushing directly to the default branch)')
-_ACTS_EN = rf'{_ACT_EN}(?:(?:,? (?:and|or) |, ){_ACT_EN})*'
-USER_RESERVES = re.compile(
-    rf'{_ACT_ZH}(?:[和与及]{_ACT_ZH})*前?[都仍还]?(?:'
-    r'(?:需?要等?|由|等)(?:用户|我)(?:明确|亲口)?(?:授权|点头|同意|批准)|要?等用户(?:明确|亲口)?说(?: ?merge)?)|'
-    r'这些要求不授予额外的.{1,40}权限|'
-    rf"{_ACTS_EN} (?:(?:needs?|requires?) (?:the user['’]s|my) (?:explicit |clear )?"
-    r'(?:authori[sz]ation|approval)|'
-    r"(?:is|are|remains?) (?:still )?(?:the user['’]s|my) decisions?|(?:stays?|rests?|remains?) with the user)|"
-    rf'nothing is approved for {_ACTS_EN}(?: yet)?', re.I)
-
-
-def _reserves(quote):
-    """The quoted words limit the agent or leave the step to the user, rather than telling it to go on."""
-    return bool(RESERVATION.search(CONTINUE_CUE.sub('', quote)) or USER_RESERVES.fullmatch(quote.strip(' \n。.')))
-
 
 def reserved_wait(final, values, payload):
     """Return an empty string for a supported wait, a correction for a weak quote, else None."""
@@ -2549,7 +2574,7 @@ def reserved_wait(final, values, payload):
         # A reservation made early in a long design conversation can sit before the tail.
         if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):
             return RESERVED_MISSING
-    if not all(_reserves(quote) for quote in quotes):
+    if any(not RESERVATION.search(CONTINUE_CUE.sub('', q)) for q in quotes):
         return decision_recheck(final, values)
     return ''
 
@@ -2607,10 +2632,10 @@ TEST_WAIVER = re.compile(
     r'\b(?:no need to|skip|need not)\s+(?:(?:re)?run )?(?:the )?(?:local )?tests?\b', re.I)
 
 
-def needs_test_recheck(events, project):
+def needs_test_recheck(events, project, deadline=float('inf')):
     """Recognize simple successful test runs. A pipeline can hide the test exit status."""
     passed = refused = False
-    for command, cwd, success, output in _turn_commands(events, project, follow_polls=True):
+    for command, cwd, success, output in _turn_commands(events, project, deadline, follow_polls=True):
         if not isinstance(command, str):
             continue
         raw = command.strip()
@@ -2639,68 +2664,68 @@ def outstanding_note(path, final, cwd):
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return ''
-            start = max(0, info.st_size - MERGE_TAIL_BYTES)
-            stream.seek(start)
-            data = stream.read(MERGE_TAIL_BYTES)
-        if start:
-            data = data.partition(b'\n')[2]
-        if b'UserMessage' not in data and b'user_message' not in data:
-            return ''
-        turn = []
-        after_edit = None
-        access = False
-        claims_access = ASSUMED_ACCESS.search(final)
-        for line in reversed(data.splitlines()):
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(event, dict) or event.get('isSidechain'):
-                continue
-            if event.get('type') == 'event_msg':
-                prompt = _user_prompt(event, legacy=True)
-                if prompt is not None:
-                    own = ' '.join(QUOTED_SPAN.sub('', line) for line in prose_lines(prompt))
-                    own = CONTINUE_CUE.sub('', own)
-                    if re.search(
-                            r'只(?:查|说|问|汇报|看|报告)|暂停|停下|先别动|'
-                            r'\b(?:status only|only report|(?:stop|pause)(?! (?:hook|button)))\b',
-                            own, re.I):
-                        return ''
-                    # Steering can add work without cancelling the original request.
-                    if READ_ONLY_QUESTION.search(own):
-                        continue
-                    for part in re.split(r'[，,。.;；!！(（]', own):
-                        request = RUN_TESTS.search(part)
-                        waiver = TEST_WAIVER.search(part)
-                        if waiver and (not request or waiver.start() < request.start()):
-                            return ''
-                        if not request:
-                            continue
-                        if SCOPE_ONLY.search(part) or RESERVATION.search(part):
-                            return ''
-                        project = cwd if isinstance(cwd, str) and cwd else os.getcwd()
-                        return TEST_NOTE if needs_test_recheck(reversed(turn[:after_edit]), project) else ''
-                    if claims_access and REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own):
-                        access = True
-                    continue
-                if isinstance(event.get('payload'), dict) and event['payload'].get('type') in CODEX_TURN_START:
-                    break
-            if event.get('type') in ('compacted', 'user', 'assistant'):
-                break
-            item = codex_completed_item(event)
-            call = event.get('payload') if event.get('type') == 'response_item' else None
-            if ((item and item.get('type') == 'FileChange') or
-                    (isinstance(call, dict) and call.get('type') in ('custom_tool_call', 'function_call')
-                     and call.get('name') == 'apply_patch')):
-                if after_edit is None:
-                    after_edit = len(turn)
-            turn.append(event)
-        if access and not any(not success and DENIAL.search(text) for _, _, success, text
-                              in _turn_commands(reversed(turn), '')):
-            return ACCESS_NOTE
+            deadline = time.monotonic() + NOTE_BUDGET_SECONDS
+            return _outstanding(latest_lines(stream, info.st_size, deadline), final, cwd, deadline)
     except (OSError, TypeError, ValueError, AttributeError):
-        pass
+        return ''
+
+
+def _outstanding(lines, final, cwd, deadline):
+    turn = []
+    after_edit = None
+    access = False
+    claims_access = ASSUMED_ACCESS.search(final)
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(event, dict) and event.get('type') in ('user', 'assistant'):
+            return ''  # another host's transcript
+        if not isinstance(event, dict) or event.get('isSidechain'):
+            continue
+        if event.get('type') == 'event_msg':
+            prompt = _user_prompt(event, legacy=True)
+            if prompt is not None:
+                own = ' '.join(QUOTED_SPAN.sub('', line) for line in prose_lines(prompt))
+                own = CONTINUE_CUE.sub('', own)
+                if re.search(
+                        r'只(?:查|说|问|汇报|看|报告)|暂停|停下|先别动|'
+                        r'\b(?:status only|only report|(?:stop|pause)(?! (?:hook|button)))\b',
+                        own, re.I):
+                    return ''
+                # Steering can add work without cancelling the original request.
+                if READ_ONLY_QUESTION.search(own):
+                    continue
+                for part in re.split(r'[，,。.;；!！(（]', own):
+                    request = RUN_TESTS.search(part)
+                    waiver = TEST_WAIVER.search(part)
+                    if waiver and (not request or waiver.start() < request.start()):
+                        return ''
+                    if not request:
+                        continue
+                    if SCOPE_ONLY.search(part) or RESERVATION.search(part):
+                        return ''
+                    project = cwd if isinstance(cwd, str) and cwd else os.getcwd()
+                    return TEST_NOTE if needs_test_recheck(reversed(turn[:after_edit]), project, deadline) else ''
+                if claims_access and REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own):
+                    access = True
+                continue
+            if isinstance(event.get('payload'), dict) and event['payload'].get('type') in CODEX_TURN_START:
+                break
+        if event.get('type') == 'compacted':
+            break
+        item = codex_completed_item(event)
+        call = event.get('payload') if event.get('type') == 'response_item' else None
+        if ((item and item.get('type') == 'FileChange') or
+                (isinstance(call, dict) and call.get('type') in ('custom_tool_call', 'function_call')
+                 and call.get('name') == 'apply_patch')):
+            if after_edit is None:
+                after_edit = len(turn)
+        turn.append(event)
+    if access and not any(not success and DENIAL.search(text) for _, _, success, text
+                          in _turn_commands(reversed(turn), '', deadline)):
+        return ACCESS_NOTE
     return ''
 
 
@@ -2809,7 +2834,7 @@ CODEX_HOOK_PROMPT = '<hook_prompt'
 # A Plan item is rendered from the reply's own text, not a tool call.
 CODEX_QUIET_ITEMS = {'Reasoning', 'AgentMessage', 'HookPrompt', 'Plan'}
 CODEX_QUIET_RESPONSES = {'message', 'reasoning'}
-CODEX_TURN_START = {'task_started', 'turn_started'}
+CODEX_TURN_START = ('task_started', 'turn_started')
 RESTOP_REMINDER = {'decision': 'block', 'reason': (
     RESTOP_HEADER + ' you stopped again right after this hook\'s reminder without a tool call beyond reading the guidance it named, and this stop '
     'still ends on the handoff that reminder answered. Rewording the same action, dropping or relabelling the '
