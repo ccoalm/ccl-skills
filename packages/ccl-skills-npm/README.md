@@ -142,12 +142,13 @@ codex --no-daemon plugin marketplace upgrade ccl-skills
 codex --no-daemon plugin add ccl-skills@ccl-skills
 ```
 
-An unsuccessful upgrade prevents the add step. The updater follows the configured plugin source. For `stable` it requires a matching release tag. It preserves explicit pins and skips a clean snapshot already at the target commit. This avoids invalidating Codex hook approvals on a no-op. Modified or unverifiable snapshots stop the update. Back up changes, inspect the registered source and retry. Each host command has a two-minute limit. The updater verifies the installed commit after a change. Restart Codex to load it and review any hook trust prompts.
+An unsuccessful upgrade prevents the add step. The updater follows the configured plugin source. For `stable` it requires a matching release tag. It preserves explicit pins and skips a clean snapshot already at the target commit. This avoids invalidating Codex hook approvals on a no-op. Modified or unverifiable snapshots stop the update. Back up changes, inspect the registered source and retry. Each host command has a two-minute limit. The updater verifies the installed commit after a change. Restart Codex to load it and review any hook trust prompts. The updater does not change the branch that the marketplace follows. If Codex asks for approval without a new release, [make it follow `stable`](../../docs/installation.md#codex-asks-for-approval-although-there-is-no-new-release).
 
 Codex npm installations use a local snapshot under `ccl-skills-npm`, which this scheduler refuses. Keep those current with `ccl-skills update --yes`. To migrate, preview removal with `ccl-skills uninstall --host codex`, then repeat with `--yes`. Register the Git installation explicitly:
 
 ```bash
-codex --no-daemon plugin marketplace add https://github.com/ccoalm/ccl-skills.git
+codex --no-daemon plugin marketplace add https://github.com/ccoalm/ccl-skills.git --ref stable
+codex --no-daemon plugin marketplace upgrade ccl-skills
 codex --no-daemon plugin add ccl-skills@ccl-skills
 npx --yes @ccoalm/ccl-skills@latest auto-update enable
 ```

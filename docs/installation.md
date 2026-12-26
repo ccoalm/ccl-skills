@@ -209,6 +209,22 @@ Nothing updates itself unless you turn it on, except for Claude Code after `make
 - **Codex from a checkout, also on Linux:** `make install-codex-cron` adds a daily cron job. It needs the checkout, so leave the folder where it is. Do not use it together with the macOS job.
 - **Everything else on Linux:** run the update command from [your own scheduler](../packages/ccl-skills-npm/README.md#using-an-existing-linux-scheduler).
 
+### Codex asks for approval although there is no new release
+
+Older installs from Git follow the branch `main`. Codex then installs the plugin again after every change on `main`, even if the release is still the same. Each time, it wants you to approve the hooks again, and until you do, they do not run.
+
+To see which branch a Codex home follows, open its `config.toml` and look at the section `[marketplaces.ccl-skills]`. With `ref = "stable"`, it already follows the releases. If the section has another `ref`, `sparse_paths` or `auto_update`, someone has chosen these settings. `make update` leaves them alone, and the commands below would delete them.
+
+If the section has none of these, run `git pull` in your checkout, on the branch `main`, and then `make update`. This needs Python 3.11 or newer. Without a checkout, or with an older Python, run these commands instead. If `source` in that section is a different address, for example one for SSH, use it in the second command:
+
+```bash
+codex plugin marketplace remove ccl-skills
+codex plugin marketplace add https://github.com/ccoalm/ccl-skills.git --ref stable
+codex plugin marketplace upgrade ccl-skills
+```
+
+Then restart Codex, and approve the hooks once more under `/hooks`. Do this in each Codex home. From then on, Codex asks only after a new release.
+
 ### Share one approval of the Codex hooks between several homes
 
 After every update, Codex asks you to approve the plugin's hooks again, once in each Codex home. A Codex home is a folder that is used as `CODEX_HOME`, for example one for each account.
