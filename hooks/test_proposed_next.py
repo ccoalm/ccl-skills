@@ -2314,6 +2314,70 @@ class ProposedNextTests(unittest.TestCase):
                     self.assert_block(result)
                     self.assertTrue(result['reason'].startswith(expected), result['reason'][:80])
 
+    def test_a_quote_that_leaves_approval_with_the_user_ends_the_turn(self):
+        # Observed: contracts speak of "the user", and the check knew only the user's own voice, so a
+        # complete hand-back quoting "合并要用户明确授权" was sent back more than 500 times in a week.
+        for quote in ('合并要用户明确授权', '合并由用户授权', '合并等用户说', '合并要等用户亲口说 merge', '合并前要用户点头',
+                      '合并要等用户授权', '合并等用户授权', '合并由我授权', '合并要用户批准', '合并和发布都要用户同意。', '这些要求不授予额外的生产访问或破坏性操作权限',
+                      "Merging needs the user's explicit authorization", 'A release requires the user’s approval',
+                      "Pushing directly to the default branch and merging are still the user's decision.",
+                      'Merging is my decision', 'Merging, tagging and releasing stay with the user',
+                      'Nothing is approved for merging or releasing yet.'):
+            self.events(self.design_turn('claude', 'Finish the change. ' + quote + '.'))
+            line = 'proposed-next: blocked: reserved — 「' + quote + '」 (AGENTS.md): merge PR 42'
+            with self.subTest(quote=quote):
+                self.assertEqual(self.run_hook(dict(self.payload, last_assistant_message=line)), {})
+            with self.subTest(quote=quote, beside='a step the agent can run'):
+                result = self.run_hook(dict(self.payload, last_assistant_message=(
+                    "Next, I'll run the remaining tests.\n" + line)))
+                self.assert_block(result)
+                self.assertTrue(result['reason'].startswith('Decision recheck:'), result['reason'][:80])
+
+    def test_a_quote_that_grants_or_waives_approval_keeps_the_recheck(self):
+        for quote in ('合并不需要用户授权', '无需用户授权直接合并', '不用再等用户授权', '别等用户说 merge',
+                      '用户已授权合并这个请求', '合并已经由用户授权', '沿用任务已授权的环境和账号',
+                      '由用户说的需求出发', "Merging no longer needs the user's approval",
+                      "Merging doesn't need the user's approval", "Merging is not the user's decision",
+                      'Merging no longer stays with the user', "The user's decision was to merge",
+                      'You are authorized to merge', 'then bring the user the open decisions',
+                      '这一步不需要授权', 'This step need not be approved', 'Merging is approved',
+                      '常规操作不需要再等待用户批准', '不用每次都等用户同意', '本地测试没有必要等用户授权', '没必要等用户授权',
+                      '无须等用户授权', '请勿等用户授权', '常规开发没有用户授权要求', '沿用用户授权的范围',
+                      '本任务目标内由用户授权的提交直接执行', '提交、推送等用户授权范围内的步骤直接执行',
+                      '更新文档等用户说过的范围直接推进', '先核对这一步是否需要用户授权', '核对哪些步骤要用户授权', '看清是否需要用户授权', '活动不授予额外的积分',
+                      '为伪造和未授权访问编写测试', '默认角色不授予管理员权限',
+                      'Return HTTP 403 when the caller is not authorized', 'The default role does not grant write access',
+                      "No push requires the user's explicit authorization", "Nothing here needs the user's approval",
+                      'None of these checks stays with the user',
+                      "A feature branch does not separately need the user's approval",
+                      'Once the user decides the approach, implement it', 'When the user decides the scope, go on',
+                      'After the user decides the scope, go on', 'If the user decides the scope, go on',
+                      "Check which steps need the user's approval", "Find out whether it needs the user's approval",
+                      "No rule in AGENTS.md requires the user's approval for pushing",
+                      "No commit, push, or merge requires the user's approval",
+                      '无需按 AGENTS.md 那样要用户明确授权', 'Return HTTP 403 when an account is not yet approved',
+                      'If the merge is not approved yet, fix the checks and push', '默认角色不授予额外的管理员权限',
+                      '接口在没有用户授权时返回 HTTP 403', "This OAuth endpoint requires the user's explicit authorization",
+                      '提交、推送等用户授权操作直接执行', '日志、报错等用户说明里已有根因，直接修复', '如果合并需要用户授权，先跑完其余测试',
+                      "Proceed unless merging requires the user's explicit authorization", '合并需要用户授权吗？',
+                      "Does pushing require the user's approval?", '合并要用户授权已取消',
+                      "Merging needs the user's approval is waived for dev branches",
+                      '合并要用户授权的分支先列出来', 'Nothing is approved automatically',
+                      # The same statement with a part that waives it, asks about it or limits it.
+                      '合并要用户明确授权，但本次已授权直接合并', '合并需要用户授权，对吗？', '如果是生产环境，合并要用户授权',
+                      "Merging needs the user's approval; this is waived for dev branches",
+                      "Check the rules, e.g. merging needs the user's approval.",
+                      '合并、发布等用户授权', '合并、发布等用户授权，直接执行',
+                      # Rules of a product, not of the delivery.
+                      '在文档系统中，删除需要用户明确授权', '删除需要用户明确授权', '推送需要用户授权',
+                      "Deletion requires the user's explicit authorization", "Pushing requires the user's approval"):
+            with self.subTest(quote=quote):
+                self.events(self.design_turn('claude', 'Finish the change. ' + quote + '.'))
+                result = self.run_hook(dict(self.payload, last_assistant_message=(
+                    'proposed-next: blocked: reserved — 「' + quote + '」 (user message)')))
+                self.assert_block(result)
+                self.assertTrue(result['reason'].startswith('Decision recheck:'), result['reason'][:80])
+
     def test_reserved_wait_on_a_host_that_keeps_no_prompts(self):
         self.events(self.design_turn('claude', 'Draft the schema options.'))
         line = 'proposed-next: blocked: reserved — 「Let me choose the schema before you implement」 (user message)'

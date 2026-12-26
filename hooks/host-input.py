@@ -2490,6 +2490,28 @@ CONTINUE_CUE = re.compile(
     r"\b(?:do not|don['’]t|never|must not) (?:stop|pause)\b|"
     r"\b(?:do not wait for|don['’]t wait for|no need for|no) (?:my )?(?:approval|confirmation)\b", re.I)
 
+# Contracts name the user in the third person ("合并要用户明确授权", "merging is the user's decision"), which
+# the list above misses: one such line drew over 500 rechecks in a week, and hardly any led to work. The
+# whole quote must have this form. A looser pattern also accepts waivers, conditions, questions and
+# access rules of a product, and no list of exceptions covers those; a wording missed here costs one recheck.
+_ACT_ZH = r'(?:合并|部署|发布|发版|上线|打\s*tag)'
+_ACT_EN = (r'(?:(?:a|any|the) )?(?:merg(?:e|es|ing)|releas(?:e|es|ing)|publishing|deploy(?:ing|ments?)|tagging|'
+           r'pushing directly to the default branch)')
+_ACTS_EN = rf'{_ACT_EN}(?:(?:,? (?:and|or) |, ){_ACT_EN})*'
+USER_RESERVES = re.compile(
+    rf'{_ACT_ZH}(?:[和与及]{_ACT_ZH})*前?[都仍还]?(?:'
+    r'(?:需?要等?|由|等)(?:用户|我)(?:明确|亲口)?(?:授权|点头|同意|批准)|要?等用户(?:明确|亲口)?说(?: ?merge)?)|'
+    r'这些要求不授予额外的.{1,40}权限|'
+    rf"{_ACTS_EN} (?:(?:needs?|requires?) (?:the user['’]s|my) (?:explicit |clear )?"
+    r'(?:authori[sz]ation|approval)|'
+    r"(?:is|are|remains?) (?:still )?(?:the user['’]s|my) decisions?|(?:stays?|rests?|remains?) with the user)|"
+    rf'nothing is approved for {_ACTS_EN}(?: yet)?', re.I)
+
+
+def _reserves(quote):
+    """The quoted words limit the agent or leave the step to the user, rather than telling it to go on."""
+    return bool(RESERVATION.search(CONTINUE_CUE.sub('', quote)) or USER_RESERVES.fullmatch(quote.strip(' \n。.')))
+
 
 def reserved_wait(final, values, payload):
     """Return an empty string for a supported wait, a correction for a weak quote, else None."""
@@ -2527,7 +2549,7 @@ def reserved_wait(final, values, payload):
         # A reservation made early in a long design conversation can sit before the tail.
         if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):
             return RESERVED_MISSING
-    if any(not RESERVATION.search(CONTINUE_CUE.sub('', q)) for q in quotes):
+    if not all(_reserves(quote) for quote in quotes):
         return decision_recheck(final, values)
     return ''
 
