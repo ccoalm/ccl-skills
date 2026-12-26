@@ -1698,19 +1698,34 @@ def midtask_block(note):
 
 # Hours of tool output can follow the message that opened a turn: a fixed 1 MiB tail lost more than 2,000
 # rechecks and 600 cleanup reminders in three weeks on one machine.
-TURN_WINDOWS = (1024 * 1024, 8 * 1024 * 1024, 32 * 1024 * 1024)
+TURN_BYTES = 32 * 1024 * 1024
+READ_BYTES = 1024 * 1024
 
 
-def turn_tails(stream, size, deadline=float('inf')):
-    """The transcript's tail in growing windows. A reader takes the next one only while the start of the
-    user turn is not in the last, so an ordinary turn costs one small read."""
-    for limit in TURN_WINDOWS:
-        start = max(0, size - limit)
+class TurnOutOfReach(ValueError):
+    """The start of the turn is too far back, or reading it takes too long: say nothing about the turn."""
+
+
+def in_time(deadline):
+    if time.monotonic() > deadline:
+        raise TurnOutOfReach
+
+
+def latest_lines(stream, size, deadline=float('inf')):
+    """The transcript's lines, newest first, each read once. A reader stops at the start of its turn, so an
+    ordinary turn costs one small read."""
+    start, rest = size, b''
+    while start:
+        step = min(READ_BYTES, start)
+        if size - start + step > TURN_BYTES:
+            raise TurnOutOfReach
+        start -= step
         stream.seek(start)
-        tail = stream.read(limit)
-        yield tail.partition(b'\n')[2] if start else tail
-        if not start or time.monotonic() > deadline:
-            return
+        lines = (stream.read(step) + rest).split(b'\n')
+        rest = lines.pop(0) if start else b''  # the rest of this line is in the block before
+        for line in reversed(lines):
+            in_time(deadline)
+            yield line
 
 
 def stop_turn(payload):
@@ -1735,39 +1750,38 @@ def stop_turn(payload):
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return None
-            for tail in turn_tails(stream, info.st_size):
-                for line in reversed(tail.splitlines()):
-                    if b'"user"' not in line:
-                        continue
-                    try:
-                        event = json.loads(line)
-                    except (ValueError, UnicodeError, RecursionError):
-                        continue
-                    if not isinstance(event, dict) or event.get('isSidechain') or event.get('isCompactSummary'):
-                        continue
-                    if event.get('isMeta'):
-                        continue  # injected by the host, sometimes with an id of its own
-                    if event.get('type') == 'user' and identifier(event.get('promptId')):
-                        return ['claude-user', event['promptId']]
-                    if event.get('sourceToolAssistantUUID'):
-                        continue
-                    # Codex user-role response items also carry host-injected context;
-                    # their timestamp/message id cannot establish a genuine user turn.
-                    # That host needs an explicit turn_id for a blocking recheck.
-                    if event.get('type') != 'user':
-                        continue
-                    message = event.get('message')
-                    if not isinstance(message, dict) or message.get('role') != 'user':
-                        continue
-                    content = message.get('content')
-                    if isinstance(content, list) and any(
-                            isinstance(part, dict) and part.get('type') in ('tool_result', 'tool_use')
-                            for part in content):
-                        continue
-                    if not isinstance(content, (str, list)) or not content:
-                        return None
-                    value = event.get('uuid')
-                    return ['claude-user', value] if identifier(value) else None
+            for line in latest_lines(stream, info.st_size):
+                if b'"user"' not in line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except (ValueError, UnicodeError, RecursionError):
+                    continue
+                if not isinstance(event, dict) or event.get('isSidechain') or event.get('isCompactSummary'):
+                    continue
+                if event.get('isMeta'):
+                    continue  # injected by the host, sometimes with an id of its own
+                if event.get('type') == 'user' and identifier(event.get('promptId')):
+                    return ['claude-user', event['promptId']]
+                if event.get('sourceToolAssistantUUID'):
+                    continue
+                # Codex user-role response items also carry host-injected context;
+                # their timestamp/message id cannot establish a genuine user turn.
+                # That host needs an explicit turn_id for a blocking recheck.
+                if event.get('type') != 'user':
+                    continue
+                message = event.get('message')
+                if not isinstance(message, dict) or message.get('role') != 'user':
+                    continue
+                content = message.get('content')
+                if isinstance(content, list) and any(
+                        isinstance(part, dict) and part.get('type') in ('tool_result', 'tool_use')
+                        for part in content):
+                    continue
+                if not isinstance(content, (str, list)) or not content:
+                    return None
+                value = event.get('uuid')
+                return ['claude-user', value] if identifier(value) else None
     except (OSError, ValueError):
         pass
     return None
@@ -1963,13 +1977,10 @@ def _mentions_merge(command, base):
     return bool(re.search(r'\bmerge\b|\bmr\s+accept\b', command) or _merge_segments(command, base))
 
 
-def _turn_records(data, deadline):
-    """The current user turn's records, last first, and its prompts; None when its start is not in `data`
-    or not found in time."""
+def _turn_records(lines):
+    """The current user turn's records, last first, and its prompts; None when no turn start is found."""
     turn, prompts = [], []
-    for raw in reversed(data.splitlines()):
-        if time.monotonic() > deadline:
-            return None
+    for raw in lines:
         try:
             event = json.loads(raw)
         except (ValueError, UnicodeError, RecursionError):
@@ -1998,15 +2009,13 @@ def _turn_merges(path, cwd, deadline):
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode):
             return [], [], []
-        found = next(filter(None, (_turn_records(data, deadline)
-                                   for data in turn_tails(stream, info.st_size, deadline))), None)
+        found = _turn_records(latest_lines(stream, info.st_size, deadline))
     if found is None:
-        return [], [], []  # no turn start in reach: the turn cannot be bounded
+        return [], [], []  # the turn cannot be bounded
     turn, prompts = found
     merges, scheduled = [], []
     for command, base, succeeded, text in _turn_commands(reversed(turn), cwd):
-        if time.monotonic() > deadline:
-            return [], [], []
+        in_time(deadline)
         if succeeded and isinstance(base, str) and MERGE_WORD.search(str(command)) \
                 and not QUEUED_RESULT.search(text):  # taking a command apart is slow
             found = _merge_segments(command, base)
@@ -2160,7 +2169,10 @@ def post_merge_note(payload):
     if not isinstance(path, str) or not path:
         return ''
     cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-    merges, prompts, scheduled = _turn_merges(path, cwd, started + MERGE_BUDGET_SECONDS)
+    try:
+        merges, prompts, scheduled = _turn_merges(path, cwd, started + MERGE_BUDGET_SECONDS)
+    except TurnOutOfReach:
+        return ''
     if not merges or any(KEEP_WORKTREE.search(prompt) for prompt in prompts):
         return ''
     # Reading a long turn takes time too, so git gets its own share.
@@ -2619,10 +2631,11 @@ TEST_WAIVER = re.compile(
     r'\b(?:no need to|skip|need not)\s+(?:(?:re)?run )?(?:the )?(?:local )?tests?\b', re.I)
 
 
-def needs_test_recheck(events, project):
+def needs_test_recheck(events, project, deadline=float('inf')):
     """Recognize simple successful test runs. A pipeline can hide the test exit status."""
     passed = refused = False
     for command, cwd, success, output in _turn_commands(events, project, follow_polls=True):
+        in_time(deadline)
         if not isinstance(command, str):
             continue
         raw = command.strip()
@@ -2646,37 +2659,29 @@ def needs_test_recheck(events, project):
 
 def outstanding_note(path, final, cwd):
     """Bounded hint for direct Codex test requests. Never certify a result or replay a command."""
-    note, deadline = '', time.monotonic() + NOTE_BUDGET_SECONDS
     try:
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), 'rb') as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return ''
-            for data in turn_tails(stream, info.st_size, deadline):
-                started, note = _outstanding(data, final, cwd, deadline)
-                if started:
-                    break
+            deadline = time.monotonic() + NOTE_BUDGET_SECONDS
+            return _outstanding(latest_lines(stream, info.st_size, deadline), final, cwd, deadline)
     except (OSError, TypeError, ValueError, AttributeError):
         return ''
-    return note
 
 
-def _outstanding(data, final, cwd, deadline):
-    """Whether the turn's start, or an answer that needs no more of the turn, is in `data`; and the note."""
-    started = False
+def _outstanding(lines, final, cwd, deadline):
     turn = []
     after_edit = None
     access = False
     claims_access = ASSUMED_ACCESS.search(final)
-    for line in reversed(data.splitlines()):
-        if time.monotonic() > deadline:
-            return False, ''
+    for line in lines:
         try:
             event = json.loads(line)
         except (ValueError, RecursionError):
             continue
         if isinstance(event, dict) and event.get('type') in ('user', 'assistant'):
-            return True, ''  # another host's transcript
+            return ''  # another host's transcript
         if not isinstance(event, dict) or event.get('isSidechain'):
             continue
         if event.get('type') == 'event_msg':
@@ -2688,7 +2693,7 @@ def _outstanding(data, final, cwd, deadline):
                         r'只(?:查|说|问|汇报|看|报告)|暂停|停下|先别动|'
                         r'\b(?:status only|only report|(?:stop|pause)(?! (?:hook|button)))\b',
                         own, re.I):
-                    return True, ''
+                    return ''
                 # Steering can add work without cancelling the original request.
                 if READ_ONLY_QUESTION.search(own):
                     continue
@@ -2696,21 +2701,19 @@ def _outstanding(data, final, cwd, deadline):
                     request = RUN_TESTS.search(part)
                     waiver = TEST_WAIVER.search(part)
                     if waiver and (not request or waiver.start() < request.start()):
-                        return True, ''
+                        return ''
                     if not request:
                         continue
                     if SCOPE_ONLY.search(part) or RESERVATION.search(part):
-                        return True, ''
+                        return ''
                     project = cwd if isinstance(cwd, str) and cwd else os.getcwd()
-                    return True, TEST_NOTE if needs_test_recheck(reversed(turn[:after_edit]), project) else ''
+                    return TEST_NOTE if needs_test_recheck(reversed(turn[:after_edit]), project, deadline) else ''
                 if claims_access and REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own):
                     access = True
                 continue
             if isinstance(event.get('payload'), dict) and event['payload'].get('type') in CODEX_TURN_START:
-                started = True
                 break
         if event.get('type') == 'compacted':
-            started = True
             break
         item = codex_completed_item(event)
         call = event.get('payload') if event.get('type') == 'response_item' else None
@@ -2722,8 +2725,8 @@ def _outstanding(data, final, cwd, deadline):
         turn.append(event)
     if access and not any(not success and DENIAL.search(text) for _, _, success, text
                           in _turn_commands(reversed(turn), '')):
-        return started, ACCESS_NOTE
-    return started, ''
+        return ACCESS_NOTE
+    return ''
 
 
 def delivery_reminder(payload):

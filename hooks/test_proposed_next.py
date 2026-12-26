@@ -946,7 +946,7 @@ class ProposedNextTests(unittest.TestCase):
         payload = dict(self.payload, last_assistant_message='proposed-next: blocked: input unavailable')
         module = _get_inproc_host_input()
         self.events(self.design_turn('claude', 'Synthetic earlier request') + self.turn_output(3))
-        with patch.object(module, 'TURN_WINDOWS', (1024 * 1024, 2 * 1024 * 1024)):
+        with patch.object(module, 'TURN_BYTES', 2 * 1024 * 1024):
             result = self.run_hook(payload, fresh_turn=False)
         self.assertNotIn('decision', result)
         self.assertIn('user turn or attempt state is unavailable', result['systemMessage'])
@@ -993,7 +993,7 @@ class ProposedNextTests(unittest.TestCase):
         injected = dict(feedback, promptId='other')
         helper = {'type': 'user', 'uuid': 'u4', 'promptId': 'helper', 'isSidechain': True,
                   'message': {'role': 'user', 'content': 'Search the code'}}
-        with patch.object(module, 'TURN_WINDOWS', (1024 * 1024, 2 * 1024 * 1024)):
+        with patch.object(module, 'TURN_BYTES', 2 * 1024 * 1024):
             self.events(opener + tools('p1'))
             self.assert_block(self.run_hook(payload, fresh_turn=False))
             for label, later in (('more work', tools('p1')), ('the reminder itself', [feedback]),
@@ -1892,31 +1892,49 @@ class ProposedNextTests(unittest.TestCase):
         merge = dict(self.payload, cwd=str(lane), last_assistant_message='Merged.\nproposed-next: none — status only')
         tests = dict(self.payload, last_assistant_message='proposed-next: done — 排序已修复')
         asked = self.design_turn('codex', '修复排序后运行本地测试，直至通过。') + self.codex_tool()
-        ticks = [0.0]
-
-        def clock():  # every look at the clock costs 0.4 s
-            ticks[0] += 0.4
-            return ticks[0]
-        for label, events, payload, header in (
-                ('merge', self.claude_merge('gh pr merge 7', lane), merge, 'Post-merge cleanup:'),
-                ('requested tests', asked, tests, 'requested tests')):
-            opener, work = events[:-2], events[-2:]
-            for records, due in ((0, True), (40, False)):
-                with self.subTest(label, records=records):
-                    self.events(opener + self.codex_tool() * (records // 2) + work)
-                    if due:
-                        self.assertIn(header, delivered(self.run_hook(payload).get('reason', '')))
-                        continue
-                    with patch.object(module.time, 'monotonic', clock):
-                        self.assertNotIn(header, delivered(self.run_hook(payload).get('reason', '')))
-
-        # Reading the records and taking their commands apart each stop on their own.
+        late = module.time.monotonic() - 1
+        for label, events, payload, header, budget in (
+                ('merge', self.claude_merge('gh pr merge 7', lane), merge, 'Post-merge cleanup:', 'MERGE_BUDGET_SECONDS'),
+                ('requested tests', asked, tests, 'requested tests', 'NOTE_BUDGET_SECONDS')):
+            with self.subTest(label):
+                self.events(events)
+                self.assertIn(header, delivered(self.run_hook(payload).get('reason', '')))
+                with patch.object(module, budget, -1):
+                    self.assertNotIn(header, delivered(self.run_hook(payload).get('reason', '')))
+        # Each slow step stops on its own: reading the records, then going through their commands.
         self.events(self.claude_merge('gh pr merge 7', lane))
-        data, late = self.path.read_bytes(), module.time.monotonic() - 1
-        self.assertIsNone(module._turn_records(data, late))
-        found = module._turn_records(data, float('inf'))
-        with patch.object(module, '_turn_records', lambda *args: found):
-            self.assertEqual(module._turn_merges(str(self.path), str(lane), late), ([], [], []))
+        with self.path.open('rb') as stream, self.assertRaises(module.TurnOutOfReach):
+            list(module.latest_lines(stream, self.path.stat().st_size, late))
+        with patch.object(module, 'latest_lines', lambda stream, size, deadline: reversed(stream.read().split(b'\n'))), \
+                self.assertRaises(module.TurnOutOfReach):
+            module._turn_merges(str(self.path), str(lane), late)
+        with self.assertRaises(module.TurnOutOfReach):
+            module.needs_test_recheck(asked, str(lane), late)
+
+    def test_a_turn_is_read_backwards_once_and_never_in_part(self):
+        module = _get_inproc_host_input()
+        lines = [b'first', b'', b'x' * 25, '合并'.encode(), b'last', b'']
+        self.path.write_bytes(b'\n'.join(lines))
+        size = self.path.stat().st_size
+        for block in (1, 2, 7, size - 1, size, size + 1):
+            with self.subTest(block=block), patch.object(module, 'READ_BYTES', block), self.path.open('rb') as stream:
+                self.assertEqual(list(module.latest_lines(stream, size)), lines[::-1])
+        with patch.object(module, 'READ_BYTES', 4), patch.object(module, 'TURN_BYTES', 12), \
+                self.path.open('rb') as stream:
+            seen = []
+            with self.assertRaises(module.TurnOutOfReach):
+                seen.extend(iter(module.latest_lines(stream, size)))
+            self.assertLessEqual(size - stream.tell(), 12)
+        # Without the start of its turn, a check says nothing: here the denial is out of reach.
+        final = '我没有权限修改文件。'
+        denied = self.codex_tool()
+        denied[1]['payload']['output'] = 'Process exited with code 1\nOutput:\nPermission denied'
+        steered = [{'type': 'event_msg', 'payload': {'type': 'user_message', 'message': '修复排序。'}}]
+        self.events(self.design_turn('codex', '修复排序。') + self.codex_tool('near') + steered)
+        self.assertEqual(module.outstanding_note(str(self.path), final, None), module.ACCESS_NOTE)
+        self.events(self.design_turn('codex', '修复排序。') + denied + self.turn_output(3) + steered)
+        with patch.object(module, 'TURN_BYTES', 1024 * 1024):
+            self.assertEqual(module.outstanding_note(str(self.path), final, None), '')
 
     def test_only_a_command_that_names_a_merge_is_taken_apart(self):
         _, lane, _ = self.merge_repo()
