@@ -184,9 +184,12 @@ Rules:
   stays quiet.
   `done — <evidence>` is a status label. A
   `blocked: reserved — 「quote」` line needs a restriction or reserved-choice cue
-  as well as a source match. A positive instruction or ordinary quality
-  finding can draw a decision recheck. The quote (6+
-  characters) is in a genuine user prompt in the last 1 MiB, or in the
+  as well as a source match. A contract's third-person statement that an action
+  needs or stays with the user counts only if the whole quote has the form of
+  `USER_RESERVES`: add a form, never a looser pattern with exceptions or a split
+  into parts, because those let waivers, conditions and access rules end the turn.
+  A positive instruction or ordinary quality finding can draw a decision recheck.
+  The quote (6+ characters) is in a genuine user prompt in the last 1 MiB, or in the
   committed root `AGENTS.md`/`CLAUDE.md`/`CODEOWNERS` (`git show HEAD:`) or the
   user's global instruction files, and the final names no runnable step; a
   `none` status answer that asks the user to choose between options and names
