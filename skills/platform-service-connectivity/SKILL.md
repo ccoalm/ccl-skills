@@ -224,7 +224,7 @@ This is about a local proxy or relay that injects credentials, changes trust roo
 - **Service A times out when it calls service B?** Check three layers in this order: the application deadline (ctx timeout), the framework client timeout, and the mesh request timeout. The smallest one wins. Align them.
 - **Is a different service discovery mode needed?** Use `references/service-discovery-choice.md`. Do not require a registry unless the platform needs what only a registry can do, such as draining single instances, lookups from outside the cluster, or federation with an existing registry.
 - **mTLS to an external service that is not in the mesh?** Use an egress gateway that terminates TLS, not application-managed certificates.
-- **An old and a new registry?** Run them side by side, write to both during the migration, and read from only one source in each lane.
+- **An old and a new registry?** Use them side by side, write to both during the migration, and you must read from only one source in each lane.
 
 ## Verify before you call it done
 

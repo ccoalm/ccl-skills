@@ -142,7 +142,7 @@ Report what a tool can check separately from what needs a review.
 - whether capability fallbacks are complete
 - whether color is off with `NO_COLOR`, without a TTY, with `TERM=dumb` and with `--no-color`
 - whether prompts appear only on a TTY, and `--no-input` is honored
-- whether errors tell the user what to do
+- whether every error says its kind, place, cause and next step (the hard rule below), and whether an unknown cause is reported as unknown
 - whether the tests prove behavior in a real terminal, not only string snapshots
 
 Few off-the-shelf linters understand CLIs, so most of this is review plus a few repository checks. `testing-strategy/references/fitness-functions.md` §4.1.3 lists the tools for each language (Go `errcheck` and `forbidigo`, Rust Clippy `print_stdout`, `exit` and `unwrap_used`, Ruff `T201` and `PLR1722`) and the script `client-terminal-ansi-check.py` (rule CB-1), which finds hardcoded ANSI escapes outside an allowlisted rendering module. Prefer a capability-aware terminal library to handwritten escape sequences.
@@ -156,6 +156,13 @@ Few off-the-shelf linters understand CLIs, so most of this is review plus a few 
 - Generated decoration, gutters, hidden prompts and status lines must not end up in text that the user copies.
 - A refresh must not destroy the scrollback or clear the screen, unless the contract of the command says so and there is a fallback.
 - **Always restore the terminal.** It must never stay in raw mode, on the alternate screen, with a hidden cursor, with mouse reporting, bracketed paste, focus reporting or a modified keyboard mode on, or with a changed style. This holds after a normal exit, an error, an interrupt, a termination signal, a crash of a child process, a race during a resize, an unmount, a cancellation by the parent, and recovery from a crash.
+- **An error must leave nothing to guess.** Scripts and AI agents act on it without seeing your code, and an agent that gets only "invalid" or "failed" tries changes at random. Every failure, in the text and in the JSON output, gives:
+  - a stable code from one list that the tool documents, and whether running the same command again can help;
+  - where it failed: the step, and the field, file or outside call;
+  - what was wrong: the value found and the value expected. For another program or a service, give its exit code or status together with its own error text, shortened;
+  - the next step, as a command that works when copied, if there is one. Quote every value in it for the shell, and make sure that none can be read as an option.
+
+  Never print a secret or personal data, also not from outside error text: name the field and say what is wrong with it. Show control characters and invisible formatting characters as visible text. Where another rule limits what a diagnostic may show, that rule wins, and the error still gives its code. A check reports all the problems it finds in one run; a command that changes something stops at the first failed precondition. If the cause is unknown, say that and name the log; never present a guess as the cause. A catch-all code is a gap in the list: add the code when a real case shows up.
 - **Exit quietly if the reader closes the pipe early,** for example with `head` or when the user quits a pager. A write to a closed stdout or stderr raises `EPIPE` or `BrokenPipeError`. Exit with the conventional status and never show a stack trace. In Python, restore the default `SIGPIPE` handling (`signal(SIGPIPE, SIG_DFL)`) or catch `BrokenPipeError` at the top level. In Node.js, catch `EPIPE` or `ERR_STREAM_DESTROYED` from the stream write; resetting the signal is not portable there.
 - **Write durable files atomically.** An interrupt (Ctrl-C or `SIGTERM`) or a crash in the middle of a write must not leave a truncated or corrupt file. Write to a temporary file **in the same directory**, flush and close it, then `rename(2)` it onto the target. Across file systems, `rename` fails with `EXDEV`, and a copy is not atomic. On Windows, use `MoveFileEx(..., MOVEFILE_REPLACE_EXISTING)` or the runtime's atomic-replace API. Readers then see either the old file or the complete new one. This rule is about files that the command promises to produce, not about output streamed to stdout.
 

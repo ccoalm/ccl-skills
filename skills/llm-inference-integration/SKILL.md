@@ -93,7 +93,7 @@ This is an acceptance gate for the design and the implementation of every agent 
 | Automated approval, and questions that the model asks the user | `references/agent-approval-auto-reviewer.md` |
 | Memory: durable, per-query and shared; untrusted recall; boundaries for file access and sync | `references/retrieval-agent-safety.md` |
 
-**Set limits for long-running agents:** iterations, wall-clock time, output tokens, total tokens or cost, context utilization, and the maximum that a turn or a tool result may add. Define what compaction must preserve, what a checkpoint guarantees, what happens when a budget is exceeded, and how to cancel and resume. A loop that works only while the process and the context window stay healthy is not ready for production.
+**Set limits for long-running agents:** iterations, wall-clock time, tokens generated, total tokens or cost, context utilization, and the maximum that a turn or a tool result may add. Define what compaction must preserve, what a checkpoint guarantees, what happens when a budget is exceeded, and how to cancel and resume. A loop that works only while the process and the context window stay healthy is not ready for production.
 
 ### 5. Collect evidence before the rollout
 
@@ -123,7 +123,7 @@ This is an acceptance gate for the design and the implementation of every agent 
 ### 6. Operate at capacity
 
 - Limit concurrent calls and batch sizes. Use async queues or job state for long-running inference.
-- For generative routes, declare a latency SLO for each phase: time to first token (TTFT), time per output token (TPOT) or inter-token latency (ITL), and end to end. Base capacity gates on goodput, meaning requests that meet every SLO, not on raw throughput. Send volume that is not latency-sensitive to the provider's batch endpoint.
+- For generative routes, you must declare a latency SLO for each phase: time to first token (TTFT), time per token after the first (TPOT) or inter-token latency (ITL), and end to end. Base capacity gates on goodput, meaning requests that meet every SLO, not on raw throughput. Send volume that is not latency-sensitive to the provider's batch endpoint.
 - For hosted inference, define autoscaling, the maximum number of in-flight requests, the batch wait timeout, health checks, warm-up, and what happens if a model fails to load.
 - Register or expose hosted inference only after it has proven ready in its actual serving mode. Preserve service metadata, request and log IDs, version routing, heartbeats and deregistration, and bound both shutdown and polling.
 - For streaming, define timeouts, cancellation, provider errors, the end of a successful stream, whether partial content is saved, closing the reader, and reading usage and cost after the stream has been consumed.
