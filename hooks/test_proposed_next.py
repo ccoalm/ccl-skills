@@ -938,8 +938,12 @@ class ProposedNextTests(unittest.TestCase):
         return [record] * int(mebibytes * 4)
 
     def add_unparsable_record(self):
+        depth = 500_000  # Python 3.14 still reads 20,000 levels
+        record = '{"type":"user","x":' + '[' * depth + ']' * depth + '}'
+        with self.assertRaises(RecursionError):
+            json.loads(record)
         with self.path.open('a', encoding='utf-8') as stream:
-            stream.write('{"type":"user","x":' + '[' * 20000 + ']' * 20000 + '}\n')
+            stream.write(record + '\n')
             stream.write('{"type":"event_msg","payload":{"type":["odd"]}}\n')
 
     def test_bounded_unknown_tail_and_nonregular_transcript_do_not_block(self):
