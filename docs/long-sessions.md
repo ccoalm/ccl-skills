@@ -121,7 +121,7 @@ These steps are a convention: nothing stops another session from writing in the 
 
 You need:
 
-- Codex CLI in any version (last tried with 0.179.0), with the program `codex-code-mode-host` next to `codex`, where a normal installation puts it
+- Codex CLI, with the program `codex-code-mode-host` next to `codex`, where a normal installation puts it. The command does not check the version; it was last tried with 0.179.0. If a version does not fit, the item fails and your file stays as it is
 - Linux on x86-64, Python 3.11 or newer, and Bubblewrap (`bwrap`)
 - a terminal in [Orca](https://github.com/stablyai/orca), an app that runs several coding agents side by side
 - Codex signed in with OpenAI on this machine. The runner does not support other providers, a `profile` in `config.toml`, or settings of your organization in `/etc/codex`

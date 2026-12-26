@@ -76,13 +76,13 @@ class Development(unittest.TestCase):
             dev.main()
             return json.loads(out.getvalue())
 
-    def test_any_client_version_is_accepted(self):
+    def test_client_version_is_not_asked(self):
         home = self.root / ".codex"
         home.mkdir()
         for name in ("auth.json", "codex", "codex-code-mode-host"):
             (home / name).touch()
         with patch.object(dev.shutil, "which", return_value=str(home / "codex")), \
-                patch.object(subprocess, "check_output", return_value=b"codex-cli 99.0.0"):
+                patch.object(subprocess, "Popen", side_effect=AssertionError("started")):
             self.assertEqual(self.real_host()[2], home)
 
     def test_last_request_only(self):
