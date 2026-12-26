@@ -1,6 +1,6 @@
 ---
 name: product-rd-workflow
-description: "Plan and deliver a feature end to end. Triggers: 技术方案, 选型, 跨端统筹排期, 继续之前的重构或开发, spec/PRD 内容写错要改对, 值不值得做, 可行性与工作量评估, 加新功能, 新需求怎么做, 项目分析, 多阶段重构, 推倒重来, 重新开发, 清除代码重来, redo from scratch, 方案通过开始实现, 功能下线."
+description: "Plan and deliver a feature end to end. Triggers: 技术方案, 选型, 跨端统筹排期, 继续之前的重构或开发, spec/PRD 内容写错要改对, 值不值得做或修, 可行性与工作量评估, 新功能/需求, 项目分析, 多阶段重构, 推倒重来, 重新开发, 清除代码重来, redo from scratch, 方案通过开始实现, 功能下线."
 ---
 
 # Product R&D Workflow

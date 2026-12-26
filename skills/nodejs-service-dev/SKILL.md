@@ -1,6 +1,6 @@
 ---
 name: nodejs-service-dev
-description: "Write or refactor Node.js backends, workers and CLIs. Triggers: Fastify, Express, NestJS, event loop, node:test, 用 Node.js 写接口, 用 Node.js 写个命令行工具, 优雅退出. Service design or refactor → software-architecture."
+description: "Write or change Node.js code: APIs, workers, CLIs. Load before reading code. Triggers: Fastify, Express, NestJS, event loop, node:test 命令与 mock. Service design or refactor → software-architecture."
 ---
 
 # Node.js Service Development

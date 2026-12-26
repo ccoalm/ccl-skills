@@ -37,7 +37,7 @@ This adds `defect-diagnosis` to the current project for Claude Code. It installs
 npx skills add ccoalm/ccl-skills --skill defect-diagnosis --agent claude-code -y
 ```
 
-Start a new session and describe a real problem. The agent usually loads the skill by itself. To be sure, name it:
+Start a new session and describe a real problem. The agent usually loads this skill by itself. To be sure, or if you try another skill, name it:
 
 ```text
 Use the defect-diagnosis skill. CI failed once, then passed. What went wrong?

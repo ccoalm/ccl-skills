@@ -156,7 +156,7 @@ check_line_all() { # <file> <selector> <label> <req...> — EVERY <req> must sit
 # Self-pin: an emptied or truncated suite must fail, not pass. Update EXPECTED
 # when adding/removing checks deliberately (same diff). Runs FIRST: a truncated
 # tail removes real checks and the count goes red.
-EXPECTED_CHECKS=37
+EXPECTED_CHECKS=39
 actual_checks=$(grep -cE '^check([_a-z]+)? ' "$0")
 if [ "$actual_checks" -ne "$EXPECTED_CHECKS" ]; then
   echo "FAIL: suite self-pin: expected $EXPECTED_CHECKS checks, found $actual_checks" >&2
@@ -177,7 +177,9 @@ check "$ROOT/skills/skill-extraction-workflow/SKILL.md" "within the 800-char cap
 # Routing-surface landings from the same round (description edits): pin the key
 # trigger/skip tokens so a revert of any of them turns the lane red. Behavior
 # oracle for these is the eval bank replay; these anchors are the cheap always-on guard.
-check_frontmatter_present "$ROOT/skills/python-service-dev/SKILL.md" "重构某个 Python 文件/类/函数" "python-service-dev localized-refactor trigger"
+check_frontmatter_present "$ROOT/skills/python-service-dev/SKILL.md" "Python 文件/类/函数内部重构" "python-service-dev localized-refactor trigger"
+# This wording reads like "refactor this Python service" and drew that request here.
+check_frontmatter_absent "$ROOT/skills/python-service-dev/SKILL.md" "重构某个 Python" "python-service-dev trigger that claims a whole-service refactor"
 check_frontmatter_present "$ROOT/skills/python-service-dev/SKILL.md" "用 Python 写个命令行工具" "python-service-dev CLI trigger"
 # description-scoped: the bare trigger must be gone from the frontmatter
 # description line (body may legitimately discuss the boundary).
@@ -192,7 +194,10 @@ check "$ROOT/skills/terminal-cli-dev/SKILL.md" "用 Python 写个命令行工具
 # Both legs of that skip clause must be reciprocated by the named stack owner,
 # or the pointer sends the request to a skill that never advertises the work.
 check_frontmatter_present "$ROOT/skills/go-microservice-dev/SKILL.md" "用 Go 写个命令行工具" "go-microservice-dev CLI trigger (reciprocal of terminal-cli-dev skip)"
-check_frontmatter_present "$ROOT/skills/nodejs-service-dev/SKILL.md" "用 Node.js 写个命令行工具" "nodejs-service-dev CLI trigger (reciprocal of terminal-cli-dev skip)"
+check_frontmatter_present "$ROOT/skills/nodejs-service-dev/SKILL.md" "Node.js code: APIs, workers, CLIs" "nodejs-service-dev claims CLIs (reciprocal of terminal-cli-dev skip)"
+# Without a word for requirements, "a new requirement came in, how do we do it" went to
+# requirement-intent, which only clarifies.
+check_frontmatter_present "$ROOT/skills/product-rd-workflow/SKILL.md" "新功能/需求" "product-rd-workflow trigger for new features and new requirements"
 # The coordinator surface must carry the same carve-out, or product-rd keeps
 # advertising terminal-cli-dev for language-stack CLI implementation.
 check "$ROOT/skills/product-rd-workflow/SKILL.md" "must go to the service skill for its language (Go, Python, Node.js)" "product-rd coordinator CLI carve-out (owner branch)"
