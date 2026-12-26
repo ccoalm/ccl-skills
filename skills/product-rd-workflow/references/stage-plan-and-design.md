@@ -4,6 +4,7 @@ Workflow step 3 of `product-rd-workflow` in full. The entry (`SKILL.md`) keeps t
 
 ## Produce only useful artifacts
 
+- Once the gates for starting the design are met, answer the four questions of "Settle the design before its details" in workflow step 3 of the entry (`SKILL.md`) before you work out any part in detail, and put the answers near the top of the plan or design. They decide which parts exist at all and replace no gate on this page.
 - At each stage boundary, go through the list for the next stage in [Stage-Entry State Checklist](delivery-lifecycle.md#stage-entry-state-checklist) and confirm that every required state already exists before you cross into it. For each criterion the list points to the gate that owns it instead of restating it.
 - Before editing code, docs, skills, configs, or release artifacts for any non-trivial task, complete enough analysis and planning to make the work reviewable; plan depth scales to risk (model in `references/delivery-lifecycle.md` §Plan Authoring).
 - **Optional external requirement record (after shaping):** create one only when the user or an accepted delivery contract requests it, for example in an issue tracker or an online table. This workflow owns the record content (requirement ID, title, status, and version). Create or reuse only the requested resource; do not provision unrelated project tables or impose a repository-wide schema. Its absence does not block the requirement stage unless the record was requested; when requested, confirm the write before declaring that deliverable complete.
