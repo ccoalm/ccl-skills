@@ -168,7 +168,7 @@ These are the first runs, three per side and model. They decided which task to c
 | Add three features to a shop back office: hidden checks passed | Sonnet 5.6 | No skills | 3 | 19 of 19 |
 | Add three features to a shop back office: hidden checks passed | Sonnet 5.6 | Full install | 3 | 19 of 19 |
 
-- **"One skill, not named"** is a project with only the matching skill, added with `npx skills`. The prompt didn't mention it, and the agent loaded it in 3 of 18 runs. That is why the README tells you to name the skill.
+- **"One skill, not named"** is a project with only the matching skill, added with `npx skills`. The prompt didn't mention it, and the agent loaded it in 3 of 18 runs. The 6 review runs didn't call for it: they asked for a plain review, and `code-review` gets a second opinion from another AI model. The other two skills, `defect-diagnosis` and `testing-strategy`, now say in their descriptions when to load them, and the agent loaded them in all 12 runs of the same two tasks. The scores in the table are from before that change.
 - **The feature task** was also tried with refunds that overlap and with a payment provider that doesn't answer. All 12 results kept the money right, with and without the skills.
 - **These tasks are small.** Nearly every run got full marks, so they can't show a gain in quality.
 

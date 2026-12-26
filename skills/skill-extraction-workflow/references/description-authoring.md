@@ -17,10 +17,11 @@ When this reference does NOT apply:
 Four jobs a description may need to do. Write them as one short line in this order, and leave out the ones this skill does not need:
 
 ```yaml
-description: "<What this skill does, in plain English>. Triggers: <phrase users say>, <phrase>, <phrase>. <Colliding request> → <other-skill>."
+description: "<What this skill does, in plain English>. Load before <the agent's usual first step>. Triggers: <phrase users say>, <phrase>, <phrase>. <Colliding request> → <other-skill>."
 ```
 
 - **Open in English.** Skill directories and `npx skills add <repo> --list` show the first words to people who do not know the skill. Keep the opening under about 65 characters, so that the strongest trigger phrases still fall within the first 100.
+- **Say when to load it, right after the opening**, if agents start the work without the skill. Name the step they would otherwise take first: `Load before reading logs or code.` See [When agents start without the skill](#when-agents-start-without-the-skill).
 - **List trigger phrases after `Triggers:`**, in the language users type them, separated by a comma and a space. End the list with a period. Put the phrases that no other word in the description covers first.
 - **Write everything outside `Triggers:` in English**, including redirects. `check-ccl-skills.sh` rejects Chinese there.
 - **Carry over what the old explanation covered.** Subjects named only in the explanatory part also route requests. Before rewriting, list them, keep a trigger for each one the new text no longer covers, and compare old and new wording on a question for each. In one rewrite, dropping a two-word subject this way sent 11 of 40 matching requests to no skill.
@@ -28,6 +29,20 @@ description: "<What this skill does, in plain English>. Triggers: <phrase users 
 `eval-routing.rb` reads the phrases after `Triggers:` to find collisions between skills, so keep that label and separator.
 
 The sections below say what each job is for. They are not headings or sentence openers to copy into the description.
+
+### When agents start without the skill
+
+An agent that thinks it can do the task alone starts at once and never looks at the skill; the [guide to the skill format](https://agentskills.io/skill-creation/optimizing-descriptions) says so too. This happens most when a project has one skill and none of the hooks or session text of the full install.
+
+- **Name the agent's real first step.** For a bug that is reading the log, for new tests it is writing them, for a feature it is reading the code. "Load before writing code" came too late for a feature: the agent first read the code, and loaded the skill afterwards or not at all.
+- **Give an instruction, not a hint.** "Load before …" worked better than "Use when something fails", "Load first when something fails", or a time hidden in the opening ("decide what to test before you write tests"). English trigger phrases alone did not help the smaller model.
+- **Add it only where runs show a miss.** Each sentence takes about 30 characters of the shared budget. First check that the request really calls for the skill: `code-review` sends the change to another model, so staying out of a plain "review this branch" is right.
+- **Test it as a user gets it:** install the one skill with `npx skills add <checkout> --skill <name> --agent claude-code -y`, and compare old and new text on the same requests, in more than one language and on at least two models. Include near misses, and count a load until the first edit, not only in the first call or two.
+
+Measured on 2026-12-26 with Claude Opus 5.6 and Claude Sonnet 5.6, for `defect-diagnosis`, `testing-strategy` and `llm-inference-integration`, on 24 requests that were not used to choose the wording: the skill loaded in 143 of 144 runs with the sentence and in 114 without it. On 24 requests that did not call for the skill, it loaded in 1 of 96 runs with the sentence and in 0 of 72 without it.
+
+- **Do not judge the sentence on the requests that you used to choose it.** Three more skills got one. The hardest of them went from 2 to 10 of 10 runs on those requests. On new ones, the three together went only from 63 to 69 of 72, so they did not get it.
+- **Do not make room for it by dropping a trigger that nobody measured.** Without `token 成本`, a question about the cost of tokens reached `llm-inference-integration` in 13 of 20 runs, against 20 of 20 before. Only the full list of routing requests showed it. With the trigger back, it was 20 of 20 again.
 
 ### Section 1 — Capability one-liner
 
@@ -151,7 +166,7 @@ Before committing a description rewrite:
 - [ ] YAML parses with `YAML.safe_load(frontmatter_raw, aliases: false)`. Validators must rescue `Psych::Exception` (covers `SyntaxError` AND `BadAlias`), not only `Psych::SyntaxError`.
 - [ ] `desc.length <= 800` chars after YAML parse, and the total over all skills stays within 5,500.
 - [ ] The description is on one line: one host adapter reads only the line that starts with `description:`.
-- [ ] An English statement of what the skill does leads, then `Triggers:`, then redirects for real collisions. No Chinese outside `Triggers:`. The four-section form (capability / Use-when / Proactively-invoke / Skip-when) is a checklist of what to consider, not text to spell out.
+- [ ] An English statement of what the skill does leads, then when to load it if agents start without it, then `Triggers:`, then redirects for real collisions. No Chinese outside `Triggers:`. The four-section form (capability / Use-when / Proactively-invoke / Skip-when) is a checklist of what to consider, not text to spell out.
 - [ ] Every quoted Use-when phrase passes the 80% precision threshold or is anchored.
 - [ ] Proactively-invoke clause has a "do not invoke when ..." negative or a "Skip when ..." reverse-trigger covering the most likely over-fire.
 - [ ] Skip-when names concrete `→ skill-name` targets, not abstract criteria.
