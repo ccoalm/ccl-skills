@@ -1,6 +1,6 @@
 ---
 name: testing-strategy
-description: "Decide what to test at which level, then write the tests. Triggers: 补测试用例, 写测试, 怎么测, 先写测试用例, 单元测试, 集成测试, 契约测试, 回归, 覆盖率, 测试矩阵, test cases first, E2E, mock, CI gate. Case documents → test-artifact-management."
+description: "Decide what to test at which level. Load before writing tests. Triggers: 写测试, 怎么测, 先写测试用例, 单元测试, 集成测试, 契约测试, 回归, 覆盖率, test cases first, E2E, mock, CI gate. Case documents → test-artifact-management."
 ---
 
 # Testing Strategy

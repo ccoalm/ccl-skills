@@ -1,6 +1,6 @@
 ---
 name: multi-perspective-research
-description: "Research a topic from several angles and write a sourced brief. Triggers: deep research, 深度调研, 调研一个主题, 调研某个产品/公司/赛道, 写作前调研. Not for a single fact. Picking an option or go/no-go → product-rd-workflow."
+description: "Research a question or topic for a talk, report or article. Load before any web search. Triggers: deep research, 深度调研, 调研某个产品/公司/赛道. Not for one fact. Picking an option or go/no-go → product-rd-workflow."
 ---
 
 # Multi-Perspective Research

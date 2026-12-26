@@ -1,6 +1,6 @@
 ---
 name: defect-diagnosis
-description: "Find a bug's root cause, fix it and add a regression test. Triggers: debug, 报错, 测试挂了, CI 失败, 线上问题, 接口变慢, CPU 飙高, 白屏, 复现, 找根因, 核实 AI 说的原因."
+description: "Find a bug's root cause and fix it. Load before reading logs or code. Triggers: debug, 报错, 测试挂了, CI 失败, 线上问题, 接口变慢, CPU 飙高, 白屏, 复现, 找根因, 核实 AI 说的原因."
 ---
 
 # Defect Diagnosis

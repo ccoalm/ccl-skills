@@ -1,6 +1,6 @@
 ---
 name: llm-inference-integration
-description: "Build and debug LLM features: prompts, RAG, agents, evals, cost. Triggers: 接 LLM, 大模型怎么调, 提示词, 智能体, 工具调用 schema, 流式输出, 模型路由, 模型评测与回放, token 成本, 批量推理."
+description: "Build and debug LLM features: prompts, RAG, agents, evals, cost. Load before reading code. Triggers: 接 LLM, 工具调用, 流式输出, 模型路由, 模型评测与回放, token 成本, 批量推理."
 ---
 
 # LLM Inference Integration
