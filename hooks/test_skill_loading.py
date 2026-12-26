@@ -632,6 +632,45 @@ class SkillLoadingTests(HookFixture):
             self.assertTrue(module.may_write_from_bash(write_cmd),
                             f'may_write_from_bash missed {write_cmd!r} -> {targets}')
 
+    def test_a_command_that_writes_no_project_file_loads_only_what_it_needs(self):
+        def imported(*command):
+            result = subprocess.run(['python3', '-X', 'importtime', *command], text=True, capture_output=True,
+                                    input=json.dumps(self.payload('Bash', tool_input={'command': 'ls -la'})),
+                                    env=self.env, cwd=self.root, timeout=10)
+            self.assertEqual((result.returncode, result.stdout), (0, ''))
+            return {line.rpartition('|')[2].strip() for line in result.stderr.splitlines()}
+
+        # What the interpreter loads on its own differs between machines, so it is measured, not assumed.
+        added = imported(str(ROOT / 'hooks/skill-loading.py')) - imported('-c', 'import json, re')
+        self.assertEqual(added, set())
+        module = load_module('checkpoint_parser_test', ROOT / 'hooks/skill-loading.py')
+        with patch.object(module, 'normalizer', side_effect=AssertionError('loaded')):
+            for command in ('ls 2>/dev/null', 'python3 --version', 'make test 2>&1 | tail -3'):
+                with self.subTest(command=command):
+                    self.assertEqual(module.handle(self.payload('Bash', tool_input={'command': command}), {}), {})
+
+    def test_an_unusable_shell_parser_is_reported_and_decides_nothing(self):
+        plugin = self.root / 'broken'
+        shutil.copytree(ROOT / 'hooks', plugin / 'hooks', ignore=shutil.ignore_patterns('test_*', '__pycache__'))
+        parser = plugin / 'hooks/host_input_paths.py'
+        text = parser.read_text()
+        elsewhere = self.root / 'elsewhere.py'
+        elsewhere.write_text(text)
+        for name, body in {'missing': None, 'linked': elsewhere, 'syntax': 'def (', 'raises': 'raise RuntimeError("x")',
+                           'incomplete': 'x = 1'}.items():
+            with self.subTest(name=name):
+                parser.unlink(missing_ok=True)
+                if body is elsewhere:
+                    parser.symlink_to(elsewhere)
+                elif body is not None:
+                    parser.write_text(body)
+                payload = self.payload('Bash', tool_input={'command': 'rm source.py'})
+                result = subprocess.run(['python3', str(plugin / 'hooks/skill-loading.py')], input=json.dumps(payload),
+                                        text=True, capture_output=True, env=self.env, cwd=self.root, timeout=10)
+                self.assertEqual((result.returncode, result.stderr), (0, ''))
+                self.assertEqual(list(json.loads(result.stdout)), ['systemMessage'])
+                self.assertIn('unavailable', json.loads(result.stdout)['systemMessage'])
+
 
 def load_module(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -817,7 +856,7 @@ class GeneralShellLaneTests(HookFixture):
                  'crash': [answer('', 1)], 'malformed': [answer('{')], 'not an object': [answer('[]')],
                  'degraded': [answer('{"systemMessage": "guard degraded: jq not found"}')]}
         for name, effect in cases.items():
-            with self.subTest(name=name), patch.object(module.subprocess, 'run', side_effect=effect):
+            with self.subTest(name=name), patch.object(subprocess, 'run', side_effect=effect):
                 base = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask'}}
                 value = module.handle(self.bash(command, cwd=repo), base)
                 self.assertEqual(self.decision(value), 'ask')
@@ -1105,7 +1144,7 @@ class HazardCardTests(HookFixture):
             denied = module.handle(self.edit(session_id='broken'), {})
             self.assertEqual(denied['hookSpecificOutput']['permissionDecisionReason'], baseline)
             self.assertEqual(module.handle(self.edit(session_id='broken'), {}), {})
-        with patch.object(module.importlib.util, 'spec_from_file_location', side_effect=ImportError('gone')):
+        with patch.object(importlib.util, 'spec_from_file_location', side_effect=ImportError('gone')):
             self.assertIsNone(module.hazard_helper())
 
     def test_a_failed_claim_withholds_only_that_card(self):
