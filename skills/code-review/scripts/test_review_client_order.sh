@@ -366,11 +366,16 @@ for only_opencode in unavailable same_family; do
   check "slice 8b A20: CODE_REVIEW_CLIENT_ORDER=opencode ($only_opencode) never reaches another client" \
     '[ "$rc" = 2 ] && [ ! -e "$WORK/state/opencode_invoked" ] && [ ! -e "$WORK/state/kimi_runs" ] && [ ! -e "$WORK/state/claude_runs" ] && [ ! -e "$WORK/state/codex_invoked" ] && json_fields "$out" status=inconclusive'
 done
-# Without the fake, PATH holds only the harness, the Python running this suite
-# and the system directories, so no OpenCode the host has installed can run.
+# Without the fake, PATH holds only the harness, a launcher for the Python running
+# this suite and the system directories, so no OpenCode the host has installed can
+# run. The folder of that Python is not used: it may hold host clients as well.
 mv "$WORK/harness/bin/opencode" "$WORK/harness/bin/opencode.off"
 reset_case passed passed passed passed
-narrow_path="$WORK/harness/bin:$(dirname "$(command -v python3)"):/usr/bin:/bin"
+mkdir -p "$WORK/python-only"
+# The interpreter itself, not a version manager's shim, which would find this launcher again.
+python3 -c 'import shlex, sys; print("#!/bin/sh\nexec", shlex.quote(sys.executable), "\"$@\"")' >"$WORK/python-only/python3"
+chmod +x "$WORK/python-only/python3"
+narrow_path="$WORK/harness/bin:$WORK/python-only:/usr/bin:/bin"
 if PATH="$narrow_path" command -v opencode >/dev/null 2>&1; then
   out='{"status":"host-opencode-on-the-narrowed-path"}'; rc=0
 else
