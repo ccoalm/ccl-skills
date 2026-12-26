@@ -1716,7 +1716,7 @@ def turn_tails(stream, size):
 def stop_turn(payload):
     """Identify a user turn from host metadata, never assistant or prompt wording.
 
-    Claude Code writes the turn's `promptId` on every user-type record, tool results included, so the
+    Claude Code writes the turn's `promptId` on the user's message and on every tool result, so the
     newest one names the turn however long it is. Records without it are searched for the message
     that opened the turn."""
     def identifier(value):
@@ -1745,9 +1745,11 @@ def stop_turn(payload):
                         continue
                     if not isinstance(event, dict) or event.get('isSidechain') or event.get('isCompactSummary'):
                         continue
+                    if event.get('isMeta'):
+                        continue  # injected by the host, sometimes with an id of its own
                     if event.get('type') == 'user' and identifier(event.get('promptId')):
                         return ['claude-user', event['promptId']]
-                    if event.get('isMeta') or event.get('sourceToolAssistantUUID'):
+                    if event.get('sourceToolAssistantUUID'):
                         continue
                     # Codex user-role response items also carry host-injected context;
                     # their timestamp/message id cannot establish a genuine user turn.
@@ -2143,7 +2145,6 @@ def _default_branches(deadline, directory, main_branch):
 
 
 def post_merge_note(payload):
-    deadline = time.monotonic() + GIT_BUDGET_SECONDS
     path = payload.get('transcript_path')
     if not isinstance(path, str) or not path:
         return ''
@@ -2151,6 +2152,7 @@ def post_merge_note(payload):
     merges, prompts, scheduled = _turn_merges(path, cwd)
     if not merges or any(KEEP_WORKTREE.search(prompt) for prompt in prompts):
         return ''
+    deadline = time.monotonic() + GIT_BUDGET_SECONDS  # for git alone: reading a long turn takes time too
     targets, repositories = {}, {}
     for kind, directory, sources in merges[:32]:
         top = (_git(deadline, directory, 'rev-parse', '--show-toplevel') or '').strip()
@@ -2639,7 +2641,7 @@ def outstanding_note(path, final, cwd):
                 return ''
             data = b''
             for data in turn_tails(stream, info.st_size):
-                if data and b'"event_msg"' not in data:
+                if data and b'"event_msg"' not in data and b'"response_item"' not in data:
                     return ''  # not a Codex record
                 if any(f'"{name}"'.encode() in data for name in CODEX_TURN_START):
                     break

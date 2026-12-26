@@ -142,12 +142,13 @@ Rules:
   who requested the hold. A worker assignment may appear as a user message.
   Preserve real user limits and occupancy safeguards. The reminder never
   grants authority or schedules cleanup.
-- A turn can hold hours of work, so a check that needs its start must never
-  look for it in a fixed tail: `stop_turn` takes the turn's id from the payload
-  (`turn_id`) or from the newest record that carries the host's `promptId`, and
-  a check that reads the turn's records widens its window (`turn_tails`: 1, 8,
-  then 32 MiB). Past that the merge check stays quiet. A test for such a check
-  puts more than 1 MiB of tool output behind the user's message.
+- A turn can hold hours of work. A check that needs its start
+  must never look for it in a fixed tail: `stop_turn` takes the turn's id
+  from the payload (`turn_id`) or from the newest record that carries the
+  host's `promptId`, and a check that reads the turn's records widens its
+  window (`turn_tails`: 1, 8, then 32 MiB). Past that the merge check stays
+  quiet. A test for such a check puts more than 1 MiB of tool output behind
+  the user's message.
 - Direct Codex test requests in the current turn get a decision recheck
   without a recognized successful test command. This uses genuine user
   events and command results, never grants authority and cannot certify

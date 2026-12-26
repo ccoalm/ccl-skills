@@ -985,12 +985,14 @@ class ProposedNextTests(unittest.TestCase):
                    'message': {'role': 'user', 'content': 'Summary of the work so far'}}
         feedback = {'type': 'user', 'uuid': 'u3', 'promptId': 'p1', 'isMeta': True,
                     'message': {'role': 'user', 'content': 'Stop hook feedback'}}
+        injected = dict(feedback, promptId='other')
         helper = {'type': 'user', 'uuid': 'u4', 'promptId': 'helper', 'isSidechain': True,
                   'message': {'role': 'user', 'content': 'Search the code'}}
         with patch.object(module, 'TURN_WINDOWS', (1024 * 1024, 2 * 1024 * 1024)):
             self.events(opener + tools('p1'))
             self.assert_block(self.run_hook(payload, fresh_turn=False))
             for label, later in (('more work', tools('p1')), ('the reminder itself', [feedback]),
+                                 ('a host message with an id of its own', [injected]),
                                  ('a compaction', [summary] + tools('p1', 1)), ('a helper agent', [helper])):
                 with self.subTest(label):
                     self.events(opener + tools('p1') + later)
@@ -1844,6 +1846,15 @@ class ProposedNextTests(unittest.TestCase):
                 self.assertEqual(module.post_merge_note(payload), '')
             # Shared: the second call gets what the first left, and a third never starts.
             self.assertEqual(calls, [1.5, 0.5])
+            # Reading a long turn may take a second; that must not use up the time for git.
+            clock[0], read = 0.0, module._turn_merges
+
+            def slow_read(*args):
+                clock[0] += 2.0
+                return read(*args)
+            with patch.object(module.time, 'monotonic', lambda: clock[0]), \
+                    patch.object(module, '_turn_merges', slow_read):
+                self.assertIn('Post-merge cleanup:', module.post_merge_note(payload))
 
     def test_post_merge_check_runs_only_read_only_git_commands(self):
         # The check reminds; any teardown stays with the agent behind the reminder's confirm step.
@@ -2113,12 +2124,16 @@ class ProposedNextTests(unittest.TestCase):
         done = 'proposed-next: done — 排序已修复'
         output = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
             'type': 'Reasoning', 'status': 'completed', 'text': 'x' * (256 * 1024)}}}
+        response = {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'c1',
+                                                         'output': '{"type": "task_started"}' + 'x' * (256 * 1024)}}
         steered = [{'type': 'event_msg', 'payload': {'type': 'user_message', 'message': '也看一下文档'}}]
-        for request, later, blocks in (('修复排序后运行本地测试，直至通过。', [], True),
-                                       ('修复排序后运行本地测试，直至通过。', steered, True),
-                                       ('修复排序。', [], False)):
-            with self.subTest(request=request, later=later):
-                self.events(self.design_turn('codex', request) + [output] * 6 + later + self.codex_tool())
+        asked = '修复排序后运行本地测试，直至通过。'
+        for request, work, blocks in ((asked, [output] * 6 + self.codex_tool(), True),
+                                      (asked, [output] * 6 + steered + self.codex_tool(), True),
+                                      (asked, self.codex_tool() + [response] * 6, True),
+                                      ('修复排序。', [output] * 6 + self.codex_tool(), False)):
+            with self.subTest(request=request, last=work[-1]['type'], records=len(work)):
+                self.events(self.design_turn('codex', request) + work)
                 result = self.run_hook(dict(self.payload, last_assistant_message=done))
                 self.assertEqual('requested tests' in result.get('reason', ''), blocks, result)
 
