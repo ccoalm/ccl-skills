@@ -169,7 +169,7 @@ test("legacy plugin, legacy skill symlink, and unowned registration fail closed"
 	p = cli(f, ["install", "--json"]);
 	assert.equal(JSON.parse(p.stdout).status, "legacy-skill-symlink");
 	f = fixture();
-	mkdirSync(f.codexHome, { recursive: true });
+	mkdirSync(join(f.codexHome, "foreign-marketplace"), { recursive: true });
 	writeFileSync(`${f.state}.market`, join(f.codexHome, "foreign-marketplace"));
 	p = cli(f, ["install", "--json"]);
 	assert.equal(JSON.parse(p.stdout).status, "unowned-registration");

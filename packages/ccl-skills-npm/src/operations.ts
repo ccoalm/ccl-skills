@@ -9,7 +9,7 @@ import {
 	rmSync,
 	rmdirSync,
 } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import {
 	acquireLock,
 	assertSafeRoot,
@@ -30,6 +30,7 @@ import {
 	pluginAdd,
 	pluginRemove,
 	publicState,
+	type HostState,
 } from "./codex-host.js";
 import {
 	manifestFor,
@@ -38,6 +39,7 @@ import {
 	readRelease,
 } from "./manifest.js";
 import {
+	MARKET,
 	paths,
 	type InterruptionCheckpoint,
 	type PathContext,
@@ -168,16 +170,92 @@ function restoreOld(codexHome: string, source: string): boolean {
 	return exactState(codexHome, source, true);
 }
 
-function removeEmptyTree(root: string, files: OwnedFile[]): void {
-	const dirs = new Set(files.map((f) => dirname(join(root, f.path))));
-	for (const dir of [...dirs].sort((a, b) => b.length - a.length)) {
-		try {
-			rmdirSync(dir);
-		} catch {}
-	}
+/**
+ * The manifest of an install whose active snapshot folder is gone. Going back to
+ * 0.29.0 or older can leave this: Codex then fails to list its marketplaces, so
+ * the normal checks of the public state cannot pass.
+ */
+export function lostInstall(context: PathContext): Manifest | null {
+	const p = paths(context);
 	try {
-		rmdirSync(root);
-	} catch {}
+		const manifest = readManifest(p.manifest);
+		if (!manifest) return null;
+		try {
+			lstatSync(activePath(p.root, manifest.active.path));
+			return null;
+		} catch (error) {
+			return (error as NodeJS.ErrnoException).code === "ENOENT" ? manifest : null;
+		}
+	} catch {
+		return null; // the normal path reports invalid metadata
+	}
+}
+
+/**
+ * Whether Codex registers this package at the missing folder. While the folder is
+ * missing, Codex fails to list, and only its error names the marketplace and path.
+ */
+export function namesLostFolder(state: Pick<HostState, "status" | "marketplaceSource" | "marketplaceOutput">, source: string): boolean {
+	const lost = canonicalAlias(source);
+	if (state.status === "known")
+		return state.marketplaceSource !== null && canonicalAlias(state.marketplaceSource) === lost;
+	// On macOS, Codex may print the same path without /private.
+	const spellings = [lost, lost.replace(/^\/private/, "")].filter((path) => canonicalAlias(path) === lost);
+	return state.marketplaceOutput
+		.split(/\r?\n/)
+		.some((line) => spellings.some((path) => line.startsWith(`- \`${MARKET}\` at ${path}: `)));
+}
+
+/**
+ * Remove the registration of a lost install, and no other. This needs no journal:
+ * until the commit, the manifest still names the missing folder, so after any
+ * interruption the next run starts here again.
+ */
+function dropLostRegistration(codexHome: string, source: string): Result | null {
+	const state = publicState(codexHome);
+	if (state.status === "known" && !state.marketplace && !state.plugin) return null;
+	if (!namesLostFolder(state, source))
+		return {
+			code: 3,
+			status: "public-state-mismatch",
+			message: "Codex does not name the missing folder; its registration was left alone",
+			details: { missing: source },
+		};
+	// The marketplace is the evidence for a rerun, so it goes last.
+	if (
+		pluginRemove(codexHome).status === 0 &&
+		marketplaceRemove(codexHome).status === 0 &&
+		exactState(codexHome, null, false)
+	)
+		return null;
+	return {
+		code: 3,
+		status: "host-state-unknown",
+		message:
+			"the Codex registration of the missing folder could not be removed; run the command again when `codex plugin marketplace list` works",
+	};
+}
+
+/** The folders of a tree, deepest first, or null if anything else is in it. */
+function onlyFolders(root: string): string[] | null {
+	if (!lstatSync(root).isDirectory()) return null;
+	const folders: string[] = [];
+	for (const name of readdirSync(root)) {
+		const below = onlyFolders(join(root, name));
+		if (!below) return null;
+		folders.push(...below);
+	}
+	return [...folders, root];
+}
+/** Remove a tree that holds only folders; leave any other tree as it is. */
+function removeEmptyTree(root: string): boolean {
+	try {
+		const folders = onlyFolders(root);
+		folders?.forEach((folder) => rmdirSync(folder));
+		return folders !== null;
+	} catch {
+		return false;
+	}
 }
 function remainingErrors(
 	root: string,
@@ -230,7 +308,7 @@ function deleteTrash(
 			break;
 		}
 	}
-	if (!errors.length) removeEmptyTree(path, snapshot.ownedFiles);
+	if (!errors.length) removeEmptyTree(path);
 	return errors;
 }
 function quarantine(
@@ -246,6 +324,8 @@ function quarantine(
 		trashRel = `.trash-${operation}-${snapshot.snapshotHash}`,
 		trash = contained(p.root, trashRel),
 		committed = operation === "prune";
+	// Versions up to 0.29.0 left the empty folders of a pruned snapshot behind.
+	removeEmptyTree(trash);
 	if (existsSync(trash)) return { errors: ["trash path already exists"] };
 	try {
 		durableRename(path, trash, context.fs, "quarantine-rename");
@@ -299,7 +379,7 @@ function cleanupCandidate(
 		} catch (error) {
 			return [`${file.path}: ${String(error)}`];
 		}
-	removeEmptyTree(path, files);
+	removeEmptyTree(path);
 	return [];
 }
 function resumeJournal(context: PathContext, host: ReturnType<typeof checkHost>): Result | null {
@@ -493,7 +573,12 @@ function rollbackResult(
 			message: `${operation} failed and rollback finality is unknown`,
 		};
 	}
-	const cleanup = cleanupCandidate(candidate, candidateFiles, context);
+	// A way back reuses the previous snapshot, which the restored manifest still names.
+	const previous = readManifest(p.manifest)?.previous;
+	const cleanup =
+		previous && activePath(p.root, previous.path) === candidate
+			? []
+			: cleanupCandidate(candidate, candidateFiles, context);
 	if (cleanup.length === 0) {
 		rmSync(p.journal, { force: true });
 		return {
@@ -516,6 +601,24 @@ function rollbackResult(
 	};
 }
 
+function linkConflict(context: PathContext): Result | null {
+	const p = paths(context),
+		legacy = symlinkBelow(join(p.codexHome, "skills"));
+	if (legacy && /ccl-skills/.test(legacy))
+		return {
+			code: 3,
+			status: "legacy-skill-symlink",
+			message: `legacy ccl-skills symlink exists: ${legacy}`,
+		};
+	const managed = symlinkBelow(p.root);
+	return managed
+		? {
+				code: 3,
+				status: "symlink-conflict",
+				message: `managed path contains symlink: ${managed}`,
+			}
+		: null;
+}
 function conflict(command: string, context: PathContext): Result | null {
 	const p = paths(context),
 		manifest = readManifest(p.manifest),
@@ -532,20 +635,8 @@ function conflict(command: string, context: PathContext): Result | null {
 			status: "legacy-plugin-conflict",
 			message: "Git-backed ccl-skills plugin is installed",
 		};
-	const legacy = symlinkBelow(join(p.codexHome, "skills"));
-	if (legacy && /ccl-skills/.test(legacy))
-		return {
-			code: 3,
-			status: "legacy-skill-symlink",
-			message: `legacy ccl-skills symlink exists: ${legacy}`,
-		};
-	const managed = symlinkBelow(p.root);
-	if (managed)
-		return {
-			code: 3,
-			status: "symlink-conflict",
-			message: `managed path contains symlink: ${managed}`,
-		};
+	const link = linkConflict(context);
+	if (link) return link;
 	if (!manifest && (state.marketplace || state.plugin))
 		return {
 			code: 3,
@@ -576,10 +667,20 @@ function doctor(context: PathContext): Result {
 		const repair = resumeJournal(context, host);
 		if (repair) return repair;
 	}
+	const lost = lostInstall(context);
+	if (lost && (host.ok || host.kind === "probe-failed"))
+		return {
+			code: 3,
+			status: "active-snapshot-missing",
+			message: `the folder of the installed version ${lost.active.version} is missing; run ccl-skills install --host codex to install the plugin again, or ccl-skills uninstall --host codex --yes to remove it`,
+			details: { version: lost.active.version, missing: activePath(p.root, lost.active.path) },
+		};
 	if (!host.ok)
 		return { code: host.kind === "state-unknown" ? 3 : 4, status: `host-${host.kind}`, message: host.message };
 	const unknownTrash = existsSync(p.root)
-		? readdirSync(p.root).filter((name) => name.startsWith(".trash-"))
+		? readdirSync(p.root).filter(
+				(name) => name.startsWith(".trash-") && !removeEmptyTree(join(p.root, name)),
+			)
 		: [];
 	if (unknownTrash.length)
 		return {
@@ -648,13 +749,14 @@ function installOrUpdate(
 		const repair = resumeJournal(context, host);
 		if (repair) return repair;
 	}
-	if (!host.ok)
+	const lost = lostInstall(context);
+	if (!host.ok && !(lost && host.kind === "probe-failed"))
 		return { code: host.kind === "state-unknown" ? 3 : 4, status: `host-${host.kind}`, message: host.message };
-	const problem = conflict(command, context);
+	const problem = lost ? linkConflict(context) : conflict(command, context);
 	if (problem) return problem;
-	const old = readManifest(p.manifest),
+	const old = lost ? null : readManifest(p.manifest),
 		release = readRelease(p.release);
-	if (command === "update" && !old)
+	if (command === "update" && !old && !lost)
 		return {
 			code: 3,
 			status: "not-installed",
@@ -698,12 +800,21 @@ function installOrUpdate(
 				message: "newer version is installed; pass --allow-downgrade --yes",
 			};
 	}
+	if (lost && compare(release.version, lost.active.version) < 0 && !options.allowDowngrade)
+		return {
+			code: 3,
+			status: "downgrade-refused",
+			message: "the missing version was newer; use update --allow-downgrade --yes",
+		};
 	if (command === "update" && !options.yes)
 		return {
 			code: 0,
 			status: "dry-run",
 			message: "update preview",
 			plan: [
+				...(lost
+					? [`remove the Codex registration of ${lost.active.version}, whose folder is missing`]
+					: []),
 				"prepare immutable snapshot",
 				"replace Codex registration",
 				"verify exact candidate source",
@@ -737,6 +848,14 @@ function installOrUpdate(
 				message: "interrupted before mutation",
 			});
 		mkdirSync(p.root, { recursive: true });
+		if (lost) {
+			const refused =
+				dropLostRegistration(p.codexHome, marketPath(p.root, lost.active.path)) ||
+				conflict(command, context);
+			if (refused) return refused;
+		}
+		// Versions up to 0.29.0 left the empty folders of a rolled-back snapshot behind.
+		removeEmptyTree(snapshot);
 		if (existsSync(snapshot)) {
 			const drift = verifyTree(snapshot, release.files);
 			if (drift.length)
@@ -975,18 +1094,20 @@ function installOrUpdate(
 			"after-manifest-commit",
 		);
 		const retainedDrift: string[] = [];
-		if (old?.previous) {
-			const obsolete = activePath(p.root, old.previous.path);
-			const errors = verifyTree(obsolete, old.previous.ownedFiles);
+		const stale = (old || lost)?.previous;
+		// A way back makes the previous snapshot active again: never prune that one.
+		if (stale && stale.path !== snapshotRel) {
+			const obsolete = activePath(p.root, stale.path);
+			const errors = verifyTree(obsolete, stale.ownedFiles);
 			if (errors.length) {
 				retainedDrift.push(...errors);
 				atomicJson(
 					join(p.root, "ownership-evidence.json"),
-					{ schema: 1, snapshot: old.previous, drift: errors },
+					{ schema: 1, snapshot: stale, drift: errors },
 					context.fs,
 				);
 			} else {
-				const q = quarantine(obsolete, old.previous, "prune", context);
+				const q = quarantine(obsolete, stale, "prune", context);
 				if (q.errors.length)
 					return {
 						code: 5,
@@ -1048,6 +1169,64 @@ function installOrUpdate(
 	}
 }
 
+/** Delete the owned files. Codex must no longer know the plugin. */
+function finishUninstall(
+	manifest: Manifest,
+	source: string,
+	context: PathContext,
+): Result {
+	const p = paths(context);
+	writeJournal(
+		p.journal,
+		{
+			operation: "uninstall",
+			step: "public-absent-committed",
+			oldSource: source,
+			completed: [
+				"old-plugin-removed",
+				"old-marketplace-removed",
+				"public-absent-committed",
+			],
+			committed: true,
+		},
+		context,
+	);
+	const interruptedCommitted = interrupted(
+		context,
+		"after-uninstall-public-absent-commit",
+	);
+	const snapshots = [manifest.active, manifest.previous].filter(
+		Boolean,
+	) as Array<NonNullable<typeof manifest.previous>>;
+	for (const snapshot of snapshots) {
+		const q = quarantine(
+			activePath(p.root, snapshot.path),
+			snapshot,
+			"uninstall",
+			context,
+		);
+		if (q.errors.length) {
+			const stale: Result = {
+				code: 5,
+				status: "committed-stale-cleanup",
+				message:
+					"registration removal committed; local cleanup requires resume",
+				details: { errors: q.errors, trashPath: q.trash },
+			};
+			return interruptedCommitted ? interruption(stale) : stale;
+		}
+	}
+	durableUnlink(p.manifest, context.fs);
+	durableUnlink(p.journal, context.fs);
+	rmSync(p.root, { recursive: true });
+	const result: Result = {
+		code: 0,
+		status: "uninstalled",
+		message: "Codex registration removed and verified owned files deleted",
+	};
+	return interruptedCommitted ? interruption(result) : result;
+}
+
 function uninstall(options: Options, context: PathContext): Result {
 	const p = paths(context);
 	if (!options.yes)
@@ -1074,14 +1253,20 @@ function uninstall(options: Options, context: PathContext): Result {
 		const repair = resumeJournal(context, host);
 		if (repair) return repair;
 	}
-	const problem = conflict("uninstall", context);
+	const lost = lostInstall(context);
+	if (lost) {
+		const host = checkHost(p.codexHome);
+		if (!host.ok && host.kind !== "probe-failed")
+			return { code: host.kind === "state-unknown" || host.kind === "safety-refusal" ? 3 : 4, status: host.kind === "safety-refusal" ? host.kind : `host-${host.kind}`, message: host.message };
+	}
+	const problem = lost ? linkConflict(context) : conflict("uninstall", context);
 	if (problem) return problem;
 	const manifest = readManifest(p.manifest);
 	if (!manifest)
 		return { code: 0, status: "absent", message: "nothing to uninstall" };
 	const active = activePath(p.root, manifest.active.path),
 		source = marketPath(p.root, manifest.active.path),
-		drift = verifyTree(active, manifest.active.ownedFiles);
+		drift = lost ? [] : verifyTree(active, manifest.active.ownedFiles);
 	if (drift.length)
 		return {
 			code: 3,
@@ -1089,7 +1274,7 @@ function uninstall(options: Options, context: PathContext): Result {
 			message: "modified owned files were retained with ownership evidence",
 			details: { drift },
 		};
-	if (!exactState(p.codexHome, source, true))
+	if (!lost && !exactState(p.codexHome, source, true))
 		return {
 			code: 3,
 			status: "public-state-mismatch",
@@ -1106,6 +1291,12 @@ function uninstall(options: Options, context: PathContext): Result {
 		};
 	}
 	try {
+		if (lost)
+			return (
+				dropLostRegistration(p.codexHome, source) ||
+				conflict("uninstall", context) ||
+				finishUninstall(manifest, source, context)
+			);
 		writeJournal(
 			p.journal,
 			{
@@ -1193,55 +1384,7 @@ function uninstall(options: Options, context: PathContext): Result {
 				message: "uninstall failed and restore finality is unknown",
 			};
 		}
-		writeJournal(
-			p.journal,
-			{
-				operation: "uninstall",
-				step: "public-absent-committed",
-				oldSource: source,
-				completed: [
-					"old-plugin-removed",
-					"old-marketplace-removed",
-					"public-absent-committed",
-				],
-				committed: true,
-			},
-			context,
-		);
-		const interruptedCommitted = interrupted(
-			context,
-			"after-uninstall-public-absent-commit",
-		);
-		const snapshots = [manifest.active, manifest.previous].filter(
-			Boolean,
-		) as Array<NonNullable<typeof manifest.previous>>;
-		for (const snapshot of snapshots) {
-			const q = quarantine(
-				activePath(p.root, snapshot.path),
-				snapshot,
-				"uninstall",
-				context,
-			);
-			if (q.errors.length) {
-				const stale: Result = {
-					code: 5,
-					status: "committed-stale-cleanup",
-					message:
-						"registration removal committed; local cleanup requires resume",
-					details: { errors: q.errors, trashPath: q.trash },
-				};
-				return interruptedCommitted ? interruption(stale) : stale;
-			}
-		}
-		durableUnlink(p.manifest, context.fs);
-		durableUnlink(p.journal, context.fs);
-		rmSync(p.root, { recursive: true });
-		const result: Result = {
-			code: 0,
-			status: "uninstalled",
-			message: "Codex registration removed and verified owned files deleted",
-		};
-		return interruptedCommitted ? interruption(result) : result;
+		return finishUninstall(manifest, source, context);
 	} finally {
 		unlock!();
 	}
