@@ -1828,6 +1828,7 @@ QUEUED_RESULT = re.compile(
 MERGE_TARGETS_NAMED = 3
 # The host gives the whole Stop hook 5 s; all git calls of this check share this part of it.
 GIT_BUDGET_SECONDS = 1.5
+MERGE_BUDGET_SECONDS = 2.5  # reading the turn and git together; the hook has 5 s for all its checks
 
 POST_MERGE_CLEANUP = (
     'Post-merge cleanup: a merge command succeeded in this turn, and the worktree it points to, {targets}, is '
@@ -1974,7 +1975,7 @@ def _turn_records(data):
         if prompt is not None:
             return turn, prompts + [prompt]
         if event.get('type') == 'event_msg' and isinstance(event.get('payload'), dict) \
-                and event['payload'].get('type') == 'task_started':
+                and event['payload'].get('type') in CODEX_TURN_START:
             return turn, prompts
         if midtask_message_id(event):
             prompts.append(str(event['attachment'].get('prompt', '')))
@@ -2145,6 +2146,7 @@ def _default_branches(deadline, directory, main_branch):
 
 
 def post_merge_note(payload):
+    started = time.monotonic()
     path = payload.get('transcript_path')
     if not isinstance(path, str) or not path:
         return ''
@@ -2152,7 +2154,8 @@ def post_merge_note(payload):
     merges, prompts, scheduled = _turn_merges(path, cwd)
     if not merges or any(KEEP_WORKTREE.search(prompt) for prompt in prompts):
         return ''
-    deadline = time.monotonic() + GIT_BUDGET_SECONDS  # for git alone: reading a long turn takes time too
+    # Reading a long turn takes time too, so git gets its own share.
+    deadline = min(time.monotonic() + GIT_BUDGET_SECONDS, started + MERGE_BUDGET_SECONDS)
     targets, repositories = {}, {}
     for kind, directory, sources in merges[:32]:
         top = (_git(deadline, directory, 'rev-parse', '--show-toplevel') or '').strip()
@@ -2634,75 +2637,80 @@ def needs_test_recheck(events, project):
 
 def outstanding_note(path, final, cwd):
     """Bounded hint for direct Codex test requests. Never certify a result or replay a command."""
+    note = ''
     try:
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), 'rb') as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return ''
-            data = b''
             for data in turn_tails(stream, info.st_size):
-                if data and b'"event_msg"' not in data and b'"response_item"' not in data:
-                    return ''  # not a Codex record
-                if any(f'"{name}"'.encode() in data for name in CODEX_TURN_START):
+                started, note = _outstanding(data, final, cwd)
+                if started:
                     break
-        if b'UserMessage' not in data and b'user_message' not in data:
-            return ''
-        turn = []
-        after_edit = None
-        access = False
-        claims_access = ASSUMED_ACCESS.search(final)
-        for line in reversed(data.splitlines()):
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(event, dict) or event.get('isSidechain'):
-                continue
-            if event.get('type') == 'event_msg':
-                prompt = _user_prompt(event, legacy=True)
-                if prompt is not None:
-                    own = ' '.join(QUOTED_SPAN.sub('', line) for line in prose_lines(prompt))
-                    own = CONTINUE_CUE.sub('', own)
-                    if re.search(
-                            r'只(?:查|说|问|汇报|看|报告)|暂停|停下|先别动|'
-                            r'\b(?:status only|only report|(?:stop|pause)(?! (?:hook|button)))\b',
-                            own, re.I):
-                        return ''
-                    # Steering can add work without cancelling the original request.
-                    if READ_ONLY_QUESTION.search(own):
-                        continue
-                    for part in re.split(r'[，,。.;；!！(（]', own):
-                        request = RUN_TESTS.search(part)
-                        waiver = TEST_WAIVER.search(part)
-                        if waiver and (not request or waiver.start() < request.start()):
-                            return ''
-                        if not request:
-                            continue
-                        if SCOPE_ONLY.search(part) or RESERVATION.search(part):
-                            return ''
-                        project = cwd if isinstance(cwd, str) and cwd else os.getcwd()
-                        return TEST_NOTE if needs_test_recheck(reversed(turn[:after_edit]), project) else ''
-                    if claims_access and REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own):
-                        access = True
-                    continue
-                if isinstance(event.get('payload'), dict) and event['payload'].get('type') in CODEX_TURN_START:
-                    break
-            if event.get('type') in ('compacted', 'user', 'assistant'):
-                break
-            item = codex_completed_item(event)
-            call = event.get('payload') if event.get('type') == 'response_item' else None
-            if ((item and item.get('type') == 'FileChange') or
-                    (isinstance(call, dict) and call.get('type') in ('custom_tool_call', 'function_call')
-                     and call.get('name') == 'apply_patch')):
-                if after_edit is None:
-                    after_edit = len(turn)
-            turn.append(event)
-        if access and not any(not success and DENIAL.search(text) for _, _, success, text
-                              in _turn_commands(reversed(turn), '')):
-            return ACCESS_NOTE
     except (OSError, TypeError, ValueError, AttributeError):
-        pass
-    return ''
+        return ''
+    return note
+
+
+def _outstanding(data, final, cwd):
+    """Whether the turn's start, or an answer that needs no more of the turn, is in `data`; and the note."""
+    started = False
+    turn = []
+    after_edit = None
+    access = False
+    claims_access = ASSUMED_ACCESS.search(final)
+    for line in reversed(data.splitlines()):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict) or event.get('isSidechain'):
+            continue
+        if event.get('type') == 'event_msg':
+            prompt = _user_prompt(event, legacy=True)
+            if prompt is not None:
+                own = ' '.join(QUOTED_SPAN.sub('', line) for line in prose_lines(prompt))
+                own = CONTINUE_CUE.sub('', own)
+                if re.search(
+                        r'只(?:查|说|问|汇报|看|报告)|暂停|停下|先别动|'
+                        r'\b(?:status only|only report|(?:stop|pause)(?! (?:hook|button)))\b',
+                        own, re.I):
+                    return True, ''
+                # Steering can add work without cancelling the original request.
+                if READ_ONLY_QUESTION.search(own):
+                    continue
+                for part in re.split(r'[，,。.;；!！(（]', own):
+                    request = RUN_TESTS.search(part)
+                    waiver = TEST_WAIVER.search(part)
+                    if waiver and (not request or waiver.start() < request.start()):
+                        return True, ''
+                    if not request:
+                        continue
+                    if SCOPE_ONLY.search(part) or RESERVATION.search(part):
+                        return True, ''
+                    project = cwd if isinstance(cwd, str) and cwd else os.getcwd()
+                    return True, TEST_NOTE if needs_test_recheck(reversed(turn[:after_edit]), project) else ''
+                if claims_access and REPAIR_REQUEST.search(own) and not SCOPE_ONLY.search(own):
+                    access = True
+                continue
+            if isinstance(event.get('payload'), dict) and event['payload'].get('type') in CODEX_TURN_START:
+                started = True
+                break
+        if event.get('type') in ('compacted', 'user', 'assistant'):
+            started = True
+            break
+        item = codex_completed_item(event)
+        call = event.get('payload') if event.get('type') == 'response_item' else None
+        if ((item and item.get('type') == 'FileChange') or
+                (isinstance(call, dict) and call.get('type') in ('custom_tool_call', 'function_call')
+                 and call.get('name') == 'apply_patch')):
+            if after_edit is None:
+                after_edit = len(turn)
+        turn.append(event)
+    if access and not any(not success and DENIAL.search(text) for _, _, success, text
+                          in _turn_commands(reversed(turn), '')):
+        return started, ACCESS_NOTE
+    return started, ''
 
 
 def delivery_reminder(payload):

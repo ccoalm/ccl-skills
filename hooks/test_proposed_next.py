@@ -1825,6 +1825,11 @@ class ProposedNextTests(unittest.TestCase):
             self.events(self.claude_merge('gh pr merge 7 --squash', lane) + self.design_turn('claude', 'What is next?')
                         + self.turn_output(1.5))
             self.assertEqual(self.run_hook(payload), {})
+        for start in ('task_started', 'turn_started'):
+            with self.subTest('the merge belongs to an earlier Codex turn', start=start):
+                self.events(self.codex_merge('glab mr merge 7 --sha abc', lane)
+                            + [{'type': 'event_msg', 'payload': {'type': start}}])
+                self.assertEqual(self.run_hook(payload), {})
 
     def test_post_merge_git_calls_share_one_budget_inside_the_hook_timeout(self):
         # The host gives the whole Stop hook 5 s; a slow repository must cost only this note.
@@ -1850,11 +1855,22 @@ class ProposedNextTests(unittest.TestCase):
             clock[0], read = 0.0, module._turn_merges
 
             def slow_read(*args):
-                clock[0] += 2.0
+                clock[0] += module.GIT_BUDGET_SECONDS + 0.5
                 return read(*args)
             with patch.object(module.time, 'monotonic', lambda: clock[0]), \
                     patch.object(module, '_turn_merges', slow_read):
                 self.assertIn('Post-merge cleanup:', module.post_merge_note(payload))
+            # Both together stay bounded, so that the other reminders keep their time.
+            clock[0], calls[:] = 0.0, []
+
+            def slower_read(*args):
+                clock[0] += module.MERGE_BUDGET_SECONDS - 0.5
+                return read(*args)
+            with patch.object(module.time, 'monotonic', lambda: clock[0]), \
+                    patch.object(module.subprocess, 'run', slow_git), \
+                    patch.object(module, '_turn_merges', slower_read):
+                self.assertEqual(module.post_merge_note(payload), '')
+            self.assertEqual(calls, [0.5])
 
     def test_post_merge_check_runs_only_read_only_git_commands(self):
         # The check reminds; any teardown stays with the agent behind the reminder's confirm step.
@@ -2128,9 +2144,19 @@ class ProposedNextTests(unittest.TestCase):
                                                          'output': '{"type": "task_started"}' + 'x' * (256 * 1024)}}
         steered = [{'type': 'event_msg', 'payload': {'type': 'user_message', 'message': '也看一下文档'}}]
         asked = '修复排序后运行本地测试，直至通过。'
+        # Raw text that looks like a turn start, or a window without a usual record, is not a boundary.
+        search = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+            'type': 'CommandExecution', 'status': 'completed', 'command': ['rg', 'task_started', 'hooks/']}}}
+        helper = {'type': 'event_msg', 'isSidechain': True, 'payload': {'type': 'task_started'}}
+        context = {'type': 'turn_context', 'payload': {'cwd': str(self.root)}}
+        big = {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'c1',
+                                                    'output': 'x' * (1100 * 1024)}}
         for request, work, blocks in ((asked, [output] * 6 + self.codex_tool(), True),
                                       (asked, [output] * 6 + steered + self.codex_tool(), True),
                                       (asked, self.codex_tool() + [response] * 6, True),
+                                      (asked, self.codex_tool() + [output] * 6 + [search], True),
+                                      (asked, self.codex_tool() + [output] * 6 + [helper], True),
+                                      (asked, self.codex_tool() + [big, context], True),
                                       ('修复排序。', [output] * 6 + self.codex_tool(), False)):
             with self.subTest(request=request, last=work[-1]['type'], records=len(work)):
                 self.events(self.design_turn('codex', request) + work)
