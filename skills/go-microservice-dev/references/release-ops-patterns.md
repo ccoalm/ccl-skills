@@ -75,7 +75,7 @@ Use this when implementing release-facing code: deploy config, health endpoints,
 
 - Release CLIs should validate pipeline/run identifiers before remote calls and should fail closed when service or lane extraction is ambiguous.
 - If a CLI streams deploy progress, consume the same normalized event contract used by API/web clients and treat the final result event as authoritative.
-- While waiting on WebSocket, SSE, or long polling progress streams, apply read deadlines or expect heartbeats.
+- While waiting on WebSocket, SSE, or long polling progress streams, set read deadlines, or require heartbeats and treat a missing one as a failure.
 - Waiting for approval or deploy completion needs a bounded timeout, a bounded consecutive-error budget, and a clear failure with a nonzero exit code when the result is rejected, expired, or never observed.
 - Print stable machine-readable identifiers, such as task id or run id, in addition to human-readable progress text so CI can chain commands.
 

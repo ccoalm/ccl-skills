@@ -59,7 +59,7 @@ For each platform capability the app uses, model success / cancel / denial / uns
 ## Dependencies
 
 - **Swift Package Manager is the default for new Apple-platform dependencies**: `Package.swift` is integrated into Xcode, and every recent Apple-shipped framework / WWDC sample uses SPM. CocoaPods entered maintenance mode in 2024; the public CocoaPods Trunk / Specs repository has been read-only since December 2026 ([announcement](https://blog.cocoapods.org/CocoaPods-Specs-Repo/)): existing pods still install, but no new versions, including security fixes, arrive through it. For each remaining pod, find where its maintainer now publishes updates and move the ones that matter for security first. New code should not introduce CocoaPods; existing CocoaPods projects migrate at their own pace, backed by test evidence.
-- **Binary SDKs (XCFramework) need three checks** before adoption: (1) Xcode 15+ verifies the SDK's signing identity if the SDK is signed, so fail fast if the signature is missing or untrusted; (2) the Privacy Manifest is present if the SDK is on Apple's "commonly used SDKs" list (App Store Connect submission gate); (3) the per-architecture slices match the app's deployment matrix (arm64 / arm64e / x86_64 simulator).
+- **Binary SDKs (XCFramework) need three checks** before adoption: (1) the signature: Xcode 15+ verifies the signing identity of a signed SDK. Fail fast if the signature is missing or untrusted; (2) the Privacy Manifest is present if the SDK is on Apple's "commonly used SDKs" list (App Store Connect submission gate); (3) the per-architecture slices match the app's deployment matrix (arm64 / arm64e / x86_64 simulator).
 
 ## Tests And Verification
 
