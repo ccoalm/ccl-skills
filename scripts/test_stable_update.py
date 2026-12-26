@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run actual Make targets with disposable Git repositories, host profiles and CLI shims."""
+import importlib.util
 import json
 from pathlib import Path
 import shutil
@@ -10,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 MARKETS = (".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json")
 URL = "https://github.com/ccoalm/ccl-skills.git"
+SSH = "git@github.com:ccoalm/ccl-skills.git"
 
 
 class StableUpdates(unittest.TestCase):
@@ -34,7 +36,7 @@ for arg in "$@"; do
  if [ "$arg" = {URL} ]; then printf '%s\\n' "$*" >> '{root}/network'; fi
 done
 export GIT_ALLOW_PROTOCOL=file
-exec '{shutil.which("git")}' -c 'url.{self.origin}.insteadOf={URL}' "$@"
+exec '{shutil.which("git")}' -c 'url.{self.origin}.insteadOf={URL}' -c 'url.{self.origin}.insteadOf={SSH}' "$@"
 """)
         self.shim("opencode", "#!/bin/bash\necho 'opencode v2.4.4'\n")
         for directory in (self.origin, self.repo):
@@ -295,6 +297,253 @@ esac
         registration.write_text(json.dumps([entry]))
         self.assertIn("explicit pin retained", self.make("update", branch="stable"))
         self.assertEqual(json.loads(plugin.read_text()), json.loads(updated))
+
+    def fake_codex(self, registration="", source=URL):
+        """A stand-in with the behavior measured in Codex 0.179.0.
+
+        A second registration of the same name from another source or branch is
+        refused. Registering stores no revision. An upgrade, also the one at every start of Codex, installs the
+        plugin again unless the stored revision is the current one.
+        """
+        self.activate()
+        for name in MARKETS:
+            shutil.copy(self.repo / name, self.origin / name)
+        self.git(self.origin, "commit", "-qam", "fixture", "--allow-empty")
+        self.sha = self.git(self.origin, "rev-parse", "HEAD")
+        self.git(self.origin, "branch", "-f", "stable")
+        self.git(self.origin, "tag", "-f", "ccl-skills-v1.2.3")
+        self.profile = self.home / ".codex"
+        shutil.rmtree(self.profile, ignore_errors=True)
+        self.profile.mkdir()
+        self.config = self.profile / "config.toml"
+        self.snapshot = self.profile / "plugins/cache/ccl-skills/ccl-skills/local"
+        self.codex_calls = self.profile / "calls"
+        market = self.profile / ".tmp/marketplaces/ccl-skills"
+        self.shim("codex", f"""#!/usr/bin/env python3
+import json, re, shutil, subprocess, sys
+from pathlib import Path
+home, origin = Path({str(self.profile)!r}), {str(self.origin)!r}
+config, root = home / "config.toml", Path({str(market)!r})
+cache, record = Path({str(self.snapshot)!r}), root / ".codex-marketplace-install.json"
+args = [a for a in sys.argv[1:] if a not in ("--no-daemon", "plugin", "--json")]
+call = " ".join(args)
+text = config.read_text() if config.exists() else ""
+found = re.search(r'(?ms)^\\[marketplaces.ccl-skills\\]\\n.*?(?=^\\[|\\Z)', text)
+entry = dict(re.findall(r'(\\w+) = "(.*)"', found[0])) if found else {{}}
+
+def git(*a):
+    return subprocess.run(["git", *a], check=True, capture_output=True, text=True).stdout.strip()
+
+def install():
+    shutil.rmtree(cache, ignore_errors=True)
+    git("clone", "-q", "-b", "stable", origin, str(cache))
+
+if not call.startswith(("marketplace list", "list")):
+    with open(home / "calls", "a") as log:
+        print(call, file=log)
+fail = home / "fail"
+if fail.exists() and call in fail.read_text().splitlines():
+    sys.exit(1)
+if args[:2] == ["marketplace", "list"]:
+    row = dict(name="ccl-skills", root=str(root),
+               marketplaceSource=dict(sourceType="git", source=entry.get("source")))
+    print(json.dumps(dict(marketplaces=[row] if entry else [])))
+elif args[0] == "list":
+    catalog = json.loads((root / {MARKETS[1]!r}).read_text())
+    row = dict(pluginId="ccl-skills@ccl-skills", enabled=True, version="local",
+               source=dict(catalog["plugins"][0]["source"], source="git"))
+    print("broken" if (home / "broken-list").exists() else
+          json.dumps(dict(installed=[row] if cache.exists() else [])))
+elif args[:2] == ["marketplace", "remove"]:
+    config.write_text(text.replace(found[0], ""))
+    shutil.rmtree(root)
+    if fail.exists() and "halfway" in fail.read_text():
+        sys.exit(1)
+elif args[:2] == ["marketplace", "add"]:
+    ref = args[args.index("--ref") + 1] if "--ref" in args else None
+    if entry:
+        sys.exit("already added from a different source" if (entry["source"], entry.get("ref")) != (args[2], ref) else 0)
+    git("clone", "-q", *(["-b", ref] if ref else []), origin, str(root))
+    with open(config, "a") as out:
+        print('[marketplaces.ccl-skills]', 'source_type = "git"', f'source = "{{args[2]}}"',
+              *([f'ref = "{{ref}}"'] if ref else []), sep=chr(10), file=out)
+elif args[0] == "add":
+    install()
+elif entry:  # "marketplace upgrade" and the start of Codex
+    now = git("-C", origin, "rev-parse", entry.get("ref", "main"))
+    if not record.exists() or json.loads(record.read_text())["revision"] != now:
+        git("-C", str(root), "fetch", "-q", origin, now)
+        git("-C", str(root), "checkout", "-q", now)
+        if cache.exists():
+            install()
+        record.write_text(json.dumps(dict(ref_name=entry.get("ref"), revision=now)))
+""")
+        if registration is not None:
+            self.config.write_text('[marketplaces.ccl-skills]\nsource_type = "git"\n'
+                                   f'source = "{source}"\n{registration}\n[other]\nkeep = 1\n')
+            self.git(self.origin, "clone", "-q", str(self.origin), str(market))
+            self.git(self.origin, "clone", "-q", "-b", "stable", str(self.origin), str(self.snapshot))
+            (market / ".codex-marketplace-install.json").write_text(
+                json.dumps(dict(ref_name=None, revision=self.sha)))
+
+    def codex_start_reinstalls(self):
+        # Codex drops the approval of the hooks whenever it installs the plugin again.
+        marker = self.snapshot / ".git/approved"
+        marker.touch()
+        subprocess.run([str(self.bin / "codex"), "start"], env=self.env, check=True, capture_output=True, timeout=20)
+        return not marker.exists()
+
+    def merge_to_main(self):
+        self.git(self.origin, "commit", "-qm", "merged later", "--allow-empty")
+
+    def test_update_moves_a_codex_registration_without_a_branch_to_stable(self):
+        for source in (URL, SSH):
+            with self.subTest(source=source):
+                self.fake_codex(source=source)
+                self.merge_to_main()
+                output = self.make("update")
+                self.assertIn(f"[codex] updated {self.sha}", output)
+                self.assertIn("approve the hooks", output)
+                config = self.config.read_text()
+                self.assertIn(f'source = "{source}"\nref = "stable"', config)
+                self.assertIn("[other]\nkeep = 1", config)
+                self.assertFalse(self.codex_start_reinstalls(), "the first start after the switch")
+                self.merge_to_main()
+                self.assertFalse(self.codex_start_reinstalls(), "a merge to main without a release")
+                self.codex_calls.unlink()
+                self.assertIn(f"[codex] current {self.sha}\n", self.make("update"))
+                self.assertFalse(self.codex_calls.exists(), "nothing left to change")
+
+    def test_first_start_after_a_new_codex_installation_does_not_reinstall(self):
+        self.fake_codex(registration=None)
+        self.assertIn(f"[codex] updated {self.sha}", self.make("install"))
+        self.assertIn('ref = "stable"', self.config.read_text())
+        self.assertFalse(self.codex_start_reinstalls())
+
+    def test_codex_registrations_with_own_settings_are_left_alone(self):
+        for setting in ('ref = "main"', 'ref = "mine"', 'sparse_paths = ["skills"]', 'auto_update = false'):
+            with self.subTest(setting=setting):
+                self.fake_codex(registration=setting + "\n")
+                config = self.config.read_text()
+                self.assertIn(f"[codex] current {self.sha}", self.make("update"))
+                self.assertEqual(self.config.read_text(), config)
+                self.assertFalse(self.codex_calls.exists())
+
+    def test_branch_runs_and_changed_plugin_files_leave_the_codex_registration_alone(self):
+        self.fake_codex()
+        config = self.config.read_text()
+        self.make("update", branch="stable")
+        self.assertEqual(self.config.read_text(), config)
+        (self.snapshot / "mine.txt").write_text("mine")
+        self.assertIn("modified or unreadable snapshot", self.make("update", False))
+        self.assertEqual(self.config.read_text(), config)
+        self.assertEqual((self.snapshot / "mine.txt").read_text(), "mine")
+        shutil.rmtree(self.snapshot)
+        self.assertIn("missing plugin installation", self.make("update", False))
+        self.assertEqual(self.config.read_text(), config)
+
+    def test_failed_switch_restores_the_codex_registration(self):
+        self.fake_codex()
+        add = f"marketplace add {URL}"
+        (self.profile / "fail").write_text(f"{add} --ref stable\n")
+        self.assertIn("registered as before", self.make("update", False))
+        self.assertIn(f'source = "{URL}"', self.config.read_text())
+        self.assertNotIn("ref =", self.config.read_text())
+        (self.profile / "fail").write_text(f"{add} --ref stable\n{add}\n")
+        self.assertIn(f"codex plugin marketplace add {URL} --ref stable", self.make("update", False))
+        self.assertTrue(self.snapshot.exists())
+
+    def test_removal_that_fails_halfway_restores_the_codex_registration(self):
+        self.fake_codex()
+        add = f"marketplace add {URL}"
+        (self.profile / "fail").write_text(f"halfway\n{add} --ref stable\n")
+        self.assertIn("registered as before", self.make("update", False))
+        self.assertIn(f'source = "{URL}"', self.config.read_text())
+
+    def test_next_update_completes_a_codex_switch_whose_upgrade_failed(self):
+        self.fake_codex()
+        (self.profile / "fail").write_text("marketplace upgrade ccl-skills\n")
+        self.make("update", False)
+        (self.profile / "fail").unlink()
+        self.assertIn("approve the hooks", self.make("update"))
+        self.assertIn('ref = "stable"', self.config.read_text())
+        self.assertFalse(self.codex_start_reinstalls())
+        self.assertIn(f"[codex] current {self.sha}\n", self.make("update"))
+
+    def test_changed_codex_plugin_without_a_marketplace_is_kept(self):
+        self.fake_codex()
+        subprocess.run([str(self.bin / "codex"), "plugin", "marketplace", "remove", "ccl-skills"],
+                       env=self.env, check=True, timeout=20)
+        (self.snapshot / "mine.txt").write_text("mine")
+        self.assertIn("modified or unreadable snapshot", self.make("install", False))
+        self.assertFalse(self.codex_start_reinstalls())
+        self.assertEqual((self.snapshot / "mine.txt").read_text(), "mine")
+        (self.snapshot / "mine.txt").unlink()
+        self.assertIn("approve the hooks", self.make("install"))
+
+    def test_registration_over_an_unchecked_codex_plugin_is_taken_back(self):
+        self.fake_codex()
+        remove = [str(self.bin / "codex"), "plugin", "marketplace", "remove", "ccl-skills"]
+        subprocess.run(remove, env=self.env, check=True, timeout=20)
+        (self.profile / "broken-list").touch()
+        self.make("install", False)
+        self.assertNotIn("marketplaces.ccl-skills", self.config.read_text())
+        (self.profile / "broken-list").unlink()
+        (self.snapshot / "mine.txt").write_text("mine")
+        (self.profile / "fail").write_text("marketplace remove ccl-skills\n")
+        output = self.make("install", False)
+        self.assertIn("modified or unreadable snapshot", output)
+        self.assertIn("codex plugin marketplace remove ccl-skills", output)
+
+    def test_unreachable_source_leaves_the_codex_registration_alone(self):
+        self.fake_codex(source=SSH)
+        config = self.config.read_text()
+        (self.bin / "git").rename(self.bin / "real-git")
+        self.shim("git", f"""#!/bin/bash
+[[ "$*" != *ls-remote*{SSH}* ]] || exit 128
+exec '{self.bin}/real-git' "$@"
+""")
+        self.assertIn("cannot reach", self.make("update", False))
+        self.assertEqual(self.config.read_text(), config)
+        self.assertFalse(self.codex_calls.exists())
+
+    def test_codex_removal_that_changes_nothing_keeps_the_registration(self):
+        self.fake_codex()
+        config = self.config.read_text()
+        (self.profile / "fail").write_text(f"marketplace remove ccl-skills\nmarketplace add {URL} --ref stable\n")
+        self.assertIn("registered as before", self.make("update", False))
+        self.assertEqual(self.config.read_text(), config)
+
+    def test_update_refreshes_a_codex_marketplace_that_is_behind_the_plugin(self):
+        self.fake_codex()
+        self.make("update")
+        record = self.profile / ".tmp/marketplaces/ccl-skills/.codex-marketplace-install.json"
+        record.write_text(json.dumps(dict(ref_name="stable", revision="0" * 40)))
+        self.assertIn("approve the hooks", self.make("update"))
+        self.assertFalse(self.codex_start_reinstalls())
+
+    def test_update_moves_a_codex_registration_with_an_old_catalog(self):
+        self.fake_codex()
+        path = self.profile / ".tmp/marketplaces/ccl-skills" / MARKETS[1]
+        data = json.loads(path.read_text())
+        del data["plugins"][0]["source"]["ref"]
+        path.write_text(json.dumps(data))
+        self.assertIn(f"[codex] updated {self.sha}", self.make("update"))
+        self.assertIn('ref = "stable"', self.config.read_text())
+
+    def test_codex_registration_stays_when_its_settings_cannot_be_read(self):
+        spec = importlib.util.spec_from_file_location("stable_update", ROOT / "scripts/stable-update.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.fake_codex()
+        self.assertTrue(module.names_no_branch(self.profile))
+        module.tomllib, reader = None, module.tomllib
+        self.assertFalse(module.names_no_branch(self.profile), "Python older than 3.11")
+        module.tomllib = reader
+        self.config.write_text("broken = [")
+        self.assertFalse(module.names_no_branch(self.profile))
+        self.config.unlink()
+        self.assertFalse(module.names_no_branch(self.profile))
 
     def test_existing_ssh_marketplace_preserves_transport_and_settings(self):
         profile = self.home / ".claude"

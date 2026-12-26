@@ -13,6 +13,11 @@ import subprocess
 import sys
 import tempfile
 
+try:
+    import tomllib
+except ImportError:  # Python < 3.11
+    tomllib = None
+
 ROOT = Path(__file__).resolve().parents[1]
 URL = "https://github.com/ccoalm/ccl-skills.git"
 SOURCES = {URL, "git@github.com:ccoalm/ccl-skills.git", "ssh://git@github.com/ccoalm/ccl-skills.git"}
@@ -350,6 +355,51 @@ def branch_transport(root):
     return env
 
 
+def names_no_branch(profile):
+    """True only if the Codex registration has nothing that registering it again would lose.
+
+    Codex does not list the branch, so this reads the settings file of Codex.
+    """
+    try:
+        entry = tomllib.loads((profile / "config.toml").read_text(encoding="utf-8"))["marketplaces"]["ccl-skills"]
+    except (AttributeError, KeyError, OSError, TypeError, ValueError):  # AttributeError: no tomllib
+        return False
+    return set(entry) <= {"source_type", "source", "last_updated", "last_revision"}
+
+
+def needs_upgrade(marketplace_root, target):
+    """True if the next start of Codex would upgrade the marketplace, and so install the plugin again.
+
+    Codex notes the revision only when it upgrades a marketplace, not when it registers one.
+    """
+    try:
+        record = json.loads((marketplace_root / ".codex-marketplace-install.json").read_text(encoding="utf-8"))
+        return record.get("ref_name") == "stable" and record.get("revision") != target
+    except (AttributeError, OSError, ValueError):
+        return True
+
+
+def switch_to_stable(prefix, home, source):
+    try:  # Removing deletes the local copy, and putting it back needs the network too.
+        run(["git", "ls-remote", "--exit-code", source, "refs/heads/stable"], home,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except (Refusal, OSError, subprocess.TimeoutExpired):
+        raise Refusal(f"cannot reach the branch stable of {source}; nothing was changed, "
+                      "check the connection and retry") from None
+    # Codex refuses to register a marketplace again with a branch, so remove it first. The plugin stays installed.
+    try:
+        run([*prefix, "marketplace", "remove", "ccl-skills"], home)
+        run([*prefix, "marketplace", "add", source, "--ref", "stable"], home)
+    except (Refusal, OSError, subprocess.TimeoutExpired):
+        try:
+            run([*prefix, "marketplace", "add", source], home)
+        except (Refusal, OSError, subprocess.TimeoutExpired):
+            raise Refusal("the marketplace could not be registered again; run: "
+                          f"codex plugin marketplace add {source} --ref stable") from None
+        raise Refusal("could not switch to the branch stable; the marketplace is registered as before, retry. "
+                      "Until then, Codex may ask you to approve the hooks again") from None
+
+
 def plugin(host, home, target, subscribe, installing, branch_root=None):
     codex = host == "codex"
     profile = safe_path(Path(os.environ.get("CODEX_HOME" if codex else "CLAUDE_CONFIG_DIR",
@@ -381,8 +431,10 @@ def plugin(host, home, target, subscribe, installing, branch_root=None):
         if (source.get("ref") not in (None, "main", "stable") or "sha" in source
                 or set(origin) - {"source", "ref", "url"} or origin.get("ref") not in (None, "stable")):
             return "pinned"
-        if not codex:
-            registered.clear()
+        registered.clear()
+        if codex:
+            registered.update(source=source["source"], root=location)
+        else:
             registered.update(source="git", url=source["url"])
             if source.get("ref"):
                 registered["ref"] = source["ref"]
@@ -419,9 +471,15 @@ def plugin(host, home, target, subscribe, installing, branch_root=None):
         return "explicit pin retained"
     # Some Codex versions refresh the installed plugin as part of upgrading
     # the marketplace itself, so inspect before either mutating command.
+    switch = incomplete = False
     if codex and ref is not None:
         before = snapshot(ref)
-        if target and ref == "stable" and before == target:
+        # A registration without a branch follows main. Codex then installs the same release again after
+        # every merge, and each time drops the approval of the hooks (openai/codex issue 56793).
+        switch = subscribe and (installing or before is not None) and names_no_branch(profile)
+        # Upgrade now, before the user approves the hooks. At its next start, Codex would do it after that.
+        incomplete = subscribe and before is not None and needs_upgrade(registered["root"], target)
+        if target and ref == "stable" and before == target and not switch and not incomplete:
             return f"current {target}"
     if branch_root:
         require(ref is not None, "Git marketplace missing; run make install")
@@ -429,7 +487,20 @@ def plugin(host, home, target, subscribe, installing, branch_root=None):
         require(installing, "Git marketplace missing; run make install")
         source = [URL] if not subscribe else ([URL, "--ref", "stable"] if codex else [URL + "#stable"])
         run([*prefix, "marketplace", "add", *source], home)
-    else:
+        if codex:
+            try:  # The plugin may still be there from an earlier registration, with changed files.
+                incomplete = snapshot(marketplace()) is not None
+            except Exception as error:
+                # The next start of Codex would overwrite these files if the marketplace stayed registered.
+                try:
+                    run([*prefix, "marketplace", "remove", "ccl-skills"], home)
+                except (Refusal, OSError, subprocess.TimeoutExpired):
+                    raise Refusal(f"{error}. Before you start Codex, run: codex plugin marketplace remove ccl-skills; "
+                                  "otherwise it replaces the plugin files") from None
+                raise
+    elif switch:
+        switch_to_stable(prefix, home, registered["source"])
+    if not branch_root and (codex or ref is not None):
         run([*prefix, "marketplace", "upgrade" if codex else "update", "ccl-skills"], home)
     current_ref = marketplace()
     require(current_ref in ("stable", "HEAD"), "unknown refreshed plugin source")
@@ -445,14 +516,17 @@ def plugin(host, home, target, subscribe, installing, branch_root=None):
     expected = target if codex else target[:12]
     if installing and not codex:
         claude_auto_update(profile, registered)
+    note = "; Codex now follows the branch stable" if switch else ""
+    if switch or incomplete:
+        note += "; approve the hooks again under /hooks"
     if current == expected:
-        return f"current {target}"
+        return f"updated {target}{note}" if note else f"current {target}"
     require(installing or current is not None, "missing plugin installation; run make install")
     action = "add" if codex else ("install" if current is None else "update")
     run([*prefix, action, PLUGIN], home, env=branch_transport(branch_root) if branch_root else None)
     require(marketplace() == current_ref and snapshot(current_ref) == expected,
             "partial update: installed source or commit changed; inspect and retry")
-    return f"updated {target}"
+    return f"updated {target}{note}"
 
 
 def schedule(home):
