@@ -76,19 +76,14 @@ class Development(unittest.TestCase):
             dev.main()
             return json.loads(out.getvalue())
 
-    def test_verified_client_versions_only(self):
+    def test_any_client_version_is_accepted(self):
         home = self.root / ".codex"
         home.mkdir()
         for name in ("auth.json", "codex", "codex-code-mode-host"):
             (home / name).touch()
         with patch.object(dev.shutil, "which", return_value=str(home / "codex")), \
-                patch.object(subprocess, "check_output") as version:
-            for build in (b"codex-cli 0.177.3", b"codex-cli 0.177.4", b"codex-cli 0.179.0"):
-                version.return_value = build
-                self.assertEqual(self.real_host()[2], home)
-            version.return_value = b"codex-cli 0.177.99"
-            with self.assertRaisesRegex(relay.Stop, "Unsupported Codex build"):
-                self.real_host()
+                patch.object(subprocess, "check_output", return_value=b"codex-cli 99.0.0"):
+            self.assertEqual(self.real_host()[2], home)
 
     def test_last_request_only(self):
         for n, expected in ((34, False), (35, True), (36, True), (True, False)):

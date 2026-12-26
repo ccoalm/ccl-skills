@@ -119,9 +119,9 @@ These steps are a convention: nothing stops another session from writing in the 
 
 [`codex_session.py`](../hooks/codex_session.py) gives Codex a checklist in which every item is an edit to the same file. An edit reaches your file only if your test script passes.
 
-**It works only with Codex CLI 0.177.3, 0.177.4 and 0.179.0** and refuses every other version. You also need:
+You need:
 
-- the program `codex-code-mode-host` next to `codex`, where a normal installation of Codex puts it
+- Codex CLI in any version (last tried with 0.179.0), with the program `codex-code-mode-host` next to `codex`, where a normal installation puts it
 - Linux on x86-64, Python 3.11 or newer, and Bubblewrap (`bwrap`)
 - a terminal in [Orca](https://github.com/stablyai/orca), an app that runs several coding agents side by side
 - Codex signed in with OpenAI on this machine. The runner does not support other providers, a `profile` in `config.toml`, or settings of your organization in `/etc/codex`
