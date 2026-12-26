@@ -1696,8 +1696,29 @@ def midtask_block(note):
             'wrote one. This reminder supplies no new goal or authorization.'}
 
 
+# Hours of tool output can follow the message that opened a turn: a fixed 1 MiB tail lost more than 2,000
+# rechecks and 600 cleanup reminders in three weeks on one machine.
+TURN_WINDOWS = (1024 * 1024, 8 * 1024 * 1024, 32 * 1024 * 1024)
+
+
+def turn_tails(stream, size):
+    """The transcript's tail in growing windows. A reader takes the next one only while the start of the
+    user turn is not in the last, so an ordinary turn costs one small read."""
+    for limit in TURN_WINDOWS:
+        start = max(0, size - limit)
+        stream.seek(start)
+        tail = stream.read(limit)
+        yield tail.partition(b'\n')[2] if start else tail
+        if not start:
+            return
+
+
 def stop_turn(payload):
-    """Identify a user turn from host metadata, never assistant or prompt wording."""
+    """Identify a user turn from host metadata, never assistant or prompt wording.
+
+    Claude Code writes the turn's `promptId` on every user-type record, tool results included, so the
+    newest one names the turn however long it is. Records without it are searched for the message
+    that opened the turn."""
     def identifier(value):
         return isinstance(value, str) and bool(value.strip()) and len(value) <= 1024
 
@@ -1714,37 +1735,37 @@ def stop_turn(payload):
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return None
-            limit = 1024 * 1024
-            offset = max(0, info.st_size - limit)
-            stream.seek(offset)
-            tail = stream.read(limit)
-        if offset:
-            tail = tail.partition(b'\n')[2]
-        for line in reversed(tail.splitlines()):
-            try:
-                event = json.loads(line)
-            except (ValueError, UnicodeError):
-                continue
-            if not isinstance(event, dict) or any(event.get(key) for key in (
-                    'isMeta', 'isSidechain', 'isCompactSummary', 'sourceToolAssistantUUID')):
-                continue
-            # Codex user-role response items also carry host-injected context;
-            # their timestamp/message id cannot establish a genuine user turn.
-            # That host needs an explicit turn_id for a blocking recheck.
-            if event.get('type') != 'user':
-                continue
-            message = event.get('message')
-            if not isinstance(message, dict) or message.get('role') != 'user':
-                continue
-            content = message.get('content')
-            if isinstance(content, list) and any(
-                    isinstance(part, dict) and part.get('type') in ('tool_result', 'tool_use')
-                    for part in content):
-                continue
-            if not isinstance(content, (str, list)) or not content:
-                return None
-            value = event.get('promptId') or event.get('uuid')
-            return ['claude-user', value] if identifier(value) else None
+            for tail in turn_tails(stream, info.st_size):
+                for line in reversed(tail.splitlines()):
+                    if b'"user"' not in line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except (ValueError, UnicodeError):
+                        continue
+                    if not isinstance(event, dict) or event.get('isSidechain') or event.get('isCompactSummary'):
+                        continue
+                    if event.get('type') == 'user' and identifier(event.get('promptId')):
+                        return ['claude-user', event['promptId']]
+                    if event.get('isMeta') or event.get('sourceToolAssistantUUID'):
+                        continue
+                    # Codex user-role response items also carry host-injected context;
+                    # their timestamp/message id cannot establish a genuine user turn.
+                    # That host needs an explicit turn_id for a blocking recheck.
+                    if event.get('type') != 'user':
+                        continue
+                    message = event.get('message')
+                    if not isinstance(message, dict) or message.get('role') != 'user':
+                        continue
+                    content = message.get('content')
+                    if isinstance(content, list) and any(
+                            isinstance(part, dict) and part.get('type') in ('tool_result', 'tool_use')
+                            for part in content):
+                        continue
+                    if not isinstance(content, (str, list)) or not content:
+                        return None
+                    value = event.get('uuid')
+                    return ['claude-user', value] if identifier(value) else None
     except (OSError, ValueError):
         pass
     return None
@@ -1782,9 +1803,8 @@ def repair_followup_reminder(final, summary):
 # reminder that does not gate the stop was not enough. This one tests repository
 # state, not wording: a merge that succeeded in this user turn, and its source
 # worktree still registered.
-# The same window stop_turn reads, so a found turn can also be claimed.
+# The tail read for what is recent by nature: the last hook prompts and the latest messages.
 MERGE_TAIL_BYTES = 1024 * 1024
-MERGE_HINT = re.compile(rb'merge|accept')
 # Only the user's own words in this turn keep the worktree.
 KEEP_WORKTREE = re.compile(
     r'\b(?:keep|leave)\s+(?:the\s+|this\s+|that\s+|my\s+|its\s+)?worktree\b'
@@ -1938,19 +1958,8 @@ def _mentions_merge(command, base):
     return bool(re.search(r'\bmerge\b|\bmr\s+accept\b', command) or _merge_segments(command, base))
 
 
-def _turn_merges(path, cwd):
-    """This user turn's successful merges and prompts, and the trees whose cleanup it scheduled."""
-    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-    with os.fdopen(descriptor, 'rb') as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            return [], [], []
-        size = os.fstat(stream.fileno()).st_size
-        stream.seek(max(0, size - MERGE_TAIL_BYTES))
-        data = stream.read(MERGE_TAIL_BYTES)
-    if size > MERGE_TAIL_BYTES:
-        data = data.partition(b'\n')[2]
-    if not MERGE_HINT.search(data):
-        return [], [], []
+def _turn_records(data):
+    """The current user turn's records, last first, and its prompts; None when its start is not in `data`."""
     turn, prompts = [], []
     for raw in reversed(data.splitlines()):
         try:
@@ -1961,19 +1970,30 @@ def _turn_merges(path, cwd):
             continue
         prompt = _user_prompt(event)
         if prompt is not None:
-            prompts.append(prompt)
-            break
+            return turn, prompts + [prompt]
         if event.get('type') == 'event_msg' and isinstance(event.get('payload'), dict) \
                 and event['payload'].get('type') == 'task_started':
-            break
+            return turn, prompts
         if midtask_message_id(event):
             prompts.append(str(event['attachment'].get('prompt', '')))
         steered = _user_prompt(event, legacy=True)
         if steered is not None:
             prompts.append(steered)  # a Codex message steered into the running turn
         turn.append(event)
-    else:
-        return [], [], []  # no turn start in the window: the turn cannot be bounded
+    return None
+
+
+def _turn_merges(path, cwd):
+    """This user turn's successful merges and prompts, and the trees whose cleanup it scheduled."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    with os.fdopen(descriptor, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            return [], [], []
+        found = next(filter(None, map(_turn_records, turn_tails(stream, info.st_size))), None)
+    if found is None:
+        return [], [], []  # no turn start in reach: the turn cannot be bounded
+    turn, prompts = found
     merges, scheduled = [], []
     for command, base, succeeded, text in _turn_commands(reversed(turn), cwd):
         if succeeded and isinstance(base, str) and not QUEUED_RESULT.search(text):
@@ -2490,28 +2510,6 @@ CONTINUE_CUE = re.compile(
     r"\b(?:do not|don['’]t|never|must not) (?:stop|pause)\b|"
     r"\b(?:do not wait for|don['’]t wait for|no need for|no) (?:my )?(?:approval|confirmation)\b", re.I)
 
-# Contracts name the user in the third person ("合并要用户明确授权", "merging is the user's decision"), which
-# the list above misses: one such line drew over 500 rechecks in a week, and hardly any led to work. The
-# whole quote must have this form. A looser pattern also accepts waivers, conditions, questions and
-# access rules of a product, and no list of exceptions covers those; a wording missed here costs one recheck.
-_ACT_ZH = r'(?:合并|部署|发布|发版|上线|打\s*tag)'
-_ACT_EN = (r'(?:(?:a|any|the) )?(?:merg(?:e|es|ing)|releas(?:e|es|ing)|publishing|deploy(?:ing|ments?)|tagging|'
-           r'pushing directly to the default branch)')
-_ACTS_EN = rf'{_ACT_EN}(?:(?:,? (?:and|or) |, ){_ACT_EN})*'
-USER_RESERVES = re.compile(
-    rf'{_ACT_ZH}(?:[和与及]{_ACT_ZH})*前?[都仍还]?(?:'
-    r'(?:需?要等?|由|等)(?:用户|我)(?:明确|亲口)?(?:授权|点头|同意|批准)|要?等用户(?:明确|亲口)?说(?: ?merge)?)|'
-    r'这些要求不授予额外的.{1,40}权限|'
-    rf"{_ACTS_EN} (?:(?:needs?|requires?) (?:the user['’]s|my) (?:explicit |clear )?"
-    r'(?:authori[sz]ation|approval)|'
-    r"(?:is|are|remains?) (?:still )?(?:the user['’]s|my) decisions?|(?:stays?|rests?|remains?) with the user)|"
-    rf'nothing is approved for {_ACTS_EN}(?: yet)?', re.I)
-
-
-def _reserves(quote):
-    """The quoted words limit the agent or leave the step to the user, rather than telling it to go on."""
-    return bool(RESERVATION.search(CONTINUE_CUE.sub('', quote)) or USER_RESERVES.fullmatch(quote.strip(' \n。.')))
-
 
 def reserved_wait(final, values, payload):
     """Return an empty string for a supported wait, a correction for a weak quote, else None."""
@@ -2549,7 +2547,7 @@ def reserved_wait(final, values, payload):
         # A reservation made early in a long design conversation can sit before the tail.
         if not (isinstance(path, str) and path and _quote_in_full_transcript(path, quote, deadline)):
             return RESERVED_MISSING
-    if not all(_reserves(quote) for quote in quotes):
+    if any(not RESERVATION.search(CONTINUE_CUE.sub('', q)) for q in quotes):
         return decision_recheck(final, values)
     return ''
 
@@ -2639,11 +2637,12 @@ def outstanding_note(path, final, cwd):
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return ''
-            start = max(0, info.st_size - MERGE_TAIL_BYTES)
-            stream.seek(start)
-            data = stream.read(MERGE_TAIL_BYTES)
-        if start:
-            data = data.partition(b'\n')[2]
+            data = b''
+            for data in turn_tails(stream, info.st_size):
+                if data and b'"event_msg"' not in data:
+                    return ''  # not a Codex record
+                if any(f'"{name}"'.encode() in data for name in CODEX_TURN_START):
+                    break
         if b'UserMessage' not in data and b'user_message' not in data:
             return ''
         turn = []

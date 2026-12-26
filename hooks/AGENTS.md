@@ -130,8 +130,8 @@ Rules:
   the agent confirm the PR's source repository and branch. For local merges
   too, check continued use regardless of the source branch name.
   Default branches (`main`, `master`, any remote's HEAD), locked
-  worktrees (still valid merge targets), a turn it cannot bound in the last 1
-  MiB of the transcript (the window the turn claim reads), and this turn's
+  worktrees (still valid merge targets), a turn whose start it does not find
+  (`turn_tails`), and this turn's
   keep words, or a keep word with the worktree's path or branch, stay quiet.
   All git calls share one 1.5 s budget inside the hook's 5 s host timeout; a
   spent budget or any failure is silent. It runs first in the hook, shares the
@@ -142,7 +142,13 @@ Rules:
   who requested the hold. A worker assignment may appear as a user message.
   Preserve real user limits and occupancy safeguards. The reminder never
   grants authority or schedules cleanup.
-- Direct Codex test requests in the last 1 MiB get a decision recheck
+- A turn can hold hours of work, so a check that needs its start must never
+  look for it in a fixed tail: `stop_turn` takes the turn's id from the payload
+  (`turn_id`) or from the newest record that carries the host's `promptId`, and
+  a check that reads the turn's records widens its window (`turn_tails`: 1, 8,
+  then 32 MiB). Past that the merge check stays quiet. A test for such a check
+  puts more than 1 MiB of tool output behind the user's message.
+- Direct Codex test requests in the current turn get a decision recheck
   without a recognized successful test command. This uses genuine user
   events and command results, never grants authority and cannot certify
   success. A bare claim of missing access on a direct repair request also
@@ -184,12 +190,9 @@ Rules:
   stays quiet.
   `done — <evidence>` is a status label. A
   `blocked: reserved — 「quote」` line needs a restriction or reserved-choice cue
-  as well as a source match. A contract's third-person statement that an action
-  needs or stays with the user counts only if the whole quote has the form of
-  `USER_RESERVES`: add a form, never a looser pattern with exceptions or a split
-  into parts, because those let waivers, conditions and access rules end the turn.
-  A positive instruction or ordinary quality finding can draw a decision recheck.
-  The quote (6+ characters) is in a genuine user prompt in the last 1 MiB, or in the
+  as well as a source match. A positive instruction or ordinary quality
+  finding can draw a decision recheck. The quote (6+
+  characters) is in a genuine user prompt in the last 1 MiB, or in the
   committed root `AGENTS.md`/`CLAUDE.md`/`CODEOWNERS` (`git show HEAD:`) or the
   user's global instruction files, and the final names no runnable step; a
   `none` status answer that asks the user to choose between options and names
