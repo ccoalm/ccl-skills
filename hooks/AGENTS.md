@@ -51,6 +51,10 @@ Rules:
   yet, so a file in it is judged by the checkout around it, and a refusal adds a note to
   split the command. When the guard cannot decide, the result carries a
   `systemMessage` and adds no allow; OpenCode does not show that message.
+- `skill-loading.py` runs before every shell command. At its top it imports only what a
+  command that writes nothing needs; a function that needs another module imports it. A shell
+  command is read with `host_input_paths.py` alone. The whole `host-input.py`, which takes much
+  longer to compile, is loaded only to read a transcript or an edit.
 - `host-input.py` loads its adjacent `host_input_paths.py`,
   `host_input_prose.py`, and `host_input_records.py` by file path. Install the
   four files together. Missing or unusable siblings are runtime failures,

@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Bounded model-replan checkpoints; never approval or owner-selection proof."""
-import hashlib
-import importlib.util
+"""Bounded model-replan checkpoints; never approval or owner-selection proof.
+
+This runs before every shell command, and most commands write nothing. Only the modules that such a
+command needs are imported here; a function that needs another one imports it itself.
+"""
 import json
 import os
-from pathlib import Path
 import re
 import stat
-import subprocess
 import sys
-import tempfile
-import uuid
 
 sys.dont_write_bytecode = True
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 SOURCE_EXTENSIONS = frozenset((
     '.sh', '.py', '.ts', '.mts', '.cts', '.mjs', '.cjs', '.rb', '.go', '.dart', '.js', '.jsx', '.tsx',
     '.rs', '.c', '.cc', '.cpp', '.h', '.hpp', '.java', '.kt', '.kts', '.swift',
@@ -72,6 +70,7 @@ def shared_skill_paths(paths, cwd):
     edit lets the round open with the extraction charter instead of learning at
     Stop, after commit, push and pull request.
     """
+    from pathlib import Path
     shared = []
     for raw in paths:
         path = Path(raw) if os.path.isabs(raw) else Path(cwd) / raw
@@ -135,6 +134,7 @@ def project_source_paths(paths, cwd):
     marks the project, a target under a temporary directory (a host may pass a
     scratch command directory as the session directory).
     """
+    from pathlib import Path
     root, through_git = project_root(cwd)
     if root is None:
         return []
@@ -155,7 +155,7 @@ def ccl_skill_loaded(loaded):
             continue
         prefix, _, bare = name.rpartition(':')
         if prefix == 'ccl-skills' or not prefix and re.fullmatch(r'[a-z0-9][a-z0-9-]*', bare) and (
-                ROOT / 'skills' / bare / 'SKILL.md').is_file():
+                os.path.isfile(os.path.join(ROOT, 'skills', bare, 'SKILL.md'))):
             return True
     return False
 
@@ -193,6 +193,7 @@ def edit_owners_loaded(helper, paths, shared, loaded, cwd):
     """
     if helper is None or not loaded or shared and not extraction_owner_loaded(loaded):
         return False
+    from pathlib import Path
     try:
         scoped = [manifest_scope(path, cwd) for path in paths if Path(path).suffix.lower() in SOURCE_EXTENSIONS]
         return all(helper.owners_loaded([path], loaded, root) for path, root in scoped)
@@ -201,14 +202,34 @@ def edit_owners_loaded(helper, paths, shared, loaded, cwd):
 
 
 def digest(value):
+    import hashlib
     return hashlib.sha256(json.dumps(value, ensure_ascii=True, sort_keys=True).encode()).hexdigest()
 
 
-def normalizer():
-    spec = importlib.util.spec_from_file_location('ccl_host_input', ROOT / 'hooks/host-input.py')
+def load_hook(name, file):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, 'hooks', file))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def normalizer():
+    return load_hook('ccl_host_input', 'host-input.py')
+
+
+def shell_parser():
+    """The part of the normalizer that reads shell commands. Compiling all of it takes longer than
+    the rest of this check, and it is needed only to read a transcript or an edit.
+    A file that the normalizer would refuse to load is refused here too."""
+    file = 'host_input_paths.py'
+    source = os.path.join(ROOT, 'hooks', file)
+    if os.path.islink(source) or not os.path.isfile(source):
+        raise ImportError('shell command parser is not a regular file')
+    try:
+        return load_hook('ccl_host_input_paths', file)
+    except (AttributeError, OSError, RuntimeError, SyntaxError) as exc:
+        raise ImportError('shell command parser could not be loaded') from exc
 
 
 def hazard_helper():
@@ -220,10 +241,7 @@ def hazard_helper():
     if os.environ.get('CCL_DISABLE_HAZARD_CARDS', '').strip().lower() in ('1', 'true', 'yes', 'on'):
         return None
     try:
-        spec = importlib.util.spec_from_file_location('ccl_hazard_cards', ROOT / 'hooks/hazard_cards.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
+        return load_hook('ccl_hazard_cards', 'hazard_cards.py')
     except Exception:
         return None
 
@@ -250,7 +268,7 @@ def actor(payload):
     if not isinstance(transcript, str) or not transcript or len(transcript) > 8192:
         raise ValueError('unavailable actor transcript')
     transcript = os.path.realpath(transcript)
-    return digest([str(ROOT), session, agent, transcript]), transcript
+    return digest([ROOT, session, agent, transcript]), transcript
 
 
 def subagent_transcript(payload):
@@ -262,6 +280,7 @@ def subagent_transcript(payload):
     main, agent = payload.get('transcript_path'), payload.get('agent_id', '')
     if not main or not isinstance(main, str) or not re.fullmatch(r'[\w-]+', agent):
         return None
+    from pathlib import Path
     folder, name = Path(os.path.splitext(main)[0], 'subagents'), f'agent-{agent}.jsonl'
     try:
         found = [path for path in (folder / name, *folder.glob('workflows/*/' + name)) if path.is_file()]
@@ -297,7 +316,10 @@ def owned_directory(path=None, *, name=None, parent=None):
 
 class State:
     def __init__(self, key):
-        temporary = os.environ.get('TMPDIR') or tempfile.gettempdir()
+        temporary = os.environ.get('TMPDIR')
+        if not temporary:
+            import tempfile
+            temporary = tempfile.gettempdir()
         parent = owned_directory(os.path.join(temporary, 'ccl-skill-loading-' + str(os.getuid())))
         try:
             self.fd = owned_directory(name=key, parent=parent)
@@ -328,6 +350,7 @@ class State:
         return value
 
     def save(self, name, info, before_context=None):
+        import uuid
         value = {'generation': uuid.uuid4().hex, 'offset': info.st_size,
                  'device': info.st_dev, 'inode': info.st_ino,
                  'before_context': before_context}
@@ -377,7 +400,7 @@ def regular_info(path):
 
 
 def routing_rule():
-    with (ROOT / 'agent-context/session-start.md').open(encoding='utf-8') as stream:
+    with open(os.path.join(ROOT, 'agent-context/session-start.md'), encoding='utf-8') as stream:
         source = stream.read(32 * 1024)
     for paragraph in source.split('\n\n'):
         if paragraph.startswith('**Transitions:**') and len(paragraph.encode()) < 4096:
@@ -398,6 +421,7 @@ def with_context(base, text):
 
 def shared_writes(paths, cwd):
     """Skill text is behavior on the shared surface, so markdown counts there only."""
+    from pathlib import Path
     return [path for path in shared_skill_paths(paths, cwd)
             if Path(path).suffix.lower() in SOURCE_EXTENSIONS or Path(path).suffix.lower() == '.md']
 
@@ -405,6 +429,7 @@ def shared_writes(paths, cwd):
 def isolated_paths(paths, cwd):
     """The source and shared-skill files among these that the edit-isolation guard has to judge.
     A temporary directory is scratch, except the repository the command starts in and its main checkout."""
+    from pathlib import Path
     root, through_git = project_root(cwd)
     kept = [root] if root and through_git else []
     try:
@@ -421,7 +446,7 @@ def isolated_paths(paths, cwd):
                  or not any(_under(path, directory) for directory in scratch))]
 
 
-def shell_writes(payload, get_normalizer):
+def shell_writes(payload):
     """(command, session directory, files it would write, directory it starts in), or None when it writes none."""
     args = payload.get('tool_input')
     command = args.get('command') if isinstance(args, dict) else None
@@ -431,7 +456,7 @@ def shell_writes(payload, get_normalizer):
     # The shell call's own directory, when the host passes one (OpenCode `workdir`).
     workdir = next((args[key] for key in ('workdir', 'cwd', 'Cwd') if isinstance(args.get(key), str) and args[key]), None)
     start = os.path.join(cwd, workdir) if workdir else cwd
-    return command, cwd, get_normalizer().bash_write_targets(command, start), start
+    return command, cwd, shell_parser().bash_write_targets(command, start), start
 
 
 def isolation_verdict(command, written, cwd):
@@ -443,10 +468,11 @@ def isolation_verdict(command, written, cwd):
     targets = [path for path in dict.fromkeys(isolated_paths(written, cwd)) if '\n' not in path]
     if not targets:
         return {}
+    import subprocess
     patch = '\n'.join(['*** Begin Patch', *('*** Update File: ' + target for target in targets), '*** End Patch'])
     event = {'hook_event_name': 'PreToolUse', 'tool_name': 'apply_patch', 'cwd': cwd, 'tool_input': {'command': patch}}
     try:
-        run = subprocess.run(['bash', str(ROOT / 'hooks/guard-edit-isolation.sh')], input=json.dumps(event),
+        run = subprocess.run(['bash', os.path.join(ROOT, 'hooks/guard-edit-isolation.sh')], input=json.dumps(event),
                              capture_output=True, text=True, timeout=6)  # the hook itself has 10 seconds
         verdict = json.loads(run.stdout) if run.stdout.strip() or run.returncode else {}
         if verdict.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny':
@@ -468,7 +494,7 @@ def handle(payload, base):
     tool = payload.get('tool_name')
     if decision in ('ask', 'allow'):
         # Settled for this checkpoint, but a question must not stand in for the isolation refusal.
-        writes = shell_writes(payload, normalizer) if event == 'PreToolUse' and tool == 'Bash' else None
+        writes = shell_writes(payload) if event == 'PreToolUse' and tool == 'Bash' else None
         return {**base, **(isolation_verdict(writes[0], *writes[2:]) if writes else {})}
     _module = None
 
@@ -489,6 +515,7 @@ def handle(payload, base):
             return base
         lane = 'delegation'
     elif event == 'PreToolUse' and tool in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch'):
+        from pathlib import Path
         parsed = get_normalizer().paths(payload)
         if parsed['malformed_patch']:
             return base
@@ -506,7 +533,7 @@ def handle(payload, base):
         # project, and only while the context has loaded no ccl-skills skill:
         # a false positive spends the context's single attempt, and runs that
         # skip every skill are the observed failure.
-        writes = shell_writes(payload, get_normalizer)
+        writes = shell_writes(payload)
         if writes is None:
             return base
         command, edit_cwd, written, start = writes
