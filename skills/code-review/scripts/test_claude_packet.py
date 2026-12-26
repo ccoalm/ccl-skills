@@ -314,7 +314,7 @@ def run(args):
         emit("assistant", message={"content": [{"type": "tool_use", "id": "b1", "name": "Bash", "input": {}}]})
         print(json.dumps({"type": []}), flush=True)
     if BEHAVIOR == "object_block_type":
-        emit("assistant", message={"content": [{"type": {"token": "sk-abcdefgh12345678"}}]})
+        emit("assistant", message={"content": [{"type": {"token": "sk-abcabc123123"}}]})
     if BEHAVIOR == "big_status":
         emit("assistant", message={"content": [{"type": "tool_use", "id": "b1", "name": "Bash", "input": {}}]})
         emit("result", subtype="success", is_error=True, api_error_status="9" * 5000, result="")

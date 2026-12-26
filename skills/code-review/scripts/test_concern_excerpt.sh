@@ -69,7 +69,7 @@ row "row8 the summary aggregates severities and locators" \
 row "unstructured relay carries no model prose at all" \
   '"supplied packet" not in excerpt("I read the supplied packet.\nP0 auth bypass")[0][0] and "auth bypass" not in excerpt("I read the supplied packet.\nP0 auth bypass")[0][0]'
 row "unstructured relay leaks no credential of any shape" \
-  'all(secret not in excerpt("P1 Bearer %s exposed" % secret)[0][0] for secret in ("hunter2", "secretsecret", "abc123def456"))'
+  'all(secret not in excerpt("P1 Bearer %s exposed" % secret)[0][0] for secret in ("hunter2", "secretsecret", "abcabc123123"))'
 row "unstructured relay is flagged as reduced" \
   'excerpt("P1 in the retry path")[1] is True'
 
@@ -214,13 +214,13 @@ check "benign matcher rejects an over-long smuggled tail" \
 row "redaction covers bearer-scheme credentials" \
   '"hunter2" not in ce.redact_untrusted("Authorization: Bearer hunter2")'
 row "excerpt redacts bearer-scheme credentials" \
-  '"abc123def456" not in excerpt("P1 Authorization: Bearer abc123def456 rejected")[0][0]'
+  '"abcabc123123" not in excerpt("P1 Authorization: Bearer abcabc123123 rejected")[0][0]'
 # Over-redaction is the mirror failure and destroys the diagnostic value the
 # excerpt exists for (third-reviewer finding). Both directions are asserted.
 row "redaction leaves benign security prose intact" \
   'ce.redact_untrusted("P1 token validation bypassed here") == "P1 token validation bypassed here"'
 row "redaction still catches a credential-shaped value" \
-  '"abc123def456" not in ce.redact_untrusted("token abc123def456")'
+  '"abcabc123123" not in ce.redact_untrusted("token abcabc123123")'
 # `\b` does not fire inside `client_secret` (`_` is a word char) — challenge finding.
 row "redaction covers underscored key names" \
   '"hunter2" not in ce.redact_untrusted("OAuth client_secret=hunter2")'

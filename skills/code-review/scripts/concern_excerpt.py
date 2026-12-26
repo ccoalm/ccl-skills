@@ -52,7 +52,7 @@ REDACTION_RES = (
     # stops at the first whitespace redacts the label and leaves the token.
     # The value must look like a credential, not like the next English word:
     # `token validation bypassed` is diagnostic prose and must survive, while
-    # `Bearer abc123def456` must not. Requiring a digit inside a long opaque run
+    # `Bearer abcabc123123` must not. Requiring a digit inside a long opaque run
     # separates them without a vocabulary list.
     (
         re.compile(
