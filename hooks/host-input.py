@@ -1840,8 +1840,8 @@ QUEUED_RESULT = re.compile(
     r'merge queue|added to the queue|will be (?:automatically )?merged|auto-?merge (?:is )?(?:enabled|disabled)'
     r'|(?:enabled|disabled) auto-?merge|when (?:the )?pipeline succeeds|scheduled to (?:be )?merge', re.I)
 MERGE_TARGETS_NAMED = 3
-# The host gives the whole Stop hook 5 s; all git calls of this check share this part of it.
 MERGE_WORD = re.compile('merge|accept')
+# The host gives the whole Stop hook 5 s; all git calls of this check share this part of it.
 GIT_BUDGET_SECONDS = 1.5
 MERGE_BUDGET_SECONDS = 2.5  # reading the turn and git together; the hook has 5 s for all its checks
 NOTE_BUDGET_SECONDS = 0.7  # reading the turn for a request to run tests; at most twice in one stop
@@ -2014,8 +2014,7 @@ def _turn_merges(path, cwd, deadline):
         return [], [], []  # the turn cannot be bounded
     turn, prompts = found
     merges, scheduled = [], []
-    for command, base, succeeded, text in _turn_commands(reversed(turn), cwd):
-        in_time(deadline)
+    for command, base, succeeded, text in _turn_commands(reversed(turn), cwd, deadline):
         if succeeded and isinstance(base, str) and MERGE_WORD.search(str(command)) \
                 and not QUEUED_RESULT.search(text):  # taking a command apart is slow
             found = _merge_segments(command, base)
@@ -2027,10 +2026,11 @@ def _turn_merges(path, cwd, deadline):
     return merges, prompts, scheduled
 
 
-def _turn_commands(events, cwd, *, follow_polls=False):
+def _turn_commands(events, cwd, deadline=float('inf'), *, follow_polls=False):
     """Pair actual calls with results. Never interpret a code-mode script as execution."""
     calls, results, sessions, polls = {}, {}, {}, {}
     for event in events:
+        in_time(deadline)
         if event.get('type') == 'turn_context' and isinstance(event.get('payload'), dict):
             cwd = event['payload'].get('cwd') if isinstance(event['payload'].get('cwd'), str) else cwd
         message = event.get('message') if event.get('type') in ('assistant', 'user') else None
@@ -2080,6 +2080,7 @@ def _turn_commands(events, cwd, *, follow_polls=False):
             calls[id(finished)] = (command, codex_directory(finished.get('cwd'), cwd))
             results[id(finished)] = (finished.get('exit_code') == 0, _result_text(finished.get('aggregated_output')))
     for key, (command, base) in calls.items():
+        in_time(deadline)  # what the reader did with the command before counts too
         succeeded, text = results.get(key, (False, ''))
         if key is not None:
             yield command, base, succeeded, text
@@ -2634,8 +2635,7 @@ TEST_WAIVER = re.compile(
 def needs_test_recheck(events, project, deadline=float('inf')):
     """Recognize simple successful test runs. A pipeline can hide the test exit status."""
     passed = refused = False
-    for command, cwd, success, output in _turn_commands(events, project, follow_polls=True):
-        in_time(deadline)
+    for command, cwd, success, output in _turn_commands(events, project, deadline, follow_polls=True):
         if not isinstance(command, str):
             continue
         raw = command.strip()
@@ -2724,7 +2724,7 @@ def _outstanding(lines, final, cwd, deadline):
                 after_edit = len(turn)
         turn.append(event)
     if access and not any(not success and DENIAL.search(text) for _, _, success, text
-                          in _turn_commands(reversed(turn), '')):
+                          in _turn_commands(reversed(turn), '', deadline)):
         return ACCESS_NOTE
     return ''
 

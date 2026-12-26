@@ -131,7 +131,7 @@ Rules:
   too, check continued use regardless of the source branch name.
   Default branches (`main`, `master`, any remote's HEAD), locked
   worktrees (still valid merge targets), a turn whose start it does not find
-  (`turn_tails`), and this turn's
+  (`latest_lines`), and this turn's
   keep words, or a keep word with the worktree's path or branch, stay quiet.
   All git calls share one 1.5 s budget inside the hook's 5 s host timeout; a
   spent budget or any failure is silent. It runs first in the hook, shares the
@@ -145,11 +145,13 @@ Rules:
 - A turn can hold hours of work. A check that needs its start
   must never look for it in a fixed tail: `stop_turn` takes the turn's id
   from the payload (`turn_id`) or from the newest record that carries the
-  host's `promptId`, and a check that reads the turn's records widens its
-  window (`turn_tails`: 1, 8, then 32 MiB). Such a reader must also have a
-  time limit (`MERGE_BUDGET_SECONDS`, `NOTE_BUDGET_SECONDS`): a hook that runs
-  past the host's 5 s loses every reminder of that stop. Past either limit it
-  stays quiet. A test for such a check puts more than 1 MiB of tool output
+  host's `promptId`, and a check that reads the turn's records takes them
+  from `latest_lines`: newest first, each line once, up to 32 MiB. Such a
+  reader must also have a time limit (`MERGE_BUDGET_SECONDS`,
+  `NOTE_BUDGET_SECONDS`), for reading and for going through the commands: a
+  hook that runs past the host's 5 s loses every reminder of that stop. Past
+  either limit `TurnOutOfReach` ends the check, so that it never answers from
+  part of a turn. A test for such a check puts more than 1 MiB of tool output
   behind the user's message.
 - Direct Codex test requests in the current turn get a decision recheck
   without a recognized successful test command. This uses genuine user

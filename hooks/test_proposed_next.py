@@ -1910,6 +1910,16 @@ class ProposedNextTests(unittest.TestCase):
             module._turn_merges(str(self.path), str(lane), late)
         with self.assertRaises(module.TurnOutOfReach):
             module.needs_test_recheck(asked, str(lane), late)
+        for final in ('Done.', 'I lack permission to edit.'):
+            with self.subTest(final), self.assertRaises(module.TurnOutOfReach):
+                module._outstanding([json.dumps(event) for event in reversed(
+                    self.design_turn('codex', '修复排序。' if final != 'Done.' else '修复排序后运行本地测试。')
+                    + self.codex_tool())], final, None, late)
+        # Slow work on one command counts before the next one is handed out.
+        ticks = iter((0, 0, 0, 9))
+        with patch.object(module.time, 'monotonic', lambda: next(ticks)), self.assertRaises(module.TurnOutOfReach):
+            for _ in module._turn_commands(self.codex_tool('one')[:1] + self.codex_tool('two')[:1], '', 5):
+                pass
 
     def test_a_turn_is_read_backwards_once_and_never_in_part(self):
         module = _get_inproc_host_input()
@@ -1932,9 +1942,21 @@ class ProposedNextTests(unittest.TestCase):
         steered = [{'type': 'event_msg', 'payload': {'type': 'user_message', 'message': '修复排序。'}}]
         self.events(self.design_turn('codex', '修复排序。') + self.codex_tool('near') + steered)
         self.assertEqual(module.outstanding_note(str(self.path), final, None), module.ACCESS_NOTE)
-        self.events(self.design_turn('codex', '修复排序。') + denied + self.turn_output(3) + steered)
-        with patch.object(module, 'TURN_BYTES', 1024 * 1024):
-            self.assertEqual(module.outstanding_note(str(self.path), final, None), '')
+        output = self.codex_tool('far')
+        output[1]['payload']['output'] += 'x' * 2 * 1024 * 1024
+        turn = self.design_turn('codex', '修复排序。')
+        self.events(turn + output + steered)
+        self.assertEqual(module.outstanding_note(str(self.path), final, None), module.ACCESS_NOTE)
+        self.events(turn + denied + output + steered)
+        self.assertEqual(module.outstanding_note(str(self.path), final, None), '')  # the denial is found
+        for opener in (turn, turn + denied):
+            self.events(opener + output + steered)
+            with patch.object(module, 'TURN_BYTES', 1024 * 1024):
+                self.assertEqual(module.outstanding_note(str(self.path), final, None), '')
+        # Claude Code's record holds nothing for this check, so its newest message ends the reading.
+        lines = iter([json.dumps(self.claude_user('修复排序。')), 'older'])
+        self.assertEqual(module._outstanding(lines, final, None, float('inf')), '')
+        self.assertEqual(next(lines), 'older')
 
     def test_only_a_command_that_names_a_merge_is_taken_apart(self):
         _, lane, _ = self.merge_repo()
