@@ -1912,6 +1912,11 @@ def build_test_plan(
                     builder.add_suite("scripts/test_lane_isolation.py")
                 continue
 
+            if skill_name == "defect-diagnosis":
+                if len(parts) >= 3 and parts[2] == "scripts":
+                    builder.add_suite("skills/defect-diagnosis/scripts/test_show_settings.py")
+                continue
+
             if skill_name == "tighten-doc":
                 builder.add_suite("skills/tighten-doc/scripts/test_doc_lint_repo.py")
                 builder.add_suite("skills/tighten-doc/scripts/test_figure_and_doc_lint.sh")

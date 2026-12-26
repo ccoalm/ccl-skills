@@ -67,6 +67,7 @@ test-repo-gates: ## Repository gates and script/Python regressions (CI job repos
 	  scripts/test_check_public_sanitization.py \
 	  scripts/test_check_repo_hygiene.py \
 	  skills/tighten-doc/scripts/test_doc_lint_repo.py \
+	  skills/defect-diagnosis/scripts/test_show_settings.py \
 	  scripts/test_install_opencode_skill_migration.sh \
 	  scripts/test_install_antigravity.sh \
 	  scripts/test_stable_update.py \
