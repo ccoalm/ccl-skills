@@ -137,6 +137,19 @@ Rules:
   spent budget or any failure is silent. It runs first in the hook, shares the
   turn's one claim with the other reminders, and survives a delivery scan that
   overflows; when it cannot block, the overflow still surfaces.
+- On Codex, a `done` closing while commits of this turn exist only on this
+  machine gets one reminder, `Unsubmitted work:`: compare the result with the
+  user's goal, then submit it, or name the user's words or the contract that
+  keep it local. Two facts decide, never the wording: git printed the commit
+  id in this turn, and the commit is on a local branch and on no
+  remote-tracking one. A push that succeeded after the commit ends the check,
+  because a merge can delete the remote branch again. It stays quiet without a
+  remote, for any other closing line, with `auto_continue: off`, and on other
+  hosts. Uncommitted files and commits that print no id (`git commit -q`) do
+  not count: they said nothing reliable about unfinished work. It reads the
+  turn in the same pass as the cleanup check, shares its time limit and the
+  turn's one claim, and joins the other reminders of that stop. It cannot see
+  work that stopped after one round and is already pushed.
 - On Codex, if the agent responds to our cleanup reminder with a worktree
   hold and no intervening work, use the same single re-stop below to check
   who requested the hold. A worker assignment may appear as a user message.

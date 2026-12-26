@@ -2002,8 +2002,10 @@ def _turn_records(lines):
     return None
 
 
-def _turn_merges(path, cwd, deadline):
-    """This user turn's successful merges and prompts, and the trees whose cleanup it scheduled."""
+def _turn_merges(path, cwd, deadline, commits=None):
+    """This user turn's successful merges and prompts, and the trees whose cleanup it scheduled.
+
+    `commits` takes what `_unpushed` keeps of the turn, so that the turn is read once for both checks."""
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
     with os.fdopen(descriptor, 'rb') as stream:
         info = os.fstat(stream.fileno())
@@ -2013,8 +2015,11 @@ def _turn_merges(path, cwd, deadline):
     if found is None:
         return [], [], []  # the turn cannot be bounded
     turn, prompts = found
-    merges, scheduled = [], []
-    for command, base, succeeded, text in _turn_commands(reversed(turn), cwd, deadline):
+    merges, scheduled, unpushed = [], [], []
+    # A command that commits and then fails in a later step has still committed.
+    for command, base, succeeded, text in _turn_commands(reversed(turn), cwd, deadline, failed=commits is not None):
+        if commits is not None and isinstance(command, str):
+            unpushed = _unpushed(unpushed, command, base, succeeded, text)
         if succeeded and isinstance(base, str) and MERGE_WORD.search(str(command)) \
                 and not QUEUED_RESULT.search(text):  # taking a command apart is slow
             found = _merge_segments(command, base)
@@ -2023,11 +2028,15 @@ def _turn_merges(path, cwd, deadline):
         if succeeded and isinstance(command, str) and 'worktree-self-cleanup.sh' in command \
                 and not _mentions_merge(command.partition('worktree-self-cleanup.sh')[2], base or cwd):
             scheduled += re.findall(r'^scheduled: (.+?)(?:, log: | \()', text, re.M)
+    if commits is not None:
+        commits.extend(unpushed)
     return merges, prompts, scheduled
 
 
-def _turn_commands(events, cwd, deadline=float('inf'), *, follow_polls=False):
-    """Pair actual calls with results. Never interpret a code-mode script as execution."""
+def _turn_commands(events, cwd, deadline=float('inf'), *, follow_polls=False, failed=False):
+    """Pair actual calls with results. Never interpret a code-mode script as execution.
+
+    `failed` adds the code-mode commands that exited non-zero, as calls that did not succeed."""
     calls, results, sessions, polls = {}, {}, {}, {}
     for event in events:
         in_time(deadline)
@@ -2074,7 +2083,7 @@ def _turn_commands(events, cwd, deadline=float('inf'), *, follow_polls=False):
                 if running and key in calls:
                     sessions[running[1]] = key
             results[key] = (exited, _result_text(output))
-        finished = codex_completed_item(event)
+        finished = codex_completed_item(event, failed)
         if finished is not None and finished.get('type') == 'CommandExecution':
             command = codex_shell_command(finished.get('command'))
             calls[id(finished)] = (command, codex_directory(finished.get('cwd'), cwd))
@@ -2120,7 +2129,8 @@ def _git(deadline, directory, *args):
     try:
         result = subprocess.run(['git', '-C', directory, *args], capture_output=True, text=True,
                                 timeout=remaining, stdin=subprocess.DEVNULL,
-                                env=dict(os.environ, GIT_OPTIONAL_LOCKS='0', GIT_TERMINAL_PROMPT='0'))
+                                env=dict(os.environ, GIT_OPTIONAL_LOCKS='0', GIT_TERMINAL_PROMPT='0',
+                                         GIT_NO_LAZY_FETCH='1'))
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
     return result.stdout if result.returncode == 0 else None
@@ -2164,14 +2174,15 @@ def _default_branches(deadline, directory, main_branch):
     return defaults
 
 
-def post_merge_note(payload):
+def post_merge_note(payload, commits=None):
     started = time.monotonic()
     path = payload.get('transcript_path')
     if not isinstance(path, str) or not path:
         return ''
     cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
     try:
-        merges, prompts, scheduled = _turn_merges(path, cwd, started + MERGE_BUDGET_SECONDS)
+        merges, prompts, scheduled = _turn_merges(path, cwd, started + MERGE_BUDGET_SECONDS, *(
+            () if commits is None else (commits,)))
     except TurnOutOfReach:
         return ''
     if not merges or any(KEEP_WORKTREE.search(prompt) for prompt in prompts):
@@ -2230,6 +2241,74 @@ def post_merge_note(payload):
     return POST_MERGE_CLEANUP.format(targets=named)
 
 
+# Observed on Codex: 9 of 11 `done` stops whose work was not submitted, and 7 of 32 that ended after one
+# round of a larger goal, left commits of that turn on this machine only; the user then wrote "open the
+# MR" or "go on". 5 of 163 stops that were fine did so too. The check reads what git printed and what the
+# repository holds, never how the reply words it. Uncommitted files said nothing about such stops, and
+# Claude Code did this once in 364 `done` stops, so neither is checked.
+COMMIT_ID = re.compile(r'^\[(\S+|detached HEAD)(?: \([^)\n]*\))? ([0-9a-f]{7,40})\] ', re.M)
+GIT_COMMIT = re.compile(r'\bcommit\b')
+GIT_PUSH = re.compile(r'\bgit(?:\s+-[cC]\s+\S+|\s+-\S+)*\s+push\b(?![^\n;&|]*\s(?:--dry-run|--delete|--tags|-d)\b)')
+PUSH_REFUSED = re.compile(r'failed to push|^fatal: ', re.M)
+UNSUBMITTED_NAMED = 3
+UNSUBMITTED_CHECKED = 32
+UNSUBMITTED_HEADER = 'Unsubmitted work:'
+UNSUBMITTED = (
+    UNSUBMITTED_HEADER + ' this turn committed {commits}, no remote branch holds it, and the reply says done. '
+    'Compare the result with the goal the user set, not with this round. If the goal is not reached and you can '
+    'go on, go on now. Once it is reached, submit the work: run the checks the repository requires, push the '
+    'feature branch and open or update its MR/PR. Leave it on this machine only when the words of the user or a '
+    'contract file say so, or when it is a private record: say which in one line. Never push to the default '
+    'branch. This reminder supplies no new goal or authorization.')
+
+
+def _unpushed(commits, command, base, succeeded, text):
+    """The turn's commits so far as (branch, id, directory, command), without those a later push took."""
+    found = [(branch, sha, base, command) for branch, sha in COMMIT_ID.findall(text)] \
+        if GIT_COMMIT.search(command) else []
+    pushes = [match.start() for match in GIT_PUSH.finditer(command)]
+    # A pipe hides the exit status of a refused push, but not git's own words. The push counts although
+    # git is asked later: a squash merge that deletes the remote branch leaves no remote ref behind.
+    if not pushes or not succeeded or PUSH_REFUSED.search(text):
+        return commits + found
+    return found if found and pushes[-1] < [m.start() for m in GIT_COMMIT.finditer(command)][-1] else []
+
+
+def unsubmitted_note(payload, commits, deadline):
+    """A Codex `done` while commits of this turn are on a local branch and on no remote one, else ''."""
+    final = payload.get('last_assistant_message')
+    if not commits or not isinstance(final, str) or not any(
+            re.match(r'done\b', value, re.I) for value in handoff_values(final)):
+        return ''
+    if not codex_rollout(transcript_header(payload.get('transcript_path')) or {}) or not auto_continue():
+        return ''
+    deadline = min(time.monotonic() + GIT_BUDGET_SECONDS, deadline)
+    named, seen, session = {}, set(), payload.get('cwd')
+    for branch, sha, base, command in reversed(commits[-UNSUBMITTED_CHECKED:]):
+        # Worktrees share their objects, so any directory of the repository will do. A command often names it
+        # in a variable: `W=/path; git -C "$W" commit`.
+        for directory in dict.fromkeys([base, session, *re.findall(r'(?<![\w.])/[\w./@+-]+', command)[:8]]):
+            if (isinstance(directory, str) and os.path.isdir(directory)
+                    and _git(deadline, directory, 'cat-file', '-e', sha + '^{commit}') is not None):
+                break
+        else:
+            continue
+        # The newest commit of a branch holds the ones before it; other repositories may use the same name.
+        if (branch, directory) in seen or not (_git(deadline, directory, 'remote') or '').strip():
+            continue
+        seen.add((branch, directory))
+        holders = _git(deadline, directory, 'for-each-ref', '--contains', sha, '--format=%(refname:short)',
+                       'refs/heads')
+        if holders and _git(deadline, directory, 'rev-list', '--max-count=1', sha, '--not', '--remotes'):
+            named.setdefault((holders.splitlines()[0], directory), sha)
+    if not named:
+        return ''
+    listed = ['{} ({})'.format(sha, re.sub(r'[^\w./@+-]', '?', branch)[:120]) for (branch, _), sha in named.items()]
+    more = len(listed) - UNSUBMITTED_NAMED
+    return UNSUBMITTED.format(commits=', '.join(listed[:UNSUBMITTED_NAMED]) + (
+        ' and {} more'.format(more) if more > 0 else ''))
+
+
 def proposed_next(payload):
     if not isinstance(payload, dict) or payload.get('hook_event_name') != 'Stop':
         return None
@@ -2249,10 +2328,12 @@ def proposed_next(payload):
     except Exception:  # advisory: a failed read leaves the existing checks in place
         pass
     # First, so its git budget sits early in the host's 5 s for the whole hook.
+    cleanup, unsubmitted, commits, started = '', '', [], time.monotonic()
     try:
-        cleanup = post_merge_note(payload)
+        cleanup = post_merge_note(payload, commits)
+        unsubmitted = unsubmitted_note(payload, commits, started + MERGE_BUDGET_SECONDS)
     except Exception:  # advisory: a failed repository check never costs another reminder
-        cleanup = ''
+        pass
     summary, note = None, ''
     try:
         summary = stop_summary(payload)
@@ -2276,7 +2357,7 @@ def proposed_next(payload):
         later = checked_midtask_note(payload, None)
         # The close check reads only the final and the Stop input, so an oversized session keeps it.
         close = with_close_conflicts(payload, None)
-        if not (later or cleanup or close):
+        if not (later or cleanup or close or unsubmitted):
             # The re-stop check reads its own bounded window, so a long rollout keeps it too.
             restopped = restop_with_sections(payload)
             if restopped:
@@ -2297,6 +2378,9 @@ def proposed_next(payload):
                 or (summary.get('context_complete') is False
                     and (codex_rollout(header) or not os.environ.get('CLAUDE_CODE_ENTRYPOINT')))):
             confirm, result = False, dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1))
+    if unsubmitted:
+        result = {'decision': 'block', 'reason': unsubmitted + ' ' + result['reason']} if result else {
+            'decision': 'block', 'reason': unsubmitted + ' Then end with the proposed-next: line that is true.'}
     if note:
         result = {'decision': 'block', 'reason': note + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': note + ' Then end with the same proposed-next: line. '
@@ -2852,7 +2936,7 @@ RESTOP_REMINDER = {'decision': 'block', 'reason': (
 # can carry several prompts, each XML-escaped.
 CODEX_PROMPT_ELEMENT = re.compile(r'<hook_prompt\b([^>]*)>(.*?)</hook_prompt>', re.S)
 CODEX_STOP_RUN = re.compile(r'\bhook_run_id="stop:\d+:([^"]+)"')
-OWN_STOP_HEADS = FIRST_REMINDERS + (RESTOP_HEADER, CLEANUP_HEADER, 'Document closeout:',
+OWN_STOP_HEADS = FIRST_REMINDERS + (RESTOP_HEADER, CLEANUP_HEADER, UNSUBMITTED_HEADER, 'Document closeout:',
                                     'Later-message recheck:', 'Handoff format check:')
 # A header counts at the start of a reason or of a sentence after a note, never inside a name.
 REASON_START = r'(?:^|[.!?。]\s+)'
