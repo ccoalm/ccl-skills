@@ -29,7 +29,7 @@ PROFILE = ('{":minimal"="read",":workspace_roots"="write",'
 
 
 def host():
-    """Use only the tested native CLI and the user's default OpenAI model settings."""
+    """Use the native CLI and the user's default OpenAI model settings."""
     home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).resolve()
     require(not home.is_relative_to(Path.cwd()) and not Path.cwd().is_relative_to(home)
             and not Path("/etc/codex").exists(), "Use an unmanaged Codex home outside the checkout.")
@@ -54,10 +54,6 @@ def host():
                   / "x86_64-unknown-linux-musl/bin/codex")
     require(binary.is_file() and binary.with_name("codex-code-mode-host").is_file(),
             "Missing Codex binary or code-mode helper.")
-    version = subprocess.check_output([binary, "--version"], env=ENV, cwd="/",
-                                      stderr=subprocess.DEVNULL, timeout=10)
-    require(version.strip() in (b"codex-cli 0.177.3", b"codex-cli 0.177.4"),
-            "Unsupported Codex build. Continue manually.")
     return binary, flags, home
 
 
