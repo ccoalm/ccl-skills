@@ -937,6 +937,11 @@ class ProposedNextTests(unittest.TestCase):
             {'type': 'tool_result', 'tool_use_id': 't1', 'is_error': False, 'content': 'x' * (256 * 1024)}]}}
         return [record] * int(mebibytes * 4)
 
+    def add_unparsable_record(self):
+        with self.path.open('a', encoding='utf-8') as stream:
+            stream.write('{"type":"user","x":' + '[' * 20000 + ']' * 20000 + '}\n')
+            stream.write('{"type":"event_msg","payload":{"type":["odd"]}}\n')
+
     def test_bounded_unknown_tail_and_nonregular_transcript_do_not_block(self):
         payload = dict(self.payload, last_assistant_message='proposed-next: blocked: input unavailable')
         module = _get_inproc_host_input()
@@ -998,6 +1003,9 @@ class ProposedNextTests(unittest.TestCase):
                     self.events(opener + tools('p1') + later)
                     self.assertEqual(self.run_hook(payload, fresh_turn=False), {})
             self.events(opener + tools('p1') + tools('p2'))
+            self.assert_block(self.run_hook(payload, fresh_turn=False))
+            self.events(opener + tools('p3'))
+            self.add_unparsable_record()
             self.assert_block(self.run_hook(payload, fresh_turn=False))
 
     def test_user_dependent_stop_rechecks_the_blocker_once(self):
@@ -1825,6 +1833,10 @@ class ProposedNextTests(unittest.TestCase):
             self.events(self.claude_merge('gh pr merge 7 --squash', lane) + self.design_turn('claude', 'What is next?')
                         + self.turn_output(1.5))
             self.assertEqual(self.run_hook(payload), {})
+        with self.subTest('a record nested too deeply to parse'):
+            self.events(self.claude_merge('gh pr merge 7 --squash', lane))
+            self.add_unparsable_record()
+            self.assertIn('Post-merge cleanup:', delivered(self.run_hook(payload).get('reason', '')))
         for start in ('task_started', 'turn_started'):
             with self.subTest('the merge belongs to an earlier Codex turn', start=start):
                 self.events(self.codex_merge('glab mr merge 7 --sha abc', lane)
@@ -1871,6 +1883,50 @@ class ProposedNextTests(unittest.TestCase):
                     patch.object(module, '_turn_merges', slower_read):
                 self.assertEqual(module.post_merge_note(payload), '')
             self.assertEqual(calls, [0.5])
+
+    def test_reading_a_long_turn_stops_at_its_time_limit(self):
+        # The host ends the whole hook after 5 s, and every reminder of that stop is lost with it.
+        _, lane, _ = self.merge_repo()
+        module = _get_inproc_host_input()
+        self.assertLess(module.MERGE_BUDGET_SECONDS + 2 * module.NOTE_BUDGET_SECONDS, 4)
+        merge = dict(self.payload, cwd=str(lane), last_assistant_message='Merged.\nproposed-next: none — status only')
+        tests = dict(self.payload, last_assistant_message='proposed-next: done — 排序已修复')
+        asked = self.design_turn('codex', '修复排序后运行本地测试，直至通过。') + self.codex_tool()
+        ticks = [0.0]
+
+        def clock():  # every look at the clock costs 0.4 s
+            ticks[0] += 0.4
+            return ticks[0]
+        for label, events, payload, header in (
+                ('merge', self.claude_merge('gh pr merge 7', lane), merge, 'Post-merge cleanup:'),
+                ('requested tests', asked, tests, 'requested tests')):
+            opener, work = events[:-2], events[-2:]
+            for records, due in ((0, True), (40, False)):
+                with self.subTest(label, records=records):
+                    self.events(opener + self.codex_tool() * (records // 2) + work)
+                    if due:
+                        self.assertIn(header, delivered(self.run_hook(payload).get('reason', '')))
+                        continue
+                    with patch.object(module.time, 'monotonic', clock):
+                        self.assertNotIn(header, delivered(self.run_hook(payload).get('reason', '')))
+
+        # Reading the records and taking their commands apart each stop on their own.
+        self.events(self.claude_merge('gh pr merge 7', lane))
+        data, late = self.path.read_bytes(), module.time.monotonic() - 1
+        self.assertIsNone(module._turn_records(data, late))
+        found = module._turn_records(data, float('inf'))
+        with patch.object(module, '_turn_records', lambda *args: found):
+            self.assertEqual(module._turn_merges(str(self.path), str(lane), late), ([], [], []))
+
+    def test_only_a_command_that_names_a_merge_is_taken_apart(self):
+        _, lane, _ = self.merge_repo()
+        module, split = _get_inproc_host_input(), []
+        build = json.loads(json.dumps(self.claude_merge('make build', lane)[1:]).replace('"m1"', '"b1"'))
+        self.events(self.claude_merge('gh pr merge 7', lane) + build)
+        whole = module._merge_segments
+        with patch.object(module, '_merge_segments', lambda command, base: split.append(command) or whole(command, base)):
+            module._turn_merges(str(self.path), str(lane), module.time.monotonic() + 5)
+        self.assertEqual(split, ['gh pr merge 7'])
 
     def test_post_merge_check_runs_only_read_only_git_commands(self):
         # The check reminds; any teardown stays with the agent behind the reminder's confirm step.
@@ -2162,6 +2218,10 @@ class ProposedNextTests(unittest.TestCase):
                 self.events(self.design_turn('codex', request) + work)
                 result = self.run_hook(dict(self.payload, last_assistant_message=done))
                 self.assertEqual('requested tests' in result.get('reason', ''), blocks, result)
+        self.events(self.design_turn('codex', asked) + self.codex_tool())
+        self.add_unparsable_record()
+        result = self.run_hook(dict(self.payload, last_assistant_message=done))
+        self.assertIn('requested tests', result.get('reason', ''))
 
     def test_assumed_access_is_rechecked_without_a_label(self):
         prompt = '修复排序。'

@@ -1701,7 +1701,7 @@ def midtask_block(note):
 TURN_WINDOWS = (1024 * 1024, 8 * 1024 * 1024, 32 * 1024 * 1024)
 
 
-def turn_tails(stream, size):
+def turn_tails(stream, size, deadline=float('inf')):
     """The transcript's tail in growing windows. A reader takes the next one only while the start of the
     user turn is not in the last, so an ordinary turn costs one small read."""
     for limit in TURN_WINDOWS:
@@ -1709,7 +1709,7 @@ def turn_tails(stream, size):
         stream.seek(start)
         tail = stream.read(limit)
         yield tail.partition(b'\n')[2] if start else tail
-        if not start:
+        if not start or time.monotonic() > deadline:
             return
 
 
@@ -1741,7 +1741,7 @@ def stop_turn(payload):
                         continue
                     try:
                         event = json.loads(line)
-                    except (ValueError, UnicodeError):
+                    except (ValueError, UnicodeError, RecursionError):
                         continue
                     if not isinstance(event, dict) or event.get('isSidechain') or event.get('isCompactSummary'):
                         continue
@@ -1827,8 +1827,10 @@ QUEUED_RESULT = re.compile(
     r'|(?:enabled|disabled) auto-?merge|when (?:the )?pipeline succeeds|scheduled to (?:be )?merge', re.I)
 MERGE_TARGETS_NAMED = 3
 # The host gives the whole Stop hook 5 s; all git calls of this check share this part of it.
+MERGE_WORD = re.compile('merge|accept')
 GIT_BUDGET_SECONDS = 1.5
 MERGE_BUDGET_SECONDS = 2.5  # reading the turn and git together; the hook has 5 s for all its checks
+NOTE_BUDGET_SECONDS = 0.7  # reading the turn for a request to run tests; at most twice in one stop
 
 POST_MERGE_CLEANUP = (
     'Post-merge cleanup: a merge command succeeded in this turn, and the worktree it points to, {targets}, is '
@@ -1961,13 +1963,16 @@ def _mentions_merge(command, base):
     return bool(re.search(r'\bmerge\b|\bmr\s+accept\b', command) or _merge_segments(command, base))
 
 
-def _turn_records(data):
-    """The current user turn's records, last first, and its prompts; None when its start is not in `data`."""
+def _turn_records(data, deadline):
+    """The current user turn's records, last first, and its prompts; None when its start is not in `data`
+    or not found in time."""
     turn, prompts = [], []
     for raw in reversed(data.splitlines()):
+        if time.monotonic() > deadline:
+            return None
         try:
             event = json.loads(raw)
-        except (ValueError, UnicodeError):
+        except (ValueError, UnicodeError, RecursionError):
             continue
         if not isinstance(event, dict) or event.get('isSidechain'):
             continue
@@ -1986,20 +1991,24 @@ def _turn_records(data):
     return None
 
 
-def _turn_merges(path, cwd):
+def _turn_merges(path, cwd, deadline):
     """This user turn's successful merges and prompts, and the trees whose cleanup it scheduled."""
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
     with os.fdopen(descriptor, 'rb') as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode):
             return [], [], []
-        found = next(filter(None, map(_turn_records, turn_tails(stream, info.st_size))), None)
+        found = next(filter(None, (_turn_records(data, deadline)
+                                   for data in turn_tails(stream, info.st_size, deadline))), None)
     if found is None:
         return [], [], []  # no turn start in reach: the turn cannot be bounded
     turn, prompts = found
     merges, scheduled = [], []
     for command, base, succeeded, text in _turn_commands(reversed(turn), cwd):
-        if succeeded and isinstance(base, str) and not QUEUED_RESULT.search(text):
+        if time.monotonic() > deadline:
+            return [], [], []
+        if succeeded and isinstance(base, str) and MERGE_WORD.search(str(command)) \
+                and not QUEUED_RESULT.search(text):  # taking a command apart is slow
             found = _merge_segments(command, base)
             merges.extend(found)
             scheduled = [] if found else scheduled  # a later merge needs its own run
@@ -2151,7 +2160,7 @@ def post_merge_note(payload):
     if not isinstance(path, str) or not path:
         return ''
     cwd = payload.get('cwd') if isinstance(payload.get('cwd'), str) else os.getcwd()
-    merges, prompts, scheduled = _turn_merges(path, cwd)
+    merges, prompts, scheduled = _turn_merges(path, cwd, started + MERGE_BUDGET_SECONDS)
     if not merges or any(KEEP_WORKTREE.search(prompt) for prompt in prompts):
         return ''
     # Reading a long turn takes time too, so git gets its own share.
@@ -2637,14 +2646,14 @@ def needs_test_recheck(events, project):
 
 def outstanding_note(path, final, cwd):
     """Bounded hint for direct Codex test requests. Never certify a result or replay a command."""
-    note = ''
+    note, deadline = '', time.monotonic() + NOTE_BUDGET_SECONDS
     try:
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), 'rb') as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return ''
-            for data in turn_tails(stream, info.st_size):
-                started, note = _outstanding(data, final, cwd)
+            for data in turn_tails(stream, info.st_size, deadline):
+                started, note = _outstanding(data, final, cwd, deadline)
                 if started:
                     break
     except (OSError, TypeError, ValueError, AttributeError):
@@ -2652,7 +2661,7 @@ def outstanding_note(path, final, cwd):
     return note
 
 
-def _outstanding(data, final, cwd):
+def _outstanding(data, final, cwd, deadline):
     """Whether the turn's start, or an answer that needs no more of the turn, is in `data`; and the note."""
     started = False
     turn = []
@@ -2660,10 +2669,14 @@ def _outstanding(data, final, cwd):
     access = False
     claims_access = ASSUMED_ACCESS.search(final)
     for line in reversed(data.splitlines()):
+        if time.monotonic() > deadline:
+            return False, ''
         try:
             event = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
+        if isinstance(event, dict) and event.get('type') in ('user', 'assistant'):
+            return True, ''  # another host's transcript
         if not isinstance(event, dict) or event.get('isSidechain'):
             continue
         if event.get('type') == 'event_msg':
@@ -2696,7 +2709,7 @@ def _outstanding(data, final, cwd):
             if isinstance(event.get('payload'), dict) and event['payload'].get('type') in CODEX_TURN_START:
                 started = True
                 break
-        if event.get('type') in ('compacted', 'user', 'assistant'):
+        if event.get('type') == 'compacted':
             started = True
             break
         item = codex_completed_item(event)
@@ -2818,7 +2831,7 @@ CODEX_HOOK_PROMPT = '<hook_prompt'
 # A Plan item is rendered from the reply's own text, not a tool call.
 CODEX_QUIET_ITEMS = {'Reasoning', 'AgentMessage', 'HookPrompt', 'Plan'}
 CODEX_QUIET_RESPONSES = {'message', 'reasoning'}
-CODEX_TURN_START = {'task_started', 'turn_started'}
+CODEX_TURN_START = ('task_started', 'turn_started')
 RESTOP_REMINDER = {'decision': 'block', 'reason': (
     RESTOP_HEADER + ' you stopped again right after this hook\'s reminder without a tool call beyond reading the guidance it named, and this stop '
     'still ends on the handoff that reminder answered. Rewording the same action, dropping or relabelling the '

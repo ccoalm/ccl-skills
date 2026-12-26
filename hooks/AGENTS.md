@@ -146,9 +146,11 @@ Rules:
   must never look for it in a fixed tail: `stop_turn` takes the turn's id
   from the payload (`turn_id`) or from the newest record that carries the
   host's `promptId`, and a check that reads the turn's records widens its
-  window (`turn_tails`: 1, 8, then 32 MiB). Past that the merge check stays
-  quiet. A test for such a check puts more than 1 MiB of tool output behind
-  the user's message.
+  window (`turn_tails`: 1, 8, then 32 MiB). Such a reader must also have a
+  time limit (`MERGE_BUDGET_SECONDS`, `NOTE_BUDGET_SECONDS`): a hook that runs
+  past the host's 5 s loses every reminder of that stop. Past either limit it
+  stays quiet. A test for such a check puts more than 1 MiB of tool output
+  behind the user's message.
 - Direct Codex test requests in the current turn get a decision recheck
   without a recognized successful test command. This uses genuine user
   events and command results, never grants authority and cannot certify
