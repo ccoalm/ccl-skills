@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 MARKETS = (".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json")
 URL = "https://github.com/ccoalm/ccl-skills.git"
+SSH = "git@github.com:ccoalm/ccl-skills.git"
 
 
 class StableUpdates(unittest.TestCase):
@@ -35,7 +36,7 @@ for arg in "$@"; do
  if [ "$arg" = {URL} ]; then printf '%s\\n' "$*" >> '{root}/network'; fi
 done
 export GIT_ALLOW_PROTOCOL=file
-exec '{shutil.which("git")}' -c 'url.{self.origin}.insteadOf={URL}' "$@"
+exec '{shutil.which("git")}' -c 'url.{self.origin}.insteadOf={URL}' -c 'url.{self.origin}.insteadOf={SSH}' "$@"
 """)
         self.shim("opencode", "#!/bin/bash\necho 'opencode v2.4.4'\n")
         for directory in (self.origin, self.repo):
@@ -300,8 +301,8 @@ esac
     def fake_codex(self, registration="", source=URL):
         """A stand-in with the behavior measured in Codex 0.179.0.
 
-        A second registration of the same name is refused. Registering stores no
-        revision. An upgrade, also the one at every start of Codex, installs the
+        A second registration of the same name from another source or branch is
+        refused. Registering stores no revision. An upgrade, also the one at every start of Codex, installs the
         plugin again unless the stored revision is the current one.
         """
         self.activate()
@@ -358,30 +359,31 @@ elif args[:2] == ["marketplace", "remove"]:
     if fail.exists() and "halfway" in fail.read_text():
         sys.exit(1)
 elif args[:2] == ["marketplace", "add"]:
-    if entry:
-        sys.exit("already added from a different source")
     ref = args[args.index("--ref") + 1] if "--ref" in args else None
+    if entry:
+        sys.exit("already added from a different source" if (entry["source"], entry.get("ref")) != (args[2], ref) else 0)
     git("clone", "-q", *(["-b", ref] if ref else []), origin, str(root))
     with open(config, "a") as out:
         print('[marketplaces.ccl-skills]', 'source_type = "git"', f'source = "{{args[2]}}"',
               *([f'ref = "{{ref}}"'] if ref else []), sep=chr(10), file=out)
 elif args[0] == "add":
     install()
-else:  # "marketplace upgrade" and the start of Codex
+elif entry:  # "marketplace upgrade" and the start of Codex
     now = git("-C", origin, "rev-parse", entry.get("ref", "main"))
-    if not record.exists() or record.read_text() != now:
+    if not record.exists() or json.loads(record.read_text())["revision"] != now:
         git("-C", str(root), "fetch", "-q", origin, now)
         git("-C", str(root), "checkout", "-q", now)
         if cache.exists():
             install()
-        record.write_text(now)
+        record.write_text(json.dumps(dict(ref_name=entry.get("ref"), revision=now)))
 """)
         if registration is not None:
             self.config.write_text('[marketplaces.ccl-skills]\nsource_type = "git"\n'
                                    f'source = "{source}"\n{registration}\n[other]\nkeep = 1\n')
             self.git(self.origin, "clone", "-q", str(self.origin), str(market))
             self.git(self.origin, "clone", "-q", "-b", "stable", str(self.origin), str(self.snapshot))
-            (market / ".codex-marketplace-install.json").write_text(self.sha)
+            (market / ".codex-marketplace-install.json").write_text(
+                json.dumps(dict(ref_name=None, revision=self.sha)))
 
     def codex_start_reinstalls(self):
         # Codex drops the approval of the hooks whenever it installs the plugin again.
@@ -394,7 +396,7 @@ else:  # "marketplace upgrade" and the start of Codex
         self.git(self.origin, "commit", "-qm", "merged later", "--allow-empty")
 
     def test_update_moves_a_codex_registration_without_a_branch_to_stable(self):
-        for source in (URL, "git@github.com:ccoalm/ccl-skills.git"):
+        for source in (URL, SSH):
             with self.subTest(source=source):
                 self.fake_codex(source=source)
                 self.merge_to_main()
@@ -473,7 +475,37 @@ else:  # "marketplace upgrade" and the start of Codex
                        env=self.env, check=True, timeout=20)
         (self.snapshot / "mine.txt").write_text("mine")
         self.assertIn("modified or unreadable snapshot", self.make("install", False))
+        self.assertFalse(self.codex_start_reinstalls())
         self.assertEqual((self.snapshot / "mine.txt").read_text(), "mine")
+        (self.snapshot / "mine.txt").unlink()
+        self.assertIn("approve the hooks", self.make("install"))
+
+    def test_unreachable_source_leaves_the_codex_registration_alone(self):
+        self.fake_codex(source=SSH)
+        config = self.config.read_text()
+        (self.bin / "git").rename(self.bin / "real-git")
+        self.shim("git", f"""#!/bin/bash
+[[ "$*" != *ls-remote*{SSH}* ]] || exit 128
+exec '{self.bin}/real-git' "$@"
+""")
+        self.assertIn("cannot reach", self.make("update", False))
+        self.assertEqual(self.config.read_text(), config)
+        self.assertFalse(self.codex_calls.exists())
+
+    def test_codex_removal_that_changes_nothing_keeps_the_registration(self):
+        self.fake_codex()
+        config = self.config.read_text()
+        (self.profile / "fail").write_text(f"marketplace remove ccl-skills\nmarketplace add {URL} --ref stable\n")
+        self.assertIn("registered as before", self.make("update", False))
+        self.assertEqual(self.config.read_text(), config)
+
+    def test_update_refreshes_a_codex_marketplace_that_is_behind_the_plugin(self):
+        self.fake_codex()
+        self.make("update")
+        record = self.profile / ".tmp/marketplaces/ccl-skills/.codex-marketplace-install.json"
+        record.write_text(json.dumps(dict(ref_name="stable", revision="0" * 40)))
+        self.assertIn("approve the hooks", self.make("update"))
+        self.assertFalse(self.codex_start_reinstalls())
 
     def test_update_moves_a_codex_registration_with_an_old_catalog(self):
         self.fake_codex()

@@ -367,7 +367,25 @@ def names_no_branch(profile):
     return set(entry) <= {"source_type", "source", "last_updated", "last_revision"}
 
 
+def needs_upgrade(marketplace_root, target):
+    """True if the next start of Codex would upgrade the marketplace, and so install the plugin again.
+
+    Codex notes the revision only when it upgrades a marketplace, not when it registers one.
+    """
+    try:
+        record = json.loads((marketplace_root / ".codex-marketplace-install.json").read_text(encoding="utf-8"))
+        return record.get("ref_name") == "stable" and record.get("revision") != target
+    except (AttributeError, OSError, ValueError):
+        return True
+
+
 def switch_to_stable(prefix, home, source):
+    try:  # Removing deletes the local copy, and putting it back needs the network too.
+        run(["git", "ls-remote", "--exit-code", source, "refs/heads/stable"], home,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except (Refusal, OSError, subprocess.TimeoutExpired):
+        raise Refusal(f"cannot reach the branch stable of {source}; nothing was changed, "
+                      "check the connection and retry") from None
     # Codex refuses to register a marketplace again with a branch, so remove it first. The plugin stays installed.
     try:
         run([*prefix, "marketplace", "remove", "ccl-skills"], home)
@@ -378,7 +396,8 @@ def switch_to_stable(prefix, home, source):
         except (Refusal, OSError, subprocess.TimeoutExpired):
             raise Refusal("the marketplace could not be registered again; run: "
                           f"codex plugin marketplace add {source} --ref stable") from None
-        raise Refusal("could not switch to the branch stable; the marketplace is registered as before, retry") from None
+        raise Refusal("could not switch to the branch stable; the marketplace is registered as before, retry. "
+                      "Until then, Codex may ask you to approve the hooks again") from None
 
 
 def plugin(host, home, target, subscribe, installing, branch_root=None):
@@ -414,8 +433,7 @@ def plugin(host, home, target, subscribe, installing, branch_root=None):
             return "pinned"
         registered.clear()
         if codex:
-            registered.update(source=source["source"],
-                              recorded=(location / ".codex-marketplace-install.json").is_file())
+            registered.update(source=source["source"], root=location)
         else:
             registered.update(source="git", url=source["url"])
             if source.get("ref"):
@@ -459,9 +477,8 @@ def plugin(host, home, target, subscribe, installing, branch_root=None):
         # A registration without a branch follows main. Codex then installs the same release again after
         # every merge, and each time drops the approval of the hooks (openai/codex issue 56793).
         switch = subscribe and (installing or before is not None) and names_no_branch(profile)
-        # Codex stores the revision of a marketplace only when it upgrades it. Without that record, the next
-        # start of Codex installs the plugin again and drops the approval, so do it now, before the user approves.
-        incomplete = subscribe and not registered["recorded"]
+        # Upgrade now, before the user approves the hooks. At its next start, Codex would do it after that.
+        incomplete = subscribe and before is not None and needs_upgrade(registered["root"], target)
         if target and ref == "stable" and before == target and not switch and not incomplete:
             return f"current {target}"
     if branch_root:
@@ -471,7 +488,12 @@ def plugin(host, home, target, subscribe, installing, branch_root=None):
         source = [URL] if not subscribe else ([URL, "--ref", "stable"] if codex else [URL + "#stable"])
         run([*prefix, "marketplace", "add", *source], home)
         if codex:
-            snapshot(marketplace())  # refuses changed files of a plugin that was left without a marketplace
+            try:  # The plugin may still be there from an earlier registration, with changed files.
+                incomplete = snapshot(marketplace()) is not None
+            except Refusal:
+                # The next start of Codex would overwrite these files if the marketplace stayed registered.
+                run([*prefix, "marketplace", "remove", "ccl-skills"], home)
+                raise
     elif switch:
         switch_to_stable(prefix, home, registered["source"])
     if not branch_root and (codex or ref is not None):
