@@ -490,9 +490,13 @@ def plugin(host, home, target, subscribe, installing, branch_root=None):
         if codex:
             try:  # The plugin may still be there from an earlier registration, with changed files.
                 incomplete = snapshot(marketplace()) is not None
-            except Refusal:
+            except Exception as error:
                 # The next start of Codex would overwrite these files if the marketplace stayed registered.
-                run([*prefix, "marketplace", "remove", "ccl-skills"], home)
+                try:
+                    run([*prefix, "marketplace", "remove", "ccl-skills"], home)
+                except (Refusal, OSError, subprocess.TimeoutExpired):
+                    raise Refusal(f"{error}. Before you start Codex, run: codex plugin marketplace remove ccl-skills; "
+                                  "otherwise it replaces the plugin files") from None
                 raise
     elif switch:
         switch_to_stable(prefix, home, registered["source"])

@@ -352,7 +352,8 @@ elif args[0] == "list":
     catalog = json.loads((root / {MARKETS[1]!r}).read_text())
     row = dict(pluginId="ccl-skills@ccl-skills", enabled=True, version="local",
                source=dict(catalog["plugins"][0]["source"], source="git"))
-    print(json.dumps(dict(installed=[row] if cache.exists() else [])))
+    print("broken" if (home / "broken-list").exists() else
+          json.dumps(dict(installed=[row] if cache.exists() else [])))
 elif args[:2] == ["marketplace", "remove"]:
     config.write_text(text.replace(found[0], ""))
     shutil.rmtree(root)
@@ -479,6 +480,20 @@ elif entry:  # "marketplace upgrade" and the start of Codex
         self.assertEqual((self.snapshot / "mine.txt").read_text(), "mine")
         (self.snapshot / "mine.txt").unlink()
         self.assertIn("approve the hooks", self.make("install"))
+
+    def test_registration_over_an_unchecked_codex_plugin_is_taken_back(self):
+        self.fake_codex()
+        remove = [str(self.bin / "codex"), "plugin", "marketplace", "remove", "ccl-skills"]
+        subprocess.run(remove, env=self.env, check=True, timeout=20)
+        (self.profile / "broken-list").touch()
+        self.make("install", False)
+        self.assertNotIn("marketplaces.ccl-skills", self.config.read_text())
+        (self.profile / "broken-list").unlink()
+        (self.snapshot / "mine.txt").write_text("mine")
+        (self.profile / "fail").write_text("marketplace remove ccl-skills\n")
+        output = self.make("install", False)
+        self.assertIn("modified or unreadable snapshot", output)
+        self.assertIn("codex plugin marketplace remove ccl-skills", output)
 
     def test_unreachable_source_leaves_the_codex_registration_alone(self):
         self.fake_codex(source=SSH)
