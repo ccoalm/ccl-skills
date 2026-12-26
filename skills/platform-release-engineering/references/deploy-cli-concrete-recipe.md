@@ -105,11 +105,12 @@ The user's `build.sh` (in the service repo) is responsible for writing the actua
 
 ```
 deploy-cli build --pipeline_name "[lane] x.y.z ..." --image_version <v>
-                 [--registry_user <u> --registry_pwd <p>]
+                 [--registry_user <u>]
   │
   ├─ parse pipeline_name → psm, lane
   ├─ control plane: ListLane(lane) → lane type → image namespace + tag
-  ├─ registry credentials from flag OR env (REGISTRY_USERNAME / REGISTRY_PASSWORD)
+  ├─ registry user from flag OR env (REGISTRY_USERNAME)
+  ├─ registry password from env only (REGISTRY_PASSWORD) — no flag for it
   ├─ registry host from env (REGISTRY_HOST) — required, no default
   └─ execute embedded build.sh with env vars:
         PSM, LANE, NAMESPACE, IMAGE, REGISTRY_USERNAME, REGISTRY_PASSWORD, REGISTRY_HOST
@@ -130,6 +131,7 @@ docker rmi "$IMAGE"
 ```
 
 **Never pass passwords with `-p` / `--password` flags** — they appear in `ps`, `/proc/<pid>/cmdline`, container event logs, and CI build output. `--password-stdin` is the universal correct form. Pair with:
+- Never give your own CLI a password flag either: it reads the password from the environment.
 - You must stream stdin secrets with `printf '%s\n'` under `set -euo pipefail`, and never archive from inside `output/` with wildcard expansion — stage `tar -C output .` outside `output/` after checking `output/` is non-empty. In bash, `echo "$REGISTRY_PASSWORD"` swallows or alters a password that is exactly an echo option such as `-n`, `-e`, `-E` or a combination like `-ne`, and under `sh` or `xpg_echo` it also expands backslash escapes; `cd output && tar ... output.tar.gz *` lets a `-`-prefixed artifact name be parsed as a tar option, and reports an empty `output/` only as a confusing `tar: *: Cannot stat`. Clean up with `rm -rf output` and never `rm -rf output/`: with the trailing slash a symlinked `output` keeps its link and loses its target's contents. Refuse a symlinked `output` outright and never follow it into the archive: a link can point at the workspace, an ancestor or anything else the build can reach. Enter the workspace with `CDPATH= cd` so the caller's `CDPATH` still reaches the build, never create the workspace (it holds the checkout and its build script, so a missing one is an error; do not fall back to "create the workspace only when `cd` cannot enter it", because in `cd || { mkdir && cd; }` a failed `mkdir` slips past `errexit`), and create `.gomod` only after entering it.
 - CI secret masking (most CI platforms scrub matching strings from logs).
 - Short-lived registry tokens (rotate per CI run if the registry supports it).
