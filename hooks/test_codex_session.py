@@ -83,7 +83,7 @@ class Development(unittest.TestCase):
             (home / name).touch()
         with patch.object(dev.shutil, "which", return_value=str(home / "codex")), \
                 patch.object(subprocess, "check_output") as version:
-            for build in (b"codex-cli 0.177.3", b"codex-cli 0.177.4"):
+            for build in (b"codex-cli 0.177.3", b"codex-cli 0.177.4", b"codex-cli 0.179.0"):
                 version.return_value = build
                 self.assertEqual(self.real_host()[2], home)
             version.return_value = b"codex-cli 0.177.99"

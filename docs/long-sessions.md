@@ -119,7 +119,7 @@ These steps are a convention: nothing stops another session from writing in the 
 
 [`codex_session.py`](../hooks/codex_session.py) gives Codex a checklist in which every item is an edit to the same file. An edit reaches your file only if your test script passes.
 
-**It works only with Codex CLI 0.177.3 and 0.177.4** and refuses every other version. You also need:
+**It works only with Codex CLI 0.177.3, 0.177.4 and 0.179.0** and refuses every other version. You also need:
 
 - the program `codex-code-mode-host` next to `codex`, where a normal installation of Codex puts it
 - Linux on x86-64, Python 3.11 or newer, and Bubblewrap (`bwrap`)

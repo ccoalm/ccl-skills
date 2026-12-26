@@ -56,7 +56,7 @@ def host():
             "Missing Codex binary or code-mode helper.")
     version = subprocess.check_output([binary, "--version"], env=ENV, cwd="/",
                                       stderr=subprocess.DEVNULL, timeout=10)
-    require(version.strip() in (b"codex-cli 0.177.3", b"codex-cli 0.177.4"),
+    require(version.strip() in (b"codex-cli 0.177.3", b"codex-cli 0.177.4", b"codex-cli 0.179.0"),
             "Unsupported Codex build. Continue manually.")
     return binary, flags, home
 
