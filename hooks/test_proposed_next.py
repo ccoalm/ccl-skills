@@ -4854,6 +4854,8 @@ class CodexCodeModeTests(unittest.TestCase):
             'exit code of a later command': (work, work, 'git commit -m study && make check', 1),
             '-C with a literal path': (other, other, f'git -C {work} commit -m study', 0),
             '-C with a variable': (other, other, f'W={work}; git -C "$W" commit -m study', 0),
+            'after cd to a path under ~': (other, other, f'cd ~/{os.path.relpath(work, Path.home())} && git commit -m study', 0),
+            'after many options': (other, other, 'git ' + '--opt=val ' * 9 + f'-C {work} commit -m study', 0),
             '-C with a relative path': (work.parent, work.parent, f'git -C {work.name} commit -m study', 0),
             'after cd to a relative path': (work.parent, work.parent, f'cd {work.name} && git commit -m study', 0),
             'only the session folder is in the repository': (other, work, 'git -C "$W" commit -m study', 0),
@@ -4919,6 +4921,7 @@ class CodexCodeModeTests(unittest.TestCase):
                 'no login behind a pipe': [commit, self.command(
                     asked + ' 2>&1 | tail -3', 'fatal: Could not read from remote repository.')],
                 'dry run': [commit, self.command(asked + ' --dry-run', dry_run)],
+                'dry run, short option': [commit, self.command('git push -un origin feature/study', dry_run)],
                 'only fetched': [commit, self.command('git fetch origin', fetched)],
                 'another branch': [commit, self.command('git push', first.replace('feature/study', 'feature/other'))],
                 'only mentioned': [commit, self.command('rg "git push" docs', 'docs/a.md:git push')],
@@ -5053,10 +5056,13 @@ class CodexCodeModeTests(unittest.TestCase):
         # One command can print any number of such lines; the work per command stays bounded.
         self.assertEqual(len(module._unpushed([], 'git commit', '/', '[main 1234567] x\n' * 3000)),
                          module.UNSUBMITTED_PRINTED)
+        many = [('feature/study', '1234567', '/', '')] * 3000
+        self.assertEqual(len(module._unpushed(many, 'ls', '/', '')), module.UNSUBMITTED_PRINTED)
         # Read-only calls, no download of a missing object, and one look at the branch, not one per commit.
         self.assertEqual({name for name, _ in seen}, {'cat-file', 'remote', 'for-each-ref', 'rev-list'})
         self.assertEqual({lazy for _, lazy in seen}, {'1'})
-        self.assertEqual([name for name, _ in seen].count('for-each-ref'), 1)
+        for once in ('remote', 'for-each-ref'):
+            self.assertEqual([name for name, _ in seen].count(once), 1, once)
         commits = [('a', '1234567', str(work), 'git commit'), ('feature/study', self.head(git), str(work), 'git commit')]
         payload = dict(self.payload, cwd=str(work), last_assistant_message=self.DONE)
         with patch.dict(os.environ, self.env, clear=True):
