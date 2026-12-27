@@ -616,7 +616,10 @@ expect_eq findings-receipt-clean "$(field "$receipt" worktree_clean)" true
 [ -n "$(field "$receipt" recorded_at)" ] || note_fail findings-receipt-time "recorded_at missing"
 grep -q 'base-ref\|'"$(git -C "$repo" rev-parse base-ref)" "$FAKE_LOG.codex.prompt" || note_fail findings-prompt-base "prompt does not name the base"
 grep -q 'Use get() for missing keys' "$FAKE_LOG.codex.prompt" || note_fail findings-prompt-intent "prompt lacks the intent"
-grep -q 'including ones you could not fully confirm' "$FAKE_LOG.codex.prompt" || note_fail findings-prompt-suspected "review brief drops unconfirmed suspicions"
+grep -q 'Include ones you could not$' "$FAKE_LOG.codex.prompt" || note_fail findings-prompt-suspected "review brief drops unconfirmed suspicions"
+grep -q '^List for yourself who waits for something from the changed part' "$FAKE_LOG.codex.prompt" \
+  || note_fail findings-prompt-promise "review brief does not ask who waits for what"
+if grep -q 'Break this change by the order of events' "$FAKE_LOG.codex.prompt"; then note_fail findings-challenge-brief "challenge brief sent in review mode"; fi
 expect_eq codex-diff-file "$(cat "$FAKE_LOG.codex.diff" 2>/dev/null)" yes
 if grep -q 'Run `git diff' "$FAKE_LOG.codex.prompt"; then note_fail codex-own-diff "codex told to build the diff itself"; fi
 # The reviewer is told the diff's size and the page bound a read must stay
@@ -1506,7 +1509,8 @@ expect_eq stdout-shape "$stdout_shape" "['elapsed_seconds', 'reason_code', 'resu
 repo="$(new_repo challenge)"
 FAKE_CODEX=passed run_runner challenge "$repo" --implementer-family claude --mode challenge --focus "the cache key"
 expect_eq challenge-mode "$(field "$out" mode)" challenge
-grep -q 'Think like an attacker' "$FAKE_LOG.codex.prompt" || note_fail challenge-brief "challenge brief missing"
+grep -q '^Break this change by the order of events' "$FAKE_LOG.codex.prompt" || note_fail challenge-brief "challenge brief missing"
+grep -q '^Then think like an attacker' "$FAKE_LOG.codex.prompt" || note_fail challenge-attacker "challenge brief drops the attacker's view"
 grep -q '^Look hardest at: the cache key$' "$FAKE_LOG.codex.prompt" || note_fail challenge-focus "focus missing"
 if grep -q 'Report every defect you suspect' "$FAKE_LOG.codex.prompt"; then note_fail challenge-review-brief "review brief sent in challenge mode"; fi
 has_line challenge-progress "$work/stderr-challenge" '^challenge: passed, no findings from codex'

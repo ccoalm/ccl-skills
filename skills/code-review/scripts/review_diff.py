@@ -91,20 +91,42 @@ def git_environment(base_env: Optional[dict] = None) -> dict:
 # Replayed on past changes with known defects, a reviewer told to drop what it
 # cannot prove from the code found about half as many of them
 # (specs/diff-first-review/evidence/replay.md).
-REVIEW_BRIEF = """Find defects this change introduces: correctness, security, data loss, broken
-contracts, missing error handling, unsafe edge cases, and tests that would not
-fail when the defect is present. Go through every hunk of the diff before
-reading further. Report every defect you suspect with a concrete failing
-scenario, including ones you could not fully confirm from the surrounding code;
-say in the scenario what you could not confirm. Do not drop a suspicion only
-because proving it would need more context. Skip style and problems that
-existed before the change."""
+# Both briefs start from what each user, operator or service was promised, not from
+# a list of defect kinds. On 100 merged changes of one TypeScript product, reviewed
+# by Codex, that gave 236 wrong reports instead of 335 and 167 real defects instead
+# of 131.
+# Test a new wording the same way before you replace this one.
+REVIEW_BRIEF = """Find where this change lets somebody down. Go through every hunk of the diff, then
+read what the change is for: its purpose above, and the design documents and
+contracts of the parts it touches. What the code does is not evidence of what it
+should do.
+List for yourself who waits for something from the changed part (a user, an
+operator, another service, a job or model that carries on with the answer) and
+what each was promised. Then follow the code, callers and callees included, and
+check that
+- they get everything they asked for, also when one part fails, is refused or is replaced;
+- what they did last counts, and applies to the thing they meant;
+- whoever must act hears of a failure, once, while they can still act;
+- what they are told is true at that moment;
+- nobody waits without end, and nothing is done or paid for twice;
+- data, permissions, contracts and error paths hold, and the tests would fail if they did not.
+Report every defect you suspect with a concrete failing scenario: the order of
+events and what the person or service ends up with. Include ones you could not
+fully confirm, and say what you could not confirm. Skip style. Skip a problem that
+existed before the change, unless the change relies on it or makes it easier to meet."""
 
-CHALLENGE_BRIEF = """Think like an attacker and a chaos engineer. Find ways this change fails in
-production: edge cases, races, security holes, resource leaks, silent data
-corruption, swallowed errors, trust-boundary violations and hard-coded special
-cases that only satisfy test inputs. Report only problems
-in the changed code that you can show with a concrete scenario."""
+CHALLENGE_BRIEF = """Break this change by the order of events. Find every place in the changed code, and
+in the code it works with, that waits for something or keeps state from one event
+to the next. Put one more event into each such gap: a second message or call, a
+repeat, a stop or cancel, a late, lost or failed answer, a refusal, a time limit, a
+newer version, a restart, a full disk. Read what the code then does, line by line
+to the end, and what the person or service at the other end is left with: nothing,
+the wrong thing, the thing twice, or no word of it.
+Then think like an attacker: values a caller controls, trust boundaries, resource
+leaks, silent data corruption, swallowed errors and special cases that only satisfy
+test inputs.
+Report only problems you can show with a concrete scenario that the real callers can
+produce. Name the events in order and the lines that go wrong."""
 
 
 # The candidate under review.
