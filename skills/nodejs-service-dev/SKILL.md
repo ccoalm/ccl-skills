@@ -5,7 +5,7 @@ description: "Write or change Node.js code: APIs, workers, CLIs. Load before rea
 
 # Node.js Service Development
 
-Use this skill to write or change Node.js services: handlers, middleware, adapters, workers, jobs, clients, command-line tools, runtime and toolchain setup, and focused tests for all of these.
+Use this skill to write or change Node.js services: handlers, middleware, adapters, workers, jobs, clients, command-line tools, the main process of an Electron application, runtime and toolchain setup, and focused tests for all of these.
 
 - Code/test changes require self-checks; invoke `code-review` automatically before completion.
 
@@ -13,7 +13,7 @@ Use this skill to write or change Node.js services: handlers, middleware, adapte
 
 - **TypeScript** → `typescript-dev`, which must be loaded together with this skill. It covers the language and the compiler: designing types, `tsconfig` and strictness, declaration files, type-aware linting and type checking. How Node.js runs TypeScript (type stripping, loaders, emitted JavaScript) and resolves modules at run time stays here.
 - **A new capability or a multi-stage refactoring** → `product-rd-workflow`.
-- **Architecture, service boundaries, data ownership, or the redesign of a service** → `software-architecture`, both its general method and its Node.js and TypeScript section, plus the `platform-*` skills that apply. This skill then covers the implementation in Node.js. Do not apply its Go or Python stack defaults to a Node.js service.
+- **Architecture: the modules of a program, service boundaries, who owns data or state, or a redesign** → `software-architecture`, both its general method and its Node.js and TypeScript playbook, plus the `platform-*` skills that apply. This skill then covers the implementation in Node.js. Do not apply its Go or Python stack defaults to a Node.js service.
 - **A defect** → `defect-diagnosis` first. Once the cause is verified, fix it here.
 - **Tests:** `testing-strategy` decides on test layers, coverage, the scope of contract and E2E tests, and CI gates. Node.js runners, mocks, fixtures and commands stay here.
 - **Command-line tools:** `terminal-cli-dev` owns what the user sees: commands, flags, output. The implementation stays here, even for a standalone tool: language-stack CLI implementation must not be routed back to `terminal-cli-dev`.

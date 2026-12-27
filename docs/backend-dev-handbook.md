@@ -8,7 +8,7 @@
 
 | Skill | What it covers |
 |---|---|
-| [`software-architecture`](../skills/software-architecture/SKILL.md) | Architecture for Go, Python and Node.js/TypeScript: where services, workers, batch jobs and packages begin and end; IDL/RPC/API contracts; data ownership; reliability; security; runtime. Defaults for Go: Kitex/Hertz/protobuf/MySQL/Redis/MQ/service discovery/dynamic config/codegen. Defaults for Python: FastAPI/Flask/Django/SQLAlchemy/Alembic/Celery/asyncio/Pydantic/OpenAPI |
+| [`software-architecture`](../skills/software-architecture/SKILL.md) | Architecture for Go, Python and Node.js/TypeScript: where services, workers, batch jobs and packages begin and end; IDL/RPC/API contracts; data ownership; reliability; security; runtime. Defaults for Go: Kitex/Hertz/protobuf/MySQL/Redis/MQ/service discovery/dynamic config/codegen. Defaults for Python: FastAPI/Flask/Django/SQLAlchemy/Alembic/Celery/asyncio/Pydantic/OpenAPI. A playbook for Node.js/TypeScript: modules, state and dependencies in services, command-line tools and desktop host processes |
 | [`go-microservice-dev`](../skills/go-microservice-dev/SKILL.md) | Go code: protobuf, Kitex/Hertz, Wire/DI, GORM DAL, Redis, MQ, codegen, focused tests |
 | [`python-service-dev`](../skills/python-service-dev/SKILL.md) | Python code: APIs, models, Celery tasks, pytest, ruff, mypy, dependency management |
 | [`nodejs-service-dev`](../skills/nodejs-service-dev/SKILL.md) | Node.js code: Fastify/Express/NestJS APIs, workers, streams, cancellation and graceful shutdown, the event loop, `node:test` |

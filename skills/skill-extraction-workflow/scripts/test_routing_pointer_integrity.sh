@@ -156,7 +156,7 @@ check_line_all() { # <file> <selector> <label> <req...> — EVERY <req> must sit
 # Self-pin: an emptied or truncated suite must fail, not pass. Update EXPECTED
 # when adding/removing checks deliberately (same diff). Runs FIRST: a truncated
 # tail removes real checks and the count goes red.
-EXPECTED_CHECKS=39
+EXPECTED_CHECKS=40
 actual_checks=$(grep -cE '^check([_a-z]+)? ' "$0")
 if [ "$actual_checks" -ne "$EXPECTED_CHECKS" ]; then
   echo "FAIL: suite self-pin: expected $EXPECTED_CHECKS checks, found $actual_checks" >&2
@@ -224,7 +224,10 @@ check_line_all "$ROOT/skills/product-rd-workflow/references/delivery-lifecycle.m
 # trigger that makes a Node/TypeScript architecture request reach it at all.
 check "$ROOT/skills/software-architecture/SKILL.md" "### Node.js / TypeScript" "software-architecture carries a Node.js/TypeScript stack part"
 check "$ROOT/skills/software-architecture/SKILL.md" "The Go and Python defaults above do not transfer" "software-architecture forbids borrowing sibling stack defaults for Node"
-check_frontmatter_present "$ROOT/skills/software-architecture/SKILL.md" "Design backend architecture and service boundaries" "software-architecture claims architecture and service boundaries"
+# Two anchors, because the description names the kinds of program first and the
+# question of how services are divided only among its triggers.
+check_frontmatter_present "$ROOT/skills/software-architecture/SKILL.md" "Design service, CLI and desktop-host architecture" "software-architecture claims the architecture of services, command-line tools and desktop hosts"
+check_frontmatter_present "$ROOT/skills/software-architecture/SKILL.md" "微服务怎么拆" "software-architecture claims how services are divided"
 check_frontmatter_present "$ROOT/skills/nodejs-service-dev/SKILL.md" "Service design or refactor → software-architecture" "nodejs-service-dev routes architecture to software-architecture"
 check "$ROOT/skills/defect-diagnosis/SKILL.md" "A Node.js architecture or service-boundary issue -> \`software-architecture\`" "defect-diagnosis routes Node architecture defects to software-architecture"
 check "$ROOT/skills/llm-inference-integration/SKILL.md" "its architecture decisions go to \`software-architecture\`" "llm-inference-integration routes Node host architecture to software-architecture"

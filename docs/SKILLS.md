@@ -31,7 +31,7 @@ The word after each name says how the agent finds the skill:
 
 ## Architecture
 
-- `software-architecture` `entry` — Use for: the architecture of a backend in Go, Python, Node.js or several languages: where services and packages begin and end, their APIs and contracts, who owns which data, what runs asynchronously, reliability and security, several tenants in one system, events, queues and data platforms, the choice of a platform, and the layers inside a service.
+- `software-architecture` `entry` — Use for: the architecture of a backend, a command-line tool or the host process of a desktop application in Go, Python, Node.js or several languages: where modules, services and packages begin and end, their APIs and contracts, who owns which data, what runs asynchronously, reliability and security, several tenants in one system, events, queues and data platforms, the choice of a platform, and the layers inside a service.
   - Not for: writing the code, or refactoring one place → `go-microservice-dev`, `python-service-dev` or `nodejs-service-dev`; a change of the architecture in several stages, repositories or modules → `product-rd-workflow`; a technical solution → also `product-rd-workflow`, which loads this skill before it writes anything.
 
 ## Code
@@ -40,7 +40,7 @@ The word after each name says how the agent finds the skill:
   - Not for: where a service begins and ends → `software-architecture`; a failure that has to be reproduced and located first → `defect-diagnosis`.
 - `python-service-dev` `leaf` — Use for: APIs, workers and command-line tools in Python: models, tasks, migrations, queues, configuration, clients, and unit tests.
   - Not for: the layers and boundaries → `software-architecture`; a failure that has to be reproduced and located first → `defect-diagnosis`.
-- `nodejs-service-dev` `leaf` — Use for: services, workers and command-line tools in Node.js: HTTP and RPC handlers, configuration at run time, modules and how TypeScript is run, starting, canceling and shutting down, and what is special about tests in Node.js.
+- `nodejs-service-dev` `leaf` — Use for: services, workers, command-line tools and the main process of desktop applications in Node.js: HTTP and RPC handlers, configuration at run time, modules and how TypeScript is run, starting, canceling and shutting down, and what is special about tests in Node.js.
   - Not for: the architecture and the boundaries of a service → `software-architecture`; a delivery in several stages → `product-rd-workflow`; a failure that has to be reproduced and located first → `defect-diagnosis`; which kinds of tests you need → `testing-strategy`; types and `tsconfig` → `typescript-dev`, together with this skill.
 - `typescript-dev` `leaf` — Use for: the language and the compiler, wherever the code runs: types, `tsconfig`, turning on `strict`, module resolution, types for ESM and CJS, declaration files, project references, type checks in CI, tests for types, new compiler versions, and safe types for data that comes from outside. Load it together with the skill for the runtime.
   - Not for: services in Node.js → `nodejs-service-dev`; React components → `web-react-dev`; mobile apps → `app-cross-platform-dev`; mini-programs → `miniapp-product-dev`; the reason why a type check fails → `defect-diagnosis`; which tests and checks you need → `testing-strategy`; the boundaries of packages → `software-architecture`.
