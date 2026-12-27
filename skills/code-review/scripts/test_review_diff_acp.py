@@ -6,6 +6,7 @@ stand in for the real tools; FAKE_* variables choose their behavior and they
 log what they saw. Run directly: python3 test_review_diff_acp.py
 """
 import contextlib
+import datetime
 import json
 import os
 import re
@@ -26,13 +27,20 @@ RUNNER = HERE / "review_diff.py"
 sys.path.insert(0, str(HERE))
 import review_diff_acp as acp  # noqa: E402
 
+# What agy 1.6.4 answered when its quota was used up.
+QUOTA_NOTICE = ("\u26a0 Individual quota reached. Please upgrade your subscription to increase your limits. "
+                "Resets in 112h11m55s.")
+
 FAKE_AGENT = r'''
 import json, os, sys, time
 log = open(os.environ["FAKE_ACP_LOG"], "a")
-# FAKE_ACP_AGY / FAKE_ACP_GROK pick one binary's behavior, FAKE_ACP both.
+# FAKE_ACP_AGY / FAKE_ACP_GROK pick one binary's behavior, FAKE_ACP both;
+# FAKE_ACP_ANSWER_AGY / FAKE_ACP_ANSWER_GROK and FAKE_ACP_ANSWER its answer.
 mode = os.environ.get("FAKE_ACP_" + os.environ["FAKE_ACP_BINARY"].upper(), os.environ.get("FAKE_ACP", "answer"))
-model = os.environ.get("FAKE_ACP_MODEL", "gemini-4-neon-high")
-answer = os.environ.get("FAKE_ACP_ANSWER", "No findings.")
+model = os.environ.get("FAKE_ACP_MODEL_" + os.environ["FAKE_ACP_BINARY"].upper(),
+                       os.environ.get("FAKE_ACP_MODEL", "gemini-4-neon-high"))
+answer = os.environ.get("FAKE_ACP_ANSWER_" + os.environ["FAKE_ACP_BINARY"].upper(),
+                        os.environ.get("FAKE_ACP_ANSWER", "No findings."))
 nid = [1000]
 prompts = [0]
 def send(obj):
@@ -538,6 +546,75 @@ class AcpRunnerTests(unittest.TestCase):
                 proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP=mode)
                 self.assertEqual((result["status"], result["reason_code"]), ("inconclusive", "diff_not_read"),
                                  proc.stderr)
+
+    def test_a_used_up_quota_is_named_as_the_reason(self):
+        # agy ends the turn normally and gives this notice as its answer,
+        # before it read the diff or after.
+        for mode in ("noread", "answer"):
+            with self.subTest(mode=mode):
+                before = time.time()
+                proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP=mode, FAKE_ACP_ANSWER=QUOTA_NOTICE)
+                self.assertEqual((proc.returncode, result["status"], result["reason_code"]),
+                                 (2, "inconclusive", "quota_used_up"), proc.stderr)
+                resets = result["attempts"][0]["quota_resets_at"]
+                at = datetime.datetime.strptime(resets, "%Y-%m-%dT%H:%MZ").replace(tzinfo=datetime.timezone.utc)
+                self.assertAlmostEqual(at.timestamp(), before + 112 * 3600 + 11 * 60 + 55, delta=120)
+                last = proc.stderr[proc.stderr.index("inconclusive:"):]
+                self.assertIn(f"quota is used up until about {resets}", last)
+                self.assertIn("your change is not the cause", last)
+                self.assertNotIn("diagnostics file", last)
+
+    def test_a_quota_notice_without_a_readable_reset_names_none(self):
+        for text in ("\u26a0 Third-party quota reached.", "\u26a0 Individual quota reached. Resets in 99999999h1m1s.",
+                     "\u26a0 Individual quota reached. Resets in ."):
+            with self.subTest(text=text):
+                proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP_ANSWER=text)
+                self.assertEqual(result["reason_code"], "quota_used_up", proc.stderr)
+                self.assertNotIn("quota_resets_at", result["attempts"][0])
+                self.assertNotIn("until about", proc.stderr)
+
+    def test_the_next_reviewer_runs_after_a_used_up_quota(self):
+        proc, result = self.fx.run("--client-order", "gemini,grok", FAKE_ACP_ANSWER_AGY=QUOTA_NOTICE)
+        self.assertEqual((result["status"], result["selected_client"]), ("passed", "grok"), proc.stderr)
+        self.assertEqual([a["status"] for a in result["attempts"]], ["quota_used_up", "passed"])
+        self.assertRegex(proc.stderr, r"gemini reported that its quota is used up until about \S+, after .*; trying grok")
+
+    def test_a_used_up_quota_is_named_when_a_later_reviewer_is_passed_over(self):
+        proc, result = self.fx.run("--client-order", "gemini,grok", FAKE_ACP_ANSWER_AGY=QUOTA_NOTICE,
+                                   FAKE_ACP_MODEL_GROK="claude-opus-5-5")
+        self.assertEqual([a["status"] for a in result["attempts"]], ["quota_used_up", "same_family"], proc.stderr)
+        self.assertEqual((result["reason_code"], result["selected_client"]), ("quota_used_up", "gemini"))
+        self.assertIn("gemini reported that its quota is used up until about "
+                      + result["attempts"][0]["quota_resets_at"], proc.stderr[proc.stderr.index("inconclusive:"):])
+
+    def test_a_used_up_quota_keeps_an_earlier_verdict(self):
+        # Its own result file: a run that overwrites the verdict's file replaces it.
+        self.fx.run("--client-order", "gemini", "--out", str(self.fx.root / "first.json"))
+        receipt = self.fx.repo / ".git" / "ccl-code-review" / "last-review.json"
+        self.assertEqual(json.loads(receipt.read_text())["status"], "passed")
+        _, result = self.fx.run("--client-order", "gemini", FAKE_ACP_ANSWER=QUOTA_NOTICE)
+        self.assertEqual(result["status"], "inconclusive")
+        self.assertEqual(json.loads(receipt.read_text())["status"], "passed")
+
+    def test_an_answer_that_talks_about_quotas_is_judged_as_usual(self):
+        finding = f"[P1] Stop before the quota is exceeded \u2014 app.py:2\nThe user sees: {QUOTA_NOTICE}"
+        for answer, mode, reason in (
+                (finding, "answer", None),
+                (f"{QUOTA_NOTICE}\n{finding}", "answer", None),
+                (finding, "noread", "diff_not_read"),
+                (f"The change shows this text: {QUOTA_NOTICE}", "answer", "unparseable_answer"),
+                (f"{QUOTA_NOTICE}\nThe change prints this line.", "answer", "unparseable_answer"),
+                (f"{QUOTA_NOTICE} The handler in app.py:2 still accepts the request.", "answer", "unparseable_answer"),
+                ("\u26a0 Individual quota reached. Please upgrade the handler to reject further requests.", "answer",
+                 "unparseable_answer"),
+                ("\u26a0 Individual quota reached. The handler in app.py:2 still accepts the request.", "answer",
+                 "unparseable_answer"),
+                ("Individual quota reached. The check in app.py is wrong.", "answer", "unparseable_answer"),
+                ("\u26a0 Quota handling in app.py is wrong: rate limit exceeded.", "noread", "diff_not_read")):
+            with self.subTest(answer=answer, mode=mode):
+                proc, result = self.fx.run("--client-order", "gemini", FAKE_ACP=mode, FAKE_ACP_ANSWER=answer)
+                self.assertEqual((result["status"], result["reason_code"]),
+                                 ("inconclusive" if reason else "findings", reason), proc.stderr)
 
     def test_a_follow_up_keeps_the_read_its_session_already_made(self):
         # The session keeps its context across prompts, so the follow-up after

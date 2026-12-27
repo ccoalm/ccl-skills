@@ -74,7 +74,7 @@ FINDING_LIKE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*(?:\*\*|__)?\[(?:\*\*|__)?P
 # conclusive receipt in place.
 TRANSIENT = {"reviewer_timeout", "total_timeout", "reviewer_launch_failed", "reviewer_failed",
              "operator_interrupt", "no_eligible_reviewer", "empty_answer", "empty_candidate",
-             "untracked_not_regular"}
+             "untracked_not_regular", "quota_used_up"}
 # An answer from a turn that did not finish, or that never read the saved diff,
 # is not a verdict.
 UNVERIFIED = {"turn_incomplete", "diff_not_read"}
@@ -514,6 +514,8 @@ def redact_finding(finding: dict) -> dict:
 
 def judge(run) -> tuple:
     """Return (status, findings, reason) for one run; a failed run's text is never a verdict."""
+    if run.outcome == "ran" and run.returncode == 0 and run.failure == "quota":
+        return None, [], "quota_used_up"  # its notice came in place of an answer
     failure = clients.run_failure(run)
     if failure is not None:
         return None, [], failure
@@ -787,6 +789,7 @@ FAILURE_TEXT = {"reviewer_timeout": "timed out", "reviewer_launch_failed": "coul
                 "reviewer_failed": "exited with an error", "empty_answer": "gave an empty answer",
                 "unparseable_answer": "gave an answer not in the required form",
                 "operator_interrupt": "was interrupted", "total_timeout": "ran out of the total deadline",
+                "quota_used_up": "reported that its quota is used up",
                 "turn_incomplete": "did not finish its turn",
                 "diff_not_read": "answered without reading the saved diff"}
 INCONCLUSIVE_TEXT = {
@@ -805,6 +808,16 @@ INCONCLUSIVE_TEXT = {
 }
 READ_DIAGNOSTICS = "read the diagnostics file, fix the cause (often login, quota or config) and rerun"
 NO_DIAGNOSTICS = "the reviewer printed nothing; check its login, quota and model config, then rerun"
+
+
+QUOTA_ACTION = ("your change is not the cause: wait for the reset or top up, or name another reviewer with "
+                "--client-order")
+
+
+def failure_text(reason: str, attempt: dict) -> str:
+    text = FAILURE_TEXT.get(reason, reason)
+    resets = attempt.get("quota_resets_at") if reason == "quota_used_up" else None
+    return f"{text} until about {resets}," if resets else text
 
 
 def duration(seconds: float) -> str:
@@ -860,7 +873,7 @@ class Progress:
         if reason is None:
             self.say(f"{attempt.client} answered in {took}")
             return
-        failure = FAILURE_TEXT.get(reason, reason)
+        failure = failure_text(reason, attempt.meta)
         if reason == "reviewer_failed":
             failure = f"exited {attempt.returncode}"
         if reason == "reviewer_family_unknown" and attempt.meta.get("model_reported") is False:
@@ -901,6 +914,11 @@ class Progress:
                     ("needs_consent", "ask the user whether to use the agent that needs consent")) if key in held)
             if what is None:
                 what = f"no reviewer answered; the last one {FAILURE_TEXT.get(reason, reason)}"
+            if reason == "quota_used_up":
+                # The attempt that said so: a later reviewer may have been passed over.
+                attempt = next(a for a in reversed(result["attempts"]) if a["status"] == reason)
+                what = f"no reviewer answered; {attempt['client']} {failure_text(reason, attempt).rstrip(',')}"
+                action = QUOTA_ACTION
             self.say(f"inconclusive: {what}")
             self.say(f"next: {action}", detail=True)
         self.say(f"result: {result['result_path']}", detail=True)

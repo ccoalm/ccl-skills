@@ -268,6 +268,9 @@ def canary_turn(message, sid, tools, system):
                      "status": "pending"})
     word = re.search(r"packet word is ([0-9a-f]+)", system)
     answer = word.group(1) if word and BEHAVIOR != "canary_wrong" else "OK"
+    if BEHAVIOR == "canary_quota":
+        answer = ("\u26a0 Individual quota reached. Please upgrade your subscription to increase your limits. "
+                  "Resets in 112h11m55s.")
     say(sid, answer)
     write_record(sid, CANARY, answer, tools, system)
     send({"id": message["id"], "result": {"stopReason": "max_tokens" if BEHAVIOR == "canary_stop" else "end_turn"}})
@@ -837,7 +840,8 @@ class ControllerAttempt(AcpCase):
 
     def test_a3_refusals_before_the_prompt_fall_back(self):
         for behavior, code in (("agent_ignored", "capability_missing"), ("canary_wrong", "capability_missing"),
-                               ("agent_keeps_tools", "capability_missing"), ("auth_required", "provider_unavailable")):
+                               ("agent_keeps_tools", "capability_missing"), ("auth_required", "provider_unavailable"),
+                               ("canary_quota", "quota")):
             with self.subTest(behavior=behavior):
                 payload, rc = self.attempt(behavior)
                 self.assert_stop(payload, rc, code, cascade=True)

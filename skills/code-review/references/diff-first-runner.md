@@ -256,8 +256,8 @@ was written.
   (exit 130, 137 or 143, or a signal to the runner), or `no_eligible_reviewer`
   (also when all attempts were passed over for their run-time model, their
   prompt or a prompt only a person can answer),
-  `total_timeout`, `turn_incomplete`, `diff_not_read`, `empty_candidate` or
-  `untracked_not_regular`.
+  `total_timeout`, `turn_incomplete`, `diff_not_read`, `quota_used_up` (agy, which gives its quota notice as
+  its answer; the attempt's `quota_resets_at` holds the reset), `empty_candidate` or `untracked_not_regular`.
   Each attempt's own status is in `attempts`. A failed attempt's text is never
   a verdict and never reaches the next one, and a timed-out answer is never
   read.
@@ -333,7 +333,7 @@ Finding text is passed through the controller's secret patterns; a match is
 replaced by `[REDACTED]` and the finding carries `redacted: true`. The receipt `<git-dir>/ccl-code-review/last-review.json` carries the
 fields `hooks/remind-review-covers-head.sh` reads. An inconclusive run whose
 every attempt failed for reasons unrelated to the change (a timeout, a failed
-launch or exit, an interrupt, an empty answer, an empty candidate, an untracked entry that is not a regular file) does not
+launch or exit, an interrupt, a used-up quota, an empty answer, an empty candidate, an untracked entry that is not a regular file) does not
 replace a conclusive receipt, unless it overwrote that receipt's own result
 file through the same `--out`; a run with any answer that may hide a finding
 does. Both runners write the receipt through `scripts/review_receipt.py`,
