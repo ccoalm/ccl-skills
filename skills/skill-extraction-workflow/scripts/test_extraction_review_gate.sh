@@ -294,8 +294,8 @@ for key in sys.argv[2].split("."):
 print("" if value is None else json.dumps(value) if isinstance(value, (list, dict)) else value)
 PY
 }
-REVIEW_MARK="Find defects this change introduces"
-CHALLENGE_MARK="Think like an attacker"
+REVIEW_MARK="Find where this change lets somebody down"
+CHALLENGE_MARK="Break this change by the order of events"
 
 # Each pass's result names the requested mode, and the prompt the reviewer got
 # carries that pass's brief and not the other's.
