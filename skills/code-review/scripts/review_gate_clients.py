@@ -1152,7 +1152,7 @@ def acp_judge(client: str, run: Any, mode: str, identity: tuple[Any, Any, Any], 
     if run.outcome == "missing":  # nothing of the candidate was sent
         reason = run.reason or f"{client}_acp_unsupported"
         code = ("client_unavailable" if reason.endswith(("_client_not_found", "_acp_unsupported"))
-                else "capability_missing")
+                else "quota" if reason.endswith("_quota") else "capability_missing")
         return packet_payload(mode, "inconclusive", identity, reason=reason, reason_code=code, cascade_eligible=True)
     if run.outcome == "ineligible":  # refused before the prompt by the session's model
         if run.reason == "same_family":

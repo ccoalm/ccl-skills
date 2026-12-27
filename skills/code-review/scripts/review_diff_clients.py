@@ -209,7 +209,8 @@ class Run:
     run that timed out or was interrupted, for diagnostics only; `violation`
     names what the reviewer did outside its input (a tool, an unknown event,
     a replaced credential link); `failure` classifies a non-zero exit from
-    transport errors (quota, auth, host_path); `reason` names a turn that did
+    transport errors (quota, auth, host_path), or is `quota` for a client that
+    gave its quota notice as its answer (agy); `reason` names a turn that did
     not complete; `said` is every message the reviewer wrote, so a finding
     said before a failure still counts as concern evidence."""
     outcome: str
@@ -1021,6 +1022,24 @@ class Kimi(Client):
         return run
 
 
+# agy's notice, one line and nothing else: "\u26a0 Individual quota reached. Please
+# upgrade your subscription to increase your limits. Resets in 112h11m55s."
+# Only an answer made of these sentences counts: a review of billing code can
+# quote the notice, before a finding or on the same line as one.
+AGY_QUOTA = re.compile(r"\u26a0\ufe0f? *[\w-]+ quota reached\."
+                       r"(?: Please upgrade your subscription to increase your limits\.)?(?: Resets in [\dhms.]{1,40})?", re.IGNORECASE)
+QUOTA_RESET = re.compile(r"\bResets in (?=\d)(?:(\d{1,4})h)?(?:(\d{1,2})m)?(?:(\d{1,2})s)?(?!\w)", re.IGNORECASE)
+
+
+def quota_resets_at(notice: str) -> str:
+    """The time a quota notice says the quota resets, in UTC, or "" when it names none."""
+    match = QUOTA_RESET.search(notice)
+    if not match:
+        return ""
+    hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    return time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(time.time() + hours * 3600 + minutes * 60 + seconds))
+
+
 class AcpClient(Client):
     """A reviewer driven over the Agent Client Protocol: in a scratch copy for
     daily review; with packet input, in an empty workspace that holds only the
@@ -1034,6 +1053,9 @@ class AcpClient(Client):
     packet_ready = False
     packet_limit = 0  # bytes of prompt the agent hands its model whole
     provider = ""
+    # The whole answer of an agent that ends its turn normally with a notice
+    # that its quota is used up; None when it never does.
+    quota_notice = None
 
     def snapshot(self):
         return RUNTIME_FAMILY, None, None
@@ -1064,8 +1086,17 @@ class AcpClient(Client):
             if any(names_file(path, context.diff_file, cwd) for path in call["paths"]):
                 seen.add(call["output"])
         read = seen.complete()
+        failure = ""
+        if outcome == "ran" and code == 0 and self.quota_used_up(out.answer):
+            failure = "quota"
+            resets = quota_resets_at(out.answer)
+            if resets:
+                meta["quota_resets_at"] = resets
         return Run(outcome, code, out.answer, out.stderr, out.reason, found.get("family") or "",
-                   completed=outcome == "ran" and code == 0, read_diff=read, coverage=seen.summary())
+                   completed=outcome == "ran" and code == 0, read_diff=read, coverage=seen.summary(), failure=failure)
+
+    def quota_used_up(self, answer: str) -> bool:
+        return self.quota_notice is not None and bool(self.quota_notice.fullmatch(answer.strip()))
 
     # Packet input, shared by the ACP clients. A ready client supplies its
     # launch command, its restriction (written into the workspace, holding the
@@ -1155,6 +1186,8 @@ class AcpClient(Client):
             return refused
         if canary.outcome == "timeout":
             return Run("timeout") if left() <= reserve else Run("missing", reason="acp_tool_capability_unverified")
+        if not canary.calls and canary.returncode == 0 and self.quota_used_up(canary.answer):
+            return Run("missing", reason=f"{self.name}_quota")
         audit = (self.packet_record(canary.session, ACP_CANARY, word, launched["model"], canary.answer)
                  if canary.prompted and launched["model"] else None)
         if (canary.calls or canary.reason or canary.returncode != 0 or canary.stop != "end_turn"
@@ -1225,6 +1258,7 @@ class Gemini(AcpClient):
     packet_ready = True
     packet_limit = AGY_PROMPT_LIMIT
     provider = "antigravity"
+    quota_notice = AGY_QUOTA
 
     def packet_command(self, binary):
         # The project agent replaces the default one, which reads any file

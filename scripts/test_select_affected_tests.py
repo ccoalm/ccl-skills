@@ -363,6 +363,13 @@ class SelectAffectedTestsUnit(unittest.TestCase):
             leaf_plan["parallel_suites"],
         )
 
+        # The extraction wrapper's test runs the real runner, so a change to it alone selects that test.
+        runner_plan = mod.build_test_plan(["skills/code-review/scripts/review_diff.py"], repo_root=REPO_ROOT)
+        self.assertIn(
+            "skills/skill-extraction-workflow/scripts/test_extraction_review_gate.sh",
+            runner_plan["parallel_suites"],
+        )
+
         core_plan = mod.build_test_plan(
             ["skills/code-review/scripts/review_gate.py"],
             repo_root=REPO_ROOT,

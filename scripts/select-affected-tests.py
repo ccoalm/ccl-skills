@@ -927,7 +927,9 @@ CODE_REVIEW_LEAF_MAP: dict[str, tuple[str, ...]] = {
         "skills/code-review/scripts/test_review_diff.sh",
         "scripts/test_check_repo_hygiene.py",
     ),
+    # The extraction wrapper's test runs the real review_diff.py and reads the prompts it sends.
     "review_diff.py": (
+        "skills/skill-extraction-workflow/scripts/test_extraction_review_gate.sh",
         "skills/code-review/scripts/test_review_agents.py",
         "skills/code-review/scripts/test_review_diff.sh",
         "skills/code-review/scripts/test_review_client_compat.py",

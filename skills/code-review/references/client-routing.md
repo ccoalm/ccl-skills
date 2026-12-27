@@ -23,7 +23,9 @@ Gemini (the Antigravity CLI, `agy`) runs a project agent with no file or shell
 tool in an empty workspace, proven by a canary turn before the packet is sent,
 and its session record must show the whole prompt reached the model; agy cuts
 a user message after about 191 KB, so a packet prompt over 190,000 bytes moves
-to the next client. Its family is the model its session reports. Grok is
+to the next client. When its answer to the canary is its notice that the quota
+is used up, the reason is `quota` (`gemini_quota`) and the next client runs.
+Its family is the model its session reports. Grok is
 listed but its packet turn is refused before launch (`grok_packet_unverified`)
 until a signed-in Grok CLI has been probed.
 
