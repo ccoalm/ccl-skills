@@ -142,8 +142,10 @@ Rules:
   user's goal, then submit it, or name the user's words or the contract that
   keep it local. Two facts decide, never the wording: git printed the commit
   id in this turn, and the commit is on a local branch and on no
-  remote-tracking one. A push that succeeded after the commit ends the check,
-  because a merge can delete the remote branch again. It stays quiet without a
+  remote-tracking one. A push that git printed after the commit
+  (`old..new branch -> branch`) ends the check, because a merge can delete the
+  remote branch again; the text of a command never proves a push. A turn
+  without that closing pays nothing for the check. It stays quiet without a
   remote, for any other closing line, with `auto_continue: off`, and on other
   hosts. Uncommitted files and commits that print no id (`git commit -q`) do
   not count: they said nothing reliable about unfinished work. It reads the

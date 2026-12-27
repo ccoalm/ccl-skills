@@ -4854,6 +4854,8 @@ class CodexCodeModeTests(unittest.TestCase):
             'exit code of a later command': (work, work, 'git commit -m study && make check', 1),
             '-C with a literal path': (other, other, f'git -C {work} commit -m study', 0),
             '-C with a variable': (other, other, f'W={work}; git -C "$W" commit -m study', 0),
+            '-C with a relative path': (work.parent, work.parent, f'git -C {work.name} commit -m study', 0),
+            'after cd to a relative path': (work.parent, work.parent, f'cd {work.name} && git commit -m study', 0),
             'only the session folder is in the repository': (other, work, 'git -C "$W" commit -m study', 0),
         }
         for label, (ran, session, command, code) in cases.items():
@@ -4876,39 +4878,70 @@ class CodexCodeModeTests(unittest.TestCase):
             git('branch', '-f', 'feature/study')
             self.events(self.turn(event))
             self.assertIn(self.head(git) + ' (feature/study)', self.done(work)['reason'])
+            git('switch', '-q', '--detach', 'main')
+            second = self.committed(git, work, 'other work')
+            git('branch', 'feature/other')
+            self.events(self.turn(event, second))
+            reason = self.done(work)['reason']
+            self.assertIn('(feature/study)', reason)
+            self.assertIn('(feature/other)', reason)
 
     def test_a_push_counts_only_when_it_took_the_commit(self):
         work, git = self.commit_repo()
-        push = 'git push origin feature/study'
         commit = self.committed(git, work)
-        rejected = 'error: failed to push some refs to origin'
+        printed = commit['payload']['item']['aggregated_output']
+
+        def push(*args):  # git reports a push on stderr
+            return subprocess.run(['git', '-C', str(work), 'push', *args], capture_output=True, text=True, env=self.env).stderr
+        dry_run = push('--dry-run', 'origin', 'feature/study')
+        first = push('origin', 'feature/study')
+        self.assertIn('[new branch]', dry_run)
+        git('push', '-q', 'origin', 'HEAD:refs/heads/other')
+        fetched = subprocess.run(['git', '-C', str(work), 'fetch', 'origin', '+refs/heads/other:refs/remotes/x/feature/study'],
+                                 capture_output=True, text=True, env=self.env).stderr
+        fetched = re.sub(r'other +->', 'feature/study ->', fetched)
+        self.assertIn(' feature/study -> x/feature/study', fetched)
+        update = self.committed(git, work, 'study 2')
+        moved = push('origin', 'feature/study')
+        self.assertRegex(moved, r'[0-9a-f]+\.\.[0-9a-f]+')
+        git('push', '-q', 'origin', 'HEAD:refs/heads/review/study')
+        last = self.committed(git, work, 'study 3')
+        by_id = push('origin', 'HEAD:refs/heads/review/study')
+        # A squash merge deletes the remote branches; nothing in the repository shows the push any more.
+        for branch in ('feature/study', 'review/study', 'other'):
+            git('push', '-q', 'origin', '--delete', branch)
+        git('update-ref', '-d', 'refs/remotes/x/feature/study')
+        asked = 'git push origin feature/study'
+        rejected = " ! [rejected]        feature/study -> feature/study (fetch first)\nerror: failed to push some refs to 'origin'"
         for label, events in {
-                'refused': [commit, self.command(push, rejected, exit_code=1, status='failed')],
-                'refused behind a pipe': [commit, self.command(push + ' 2>&1 | tail -3', rejected)],
-                'no login': [commit, self.command(push, 'Permission denied (publickey).', exit_code=128, status='failed')],
+                'refused': [commit, self.command(asked, rejected, exit_code=1, status='failed')],
+                'refused behind a pipe': [commit, self.command(asked + ' 2>&1 | tail -3', rejected)],
                 'no login behind a pipe': [commit, self.command(
-                    push + ' 2>&1 | tail -3', 'fatal: Could not read from remote repository.')],
-                'dry run': [commit, self.command(push + ' --dry-run', 'ok')],
-                'another branch deleted': [commit, self.command('git push origin --delete old', 'deleted')],
-                'tags only': [commit, self.command('git push --tags', 'ok')],
-                'stash': [commit, self.command('git stash push', 'Saved')],
-                'before the commit': [self.command(push, 'ok'), commit],
-                'before the commit, one command': [self.command('git push; git commit -m study',
-                                                                commit['payload']['item']['aggregated_output'],
-                                                                cwd='file://' + str(work))]}.items():
+                    asked + ' 2>&1 | tail -3', 'fatal: Could not read from remote repository.')],
+                'dry run': [commit, self.command(asked + ' --dry-run', dry_run)],
+                'only fetched': [commit, self.command('git fetch origin', fetched)],
+                'another branch': [commit, self.command('git push', first.replace('feature/study', 'feature/other'))],
+                'only mentioned': [commit, self.command('rg "git push" docs', 'docs/a.md:git push')],
+                'mentioned in the commit message': [self.command(
+                    'git commit -m "say when to git push"', printed, cwd='file://' + str(work))],
+                'before the commit': [self.command(asked, first), commit],
+                'before the commit, one command': [self.command(
+                    asked + '; git commit -m study', first + printed, cwd='file://' + str(work))]}.items():
             with self.subTest(label):
                 self.events(self.turn(*events))
                 self.assert_block(self.done(work))
-        # A squash merge and a pruned branch leave no remote ref, so the turn's own push is enough.
         for label, events in {
-                'after the commit': [commit, self.command(push, 'ok')],
-                'same command': [self.command('git commit -m study && git push', commit['payload']['item'][
-                    'aggregated_output'], cwd='file://' + str(work))]}.items():
+                'after the commit': [commit, self.command(asked, first)],
+                'the branch moved on': [update, self.command('git push', moved)],
+                'under another name, by id': [update, last, self.command('./submit.sh', by_id)],
+                'then a later step failed': [commit, self.command(asked + ' && make deploy', first, exit_code=2, status='failed')],
+                'same command': [self.command('git commit -m study && git push', printed + first,
+                                              cwd='file://' + str(work))]}.items():
             with self.subTest(label):
                 self.events(self.turn(*events))
                 self.assertEqual(self.done(work), {})
-        with self.subTest('pushed by a script'):
-            self.events(self.turn(commit, self.command('./submit.sh', 'ok')))
+        with self.subTest('pushed without a word'):
+            self.events(self.turn(last, self.command('./submit.sh', 'ok')))
             self.assert_block(self.done(work))
             git('push', '-q', 'origin', 'feature/study')
             self.assertEqual(self.done(work), {})
@@ -4938,7 +4971,7 @@ class CodexCodeModeTests(unittest.TestCase):
         for final in ('Committed.\nproposed-next: none — status only', 'The commit is ready.'):
             with self.subTest(final=final):
                 self.assertNotIn('Unsubmitted work', json.dumps(self.done(work, final)))
-        for final in ('proposed-next: run the remaining checks', 'proposed-next: blocked: push — no access'):
+        for final in ('proposed-next: done with the diagnosis, run the tests', 'proposed-next: run the remaining checks', 'proposed-next: blocked: push — no access'):
             with self.subTest(final=final):
                 self.assertNotIn('Unsubmitted work', self.done(work, final)['reason'])
         with self.subTest('automatic continuation off'):
@@ -4956,6 +4989,11 @@ class CodexCodeModeTests(unittest.TestCase):
         self.assertNotIn(old, reason)
         git('reset', '-q', '--hard', 'HEAD~1')  # no branch holds either commit now
         self.assertEqual(self.done(work), {})
+        kept, dropped = self.committed(git, work, 'kept'), self.committed(git, work, 'dropped')
+        git('reset', '-q', '--hard', 'HEAD~1')
+        self.events(self.turn(kept, dropped))
+        reason = self.done(work)['reason']  # the dropped commit does not hide the one before it
+        self.assertIn(self.head(git), reason)
 
     def test_commits_in_a_private_repository_do_not_hide_the_unsubmitted_one(self):
         work, git = self.commit_repo()
@@ -5004,13 +5042,17 @@ class CodexCodeModeTests(unittest.TestCase):
         work, git = self.commit_repo()
         self.events(self.turn(*[self.committed(git, work, str(number)) for number in range(12)]))
         module, seen, run = _get_inproc_host_input(), [], subprocess.run
+        newest = self.head(git)
 
         def record(args, **kwargs):
             if args[0] == 'git':
                 seen.append((args[3], kwargs['env'].get('GIT_NO_LAZY_FETCH')))
             return run(args, **kwargs)
         with patch.object(module.subprocess, 'run', record):
-            self.assert_block(self.done(work))
+            self.assertIn(newest, self.done(work)['reason'])
+        # One command can print any number of such lines; the work per command stays bounded.
+        self.assertEqual(len(module._unpushed([], 'git commit', '/', '[main 1234567] x\n' * 3000)),
+                         module.UNSUBMITTED_PRINTED)
         # Read-only calls, no download of a missing object, and one look at the branch, not one per commit.
         self.assertEqual({name for name, _ in seen}, {'cat-file', 'remote', 'for-each-ref', 'rev-list'})
         self.assertEqual({lazy for _, lazy in seen}, {'1'})
