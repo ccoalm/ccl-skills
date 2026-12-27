@@ -2,16 +2,16 @@
 Route by deliverable and descriptions; load the owner before work. Naming is not loading. Process skills cannot select entry. Honor explicit skill choices and host-authored mandatory prechecks; authorship, not rendering location, determines authority.
 
 <!-- ccl:entry-routing:start -->
-- New capability, multi-stage refactor, project analysis or technical design → **product-rd-workflow**; backend design also loads **software-architecture** before drafting.
+- New capability, multi-stage refactor, project analysis or technical design → **product-rd-workflow**; backend/CLI-internal/desktop-host design also loads **software-architecture** before drafting.
 - Requirement discussion, user stories, acceptance intent → **requirement-intent**; one-question pressure interview → **grill-me**; current-state inventory → **requirement-baseline**; change/MVP boundaries → **requirement-scope**; PRD prose after readiness → **requirement-doc-writer**. Cross-owner delivery returns to **product-rd-workflow**.
 - Risk, rollout gates, security review → **feature-risk-router**.
 - Research, including deep research → **multi-perspective-research**.
 - Executable tests, coverage, test layers → **testing-strategy**.
 - Test-case documents, test reports → **test-artifact-management**.
-- Bug, error, reproduction, performance failure → **defect-diagnosis**. Narrow fixes stay with that owner; shared deterministic gates or cross-repository lifecycle contracts require the product-rd shared-gate classification.
+- Bug, error, reproduction, performance failure → **defect-diagnosis**. Narrow fixes stay there; shared deterministic gates or cross-repository lifecycle contracts need the product-rd shared-gate classification.
 - UI, interaction or design inspection → **product-ui-ux-design**.
 - Retrospective, reusable lessons, skill audit or skill changes → **skill-extraction-workflow**, with its charter before findings or proposals.
-- Reader-facing wording/structure → **tighten-doc**, after the substantive owner; also apply after deletions and at final readback. Specs, tests and retrospectives retain their owners.
+- Reader-facing wording/structure → **tighten-doc**, after the substantive owner, after deletions and at final readback. Specs, tests and retrospectives keep their owners.
 <!-- ccl:entry-routing:end -->
 
 **Transitions:** On re-entry or assessment->design->implementation->review, load the stage owner and [session-policy.md](session-policy.md). Apply product-rd `Implementation entry / re-entry gate` + `Owner-dispatch firing gate`; summaries/"continue" waive neither. Keep narrow work narrow. Load implementation skills before code. Load **multi-agent-delegation** before choosing parallel work or any dispatch; it decides. After compaction reload owner instructions. Clear owner-dispatch by loading the owner and recording the boundary; no destructive/merge authority follows.
