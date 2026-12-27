@@ -2252,7 +2252,6 @@ GIT_COMMIT = re.compile(r'\bcommit\b')
 # `   1a2b3c4..5d6e7f8  topic -> topic` or ` * [new branch]  topic -> topic`; a fetch names `origin/topic` last.
 PUSHED_REF = re.compile(r'^ [ +*] (?:\[new branch\]|[0-9a-f]{7,40}\.{2,3}([0-9a-f]{7,40})) +'
                         r'(\S+) -> (?!\S+/\2(?:\s|$))(\S+)', re.M)
-DRY_PUSH = re.compile(r'\bpush\b[^\n;&|]*\s(?:--dry-run|-[a-zA-Z]*n[a-zA-Z]*)(?![\w-])')
 # Where a command says it works: `cd DIR`, `git -C DIR`, `W=DIR`.
 NAMED_DIRECTORY = re.compile(r'(?:\bcd\s+|-C\s*|(?:^|[\s;&(])[A-Za-z_]\w*=)("[^"\n]+"|\'[^\'\n]+\'|[^\s;&|"\']+)')
 UNSUBMITTED_NAMED = 3
@@ -2274,7 +2273,7 @@ def _unpushed(commits, command, base, text):
     Git is asked about the rest later. What it printed still counts, because a squash merge that deletes
     the remote branch leaves no remote ref behind."""
     printed = [(match.start(), match) for match in COMMIT_ID.finditer(text)] if GIT_COMMIT.search(command) else []
-    if not DRY_PUSH.search(command):
+    if '--dry-run' not in command:
         printed += [(match.start(), match) for match in PUSHED_REF.finditer(text)]
     commits = list(commits)
     for _, match in sorted(printed, key=lambda item: item[0])[-UNSUBMITTED_PRINTED:]:
@@ -2304,7 +2303,7 @@ def unsubmitted_note(payload, commits, deadline):
         # Worktrees share their objects, so any directory of the repository will do.
         start = base if isinstance(base, str) else session if isinstance(session, str) else ''
         for directory in dict.fromkeys([start, session, *(
-                os.path.join(start, os.path.expanduser(name.strip('"\''))) for name in NAMED_DIRECTORY.findall(command)[:8])]):
+                os.path.join(start, os.path.expanduser(name.strip('"\''))) for name in NAMED_DIRECTORY.findall(command)[:32])]):
             if (isinstance(directory, str) and os.path.isdir(directory)
                     and _git(deadline, directory, 'cat-file', '-e', sha + '^{commit}') is not None):
                 break

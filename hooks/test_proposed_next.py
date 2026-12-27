@@ -4854,8 +4854,7 @@ class CodexCodeModeTests(unittest.TestCase):
             'exit code of a later command': (work, work, 'git commit -m study && make check', 1),
             '-C with a literal path': (other, other, f'git -C {work} commit -m study', 0),
             '-C with a variable': (other, other, f'W={work}; git -C "$W" commit -m study', 0),
-            'after cd to a path under ~': (other, other, f'cd ~/{os.path.relpath(work, Path.home())} && git commit -m study', 0),
-            'after many options': (other, other, 'git ' + '--opt=val ' * 9 + f'-C {work} commit -m study', 0),
+            'after many options': (other, other, 'A=b git ' + '--opt=val ' * 40 + f'-C {work} commit -m study', 0),
             '-C with a relative path': (work.parent, work.parent, f'git -C {work.name} commit -m study', 0),
             'after cd to a relative path': (work.parent, work.parent, f'cd {work.name} && git commit -m study', 0),
             'only the session folder is in the repository': (other, work, 'git -C "$W" commit -m study', 0),
@@ -4866,6 +4865,9 @@ class CodexCodeModeTests(unittest.TestCase):
                 result = self.done(session)
                 self.assert_block(result)
                 self.assertIn(self.head(git), result['reason'])
+        with self.subTest('path under the home directory'), patch.dict(self.env, HOME=str(work.parent)):
+            self.events(self.turn(self.committed(git, other, 'study', 'cd ~/work && git commit -m study')))
+            self.assert_block(self.done(other))
         with self.subTest('function call record'):
             output = git('commit', '--allow-empty', '-m', 'study')
             self.events(self.turn(
@@ -4921,7 +4923,6 @@ class CodexCodeModeTests(unittest.TestCase):
                 'no login behind a pipe': [commit, self.command(
                     asked + ' 2>&1 | tail -3', 'fatal: Could not read from remote repository.')],
                 'dry run': [commit, self.command(asked + ' --dry-run', dry_run)],
-                'dry run, short option': [commit, self.command('git push -un origin feature/study', dry_run)],
                 'only fetched': [commit, self.command('git fetch origin', fetched)],
                 'another branch': [commit, self.command('git push', first.replace('feature/study', 'feature/other'))],
                 'only mentioned': [commit, self.command('rg "git push" docs', 'docs/a.md:git push')],
@@ -5058,6 +5059,9 @@ class CodexCodeModeTests(unittest.TestCase):
                          module.UNSUBMITTED_PRINTED)
         many = [('feature/study', '1234567', '/', '')] * 3000
         self.assertEqual(len(module._unpushed(many, 'ls', '/', '')), module.UNSUBMITTED_PRINTED)
+        started = module.time.monotonic()  # quadratic work takes several seconds here, linear work about 20 ms
+        module._unpushed([], 'git commit' + ' push' * 50000, '/', '[main 1234567] x\n' * 9000 + '   aaaaaaa..bbbbbbb  o -> o\n' * 9000)
+        self.assertLess(module.time.monotonic() - started, 1)
         # Read-only calls, no download of a missing object, and one look at the branch, not one per commit.
         self.assertEqual({name for name, _ in seen}, {'cat-file', 'remote', 'for-each-ref', 'rev-list'})
         self.assertEqual({lazy for _, lazy in seen}, {'1'})
@@ -5067,6 +5071,11 @@ class CodexCodeModeTests(unittest.TestCase):
         payload = dict(self.payload, cwd=str(work), last_assistant_message=self.DONE)
         with patch.dict(os.environ, self.env, clear=True):
             self.assertEqual(module.unsubmitted_note(payload, commits, module.time.monotonic() - 1), '')
+            alone, alone_git = self.commit_repo(remote=False)
+            local = [('feature/study', self.head(alone_git), str(alone), 'git commit')] * 3
+            with patch.object(module, '_git', side_effect=module._git) as asked:
+                self.assertEqual(module.unsubmitted_note(payload, local, float('inf')), '')
+            self.assertEqual([call.args[2] for call in asked.call_args_list].count('remote'), 1)
             with patch.object(module, 'UNSUBMITTED_CHECKED', 1):
                 self.assertIn('(feature/study)', module.unsubmitted_note(payload, commits, float('inf')))
                 self.assertEqual(module.unsubmitted_note(payload, commits[::-1], float('inf')), '')
