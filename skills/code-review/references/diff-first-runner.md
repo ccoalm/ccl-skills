@@ -23,13 +23,13 @@ python3 "$CODE_REVIEW_SKILL_DIR/scripts/review_diff.py" --cwd "$PWD" \
   --intent "<requester's own words, then what the change does>"
 ```
 
-- `--mode review` asks for every suspected defect with its failing scenario,
-  including ones the reviewer could not fully confirm; it has to say what it
-  could not confirm. On replayed changes with known defects this found about twice
-  as many as a brief that dropped unproven suspicions, at some precision cost,
-  so verify each finding before acting on it.
-- `--mode challenge` runs the adversarial pass on the candidate with the
-  review's fixes applied; `--focus` names what to look at hardest.
+- `--mode review` asks who waits for something from the changed part and what
+  each was promised, then for every suspected defect with its failing scenario and
+  what could not be confirmed. On replayed changes, asking for suspicions found about
+  twice as many known defects as dropping them, at some precision cost, so verify
+  each finding before acting on it.
+- `--mode challenge` tries to break the candidate, with the review's fixes applied, by
+  one more event in every gap and as an attacker; `--focus` names what to look at hardest.
 - `--base` is any ref, and the runner saves the diff of the working tree
   against it, so uncommitted edits are covered. A branch (local or
   remote-tracking, the default `origin/HEAD` included) means its merge base
