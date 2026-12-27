@@ -14,8 +14,9 @@ def successful_output(value):
                 and 'Warning: truncated output' not in value)
 
 
-def codex_completed_item(event):
-    """A finished Codex action (`event_msg` `item_completed`), or None.
+def codex_completed_item(event, failed=False):
+    """A finished Codex action (`event_msg` `item_completed`), or None. A command that exited non-zero has the
+    status `failed` and counts only on request.
 
     Code mode records the call itself as an `exec` script, which can name calls
     that never ran; this record carries only what the host executed.
@@ -24,7 +25,8 @@ def codex_completed_item(event):
     if not isinstance(payload, dict) or payload.get('type') != 'item_completed':
         return None
     item = payload.get('item')
-    return item if isinstance(item, dict) and item.get('status') == 'completed' else None
+    return item if isinstance(item, dict) and item.get('status') in (
+        ('completed', 'failed') if failed else ('completed',)) else None
 
 
 def codex_shell_command(argv):

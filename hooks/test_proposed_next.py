@@ -4785,6 +4785,333 @@ class CodexCodeModeTests(unittest.TestCase):
     def stop(self, final):
         return self.run_hook(dict(self.payload, last_assistant_message=final))
 
+    # Observed on Codex: `done` while the turn's commits were on this machine only; the user then wrote
+    # "open the MR" or "go on". Git state, not wording: a commit id that git printed in this turn, that no
+    # remote branch holds, with no successful push after it.
+    DONE = 'The study is in the repository; all checks pass.\nproposed-next: done — committed locally'
+
+    def commit_repo(self, remote=True):
+        """A clone with one pushed commit, on a feature branch with a tracked file to change."""
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        base = Path(os.path.realpath(holder.name))
+        work = base / 'work'
+
+        def git(*args, cwd=work):
+            return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid',
+                                   '-c', 'init.defaultBranch=main', *args], cwd=cwd, check=True, text=True,
+                                  capture_output=True, env=dict(self.env, GIT_CONFIG_GLOBAL=os.devnull)).stdout
+        work.mkdir()
+        git('init', '-q')
+        git('commit', '-q', '--allow-empty', '-m', 'base')
+        if remote:
+            git('init', '-q', '--bare', str(base / 'origin.git'))
+            git('remote', 'add', 'origin', str(base / 'origin.git'))
+            git('push', '-q', 'origin', 'main')
+        git('switch', '-q', '-c', 'feature/study')
+        return work, git
+
+    def turn(self, *events):
+        return [{'type': 'session_meta', 'payload': {'id': 's', 'source': 'cli'}},
+                {'type': 'event_msg', 'payload': {'type': 'task_started'}},
+                self.completed({'type': 'UserMessage', 'status': 'completed',
+                                'content': [{'type': 'text', 'text': 'put the study into the repository'}]}),
+                *events]
+
+    def committed(self, git, cwd, message='study', command='git commit -m study', *options, code=0):
+        output = git('commit', '--allow-empty', '-m', message, *options)
+        return self.command(command, output, exit_code=code, status='failed' if code else 'completed',
+                            cwd='file://' + str(cwd))
+
+    def done(self, cwd, final=None, **payload):
+        return self.run_hook(dict(self.payload, cwd=str(cwd), last_assistant_message=final or self.DONE, **payload))
+
+    def head(self, git):
+        return git('rev-parse', '--short', 'HEAD').strip()
+
+    def test_done_with_a_commit_that_no_remote_holds_is_asked_once(self):
+        work, git = self.commit_repo()
+        self.events(self.turn(self.committed(git, work)))
+        payload = dict(self.payload, cwd=str(work), last_assistant_message=self.DONE, turn_id='t1')
+        result = self.run_hook(payload)
+        self.assert_block(result)
+        reason = result['reason']
+        self.assertTrue(reason.startswith('Unsubmitted work:'), reason[:80])
+        self.assertIn(f'{self.head(git)} (feature/study)', reason)
+        self.assertIn('Compare the result with the goal the user set', reason)
+        self.assertIn('push the feature branch and open or update its MR/PR', reason)
+        self.assertIn('Never push to the default branch', reason)
+        self.assertIn('supplies no new goal or authorization', reason)
+        # The stop after it ends the turn, however the host reports it.
+        self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True)), {})
+        self.assertEqual(self.run_hook(payload), {})
+
+    def test_unsubmitted_commits_are_found_wherever_the_command_ran(self):
+        work, git = self.commit_repo()
+        other = self.root / 'elsewhere'
+        other.mkdir()
+        cases = {
+            'exit code of a later command': (work, work, 'git commit -m study && make check', 1),
+            '-C with a literal path': (other, other, f'git -C {work} commit -m study', 0),
+            '-C with a variable': (other, other, f'W={work}; git -C "$W" commit -m study', 0),
+            'after many options': (other, other, 'A=b git ' + '--opt=val ' * 40 + f'-C {work} commit -m study', 0),
+            '-C with a relative path': (work.parent, work.parent, f'git -C {work.name} commit -m study', 0),
+            'after cd to a relative path': (work.parent, work.parent, f'cd {work.name} && git commit -m study', 0),
+            'only the session folder is in the repository': (other, work, 'git -C "$W" commit -m study', 0),
+        }
+        for label, (ran, session, command, code) in cases.items():
+            with self.subTest(label):
+                self.events(self.turn(self.committed(git, ran, 'study', command, code=code)))
+                result = self.done(session)
+                self.assert_block(result)
+                self.assertIn(self.head(git), result['reason'])
+        with self.subTest('path under the home directory'), patch.dict(self.env, HOME=str(work.parent)):
+            self.events(self.turn(self.committed(git, other, 'study', 'cd ~/work && git commit -m study')))
+            self.assert_block(self.done(other))
+        with self.subTest('function call record'):
+            output = git('commit', '--allow-empty', '-m', 'study')
+            self.events(self.turn(
+                {'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'exec_command', 'call_id': 'c',
+                 'arguments': json.dumps({'cmd': 'git commit -m study', 'workdir': str(work)})}},
+                {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'c',
+                 'output': 'Process exited with code 0\nOutput:\n' + output}}))
+            self.assert_block(self.done(work))
+        with self.subTest('detached head whose commit a branch then took'):
+            git('switch', '-q', '--detach')
+            event = self.committed(git, work)
+            git('branch', '-f', 'feature/study')
+            self.events(self.turn(event))
+            self.assertIn(self.head(git) + ' (feature/study)', self.done(work)['reason'])
+            git('switch', '-q', '--detach', 'main')
+            second = self.committed(git, work, 'other work')
+            git('branch', 'feature/other')
+            self.events(self.turn(event, second))
+            reason = self.done(work)['reason']
+            self.assertIn('(feature/study)', reason)
+            self.assertIn('(feature/other)', reason)
+
+    def test_a_push_counts_only_when_it_took_the_commit(self):
+        work, git = self.commit_repo()
+        commit = self.committed(git, work)
+        printed = commit['payload']['item']['aggregated_output']
+
+        def push(*args):  # git reports a push on stderr
+            return subprocess.run(['git', '-C', str(work), 'push', *args], capture_output=True, text=True, env=self.env).stderr
+        dry_run = push('--dry-run', 'origin', 'feature/study')
+        first = push('origin', 'feature/study')
+        self.assertIn('[new branch]', dry_run)
+        git('push', '-q', 'origin', 'HEAD:refs/heads/other')
+        fetched = subprocess.run(['git', '-C', str(work), 'fetch', 'origin', '+refs/heads/other:refs/remotes/x/feature/study'],
+                                 capture_output=True, text=True, env=self.env).stderr
+        fetched = re.sub(r'other +->', 'feature/study ->', fetched)
+        self.assertIn(' feature/study -> x/feature/study', fetched)
+        update = self.committed(git, work, 'study 2')
+        moved = push('origin', 'feature/study')
+        self.assertRegex(moved, r'[0-9a-f]+\.\.[0-9a-f]+')
+        git('push', '-q', 'origin', 'HEAD:refs/heads/review/study')
+        last = self.committed(git, work, 'study 3')
+        by_id = push('origin', 'HEAD:refs/heads/review/study')
+        # A squash merge deletes the remote branches; nothing in the repository shows the push any more.
+        for branch in ('feature/study', 'review/study', 'other'):
+            git('push', '-q', 'origin', '--delete', branch)
+        git('update-ref', '-d', 'refs/remotes/x/feature/study')
+        asked = 'git push origin feature/study'
+        rejected = " ! [rejected]        feature/study -> feature/study (fetch first)\nerror: failed to push some refs to 'origin'"
+        for label, events in {
+                'refused': [commit, self.command(asked, rejected, exit_code=1, status='failed')],
+                'refused behind a pipe': [commit, self.command(asked + ' 2>&1 | tail -3', rejected)],
+                'no login behind a pipe': [commit, self.command(
+                    asked + ' 2>&1 | tail -3', 'fatal: Could not read from remote repository.')],
+                'dry run': [commit, self.command(asked + ' --dry-run', dry_run)],
+                'only fetched': [commit, self.command('git fetch origin', fetched)],
+                'another branch': [commit, self.command('git push', first.replace('feature/study', 'feature/other'))],
+                'only mentioned': [commit, self.command('rg "git push" docs', 'docs/a.md:git push')],
+                'mentioned in the commit message': [self.command(
+                    'git commit -m "say when to git push"', printed, cwd='file://' + str(work))],
+                'before the commit': [self.command(asked, first), commit],
+                'before the commit, one command': [self.command(
+                    asked + '; git commit -m study', first + printed, cwd='file://' + str(work))]}.items():
+            with self.subTest(label):
+                self.events(self.turn(*events))
+                self.assert_block(self.done(work))
+        for label, events in {
+                'after the commit': [commit, self.command(asked, first)],
+                'the branch moved on': [update, self.command('git push', moved)],
+                'under another name, by id': [update, last, self.command('./submit.sh', by_id)],
+                'then a later step failed': [commit, self.command(asked + ' && make deploy', first, exit_code=2, status='failed')],
+                'same command': [self.command('git commit -m study && git push', printed + first,
+                                              cwd='file://' + str(work))]}.items():
+            with self.subTest(label):
+                self.events(self.turn(*events))
+                self.assertEqual(self.done(work), {})
+        with self.subTest('pushed without a word'):
+            self.events(self.turn(last, self.command('./submit.sh', 'ok')))
+            self.assert_block(self.done(work))
+            git('push', '-q', 'origin', 'feature/study')
+            self.assertEqual(self.done(work), {})
+
+    def test_unsubmitted_check_stays_quiet_without_a_fact(self):
+        work, git = self.commit_repo()
+        alone, alone_git = self.commit_repo(remote=False)
+        commit = self.committed(git, work)
+        quiet = {
+            'no remote': (self.turn(self.committed(alone_git, alone)), alone),
+            'an earlier turn': (self.turn(commit) + self.turn(self.command('ls', 'a'))[1:], work),
+            'no commit command': (self.turn(self.command('cat log', f'[main {self.head(git)}] study',
+                                                         cwd='file://' + str(work))), work),
+            'unknown id': (self.turn(self.command('git commit -m x', '[main 1234567] x',
+                                                  cwd='file://' + str(work))), work),
+            'folder is gone': (self.turn(self.command('git commit -m x', f'[main {self.head(git)}] x',
+                                                      cwd='file:///nonexistent')), self.root),
+            'no turn start': ([self.turn()[0], commit], work),
+            'another host': (self.turn(commit)[1:], work),
+        }
+        for label, (events, cwd) in quiet.items():
+            with self.subTest(label):
+                self.events(events)
+                self.assertEqual(self.done(cwd), {})
+        self.events(self.turn(commit))
+        self.assert_block(self.done(work))  # the control for every case above
+        for final in ('Committed.\nproposed-next: none — status only', 'The commit is ready.'):
+            with self.subTest(final=final):
+                self.assertNotIn('Unsubmitted work', json.dumps(self.done(work, final)))
+        for final in ('proposed-next: done with the diagnosis, run the tests', 'proposed-next: run the remaining checks', 'proposed-next: blocked: push — no access'):
+            with self.subTest(final=final):
+                self.assertNotIn('Unsubmitted work', self.done(work, final)['reason'])
+        with self.subTest('automatic continuation off'):
+            ProposedNextTests.style_file(self, '---\nauto_continue: off\n---\n')
+            self.assertNotIn('Unsubmitted work', json.dumps(self.done(work)))
+
+    def test_an_amended_commit_is_named_by_its_last_id(self):
+        work, git = self.commit_repo()
+        first = self.committed(git, work)
+        old = self.head(git)
+        second = self.committed(git, work, 'study 2', 'git commit --amend -m "study 2"', '--amend')
+        self.events(self.turn(first, second))
+        reason = self.done(work)['reason']
+        self.assertIn(self.head(git), reason)
+        self.assertNotIn(old, reason)
+        git('reset', '-q', '--hard', 'HEAD~1')  # no branch holds either commit now
+        self.assertEqual(self.done(work), {})
+        kept, dropped = self.committed(git, work, 'kept'), self.committed(git, work, 'dropped')
+        git('reset', '-q', '--hard', 'HEAD~1')
+        self.events(self.turn(kept, dropped))
+        reason = self.done(work)['reason']  # the dropped commit does not hide the one before it
+        self.assertIn(self.head(git), reason)
+
+    def test_commits_in_a_private_repository_do_not_hide_the_unsubmitted_one(self):
+        work, git = self.commit_repo()
+        alone, alone_git = self.commit_repo(remote=False)
+        events = [self.committed(git, work)]
+        for number in range(12):
+            alone_git('switch', '-q', '-c', f'evidence/{number}')
+            events.append(self.committed(alone_git, alone))
+        self.events(self.turn(*events))
+        self.assertIn(self.head(git) + ' (feature/study)', self.done(work)['reason'])
+
+    def test_unsubmitted_commits_of_two_repositories_with_one_branch_name_are_both_named(self):
+        work, git = self.commit_repo()
+        second, second_git = self.commit_repo()
+        third = [self.commit_repo() for _ in range(2)]
+        events = [self.committed(git, work, 'one'), self.committed(second_git, second, 'two')]
+        self.events(self.turn(*events))
+        reason = self.done(work)['reason']
+        for each in (git, second_git):
+            self.assertIn(self.head(each) + ' (feature/study)', reason)
+        self.assertNotIn('more', reason.split('no remote branch')[0])
+        events += [self.committed(each, folder, name) for (folder, each), name in zip(third, ('three', 'four'))]
+        self.events(self.turn(*events))
+        self.assertIn(' and 1 more, no remote branch', self.done(work)['reason'])
+
+    def test_unsubmitted_note_joins_the_document_reminder(self):
+        work, git = self.commit_repo()
+        self.events(self.turn(self.file_change(work / 'docs/study.md'), self.committed(git, work)))
+        reason = self.done(work)['reason']
+        self.assertTrue(reason.startswith('Document closeout:'), reason[:60])
+        self.assertEqual(reason.count('Unsubmitted work:'), 1)
+        # The document reminder alone asks for the same closing line, which the commit may have made untrue.
+        self.assertNotIn('same proposed-next: line', reason)
+        self.assertIn('proposed-next: line that is true', reason)
+
+    def test_unsubmitted_check_reads_a_long_turn_and_respects_its_time(self):
+        work, git = self.commit_repo()
+        noise = [self.command('cat big', 'x' * 60000) for _ in range(40)]
+        self.events(self.turn(self.committed(git, work), *noise))
+        self.assert_block(self.done(work))
+        module = _get_inproc_host_input()
+        with patch.object(module, 'MERGE_BUDGET_SECONDS', 0):
+            self.assertEqual(self.done(work), {})
+
+    def test_unsubmitted_check_bounds_its_git_calls(self):
+        work, git = self.commit_repo()
+        self.events(self.turn(*[self.committed(git, work, str(number)) for number in range(12)]))
+        module, seen, run = _get_inproc_host_input(), [], subprocess.run
+        newest = self.head(git)
+
+        def record(args, **kwargs):
+            if args[0] == 'git':
+                seen.append((args[3], kwargs['env'].get('GIT_NO_LAZY_FETCH')))
+            return run(args, **kwargs)
+        with patch.object(module.subprocess, 'run', record):
+            self.assertIn(newest, self.done(work)['reason'])
+        # One command can print any number of such lines; the work per command stays bounded.
+        self.assertEqual(len(module._unpushed([], 'git commit', '/', '[main 1234567] x\n' * 3000)),
+                         module.UNSUBMITTED_PRINTED)
+        many = [('feature/study', '1234567', '/', '')] * 3000
+        self.assertEqual(len(module._unpushed(many, 'ls', '/', '')), module.UNSUBMITTED_PRINTED)
+        started = module.time.monotonic()  # quadratic work takes several seconds here, linear work about 20 ms
+        module._unpushed([], 'git commit' + ' push' * 50000, '/', '[main 1234567] x\n' * 9000 + '   aaaaaaa..bbbbbbb  o -> o\n' * 9000)
+        self.assertLess(module.time.monotonic() - started, 1)
+        # Read-only calls, no download of a missing object, and one look at the branch, not one per commit.
+        self.assertEqual({name for name, _ in seen}, {'cat-file', 'remote', 'for-each-ref', 'rev-list'})
+        self.assertEqual({lazy for _, lazy in seen}, {'1'})
+        for once in ('remote', 'for-each-ref'):
+            self.assertEqual([name for name, _ in seen].count(once), 1, once)
+        commits = [('a', '1234567', str(work), 'git commit'), ('feature/study', self.head(git), str(work), 'git commit')]
+        payload = dict(self.payload, cwd=str(work), last_assistant_message=self.DONE)
+        with patch.dict(os.environ, self.env, clear=True):
+            self.assertEqual(module.unsubmitted_note(payload, commits, module.time.monotonic() - 1), '')
+            alone, alone_git = self.commit_repo(remote=False)
+            local = [('feature/study', self.head(alone_git), str(alone), 'git commit')] * 3
+            with patch.object(module, '_git', side_effect=module._git) as asked:
+                self.assertEqual(module.unsubmitted_note(payload, local, float('inf')), '')
+            self.assertEqual([call.args[2] for call in asked.call_args_list].count('remote'), 1)
+            with patch.object(module, 'UNSUBMITTED_CHECKED', 1):
+                self.assertIn('(feature/study)', module.unsubmitted_note(payload, commits, float('inf')))
+                self.assertEqual(module.unsubmitted_note(payload, commits[::-1], float('inf')), '')
+
+    def test_unsubmitted_note_keeps_the_other_checks_of_that_stop(self):
+        work, git = self.commit_repo()
+        commit = self.committed(git, work)
+        # A step named beside `done` still gets the re-stop check when the agent only rewords it.
+        final = 'Committed.\nproposed-next: done — I will open the MR next'
+        events = self.turn(commit)
+        self.events(events)
+        payload = dict(self.payload, cwd=str(work), last_assistant_message=final, turn_id='joined')
+        reason = self.run_hook(payload, fresh_turn=False)['reason']
+        self.assertTrue(reason.startswith('Unsubmitted work:'), reason[:60])
+        self.assertIn('Decision recheck:', reason)
+        self.events(events + [ProposedNextTests.assistant(self, final)] + ProposedNextTests.codex_hook_prompt(self, reason))
+        self.assertIn('Re-stop check:', self.run_hook(dict(payload, stop_hook_active=True), fresh_turn=False)['reason'])
+        # A session past the scan limit keeps the note, as it keeps the cleanup reminder.
+        module = _get_inproc_host_input()
+
+        def overflow(_):
+            raise module.TranscriptTruncated()
+        self.events(events)
+        with patch.dict(os.environ, self.env, clear=True), patch.object(module, 'delivery_reminder', overflow):
+            payload = dict(self.payload, cwd=str(work), last_assistant_message=self.DONE, turn_id='overflow')
+            self.assertIn('Unsubmitted work:', module.proposed_next(payload)['reason'])
+
+    def test_a_branch_name_is_cleaned_and_shortened_in_the_note(self):
+        work, git = self.commit_repo()
+        name = 'feature/' + 'x' * 180
+        git('switch', '-q', '-c', name)
+        self.events(self.turn(self.committed(git, work)))
+        reason = self.done(work)['reason']
+        self.assertNotIn(name, reason)
+        self.assertIn(name[:80], reason)
+
     def test_structured_events_supply_edits_and_a_proven_chunked_owner_read(self):
         self.events(self.owner_read() + self.patch())
         summary = self.summary()
