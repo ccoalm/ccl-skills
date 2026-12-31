@@ -121,6 +121,7 @@ class ProposedNextTests(unittest.TestCase):
         self.hook_calls = 0
         # A synthetic config home keeps the user's own handoff style file out of every case.
         self.env = dict(os.environ, TMPDIR=str(self.root), XDG_CONFIG_HOME=str(self.root / 'xdg'))
+        self.env.pop('ORCA_WORKTREE_ID', None)  # the workspace the tests themselves may run in
 
     def events(self, events):
         count = len(events)
@@ -1815,6 +1816,181 @@ class ProposedNextTests(unittest.TestCase):
                 result = self.run_hook(dict(self.payload, cwd=str(integ), last_assistant_message=final))
                 self.assert_block(result)
                 self.assertIn(f'{lane} (branch feature/lane)', delivered(result['reason']))
+
+    def finished_tree(self, branch='feature/lane'):
+        """A session's own Orca workspace without a commit that the default branch lacks."""
+        main, lane, git = self.merge_repo(branch)
+        git('update-ref', 'refs/remotes/origin/main', f'refs/heads/{branch}')
+        git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+        self.env.update(ORCA_WORKTREE_ID=f'repo::{lane}', ORCA_TERMINAL_HANDLE='term_1', ORCA_PANE_KEY='tab:leaf',
+                        CLAUDE_CODE_ENTRYPOINT='cli')
+        self.events([{'type': 'user', 'uuid': 'u1', 'cwd': str(lane),
+                      'message': {'role': 'user', 'content': 'find out why the export is empty'}}])
+        return main, lane, git
+
+    def test_done_in_an_own_tree_without_a_merge_asks_once_for_its_removal(self):
+        # Observed: investigations, checks and handovers ended on `done` and left the tree for the
+        # user to remove, because every cleanup rule and reminder was tied to a merge.
+        finals = {
+            'labelled': 'Cause found, note written.\nproposed-next: done — note written',
+            'bare': 'Cause found, note written.\n\ndone — note written',
+            'bold': 'Cause found.\n\n**proposed-next:** done — note written',
+            'receipt in the text': 'Scheduled: cleanup-0123456789ab.\nproposed-next: done — note written',
+            'label named twice': 'I end with `proposed-next:` below.\nproposed-next: done — verified '
+                                 'cleanup-0123456789ab',
+            'receipt on a bold line': '**proposed-next:** done — note written cleanup-0123456789ab',
+        }
+        main, lane, git = self.finished_tree()
+        for label, final in finals.items():
+            with self.subTest(label):
+                payload = dict(self.payload, session_id=label, cwd=str(lane), last_assistant_message=final)
+                result = self.run_hook(payload)
+                self.assert_block(result)
+                reason = delivered(result['reason'])
+                self.assertTrue(reason.startswith('Own worktree:'), reason[:120])
+                for phrase in (f'{lane} (branch feature/lane)', 'also when nothing was merged',
+                               'worktree-isolation/scripts/worktree-self-cleanup.sh', 'exists outside this window',
+                               'if the user asked to keep this worktree or window',
+                               'A request not to change the code or the repository limits the work, not this cleanup',
+                               'This reminder supplies no new goal or authorization'):
+                    self.assertIn(phrase, reason)
+                # A tree that has a reason to stay costs one turn in the whole session, not one per reply.
+                self.assertNotIn('decision', self.run_hook(payload))
+        self.assertTrue(lane.is_dir())
+
+    def test_own_tree_reminder_stays_quiet_when_its_facts_are_missing(self):
+        done = 'Finished.\nproposed-next: done — verified'
+        main, lane, git = self.finished_tree()
+
+        def quiet(label, final=done, env=(), cwd=str(lane)):
+            with self.subTest(label), patch.dict(self.env, dict(env)):
+                result = self.run_hook(dict(self.payload, session_id=label, cwd=cwd, last_assistant_message=final))
+                self.assertNotIn('Own worktree:', result.get('reason', ''))
+        quiet('receipt shown', done + ' cleanup-0123456789ab')
+        quiet('no terminal of its own', env={'ORCA_TERMINAL_HANDLE': ''})
+        quiet('status only', 'It is 30 seconds.\nproposed-next: none — status only')
+        quiet('open decision', 'Two ways.\nproposed-next: blocked: reserved — 「I pick one」 (request)')
+        quiet('quoted example', 'Write it like this:\n\n> proposed-next: done — verified')
+        quiet('done earlier in the text', 'done — the first half\n\nThe second half is still open.')
+        # `claude -p` started from this pane inherits its variables but does not own the tree.
+        quiet('headless run', env={'CLAUDE_CODE_ENTRYPOINT': 'sdk-cli'})
+        # The Antigravity bridge drops the entrypoint, for helper agents and runs without a person too.
+        quiet('host that names no entrypoint', env={'CLAUDE_CODE_ENTRYPOINT': ''})
+        quiet('session in another tree', cwd=str(main))
+        quiet('session without a directory', cwd='')
+        git('init', '-q', str(lane / 'nested'))
+        quiet('session in a nested repository', cwd=str(lane / 'nested'))
+        shutil.rmtree(lane / 'nested')
+        user = self.path.read_text(encoding='utf-8')
+        for source in ('exec', {'subagent': 'review'}, None):
+            self.events([{'type': 'session_meta', 'payload': {'source': source}}])
+            quiet(f'Codex source {source}')
+        self.path.write_text(user, encoding='utf-8')
+        quiet('no Orca workspace', env={'ORCA_WORKTREE_ID': ''})
+        quiet('main checkout', env={'ORCA_WORKTREE_ID': f'repo::{main}'})
+        quiet('tree already gone', env={'ORCA_WORKTREE_ID': f'repo::{lane}-gone'})
+        git('worktree', 'lock', str(lane))
+        quiet('locked')
+        git('worktree', 'unlock', str(lane))
+        git('commit', '-q', '--allow-empty', '-m', 'waits for its merge', cwd=lane)
+        quiet('commit the default branch lacks')
+        git('reset', '-q', '--hard', 'HEAD~1', cwd=lane)
+        git('symbolic-ref', '-d', 'refs/remotes/origin/HEAD')
+        quiet('unknown default branch')
+        git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/feature/lane')
+        git('update-ref', 'refs/remotes/origin/feature/lane', 'feature/lane')
+        quiet('default branch')
+        # The same fixture must still reach the reminder, or the cases above prove nothing.
+        git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+        self.assertIn('Own worktree:', self.run_hook(dict(
+            self.payload, session_id='control', cwd=str(lane), last_assistant_message=done))['reason'])
+
+    def test_another_reminder_of_the_same_stop_comes_before_the_own_tree(self):
+        # Work that is still open goes first, and the one reminder of the session is not spent on it.
+        main, lane, git = self.finished_tree()
+        self.events(self.claude_merge('gh pr merge 7', lane))
+        payload = dict(self.payload, cwd=str(lane), last_assistant_message='Merged.\nproposed-next: done — merged')
+        first = self.run_hook(payload)
+        self.assertTrue(first['reason'].startswith('Post-merge cleanup:'), first['reason'][:120])
+        self.assertNotIn('Own worktree:', first['reason'])
+        self.events([{'type': 'user', 'uuid': 'u2', 'message': {'role': 'user', 'content': 'and the docs?'}}])
+        self.assertIn('Own worktree:', self.run_hook(payload)['reason'])
+
+    def test_an_earlier_reminder_of_the_turn_does_not_use_up_the_own_tree(self):
+        # A host may report the retry after a reminder as a first stop of the same turn.
+        main, lane, git = self.finished_tree()
+        payload = dict(self.payload, cwd=str(lane), turn_id='one-turn')
+        first = self.run_hook(dict(payload, last_assistant_message='Half done.\nproposed-next: write the note'),
+                              fresh_turn=False)
+        self.assertTrue(first['reason'].startswith('Delivery continuation reminder:'), first['reason'][:120])
+        done = dict(payload, last_assistant_message='Note written.\nproposed-next: done — note written')
+        self.assertTrue(self.run_hook(done, fresh_turn=False)['reason'].startswith('Own worktree:'))
+        self.assertNotIn('decision', self.run_hook(done, fresh_turn=False))
+
+    def test_codex_in_its_own_workspace_gets_the_own_tree_reminder(self):
+        main, lane, git = self.finished_tree()
+        self.events([{'type': 'session_meta', 'payload': {'source': 'cli'}}] + self.codex_merge('git status', lane))
+        with patch.dict(self.env, {'CLAUDE_CODE_ENTRYPOINT': ''}):
+            result = self.run_hook(dict(self.payload, cwd=str(lane), last_assistant_message=(
+                'Checked.\nproposed-next: done — verified')))
+        self.assertTrue(result['reason'].startswith('Own worktree:'), result)
+
+    def test_a_retry_stop_still_asks_about_the_own_tree(self):
+        # Claude Code marks the stop after any reminder as a retry.
+        main, lane, git = self.finished_tree()
+        done = dict(self.payload, cwd=str(lane), stop_hook_active=True,
+                    last_assistant_message='Note written.\nproposed-next: done — note written')
+        running = dict(done, background_tasks=[{'id': 'b1', 'type': 'shell', 'status': 'running'}])
+        for label, open_work in {
+                'running task': running,
+                'running task after a line without the label': dict(running, last_assistant_message=(
+                    'Note written.\n\ndone — note written'))}.items():
+            with self.subTest(label):
+                self.assertNotIn('Own worktree:', self.run_hook(open_work).get('reason', ''))
+        started = self.path.read_text(encoding='utf-8')
+        for label, events in {
+                'document without its closeout': self.doc_edit(str(lane / 'docs/plans/rollout.md')),
+                'unanswered message': self.doc_edit('src/app.py') + [self.later_message('retry')] + self.tool_calls(10),
+        }.items():
+            with self.subTest(label):
+                self.events(events)
+                self.assertNotIn('Own worktree:', self.run_hook(done).get('reason', ''))
+        self.path.write_text(started, encoding='utf-8')
+        self.assertTrue(self.run_hook(done)['reason'].startswith('Own worktree:'))
+        self.assertNotIn('decision', self.run_hook(done))
+        # The merge reminder has asked about this tree already, and the reply may have said why it stays.
+        self.events(self.claude_merge('gh pr merge 7', lane))
+        self.assertNotIn('decision', self.run_hook(dict(done, session_id='merged')))
+
+    def test_a_receipt_behind_the_users_own_label_does_not_count(self):
+        # The removal waits for the ASCII label, so a translated line never starts it.
+        main, lane, git = self.finished_tree()
+        self.style_file('---\nproposed_next_alias: 下一步\n---\n')
+        for final, asks in (('下一步: done — verified cleanup-0123456789ab', True),
+                            ('proposed-next: done — verified cleanup-0123456789ab', False)):
+            with self.subTest(final):
+                result = self.run_hook(dict(self.payload, session_id=str(asks), cwd=str(lane),
+                                            last_assistant_message='Finished.\n' + final))
+                self.assertEqual('Own worktree:' in result.get('reason', ''), asks, result)
+
+    def test_a_held_back_reminder_still_counts_as_open_work(self):
+        main, lane, git = self.finished_tree()
+        payload = dict(self.payload, cwd=str(lane), turn_id='one-turn')
+        self.run_hook(dict(payload, last_assistant_message='Half done.\nproposed-next: write the note'),
+                      fresh_turn=False)
+        done = dict(payload, last_assistant_message='Done.\nproposed-next: done — verified')
+        running = dict(done, background_tasks=[{'id': 'b1', 'type': 'shell', 'status': 'running'}])
+        self.assertNotIn('Own worktree:', self.run_hook(running, fresh_turn=False).get('reason', ''))
+        self.assertIn('Own worktree:', self.run_hook(done, fresh_turn=False)['reason'])
+
+    def test_an_unanswered_message_comes_before_the_own_tree(self):
+        main, lane, git = self.finished_tree()
+        done = dict(self.payload, cwd=str(lane), last_assistant_message='Finished.\nproposed-next: done — verified')
+        self.events(self.doc_edit('src/app.py') + [self.later_message('own-tree')] + self.tool_calls(10))
+        first = self.run_hook(done)
+        self.assertTrue(first['reason'].startswith('Later-message recheck:'), first['reason'][:120])
+        self.assertNotIn('Own worktree:', first['reason'])
+        self.assertIn('Own worktree:', self.run_hook(done)['reason'])
 
     def test_a_merge_in_a_long_turn_still_gets_its_cleanup_block(self):
         main, lane, git = self.merge_repo()
