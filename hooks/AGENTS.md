@@ -234,6 +234,9 @@ Rules:
   - the host is shown to be interactive: not a Claude Code SDK entrypoint
     (`NON_INTERACTIVE_ENTRYPOINT`), and the transcript's first line is
     readable and is not a Codex `session_meta` with source `exec`;
+  - no `WAIT_NOTE` is joined, because that text asks for every open question again.
+    It replaces the offer's text only: the reminder still spends the format check,
+    because it tells the agent to leave the report out;
   - no outstanding-test or unproven-access note is joined, and the turn
     summary exists and shows no requested repair still open
     (`remedy_due`, `checked_repair`), since such a hand-back may not stand as
@@ -280,6 +283,15 @@ Rules:
   `MESSAGE_TITLES`, which restates the default style. The re-stop check and `Handoff format check:` were not in the
   comparison and do not add the text. A later-message recheck always carries it,
   also when it joins one of those two or follows another reminder.
+- `WAIT_NOTE` joins a reminder when the Stop input lists a running task and the
+  final has one handoff line: name the task, do not report again, but repeat
+  every open question in full, with what the user must know to decide, and leave
+  the rest of the report out. The user often reads only the last message, and a
+  text that forbade naming a question made agents drop it. Every such reminder
+  carries the whole text, whether or not the detectors see a question, because
+  they miss requests such as "say merge". `stop-recheck.md` §Continuation says the
+  same; change both together. `awaits_named_task` still sends a message with a
+  question back once, and the retry passes.
 - `host-input.py` reads one personal file for the `proposed-next`,
   `extraction-overflow` and `question-context` modes: the user's handoff style,
   `${XDG_CONFIG_HOME:-~/.config}/ccl-skills/handoff-style.md` (a relative

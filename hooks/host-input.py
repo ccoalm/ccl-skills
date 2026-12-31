@@ -1427,9 +1427,15 @@ def running_note(payload):
 
 
 # Observed: while a session waited for a review or CI it had started, it was pushed to continue or
-# recheck eleven times in one evening, and each push cost another report of the same state.
+# recheck eleven times in one evening, and each push cost another report of the same state. The
+# short ending must not cost the user a question: told to name none, agents dropped it from their last
+# message. The agent judges what is open, because the detectors miss requests such as "say merge".
 WAIT_NOTE = (' If that step only waits on a running background task ({ids}), do not report again: name its id in the '
-             'proposed-next: line, name no other next step or question, and stop; you are resumed when it ends.')
+             'proposed-next: line, name no other next step, and stop; you are resumed when it ends. The exception is a '
+             'question: if your draft asks the user for a decision, an approval or anything else, repeat every open '
+             'question in full above that line, because the user may read only this last message: what it is about, '
+             'its options, your recommendation and what the user must know to decide. Leave the rest of the report '
+             'out; it stands in your message above.')
 
 
 def resumable_ids(payload):
@@ -2371,8 +2377,9 @@ def proposed_next(payload):
         if result and not auto_continue():
             result, unpushed = (UNPROVEN_QUOTE if result is RESERVED_MISSING else None), True
         elif result and resumable_ids(payload) and len(handoff_values(payload['last_assistant_message'])) == 1:
-            result = dict(result, reason=result['reason'] + WAIT_NOTE.format(
-                ids=', '.join(resumable_ids(payload)[:5])))
+            # A waiting agent repeats its question, so the offer not to repeat the message goes.
+            wait = WAIT_NOTE.format(ids=', '.join(resumable_ids(payload)[:5]))
+            result = dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1) + wait)
         result = with_close_conflicts(payload, result)
     except TranscriptTruncated as error:
         # The cleanup check reads its own bounded window, so an oversized session keeps it.
