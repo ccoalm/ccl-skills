@@ -354,6 +354,8 @@ def main():
             print(f"proposed-next: done — <evidence> {job.receipt}")
             print(f"{WAIT_SECONDS // 60} minutes later Orca closes this pane and removes the workspace. A new "
                   "message in that time stops it until the next reply that ends this way.")
+            print("Reply to that message, and when nothing is left to do, end that reply with the same line, "
+                  "not with proposed-next: none.")
             print("If files or commits are added to the tree after this, run this again; they keep the tree.")
             return
         os.setsid()

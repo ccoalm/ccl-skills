@@ -137,6 +137,23 @@ Rules:
   spent budget or any failure is silent. It runs first in the hook, shares the
   turn's one claim with the other reminders, and survives a delivery scan that
   overflows; when it cannot block, the overflow still surfaces.
+- A `done` closing of a session whose own Orca workspace has no removal
+  scheduled gets one reminder in the whole session, `Own worktree:`, also when
+  nothing was merged: remove the tree if the session is finished, or say why
+  it stays. Facts decide, never the wording of the reply beyond its last line:
+  the workspace that Orca names in `ORCA_WORKTREE_ID` is a linked, unlocked
+  worktree on a branch that is not a default one, `origin/HEAD` holds all
+  commits of that branch, and the last line does not carry the cleanup receipt
+  in the form that `orca_cleanup.py` waits for. A branch
+  that waits for its merge therefore stays quiet. So do sessions that
+  only inherit the variables of the pane: one that works in another directory,
+  and one that the host does not show to be interactive (`claude -p`, `codex
+  exec`, Codex helper agents, and every Antigravity session, whose bridge drops
+  the entrypoint). Whether the
+  session is finished stays the agent's judgment. Any other reminder of the
+  same stop comes first, because it means that work is open. This one has a
+  claim of its own and neither needs nor uses up the turn's claim. It also runs
+  at a retry stop, unless the merge reminder has asked about the same tree. The hook deletes nothing.
 - On Codex, a `done` closing while commits of this turn exist only on this
   machine gets one reminder, `Unsubmitted work:`: compare the result with the
   user's goal, then submit it, or name the user's words or the contract that

@@ -52,12 +52,14 @@ If you only asked for the status, the agent may stop.
 
 - load the skill `tighten-doc`, if it has changed a document for readers without it
 - clean up the worktree of a change that it has just merged (in OpenCode, this reminder comes right after the merge)
+- remove its own worktree, if it says that everything is done and all commits of its branch are already in the default branch, also when it merged nothing (only in Orca, once for each session; the window closes three minutes after the last message, unless you write)
 - look at the messages that you sent while it was working, if it went on without answering them (only in Claude Code)
 
-**How often this happens.** For each message from you, the agent gets at most one reminder. If there are several reasons, the hook puts them together. There are three exceptions:
+**How often this happens.** For each message from you, the agent gets at most one reminder. If there are several reasons, the hook puts them together. There are four exceptions:
 
 - A message that you sent while the agent was working can lead to a reminder of its own, once for each such message.
 - In Codex, there is one more reminder if the agent stops again without having done anything, or if a test that you asked for has still not run.
+- The reminder about its own worktree comes once for each session, also after another reminder for the same message.
 - If a message hands a decision back to you, the hook checks once whether it has the [usual form](../agent-context/session-policy.md), with the progress first. In Codex, this is part of the second reminder, if there is one.
 
 After that, the agent can stop, even if it only describes the blocker in other words. When you send your next message, the count starts again.

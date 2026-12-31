@@ -136,7 +136,7 @@ Decide by **what it costs to recreate a file**, not by whether it is ignored:
 - **Costly to recreate: copy it to the main checkout first, with rsync**: intermediate data from a long run, collected results, training outputs.
 - If you are not sure, treat it as costly.
 
-To remove the tree that your own session runs in, use `<skills root>/worktree-isolation/scripts/worktree-self-cleanup.sh [--ignored-reviewed] <path>`. It refuses a tree with ignored files until you have looked at them and pass `--ignored-reviewed`. If the session does not run in Orca, an app that manages sessions and worktrees, make this the last command of your turn, because it deletes the directory you are in. In Codex without Orca it refuses, and the tree stays. For any other tree:
+A session removes its own tree when it is finished, also when it merged nothing: an investigation, a check, or work that another session has taken over. To remove the tree that your own session runs in, use `<skills root>/worktree-isolation/scripts/worktree-self-cleanup.sh [--ignored-reviewed] <path>`. It refuses a tree with ignored files until you have looked at them and pass `--ignored-reviewed`. If the session does not run in Orca, an app that manages sessions and worktrees, make this the last command of your turn, because it deletes the directory you are in. In Codex without Orca it refuses, and the tree stays. For any other tree:
 
 ```bash
 # Run in the main checkout, not inside the worktree you are removing

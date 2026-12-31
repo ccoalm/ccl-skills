@@ -148,10 +148,10 @@ Confirm each finding and **fix every defect in the piece, however rare or low-ra
 
 ## 6. Finish and report
 
-1. **Test the whole once, at the end.** Run a fast local lane first, then the long integration/CI lane. After any change, run it again: the last run must cover exactly what you deliver. Back every claim with a fresh run whose full output and exit code you read, and check the diff for unexpected changes.
+1. **Test the whole once, at the end.** Run a fast local lane first, then the long integration/CI lane. After any change, run it again: it must cover exactly what you deliver. Back every claim with a fresh run whose full output and exit code you read, and check the diff for unexpected changes.
 2. **Keep going.** During a CI run, a review or an open question, start the next planned piece that neither builds on the pending change nor touches its files, or one on a new branch from its checked commit. After a merge, main sync or checkpoint commit, re-read the plan or status note and take the next step. Stop only before one that is blocked or destructive, needs a product, legal or high-impact architecture decision, or is high-risk, external or credential-bound beyond what the user asked for, and say why.
 3. **Ask once.** Send now what a worker waits for, the rest in one message, each with your recommendation.
-4. **Watch the external jobs yourself.** Tell a code failure from an infrastructure failure (retry a transient one once), and keep fixing and rechecking.
+4. **Watch the external jobs yourself.** Tell code from infrastructure failures (retry a transient one once), and keep fixing and rechecking.
 5. **Close what you opened.** Before you say "done", every worker must be finished, stopped or handed to a named owner, and every result used, replaced or no longer needed. The host's list of agent jobs leaves out CI, deploys, canaries and outside reviews; report those separately (`../product-rd-workflow/references/status-tracker-sync.md`). Clean up worktrees through `worktree-isolation`.
 
 **Report so nobody has to ask "is it done?" or "who has it?"** Lead with the result and how much it covers. Next, under its own heading, your questions: what the user must decide or do, or "none". Every conflict or gap is one, whoever found it, even if worked around: its source stays wrong until the user corrects it. For each, give its number, what disagrees or is missing, what you built for now, and a question ending in "?", never "tell me if you disagree". Then, for each piece and new problem a worker mentioned:
@@ -162,15 +162,15 @@ Confirm each finding and **fix every defect in the piece, however rare or low-ra
 
 Use the user's words, no skill, command, field or process names no rule requires.
 
-**Stop and escalate** when unclear direction, unavailable dependencies, unknown completion state or missing authority remains after bounded remediation. Repeated identical verification failures (about three) require a status report and a method/evidence checkpoint, not renewed task permission: stop the identical retries and continue necessary work in scope, respecting explicit user limits. Name the blocker, what was tried with what result, the current diff, commits and workspace, the safest next action, and what can go on.
+**Stop and escalate** when unclear direction, unavailable dependencies, unknown completion state or missing authority remains after bounded remediation. Repeated identical verification failures (about three) require a status report and a method/evidence checkpoint, not renewed task permission: stop the retries and continue work in scope, respecting explicit user limits. Name the blocker, what was tried with what result, the current diff, commits and workspace, the safest next action, and what can go on.
 
 ## Hand over a piece
 
 - A session handoff is not a leaf worker. Transferring a slice's ownership to a new session (e.g. a fresh Orca session) is a complete takeover, so neither leaf rule applies to a handoff: it owns the slice fully with this session's task authority (review, push, MR/PR, CI) and decides for itself whether part of it goes to yet another new session. Its brief must never add limits the user or a binding contract did not set, such as no push, no further sessions, read-only or permission rules.
 - Read "Session Handoff" in the playbook first when the work is in progress, an earlier offer or owner is on record, or the brief carries outside text or must not disclose something.
 - **Open independent slices together,** each in its own session, from the target branch or the one holding its work.
-- Its brief carries Goal, Requirements, Known and `required_skills` from step 3, the limits set for you by the user (quoted), the repository, a developer or the platform, and which other worktrees it must not touch. Leave out the other lines. Run every check under "Before you send it" and point the session at its file, kept outside the repository, where no cleanup deletes it.
-- **A piece is handed over when the new session is working on it (if in progress, offered or owned before: has recorded its acceptance), not when the message was sent.** Watch its screen until then, no longer. Never tell it to report to a session about to close.
+- Its brief carries Goal, Requirements, Known and `required_skills` from step 3, the limits set for you by the user (quoted), the repository, a developer or the platform, and which other worktrees it must not touch. Leave out the other lines. Run every check under "Before you send it" and point the session at its file, outside the repository, safe from cleanup.
+- **A piece is handed over when the new session is working on it (if in progress, offered or owned before: has recorded its acceptance), not when the message was sent.** Watch its screen only until then. Never have it report to a closing session. Nothing left here: remove your worktree, merged or not (`worktree-isolation`, Cleanup); end `proposed-next: done`.
 
 ## Reference Loading
 

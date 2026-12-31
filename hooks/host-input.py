@@ -2248,6 +2248,95 @@ def post_merge_note(payload, commits=None):
     return POST_MERGE_CLEANUP.format(targets=named)
 
 
+# Observed on Claude Code: investigations, checks and handovers ended on `done` and left their tree for the
+# user to remove. The rule in the always-on text did not change that in replays (0 of 6 investigations), and
+# such an ending has no merge the check above could see. The facts are the workspace Orca gave this session,
+# a branch with nothing left to merge and a reply without the receipt of a scheduled removal. A branch
+# that waits for its merge stays quiet, and so does `claude -p`: it inherits the variables of the pane it
+# was started from. Whether the session is really finished stays the agent's judgment.
+OWN_TREE_NOTICE = 'own-worktree'
+OWN_TREE = (
+    'Own worktree: the reply says done, {target} belongs to this session, the default branch holds all its '
+    'commits, and the last line starts no removal: it carries no receipt of the cleanup script. Judge by "A session is finished" in worktree-isolation '
+    '(references/merge-and-teardown.md, the Cleanup section): nothing is open, no work goes on here, and what the '
+    'user asked for exists outside this window (merged, pushed, in a file outside the tree, or sent), because the '
+    'window closes too. If so, remove the tree now, also when nothing was merged: save uncommitted work and '
+    'costly ignored files outside it, run git -C <path> status --ignored -s (it must exit 0), then '
+    'worktree-isolation/scripts/worktree-self-cleanup.sh <path>. Say in the last message that the window closes three '
+    'minutes later unless the user writes, and end with the proposed-next: done line the script prints. If '
+    'not, or if the user asked to keep this worktree or window, or another session or a running task uses it, '
+    'leave it, say why in one line and end with the same proposed-next: line. A request not to change the code or '
+    'the repository limits the work, not this cleanup. This reminder supplies no new goal or authorization.')
+# The form orca_cleanup.py waits for; a receipt anywhere else never starts the removal.
+CLEANUP_CLOSE = re.compile(r'proposed-next: done — .+ cleanup-[0-9a-f]{12}')
+
+
+def own_tree_note(payload, deadline):
+    """Name this session's own workspace when the reply says done and nothing schedules its removal, else ''."""
+    final, workspace = payload.get('last_assistant_message'), os.environ.get('ORCA_WORKTREE_ID', '').partition('::')[2]
+    if not (workspace and os.environ.get('ORCA_TERMINAL_HANDLE') and os.environ.get('ORCA_PANE_KEY')
+            and isinstance(final, str) and final.strip()):
+        return ''
+    written = payload.get('_unlocalized_message', final)  # the removal reads what the agent wrote
+    if written.count('proposed-next:') == 1 and CLEANUP_CLOSE.fullmatch(written.strip().splitlines()[-1]):
+        return ''
+    last = [line.replace('**', '').strip() for line in prose_lines(final) if line.strip()][-1:]
+    if not any(declares_close(value) for line in last for value in handoff_values(line) or [line]):
+        return ''
+    # Runs without a person and helper agents inherit the pane's variables, so the host must show an interactive
+    # session: a Codex rollout with a plain source, or Claude Code's entrypoint, which the Antigravity bridge drops.
+    header = transcript_header(payload.get('transcript_path')) or {}
+    if codex_rollout(header):
+        source = header['payload'].get('source') if isinstance(header.get('payload'), dict) else None
+        interactive = isinstance(source, str) and source != 'exec'
+    else:
+        entrypoint = os.environ.get('CLAUDE_CODE_ENTRYPOINT', '')
+        interactive = bool(header and entrypoint) and not NON_INTERACTIVE_ENTRYPOINT.fullmatch(entrypoint)
+    if not interactive:
+        return ''
+    deadline = min(time.monotonic() + GIT_BUDGET_SECONDS, deadline)
+    # A session started from this pane in another tree, or in one nested here, does not own this one.
+    root, cwd = os.path.realpath(workspace), payload.get('cwd')
+    if not (isinstance(cwd, str) and cwd) or (
+            _git(deadline, cwd, 'rev-parse', '--show-toplevel') or '').rstrip('\n') != root:
+        return ''
+    entries = _worktrees(deadline, workspace)
+    own = [entry for entry in entries or () if os.path.realpath(entry[0]) == root]
+    if not own:
+        return ''
+    path, branch, is_main, locked = own[0]
+    defaults = _default_branches(deadline, workspace, entries[0][1])
+    if is_main or locked or not branch or defaults is None or branch in defaults | {'main', 'master'}:
+        return ''
+    if _git(deadline, workspace, 'merge-base', '--is-ancestor', f'refs/heads/{branch}', 'refs/remotes/origin/HEAD') is None:
+        return ''
+    clean = [re.sub(r'[\x00-\x1f\x7f]', '?', text)[:300] for text in (path, branch)]
+    return OWN_TREE.format(target='{} (branch {})'.format(*clean))
+
+
+def own_tree_block(payload, note):
+    """The reminder, once per session, so that a tree with a reason to stay costs one turn and not one per `done`."""
+    return with_message_rule({'decision': 'block', 'reason': note}) if note and claim_notice(
+        payload, OWN_TREE_NOTICE, 'session') is True else None
+
+
+def own_tree_after_retry(payload):
+    """Claude Code marks the stop after any reminder as a retry; the work it asked for may now be done."""
+    try:
+        started = time.monotonic()
+        note = own_tree_note(payload, started + GIT_BUDGET_SECONDS)
+        # The first stop's conditions: nothing else is open, and the merge reminder has not asked about this tree.
+        # Only a labelled closing line can be checked for a contradiction.
+        if (not note or restop_state(payload['transcript_path']) == 'capped'
+                or not any(declares_close(value) for value in handoff_values(payload['last_assistant_message']))
+                or post_merge_note(payload) or with_close_conflicts(payload, None)
+                or doc_closeout_note(payload, stop_summary(payload)) or checked_midtask_note(payload, None)):
+            return None
+        return own_tree_block(payload, note)
+    except Exception:  # advisory: a failed check never costs the stop
+        return None
+
+
 # Observed on Codex: 9 of 11 `done` stops whose work was not submitted, and 7 of 32 that ended after one
 # round of a larger goal, left commits of that turn on this machine only; the user then wrote "open the
 # MR" or "go on". 5 of 163 stops that were fine did so too. The check reads what git printed and what the
@@ -2340,7 +2429,7 @@ def proposed_next(payload):
     if not isinstance(payload, dict) or payload.get('hook_event_name') != 'Stop':
         return None
     if payload.get('stop_hook_active') is True:
-        return restop_with_sections(payload) or sections_reminder(payload)
+        return restop_with_sections(payload) or sections_reminder(payload) or own_tree_after_retry(payload)
     if payload.get('stop_hook_active') is not False:
         return None
     # Cap repeated delivery reminders even if the host loses the claim key.
@@ -2361,6 +2450,11 @@ def proposed_next(payload):
         cleanup = post_merge_note(payload, commits)
         unsubmitted = unsubmitted_note(payload, commits, started + MERGE_BUDGET_SECONDS) if commits else ''
     except Exception:  # advisory: a failed repository check never costs another reminder
+        pass
+    own_tree = ''
+    try:
+        own_tree = '' if cleanup or unsubmitted else own_tree_note(payload, started + MERGE_BUDGET_SECONDS)
+    except Exception:  # advisory, as above
         pass
     summary, note = None, ''
     try:
@@ -2386,7 +2480,7 @@ def proposed_next(payload):
         later = checked_midtask_note(payload, None)
         # The close check reads only the final and the Stop input, so an oversized session keeps it.
         close = with_close_conflicts(payload, None)
-        if not (later or cleanup or close or unsubmitted):
+        if not (later or cleanup or close or unsubmitted or own_tree):
             # The re-stop check reads its own bounded window, so a long rollout keeps it too.
             restopped = restop_with_sections(payload)
             if restopped:
@@ -2417,6 +2511,8 @@ def proposed_next(payload):
     if cleanup:
         result = {'decision': 'block', 'reason': cleanup + ' ' + result['reason']} if result else {
             'decision': 'block', 'reason': cleanup}
+    # What this stop owes, also when the turn's claim then holds it back.
+    open_work = result is not None or unpushed
     restop, spent = result is None, False
     if result and result.get('decision') == 'block':
         turn = stop_turn(payload)
@@ -2457,6 +2553,9 @@ def proposed_next(payload):
             result = restopped
     if truncated is None:
         later = checked_midtask_note(payload, summary)
+    # Last: any other reminder means that work is open. It has a claim of its own.
+    if not (open_work or later or result):
+        result = own_tree_block(payload, own_tree)
     if not later:
         if truncated is not None and not (result and result.get('decision') == 'block'):
             raise truncated  # the cleanup could not block: keep the overflow notice
@@ -3362,6 +3461,7 @@ def main():
             payload = json.loads(raw)
             if isinstance(payload, dict):
                 # Never raises: an unusable style file means the ASCII label alone.
+                payload['_unlocalized_message'] = payload.get('last_assistant_message')
                 payload['last_assistant_message'] = localize_label(
                     payload.get('last_assistant_message'), handoff_style_config()[1])
             result = (extraction_overflow(payload) if sys.argv[1] == 'extraction-overflow'

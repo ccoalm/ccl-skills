@@ -113,11 +113,50 @@ check "nothing scheduled on refusal" "$(gone)" present
 mk feat/g2; mkdir -p "$W/ignored"; echo data > "$W/ignored/out.bin"
 git -C "$W" config status.showUntrackedFiles no; run "$W"
 check "ignored found despite showUntrackedFiles=no" "$rc" 3
-# The main checkout contains the tip but the configured upstream does not:
-# `git branch -d` would refuse, so scheduling must refuse too.
+# The main checkout contains the tip but neither the configured upstream nor
+# origin's default branch does: `git branch -d` would refuse, so scheduling must too.
 mk feat/u; git -C "$M" remote add origin "$M"; git -C "$M" update-ref refs/remotes/origin/feat/u main~1
-git -C "$M" update-ref refs/remotes/origin/main main; git -C "$M" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+git -C "$M" update-ref refs/remotes/origin/main main~1; git -C "$M" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 git -C "$W" branch -q --set-upstream-to=origin/feat/u; run "$W"; check "upstream without tip refused" "$rc" 3
+
+# behind <branch>: origin/main holds the worktree's tip, the main checkout is one commit behind it.
+behind() {
+  mk "$1"; git -C "$M" remote add origin "$M"; git -C "$M" update-ref refs/remotes/origin/main main
+  git -C "$M" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main; git -C "$M" reset -q --hard main~1
+}
+# A session without a commit of its own, one whose merged branch is gone on the
+# remote, and one whose remote branch stopped at an older commit.
+for state in none gone old; do
+  behind "feat/behind-$state"
+  case "$state" in
+    gone) git -C "$W" config "branch.feat/behind-$state.remote" origin
+          git -C "$W" config "branch.feat/behind-$state.merge" "refs/heads/feat/behind-$state" ;;
+    old) git -C "$M" update-ref "refs/remotes/origin/feat/behind-$state" main
+         git -C "$W" branch -q --set-upstream-to="origin/feat/behind-$state" ;;
+  esac
+  WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"; check "stale main checkout, upstream $state: scheduled" "$rc:${out%%:*}" "0:scheduled"
+  [ "$rc" = 0 ] && settle >/dev/null
+  check "stale main checkout, upstream $state: removed" "$(gone):$(has_branch "feat/behind-$state")" "gone:no"
+done
+# A local branch that shadows the short name must not become the upstream.
+behind feat/shadow; git -C "$M" branch -q origin/main main; WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"
+[ "$rc" = 0 ] && settle >/dev/null
+check "shadowed origin/main: branch removed" "$(gone):$(has_branch feat/shadow)" "gone:no"
+# The default branch is rewound while the removal waits: the tip is no longer integrated.
+behind feat/rewound; WORKTREE_SELF_CLEANUP_DELAY=1 run "$W"; git -C "$M" update-ref refs/remotes/origin/main main
+[ "$rc" = 0 ] && settle >/dev/null
+check "rewound origin/main: kept" "$rc:$(gone):$(has_branch feat/rewound)" "0:present:yes"
+# A branch that git refuses to delete keeps its own upstream.
+behind feat/refused; git -C "$M" config branch.feat/refused.remote origin; git -C "$M" config branch.feat/refused.merge refs/heads/feat/refused
+mkdir -p "$M/.git/hooks"; printf '#!/bin/sh\n[ "$1" != prepared ] || ! grep -q refs/heads/feat/refused\n' > "$M/.git/hooks/reference-transaction"
+chmod +x "$M/.git/hooks/reference-transaction"; WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"
+[ "$rc" = 0 ] && settle >/dev/null; sleep 0.5
+check "refused branch delete: upstream restored" "$(has_branch feat/refused):$(git -C "$M" config branch.feat/refused.merge)" "yes:refs/heads/feat/refused"
+behind feat/unpushed; git -C "$W" commit -q --allow-empty -m unpushed; WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"
+check "unpushed commit refused" "$rc:$(gone):$(has_branch feat/unpushed)" "3:present:yes"
+case "$out" in *"origin/main"*) check "unpushed commit reason" ok ok ;; *) check "unpushed commit reason" "$out" "names origin/main" ;; esac
+behind feat/dirty; echo x > "$W/new"; WORKTREE_SELF_CLEANUP_DELAY=0 run "$W"
+check "uncommitted file refused with a stale main checkout" "$rc:$(gone)" "3:present"
 
 # Non-Orca path: short delay, then remove tree and branch.
 mk feat/h; mkdir -p "$W/ignored"; echo cache > "$W/ignored/c"
