@@ -3732,9 +3732,13 @@ class ProposedNextTests(unittest.TestCase):
         payload = dict(self.payload, last_assistant_message=(
             '【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\nproposed-next: blocked: need an explicit decision'))
         self.assertIn('do not repeat that message', self.run_hook(payload)['reason'])
-        reason = self.run_hook(dict(payload, background_tasks=[{'id': 'b9ya81a91', 'status': 'running'}]))['reason']
+        waiting = dict(payload, turn_id='waiting', background_tasks=[{'id': 'b9ya81a91', 'status': 'running'}])
+        reason = self.run_hook(waiting, fresh_turn=False)['reason']
         self.assertIn('repeat every open question in full above that line', reason)
         self.assertNotIn('do not repeat that message', reason)
+        # The reminder said to leave the report out, so its missing sections are not asked for.
+        self.assertEqual(self.run_hook(dict(waiting, stop_hook_active=True, last_assistant_message=(
+            '选 a 还是 b？我建议 a，因为改动小，等你决定。\nproposed-next: none — waiting on b9ya81a91')), fresh_turn=False), {})
 
     def test_done_close_conflicts_are_rechecked_once(self):
         running = [{'id': 'task-7', 'status': 'running', 'description': 'nightly browser suite'}]

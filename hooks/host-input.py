@@ -2379,7 +2379,7 @@ def proposed_next(payload):
         elif result and resumable_ids(payload) and len(handoff_values(payload['last_assistant_message'])) == 1:
             # A waiting agent repeats its question, so the offer not to repeat the message goes.
             wait = WAIT_NOTE.format(ids=', '.join(resumable_ids(payload)[:5]))
-            result = dict(result, _confirm=False, reason=result['reason'].replace(CONFIRM_NOTE, '', 1) + wait)
+            result = dict(result, reason=result['reason'].replace(CONFIRM_NOTE, '', 1) + wait)
         result = with_close_conflicts(payload, result)
     except TranscriptTruncated as error:
         # The cleanup check reads its own bounded window, so an oversized session keeps it.
