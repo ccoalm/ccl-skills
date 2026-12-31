@@ -3702,6 +3702,40 @@ class ProposedNextTests(unittest.TestCase):
         self.assertIn('b9ya81a91', reason)
         self.assertNotIn('name its id', self.run_hook(dict(self.payload, last_assistant_message=text))['reason'])
 
+    def test_a_waiting_agent_is_told_to_keep_its_question(self):
+        # Observed: the reminder forbade naming a question, so a decision the user owed vanished from the
+        # last message, often the only one read. The agent judges what is a question: the detectors miss some.
+        running = [{'id': 'b9ya81a91', 'status': 'running'}]
+        wait = '\nproposed-next: waiting on background task b9ya81a91'
+        for draft in ('Shall I merge PR 12 once CI is green? I recommend yes.' + wait,
+                      'PR 12 still needs your "merge".\nproposed-next: merge it once CI is green'):
+            with self.subTest(draft=draft):
+                payload = dict(self.payload, background_tasks=running, last_assistant_message=draft)
+                result = self.run_hook(payload)
+                self.assert_block(result)
+                self.assertIn('repeat every open question in full above that line', result['reason'])
+                self.assertIn('name its id in the proposed-next: line, name no other next step, and stop', result['reason'])
+                self.assertNotIn('or question', result['reason'])
+                # The repeated question is not sent back again.
+                self.assertEqual(self.run_hook(dict(payload, stop_hook_active=True)), {})
+        rules = (ROOT / 'agent-context' / 'stop-recheck.md').read_text(encoding='utf-8')
+        line = next(line for line in rules.splitlines() if 'only waits on a background task' in line)
+        # The rules page and the reminder give the same instruction, word for word.
+        exception = 'The exception is a question:' + result['reason'].split('The exception is a question:')[1]
+        self.assertIn(exception.split('your message above.')[0] + 'your message above.', line)
+        self.assertNotIn('or question', line)
+
+    def test_a_running_task_withdraws_the_offer_of_a_short_reply(self):
+        # "Do not repeat that message" would contradict the request to repeat the question.
+        self.env['CLAUDE_CODE_ENTRYPOINT'] = 'cli'
+        self.events([_IGNORED_EVENT])
+        payload = dict(self.payload, last_assistant_message=(
+            '【A】当前进展\n1. 方案已写好\n\n【D】需要你定\n1. 选 a 或 b\n\nproposed-next: blocked: need an explicit decision'))
+        self.assertIn('do not repeat that message', self.run_hook(payload)['reason'])
+        reason = self.run_hook(dict(payload, background_tasks=[{'id': 'b9ya81a91', 'status': 'running'}]))['reason']
+        self.assertIn('repeat every open question in full above that line', reason)
+        self.assertNotIn('do not repeat that message', reason)
+
     def test_done_close_conflicts_are_rechecked_once(self):
         running = [{'id': 'task-7', 'status': 'running', 'description': 'nightly browser suite'}]
         cases = (
